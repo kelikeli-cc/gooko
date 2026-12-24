@@ -4,7 +4,7 @@
 //
 // How the main conversation hears about sessions (two tiers):
 // - A session Gooko opened with follow_up_on_complete wakes it when it settles (`/gooko-wake`, a bridge command that
-//   injects the notes as a custom message and starts a turn), and so does a reply naming it with @ (src/sessions/news.ts).
+//   injects the notes as a custom message and starts a turn), and so does what a session sends it (`send_to_assistant`).
 // - Other sessions report nothing when they stop: Gooko looks one up (list_sessions, get_session_digest) when it needs
 //   to. Notes that do not wake (a session it made failed to start, a stop it was waiting on) reach Gooko at the start of
 //   the owner's next message.

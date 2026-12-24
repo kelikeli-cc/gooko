@@ -6,14 +6,22 @@ import { clientError } from "../client-errors.ts";
 import { mainOf } from "../people.ts";
 import { saveReplyLanguage } from "../reply-language.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
-import { briefWithPersonWords } from "../sessions/news.ts";
+import { briefWithPersonWords, requestNote } from "../sessions/news.ts";
 import type { ConversationRow } from "../store.ts";
 import type { DialogTools, GookoDialogContext } from "./dialog.ts";
 import { findPerson, memberMessage, memberMessageAllowed, renewOtherGookos } from "./dialog-access.ts";
 import { clip, lastAssistantFromEntries, MAIN } from "./helpers.ts";
 import { readIdentity, saveIdentity } from "./identity.ts";
 
-const ASSISTANT_METHODS = new Set(["assistant_digest", "save_assistant", "send_to_assistant", "set_identity", "send_to_member", "save_user_context"]);
+const ASSISTANT_METHODS = new Set([
+  "assistant_digest",
+  "save_assistant",
+  "send_to_assistant",
+  "notify_assistant",
+  "set_identity",
+  "send_to_member",
+  "save_user_context",
+]);
 
 export function isAssistantDialogMethod(method: string): boolean {
   return ASSISTANT_METHODS.has(method);
@@ -137,6 +145,20 @@ export async function handleAssistantDialog(
         return { sent: false, assistant: peer.id, reason: "not_running", note: "Assistant is not currently running a turn; nothing was sent." };
       }
       return { sent: false, error: ack.t === "ack" ? ack.error : "unexpected" };
+    }
+    case "notify_assistant": {
+      const peer = resolvePeerAssistant(text("assistant")!);
+      const conv = ctx.store.conversation(peer.conversationId);
+      if (!conv || conv.status === "archived") throw clientError(`Assistant conversation unavailable: ${peer.id}`, `助手对话不可用：${peer.id}`);
+      const message = text("message")!;
+      // A subject of its own, not the session's: a request is no result of it, so it waits for no batch, no later note
+      // or word of the person's replaces it, and the session's task does not count as handing back its result.
+      ctx.noteTo(peer.conversationId, `request:${row.id}:${randomBytes(6).toString("hex")}`, requestNote(row.title, row.id, message), {
+        wake: true,
+        priority: "action",
+        details: { kind: "request", conversationId: row.id, title: row.title, message },
+      });
+      return { sent: true, assistant: peer.name, note: `${peer.name} takes it up as soon as it is free. It is passed on, not done.` };
     }
     case "set_identity": {
       if (row.kind !== "main") throw new Error("set_identity is only for Gooko");

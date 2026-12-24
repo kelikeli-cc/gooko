@@ -50,7 +50,7 @@ export const RunResultCards = memo(function RunResultCards({
   return (
     <div {...stylex.props(styles.list, highlighted && conversationStyles.msgJumpHighlight)} data-item-id={itemId}>
       {cards.map((card, index) => (
-        <ResultCard key={`${card.conversationId}-${card.at}`} client={client} card={card} stateKey={`result:${itemId}:${index}`} onOpen={onOpen} />
+        <ResultCard key={`${card.conversationId}-${card.at}-${index}`} client={client} card={card} stateKey={`result:${itemId}:${index}`} onOpen={onOpen} />
       ))}
     </div>
   );

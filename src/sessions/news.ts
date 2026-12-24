@@ -2,10 +2,8 @@
 // - the person's own messages to the session (they often talk to it directly), shown by session_digest and before
 //   send_to_session lets a message through, so the assistant does not act on what the person has already settled;
 // - notes about a session the person has talked to since, which are no longer what to act on when they arrive;
-// - a reply of the session that names the assistant with @ (`@Biscuit, please open a ticket`): handed to it even on a
-//   turn the person started.
+// - what the session itself sends an assistant to act on (`send_to_assistant`); an @ in its reply only shows a name.
 
-import type { CommandActor } from "../conversations.ts";
 import { type FileRefRow, toFileObject } from "../files/types.ts";
 import { projectUserText } from "../files/user-entry.ts";
 import { clip, coalesceNotes, formatNotes } from "../gooko/helpers.ts";
@@ -249,31 +247,18 @@ export function worktreeReply(result: {
   };
 }
 
-/** The note for a session's reply that names the assistant with @ on a turn it did not hand out. */
-export function addressedNote(title: string, id: string, name: string, reply: string): string {
-  return `Session "${title}" (${id}) wrote to you (@${name}) at the end of a turn you did not hand out. Last reply:\n${clip(reply, 1500)}`;
-}
-
-/**
- * Whether a reply names `name` with @ (`@Biscuit`, not `@Biscuits` or an e-mail address). Text written without
- * spaces (Chinese, Japanese) may run right up to it: only a Latin letter or digit continues the name or address.
- */
-export function addressesName(text: string, name: string): boolean {
-  const trimmed = name.trim();
-  if (!trimmed) return false;
-  const escaped = RegExp.escape(trimmed);
-  const after = /[A-Za-z0-9_]$/.test(trimmed) ? "(?![A-Za-z0-9_])" : "";
-  return new RegExp(`(?<![A-Za-z0-9_.@])@${escaped}${after}`, "i").test(text);
+/** The note for what a session told an assistant with `send_to_assistant`. */
+export function requestNote(title: string, id: string, message: string): string {
+  return `Session "${title}" (${id}) sent you this to act on:\n${message}`;
 }
 
 /**
  * Notes about a session brought up to date at hand-over. One the person has overtaken by talking to the session
  * directly becomes a line saying so (info: nothing to act on); one about a session running again says it is.
- * A session's request to the assistant (`addressedReply`, marked `addressed` in its details) stays as it is.
  */
 export function refreshNotes<T extends NoteLike>(notes: readonly T[], now: (subject: string, since: number) => SessionNow | undefined): T[] {
   return notes.map((note) => {
-    if (!note.subject || (note.details && "addressed" in note.details && note.details.addressed)) return note;
+    if (!note.subject) return note;
     const session = now(note.subject, note.createdAt);
     if (!session) return note;
     const last = session.ownerSince.at(-1);
@@ -348,6 +333,7 @@ export function takeNotes(
   const text = formatNotes(notes);
   const ids = claimed.map((note) => note.id);
   // The runs the person reads as cards, one per conversation (its newest run); the other notes stay one line for them.
+  // What a session sent is a card of its own: each says something else.
   const cards = new Map<string, RunResultCard>();
   const rest: NoteRow[] = [];
   const suggestionIds: string[] = [];
@@ -356,6 +342,11 @@ export function takeNotes(
       const suggestionId = note.details.suggestionId;
       if (suggestionId && !suggestionIds.includes(suggestionId)) suggestionIds.push(suggestionId);
       rest.push(note);
+      continue;
+    }
+    if (note.details?.kind === "request") {
+      const { conversationId, title, message } = note.details;
+      cards.set(`#${note.id}`, { kind: "session", conversationId, title, state: "done", at: note.createdAt, reply: message });
       continue;
     }
     const card = note.details && note.details.kind !== "member" ? runResultCard(store, note.details, note.createdAt) : undefined;
@@ -452,21 +443,4 @@ export function yourPersonSaid(store: Store, row: ConversationRow, sessionId: st
   if (unseen.messages.length === 0) return {};
   unseen.markSeen();
   return { your_person_said_since_you: ownerMessagesView(unseen.messages) };
-}
-
-/**
- * The note for a session reply that names the assistant which opened the session with @, on a turn that assistant took
- * no part in (the person's, or Gooko's own PR follow-up); undefined for any other reply.
- */
-export function addressedReply(
-  row: ConversationRow,
-  reason: string,
-  actors: readonly CommandActor[],
-  reply: string | undefined,
-  openerName: () => string,
-): string | undefined {
-  if (row.origin !== "gooko" || !reply || (reason !== "owner_turn" && reason !== "owner_ask_user" && reason !== "no_delegation")) return undefined;
-  if (actors.some((actor) => actor.kind === "assistant" && actor.conversationId === row.ownerConversation)) return undefined;
-  const name = openerName();
-  return addressesName(reply, name) ? addressedNote(row.title, row.id, name, reply) : undefined;
 }

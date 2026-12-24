@@ -5,7 +5,7 @@ import { MACHINE_ACCESS } from "./shared/machine.ts";
  * (test/naming.test.ts skips this text and nothing else).
  */
 export const NAMING_RULE =
-  "- Names: in anything you write to your person (the one this conversation belongs to) or to another assistant, call your person by the name USER.md gives (the <gooko-person> / <person> section), or 你 / you when it gives none; never 主人, owner, 用户, 老板 or boss. Call every assistant by its name (yours, and the names in <gooko-assistants>), never 主助手, 辅助手, 副助手, 专家助手, main assistant or specialist assistant. When you mention another assistant in a message, write @Name (e.g. @Nova); the app shows it as a chip.";
+  "- Names: in anything you write to your person (the one this conversation belongs to) or to another assistant, call your person by the name USER.md gives (the <gooko-person> / <person> section), or 你 / you when it gives none; never 主人, owner, 用户, 老板 or boss. Call every assistant by its name (yours, and the names in <gooko-assistants>), never 主助手, 辅助手, 副助手, 专家助手, main assistant or specialist assistant. When you mention another assistant in a message, write @Name (e.g. @Nova); the app shows it as a chip, and the @ by itself tells that assistant nothing.";
 
 /** How the server is started again on a Mac (launchd) and elsewhere (src/standalone). The link: ~/.local/bin may not be on the service's PATH. */
 const RESTART =

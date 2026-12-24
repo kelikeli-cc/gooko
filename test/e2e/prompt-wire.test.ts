@@ -222,7 +222,7 @@ test("prompt wire: a session is given the project, the repository and its person
     "LAB-HOME-AGENTS-MD": 0,
     "LAB-MEMORY-TITLE": 0,
   });
-  hasTools(first, ["read", "bash", "edit", "update_project"], ["create_session", "save_user_context", "save_schedule"]);
+  hasTools(first, ["read", "bash", "edit", "update_project", "send_to_assistant"], ["create_session", "save_user_context", "save_schedule"]);
   // A session is not kept warm for an hour: the short lifetime costs less to write.
   cacheMarkers(first, "5m");
 

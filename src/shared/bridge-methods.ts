@@ -53,6 +53,8 @@ export const BRIDGE_METHODS = {
   send_to_member: { for: MAIN, area: "core", parentOnly: true },
   assistant_digest: { for: ASSISTANTS, area: "core", tool: "get_assistant_digest", readOnly: true },
   send_to_assistant: { for: ASSISTANTS, area: "core", parentOnly: true },
+  // A session tells an assistant what it has to act on: a note that wakes it, not a turn the session leads.
+  notify_assistant: { for: SESSION, area: "core", tool: "send_to_assistant", parentOnly: true },
   save_skill: { for: ASSISTANTS, area: "core", parentOnly: true },
   delete_skill: { for: ASSISTANTS, area: "core", parentOnly: true },
   ask_user: { for: INTERACTIVE, area: "core", parentOnly: true },

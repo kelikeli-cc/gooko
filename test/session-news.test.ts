@@ -1,5 +1,5 @@
 // What an assistant hears about the sessions it hands work to: the person's own messages to them, notes the person has
-// overtaken, a session's reply naming it with @, and which delegated results wait for each other.
+// overtaken, what a session sends it, and which delegated results wait for each other.
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
@@ -9,16 +9,7 @@ import { formatCommandKeyMarker } from "../src/gooko/input-format.ts";
 import { type CreateSession, Gooko } from "../src/gooko.ts";
 import type { FileInputSpec } from "../src/protocol.ts";
 import { DelegationBatches } from "../src/sessions/delegation-batches.ts";
-import {
-  addressedNote,
-  addressesName,
-  briefWithPersonWords,
-  ownerMessages,
-  personSaidThisTurn,
-  personWords,
-  refreshNotes,
-  unseenOwnerMessages,
-} from "../src/sessions/news.ts";
+import { briefWithPersonWords, ownerMessages, personSaidThisTurn, personWords, refreshNotes, unseenOwnerMessages } from "../src/sessions/news.ts";
 import type { NoteRow, Store } from "../src/store.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
@@ -96,7 +87,7 @@ test("the person's own messages to a session: untagged ones only, and only those
   store.close();
 });
 
-test("notes the person overtook in the session become a line saying so; a session's request stays", () => {
+test("notes the person overtook in the session become a line saying so", () => {
   const at = Date.parse("2026-12-07T06:01:00Z");
   const note = (id: number, subject: string, text: string, priority: "action" | "info" = "action", details?: NoteRow["details"]): NoteRow => ({
     id,
@@ -107,14 +98,11 @@ test("notes the person overtook in the session become a line saying so; a sessio
     createdAt: at,
     ...(details ? { details } : {}),
   });
-  // A session's request to the assistant is marked in its details; its text says nothing to the code.
-  const asks = { kind: "session", conversationId: "s-asks", title: "Invite", state: "done", fromSeq: 0, toSeq: 4, addressed: true } as const;
   const said = [{ seq: 9, at: at + 120_000, text: "Confirmed, start coding." }];
   const notes = refreshNotes(
     [
       note(1, "s-taken", 'Session "Invite" (s-taken) stopped. Last reply:\nPlan first, waiting for confirmation.'),
       note(2, "s-running", 'Session "Other" (s-running) stopped. Last reply:\nDone.'),
-      note(3, "s-asks", addressedNote("Invite", "s-asks", "Scout", "@Scout please open a ticket"), "action", asks),
       note(4, "routine", "[routine] report"),
       note(5, "s-quiet", 'Session "Quiet" (s-quiet) stopped.'),
     ],
@@ -123,34 +111,16 @@ test("notes the person overtook in the session become a line saying so; a sessio
         ? { title: "Invite", running: true, ownerSince: said }
         : subject === "s-running"
           ? { title: "Other", running: true, ownerSince: [] }
-          : subject === "s-asks"
-            ? { title: "Invite", running: false, ownerSince: said }
-            : subject === "s-quiet"
-              ? { title: "Quiet", running: false, ownerSince: [] }
-              : undefined,
+          : subject === "s-quiet"
+            ? { title: "Quiet", running: false, ownerSince: [] }
+            : undefined,
   );
   assert.equal(notes[0]!.priority, "info");
   assert.match(notes[0]!.text, /out of date.*talked to it directly since \(1 message; the latest.*"Confirmed, start coding\."\), and it is running again now/s);
   assert.doesNotMatch(notes[0]!.text, /waiting for confirmation/);
   assert.equal(notes[1]!.priority, "action");
   assert.match(notes[1]!.text, /Done\.\n\(It has been running again since/);
-  assert.deepEqual(notes.slice(2), [
-    note(3, "s-asks", addressedNote("Invite", "s-asks", "Scout", "@Scout please open a ticket"), "action", asks),
-    note(4, "routine", "[routine] report"),
-    note(5, "s-quiet", 'Session "Quiet" (s-quiet) stopped.'),
-  ]);
-});
-
-test("a reply names an assistant with @ only as a whole word", () => {
-  assert.equal(addressesName("@Scout please open a Task for the server", "Scout"), true);
-  assert.equal(addressesName("Done.\n\n@scout：两张单麻烦开一下", "Scout"), true);
-  assert.equal(addressesName("请 @Scout 开单", "Scout"), true);
-  assert.equal(addressesName("请@Scout开单", "Scout"), true, "Chinese runs right up to it");
-  assert.equal(addressesName("麻烦@小饼干开一下", "小饼干"), true);
-  assert.equal(addressesName("Scout could open it", "Scout"), false);
-  assert.equal(addressesName("@Scouts are tasty", "Scout"), false);
-  assert.equal(addressesName("ping me@Scout", "Scout"), false);
-  assert.equal(addressesName("@Scout", ""), false);
+  assert.deepEqual(notes.slice(2), [note(4, "routine", "[routine] report"), note(5, "s-quiet", 'Session "Quiet" (s-quiet) stopped.')]);
 });
 
 /** Gooko on a host that runs nothing: settles are fed by hand, wake-ups and commands recorded. */
@@ -450,8 +420,8 @@ test("send_to_session holds a message once when the person has talked to the ses
   assert.deepEqual(await h.dialog(TEST_MAIN, "send_to_session", { session: "s1", message: "ok" }), { sent: true, disposition: "queued" });
 });
 
-test("a session's reply naming its assistant with @ on the person's turn reaches it; other replies there do not", async (t) => {
-  const root = scratch("session-news-at");
+test("an @ in a session's reply tells nobody; what the session sends an assistant reaches it, whoever opened the session", async (t) => {
+  const root = scratch("session-news-request");
   const h = harness(root);
   t.after(async () => {
     await h.gooko.stop();
@@ -459,23 +429,60 @@ test("a session's reply naming its assistant with @ on the person's turn reaches
     h.store.close();
     rmSync(root, { recursive: true, force: true });
   });
+  const { assistant: biscuit } = (await h.dialog(TEST_MAIN, "save_assistant", { name: "Biscuit", description: "Ops" })) as {
+    assistant: { id: string; conversationId: string };
+  };
   session(h.store, "s1");
-  h.store.appendEntries("s1", [reply("Bottom safe area is counted once.")]);
-  h.settle("s1", { actors: [{ kind: "owner" }] });
+  session(h.store, "mine", { origin: "owner" });
+  for (const id of ["s1", "mine"]) {
+    h.store.appendEntries(id, [reply("That was @Gooko's change. @Biscuit please open a ticket.")]);
+    h.settle(id, { actors: [{ kind: "owner" }] });
+  }
   assert.deepEqual(h.wakes, []);
-  assert.equal(h.store.pendingNotes(TEST_MAIN).length, 0);
-  const from = h.store.lastSeq("s1");
-  h.store.appendEntries("s1", [reply("Client fallback is in.\n\n@Gooko please open a server Task: mask nicknames with 3 stars.")]);
-  h.settle("s1", { fromSeq: from, actors: [{ kind: "owner" }] });
-  assert.deepEqual(h.wakes, [TEST_MAIN]);
-  const [note] = h.store.pendingNotes(TEST_MAIN);
-  assert.equal(note?.priority, "action");
-  assert.match(note?.text ?? "", /^Session "s1" \(s1\) wrote to you \(@Gooko\) at the end of a turn you did not hand out\. Last reply:\nClient fallback/);
-  const [claimed] = h.store.claimNotes(TEST_MAIN, undefined, false);
-  assert.ok(claimed?.details?.kind === "session" && claimed.details.addressed, "marked as a request in its details, for refreshNotes");
+  assert.equal(h.store.pendingNotes(TEST_MAIN).length + h.store.pendingNotes(biscuit.conversationId).length, 0);
+
+  const sent = (await h.dialog("mine", "notify_assistant", { assistant: "@biscuit", message: "Open a ticket for the export bug." })) as { sent: boolean };
+  assert.equal(sent.sent, true);
+  assert.deepEqual(h.wakes, [biscuit.conversationId]);
+  await assert.rejects(async () => h.dialog("mine", "notify_assistant", { assistant: "Nobody", message: "Hi" }), /No such assistant/);
 });
 
-test("an @ on a turn its assistant handed out itself is that turn's business; the first message to the person's own session is not held", async (t) => {
+test("what a session sends its assistant waits for no batch, and nothing after it takes its place", async (t) => {
+  const root = scratch("session-news-request-batch");
+  const h = harness(root);
+  t.after(async () => {
+    await h.gooko.stop();
+    await h.gooko.dispose();
+    h.store.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  for (const id of ["a", "b"]) {
+    session(h.store, id);
+    await h.dialog(TEST_MAIN, "send_to_session", { session: id, message: `do ${id}` });
+  }
+  h.settle(TEST_MAIN, { actors: [{ kind: "owner" }] });
+  h.running.add("b");
+  h.store.appendEntries("a", [reply("a done")]);
+  h.settle("a", { actors: [GOOKO] });
+  assert.deepEqual(h.wakes, [], "the result of a waits for b");
+  await h.dialog("a", "notify_assistant", { assistant: "main", message: "Fix the German text." });
+  assert.deepEqual(h.wakes, [TEST_MAIN], "what a asks for does not");
+  await h.dialog("a", "notify_assistant", { assistant: "main", message: "Tell the team." });
+  h.store.appendEntries("a", [user("Thanks, that is all.", Date.now() + 1000)]);
+
+  const handed = (await h.dialog(TEST_MAIN, "notes", {})) as { text: string; cards?: { conversationId: string; reply: string }[] };
+  assert.match(handed.text, /Fix the German text\.[\s\S]*Tell the team\./);
+  assert.deepEqual(
+    handed.cards?.map((card) => [card.conversationId, card.reply]),
+    [
+      ["a", "Fix the German text."],
+      ["a", "Tell the team."],
+    ],
+    "their person reads each where the assistant was told",
+  );
+});
+
+test("work handed out without asking to hear back reports nothing; the first message to the person's own session is not held", async (t) => {
   const root = scratch("session-news-at-own");
   const h = harness(root);
   t.after(async () => {
@@ -730,7 +737,7 @@ test("delegated assistant skips duplicate completion card when it already replie
   assert.equal(((await h.dialog(biscuit.conversationId, "client_context", {})) as { delegatedFollowUp?: string }).delegatedFollowUp, undefined);
   await h.dialog(TEST_MAIN, "send_to_assistant", { assistant: biscuit.id, message: "Check and return", follow_up_on_complete: true });
   assert.equal(((await h.dialog(biscuit.conversationId, "client_context", {})) as { delegatedFollowUp?: string }).delegatedFollowUp, "Gooko");
-  // Coding sessions do not get delegatedFollowUp (they have no send_to_assistant tool).
+  // Coding sessions do not get delegatedFollowUp (they report with their final reply).
   h.store.setFollowUp("sib", true);
   assert.equal(((await h.dialog("sib", "client_context", {})) as { delegatedFollowUp?: string }).delegatedFollowUp, undefined);
 

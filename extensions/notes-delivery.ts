@@ -29,7 +29,7 @@ const CARDS_SHOWN =
 /** Wraps notes from the server as the custom message the model sees. */
 export const idleNotesMessage = (notes: HandedNotes) => {
   const now = formatLocalNow();
-  const header = `[Gooko notes] Background updates while you were idle (current time: ${now}). Each item carries its own past timestamp—do not mistake old note timestamps for the current time. Prioritize answering your person's actual message; only mention these updates briefly if relevant or urgent:`;
+  const header = `[Gooko notes] Background updates while you were idle (current time: ${now}). Each item carries its own past timestamp—do not mistake old note timestamps for the current time. Prioritize answering your person's actual message; only mention these updates briefly if relevant or urgent, but do what a session sent you to act on:`;
   const cards = notes.cards?.length ? notes.cards : undefined;
   return {
     customType: "gooko-notes",
