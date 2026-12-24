@@ -26,7 +26,7 @@ import { isRenderableInlineImageMime, isVideoMime } from "../files/resolver.ts";
 import { bareGithubPr, prStateKey } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
-import { closeAutolinkEmphasis, remarkBreakTags, separateNumberedLists } from "../markdownBreaks.ts";
+import { closeAutolinkEmphasis, remarkBreakTags, remarkLineBreaks, separateNumberedLists } from "../markdownBreaks.ts";
 import { cjkEmphasisSpacing, cjkPlugin, remarkDefaults, remarkStripCjkSpacing } from "../markdownCjk.ts";
 import { escapeCurrencyDollars } from "../markdownMath.ts";
 import { holdStreamingMention, MENTION_TAG, remarkMentions } from "../mentions.ts";
@@ -439,6 +439,7 @@ export const Markdown = memo(function Markdown({
   files,
   disableLinkPreview,
   finalAnswer,
+  document,
 }: {
   client: GookoClient;
   children: string;
@@ -449,13 +450,19 @@ export const Markdown = memo(function Markdown({
   disableLinkPreview?: boolean;
   /** The answer a turn keeps once it folds: the anchor that keeps the reader's place when it settles (settleAnchor.ts). */
   finalAnswer?: boolean;
+  /** A file's text, whose lines may be wrapped by hand: a single newline is a space, not a line break as in a chat. */
+  document?: boolean;
 }) {
   const t = useT();
   const { targets: mentionTargets, onOpen: onOpenMention } = useMentions();
   const baseRemarks = streaming ? STREAMING_REMARK_PLUGINS : STATIC_REMARK_PLUGINS;
   const remarkPlugins = useMemo(
-    () => (mentionTargets.length > 0 ? [...baseRemarks, [remarkMentions, mentionTargets] as [typeof remarkMentions, typeof mentionTargets]] : baseRemarks),
-    [baseRemarks, mentionTargets],
+    () => [
+      ...baseRemarks,
+      ...(mentionTargets.length > 0 ? [[remarkMentions, mentionTargets] as [typeof remarkMentions, typeof mentionTargets]] : []),
+      ...(document ? [] : [remarkLineBreaks]),
+    ],
+    [baseRemarks, mentionTargets, document],
   );
   const syntaxScanRef = useRef<{ text: string; math: boolean; mermaid: boolean }>({ text: "", math: false, mermaid: false });
   const prevScan = syntaxScanRef.current;

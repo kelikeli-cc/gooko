@@ -181,6 +181,14 @@ struct ChatTextLayoutTests {
         #expect(ChatMarkdown.separateNumberedLists("```\na\n2. b\n```") == "```\na\n2. b\n```")
     }
 
+    @Test("A single newline ends the line, in a quote and a list item too; beside a <br> it adds no second break")
+    func singleNewlines() {
+        let string = { (md: String) in text(ChatMarkdown.blocks(md, style: style).first)?.string }
+        #expect(string("> Two fields:\n> • level\n> • ratio") == "Two fields:\u{2028}• level\u{2028}• ratio")
+        #expect(string("- one\n  more") == "•\tone\u{2028}more")
+        #expect(string("a<br>\nb") == "a\u{2028}b")
+    }
+
     @Test("<br>: dropped on its own line, a line break inline and in table cells, kept in code; copied as a newline")
     func breakTags() {
         let blocks = ChatMarkdown.blocks(

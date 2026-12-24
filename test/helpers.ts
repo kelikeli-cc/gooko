@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -10,12 +10,13 @@ import { ClientError } from "../src/client-errors.ts";
 import type { GookoHome } from "../src/home.ts";
 import { Store } from "../src/store.ts";
 
+export { scratch } from "./temp.ts";
+
 // Every test's saved secrets use a key of its own, never an item in this Mac's Keychain (src/vault/master-key.ts).
 process.env.GOOKO_VAULT_KEY ??= randomBytes(32).toString("hex");
 
-/** Where throwaway folders go. A Gooko session's TMPDIR has its id in it (`main_u…`), and a `:` there splits a PATH entry
- * built from it, so a stub put first on PATH would be missed and the real command run. */
-export const tmpRoot = () => (tmpdir().includes(":") ? "/tmp" : tmpdir());
+/** Where throwaway folders go: the test file's own (temp.ts). */
+export const tmpRoot = () => tmpdir();
 
 /** `promise`, or a rejection after `ms`; the timer never outlives it (a pending one would hold the test file open). */
 export async function within<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
@@ -26,8 +27,6 @@ export async function within<T>(promise: Promise<T>, ms: number, what: string): 
     clearTimeout(timer);
   }
 }
-
-export const scratch = (name: string) => mkdtempSync(join(tmpRoot(), `gooko-test-${name}-`));
 
 export const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {

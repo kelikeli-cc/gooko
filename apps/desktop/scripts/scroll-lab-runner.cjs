@@ -40,7 +40,7 @@ async function run(name) {
             y: Math.round(h / 2),
             yDistance: -st.q.scroll,
             gestureSourceType: "mouse",
-            speed: 4000,
+            speed: st.q.speed,
             preventFling: true,
           });
         }

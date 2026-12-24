@@ -16,6 +16,7 @@ import { QuoteActionsContext } from "../views/conversation/quoting.ts";
 import type { SendingMessage } from "../views/conversation/sendingEcho.ts";
 import { controlScenarios } from "./controls.tsx";
 import { labConversation } from "./fixture.ts";
+import { leavingScenarios } from "./leaving.ts";
 
 // Deterministic mock FileTransport for scrollLab so `gooko://files/<id>` images decode instantaneously in Chromium.
 const LAB_IMG_SVG = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
@@ -38,6 +39,8 @@ interface LabRequest {
   readonly snap?: string;
   readonly resize?: readonly [number, number];
   readonly scroll?: number;
+  /** Pixels per second of `scroll`. */
+  readonly speed?: number;
 }
 declare global {
   interface Window {
@@ -127,8 +130,8 @@ async function request(req: LabRequest) {
 /** A screenshot for `--shots` (a no-op without it). */
 const snap = (name: string) => request({ snap: name });
 /** The reader scrolls by `dy` (negative: up) with a real wheel gesture through the browser's input pipeline. */
-async function readerScroll(dy: number) {
-  await request({ scroll: Math.round(dy) });
+async function readerScroll(dy: number, speed = 4000) {
+  await request({ scroll: Math.round(dy), speed });
   await sleep(60);
 }
 
@@ -705,6 +708,22 @@ const scenarios: Record<string, () => Promise<unknown>> = {
   },
 
   ...controlScenarios({ root, sleep, truthy, atMost }),
+  ...leavingScenarios({
+    async start() {
+      await mount(LAB.history);
+      await sendEcho(LAB.turn);
+      await sleep(1000);
+    },
+    replay: (at) => replay(LAB.turn, at),
+    readerScroll,
+    sleep,
+    dist,
+    firstVisible,
+    driftOf,
+    atLeast,
+    atMost,
+    limits: { bottom: BOTTOM, hold: HOLD },
+  }),
 
   /** Text selected in a message offers to quote it, over the selection; words of two messages, or of none, do not. */
   async quoteSelection() {

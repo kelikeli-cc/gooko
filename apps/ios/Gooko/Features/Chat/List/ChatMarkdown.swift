@@ -376,6 +376,10 @@ enum ChatMarkdown {
                 }
                 current = (paragraph, quoteDepth, heading)
             }
+            // The newline after a `<br>` adds nothing to it.
+            if run.inlinePresentationIntent?.contains(.softBreak) == true, text.mutableString.hasSuffix("\u{2028}") {
+                continue
+            }
             let piece = inline(
                 run, content: content, style: style, heading: current.heading, quoteDepth: current.quoteDepth,
                 previousLink: &lastLink)
@@ -559,6 +563,9 @@ enum ChatMarkdown {
         var text = content
         var pillPadKern: CGFloat?
 
+        // A single newline, which Foundation gives as a space: a line break, as on the desktop (`remarkLineBreaks`).
+        // CommonMark joins the lines for text wrapped by hand; in a chat a line ends only where one is meant.
+        if intent.contains(.softBreak) { text = "\u{2028}" }
         if !intent.contains(.code), text.range(of: "<br", options: .caseInsensitive) != nil {
             text = breakTag.stringByReplacingMatches(
                 in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "\u{2028}")

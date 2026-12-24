@@ -33,6 +33,30 @@ export function remarkBreakTags() {
   return (tree: MdNode) => rewrite(tree);
 }
 
+/**
+ * Remark plugin: a single newline in a paragraph → line break. CommonMark makes it a space, for text wrapped by hand;
+ * what is written in a chat has a line end only where one is meant (`• ` lines in a drafted message, an address), and
+ * those ran together. Not for files, which are wrapped by hand. A newline beside a `<br>` adds nothing to it. Runs
+ * after `remarkBreakTags`.
+ */
+export function remarkLineBreaks() {
+  const walk = (node: MdNode) => {
+    if (!node.children) return;
+    const { children } = node;
+    node.children = children.flatMap((child, i): MdNode[] => {
+      if (child.type !== "text" || !child.value?.includes("\n")) {
+        walk(child);
+        return [child];
+      }
+      let value = child.value;
+      if (children[i - 1]?.type === "break") value = value.replace(/^\n/, "");
+      if (children[i + 1]?.type === "break") value = value.replace(/\n$/, "");
+      return value.split("\n").flatMap((line, at): MdNode[] => [...(at > 0 ? [{ type: "break" }] : []), ...(line ? [{ type: "text", value: line }] : [])]);
+    });
+  };
+  return walk;
+}
+
 const BREAK_LINE = /^\s*<br\s*\/?>\s*$/i;
 // A code span (any run of backticks, closed by the same run) or a `<br>` tag, matched left to right.
 const SPAN_OR_BREAK = /(`+)[\s\S]*?\1|<br\s*\/?>/gi;
