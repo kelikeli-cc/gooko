@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dot, type DotTone } from "@/components/ui/Dot";
 import { toast } from "@/components/ui/Toaster";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowRotateClockwise } from "@/icons/central";
 import { colors, typography } from "@/theme/tokens.stylex";
 import type { DoctorCheck } from "../../../../../src/setup/types.ts";
@@ -100,9 +101,11 @@ function SystemStatus({ client }: { client: GookoClient }) {
             <Button size="sm" variant="secondary" loading={checking} icon={<Icon icon={IconArrowRotateClockwise} size={14} />} onClick={check}>
               {t("about.statusCheck")}
             </Button>
-            <Button size="sm" variant="secondary" loading={exporting} onClick={() => void exportFile()}>
-              {t("about.export")}
-            </Button>
+            <Tooltip content={t("about.exportHint")} side="bottom" align="end">
+              <Button size="sm" variant="secondary" loading={exporting} onClick={() => void exportFile()}>
+                {t("about.export")}
+              </Button>
+            </Tooltip>
           </>
         }
       />
@@ -134,7 +137,6 @@ function SystemStatus({ client }: { client: GookoClient }) {
           {detailsOpen && details.map((c) => checkRow(c, true))}
         </section>
       )}
-      <p {...stylex.props(settingsStyles.headDesc)}>{t("about.exportHint")}</p>
     </>
   );
 }
