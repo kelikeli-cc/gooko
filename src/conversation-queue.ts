@@ -30,6 +30,7 @@ import { waitingTrigger } from "./shared/system-trigger.ts";
 import { visiblePendingNotes } from "./shared/timeline-events.ts";
 import type { Store } from "./store.ts";
 
+/** The agent stores it as it is beside the message, so a later version of the server may read one from this version. */
 export interface TrackedQueuedItem {
   readonly id: string;
   readonly commandKey: string;
@@ -224,6 +225,11 @@ export interface QueueChangeInput {
   readonly personOnly?: boolean;
 }
 
+/** Brings the command's record in line with a message as the agent has it: what a person gets back later is read there. */
+export function recordAsWaits(store: Pick<Store, "updateQueuedCommand">, { commandKey, intent, mode: type, text: message, files }: TrackedQueuedItem): void {
+  if (intent !== "answer") store.updateQueuedCommand(commandKey, { type, message, ...(files?.length ? { files } : {}) });
+}
+
 export interface QueueChanged {
   /** The model had the message before it could be changed. */
   readonly alreadySent: boolean;
@@ -265,10 +271,7 @@ export async function executeQueueMutation(input: QueueChangeInput): Promise<Que
   const changed = target === undefined ? undefined : nextItems.find((item) => item.id === target);
   if (!changed) return { alreadySent: target !== undefined && !withdrawn.some((item) => item.id === target), withdrawn };
   if (!answer.waiting.some(({ id }) => id === target)) return { alreadySent: true, withdrawn };
-  if (changed.intent !== "answer") {
-    const { mode: type, text: message, files } = changed;
-    store.updateQueuedCommand(changed.commandKey, { type, message, ...(files?.length ? { files } : {}) });
-  }
+  recordAsWaits(store, changed);
   return { alreadySent: false, withdrawn };
 }
 

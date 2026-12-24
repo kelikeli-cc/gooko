@@ -449,7 +449,7 @@ export function closeAgent(runtime: Runtime, agent: AgentProcess): Promise<void>
 /**
  * Binds a `disposition: "started"` prompt to its run (promoting a `background` starting run if claimed). Its hand-off
  * is marked started, so it shows until the run's message is stored, unless that run's sync is over already or it is an
- * answer its turn went on with (`takenUp`), which is stored as the result of the call.
+ * answer its turn went on with (`resumed`), which is stored as the result of the call.
  */
 export function resolveStartedPromptRun(
   runtime: Runtime,
@@ -457,7 +457,7 @@ export function resolveStartedPromptRun(
   id: string,
   key: string,
   promptRunId: string | undefined,
-  takenUp: boolean,
+  resumed: boolean,
   onRunningChanged?: () => void,
 ): void {
   let targetRunId = promptRunId;
@@ -475,7 +475,7 @@ export function resolveStartedPromptRun(
     }
     if (targetRunId) store.setCommandRunId(key, targetRunId);
   }
-  if (targetRunId && !takenUp && awaitsItsMessage(runtime.runs, targetRunId)) runtime.handoff.started(key);
+  if (targetRunId && !resumed && awaitsItsMessage(runtime.runs, targetRunId)) runtime.handoff.started(key);
 }
 
 /** The agent's `queue_update`: a prompt on its way that waits now is bound to the active run, and needs none of its own. */

@@ -268,6 +268,26 @@ test("messages that wait for a turn that is given up are their person's again", 
   assert.deepEqual(queues.at(-1), []);
 });
 
+test("a waiting message changed just before the server died comes back as it was changed", async (t) => {
+  const { host, store, settled, queues, begins, send, server } = lab(t, "crash");
+  await begins();
+  await send(host, "one", "follow_up");
+  await until(() => queues.at(-1)?.length === 1, "it to wait");
+  const [item] = queues.at(-1)!;
+  // The agent took the change, and the server got no further than that.
+  t.mock.method(store, "updateQueuedCommand", () => {}, { times: 1 });
+  await host.updateQueue("c1", { action: "edit", itemId: item!.id, text: "one, reworded" });
+  host.beginDrain();
+  host.kill("c1");
+  await until(() => !host.isRunning("c1"), "the agent to be gone");
+  server().resumeOpenTurns();
+  await until(() => settled.length > 0, "the turn to be given up");
+  assert.deepEqual(
+    store.unsentMessages("c1").map(({ text }) => text),
+    ["one, reworded"],
+  );
+});
+
 test("Stop gives back what waits for a turn between two agents", async (t) => {
   const { host, store, settled, begins, send } = lab(t, "crash");
   await begins();

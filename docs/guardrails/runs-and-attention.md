@@ -20,7 +20,7 @@ and teardown code in `src/gooko.ts`.
   wait is over (`awaiting_owner_response`) with the card still open.
 - **A turn that rests.** When the parked question is all a turn has left to do, its call stays open in the agent's store
   (`src/agent/rests.ts`). For the server and the apps the turn is over; the answer, however late and in whichever
-  process, becomes the call's result and the turn goes on (`take_up`). When other calls of the round still run, or
+  process, becomes the call's result and the turn goes on (`answers` of the `prompt` that hands it over). When other calls of the round still run, or
   messages wait, the call ends with `awaiting_owner_response` and the answer is a new turn's input.
 - **`WakeGate`** (`src/gooko/wake-gate.ts`): five questions, always in this order: `archived`, `awaiting`, `running`,
   `no_slot`, `transient_busy`. Only the last one carries a retry delay (`busyRetryMs`, default 500 ms, floor 50 ms).
@@ -77,7 +77,7 @@ and teardown code in `src/gooko.ts`.
 - **I11a An answer to a turn that rests is its call's result, once.** The agent says which call it rests on
   (`restsOn` in `get_state`); only an `answer` to that card goes on with it. The tool then asks for
   its answer again and gets it from the record of the command that holds the claim, or that closed the card
-  (`askedAgain`), so the claim is held until `take_up` has answered. Any other input ends the call first with the result
+  (`askedAgain`), so the claim is held until the agent has said what became of the prompt (`resumed`). Any other input ends the call first with the result
   it was given when it was parked. A Stop on a turn that rests cancels the card and starts nothing. The run that
   goes on dates from when the card opened, since the apps take off the time waited (`goesOnFrom`: a wait over a day they
   hear nothing of, so then it dates from the answer). The answer has no disposition `started`, since no message of its own is stored.
@@ -126,7 +126,8 @@ and teardown code in `src/gooko.ts`.
   A message leaves that document in the same transaction that adds it to the conversation, so a crash finds it in
   exactly one of the two. Do not give it to Durable's own inbox: that hands messages over by itself after each answer,
   before a compaction, a changed system prompt or a waiting `/compact` had their turn. What an extension queues is not
-  stored: its source tells it again. A new server learns what waits from `get_state` (`adoptWaiting`).
+  stored: its source tells it again. A new server learns what waits from `get_state` (`adoptWaiting`), which is also
+  right where the `commands` row still has the text from before a change (`recordAsWaits`).
 
 ## Before you change it
 
