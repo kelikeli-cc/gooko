@@ -1,8 +1,10 @@
 // Unit and real-process tests for automatic orphan process reaping (src/reaper.ts).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { userInfo } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { conversationMark, gookoHome, instanceId } from "../src/home.ts";
+import { conversationMark, gookoHome, instanceId, isDefaultHome } from "../src/home.ts";
 import {
   defaultReaperPorts,
   gookoActivePgids,
@@ -34,6 +36,7 @@ function fakePorts(
   const ports: ReaperSystemPorts = {
     selfPid: 99999,
     selfPpid: 99998,
+    goesByPort: true,
     async listProcesses() {
       return procs;
     },
@@ -303,8 +306,12 @@ test("a dev server left on a session's port without its cookie is found by that 
     const port = await new Promise<number>((resolve) => child.stdout.once("data", (chunk) => resolve(Number(String(chunk).trim()))));
     // The ports beside this one may be another app's on the machine that runs the test: only the child is looked at.
     const real = defaultReaperPorts();
-    const ports = { ...real, listListening: async () => (await real.listListening()).filter((s) => s.pid === child.pid) };
-    const reaped = await reapConversationOrphans(HOME, `reaper-port-test-${process.pid}`, { port, graceMs: 1_500, ports });
+    const listListening = async () => (await real.listListening()).filter((s) => s.pid === child.pid);
+    const id = `reaper-port-test-${process.pid}`;
+    // Linux gives such a port out to any program, and shows whose a process is: nothing is stopped for its port there.
+    if (process.platform === "linux")
+      assert.deepEqual(await reapConversationOrphans(HOME, id, { port, graceMs: 1_500, ports: { ...real, listListening } }), []);
+    const reaped = await reapConversationOrphans(HOME, id, { port, graceMs: 1_500, ports: { ...real, listListening, goesByPort: true } });
     assert.ok(reaped.some((r) => r.pid === child.pid && r.ports.includes(port)));
     await ended;
   } finally {
@@ -323,6 +330,24 @@ test("Gooko's own process groups are left alone: Pi children, start.sh runners a
     jobs: { pgids: () => [303, 304] },
   });
   assert.deepEqual(pgids.sort(), [101, 202, 303, 304]);
+});
+
+test("a listener that the process list does not have is not stopped for its port", async () => {
+  // It started, or ended, between the two reads: its number says nothing of what it is now.
+  const { ports, signals } = fakePorts([], [{ pid: 601, port: 42200 }]);
+  assert.deepEqual(await reapConversationOrphans(HOME, "sess-1", { port: 42200, ports }), []);
+  assert.deepEqual(signals, []);
+});
+
+test("a server run with a HOME of its own is not taken for the installed one", () => {
+  const before = process.env.HOME;
+  try {
+    process.env.HOME = "/tmp/smoke";
+    assert.equal(isDefaultHome(gookoHome({})), false);
+  } finally {
+    process.env.HOME = before;
+  }
+  assert.equal(isDefaultHome(gookoHome({ GOOKO_HOME: `${join(userInfo().homedir, ".gooko")}/` })), true);
 });
 
 test("a second Gooko leaves the first one's processes alone, at its startup sweep and when it archives a conversation of the same name", async () => {

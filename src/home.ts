@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { loadSettings } from "./settings.ts";
 
 /**
@@ -22,7 +22,7 @@ export interface GookoHome {
 }
 
 export function gookoHome(env: NodeJS.ProcessEnv = process.env): GookoHome {
-  const root = env.GOOKO_HOME ?? join(homedir(), ".gooko");
+  const root = resolve(env.GOOKO_HOME ?? join(homedir(), ".gooko"));
   // The service gets server/gooko.env from launchd; a command typed in a terminal (`gooko update`) reads it here.
   const proxy = env.GOOKO_HTTP_PROXY?.trim() || envFileValue(join(root, "server", "gooko.env"), "GOOKO_HTTP_PROXY");
   return {
@@ -142,8 +142,11 @@ export function userEnv(): Record<string, string> {
   };
 }
 
-/** The home of the installed Gooko, not one made for a test, a demo or a second server. */
-export const isDefaultHome = (home: GookoHome): boolean => home.root === join(homedir(), ".gooko");
+/**
+ * The home of the installed Gooko, not one made for a test, a demo or a second server: in the account's own folder,
+ * which a run given a `HOME` of its own (a package's smoke test) does not have.
+ */
+export const isDefaultHome = (home: GookoHome): boolean => home.root === join(userInfo().homedir, ".gooko");
 
 /** Which Gooko started a process: two on one computer (a demo, a test run) must not take each other's for their own. */
 export const instanceId = (home: GookoHome): string => createHash("sha256").update(home.root).digest("hex").slice(0, 16);

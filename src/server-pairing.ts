@@ -11,6 +11,8 @@ import type { PairingResult, Store } from "./store.ts";
 /** Pairing attempts per remote address per window, whatever the codes. */
 const PAIR_ATTEMPTS = 10;
 const PAIR_WINDOW_MS = 10 * 60_000;
+/** Addresses counted at once, the oldest dropped: one machine has any number of IPv6 addresses to come from. */
+const PAIR_ADDRESSES = 1024;
 
 /** The connection a pairing message came over. */
 export interface PairingPeer {
@@ -53,6 +55,8 @@ export function pairingDesk(options: {
     }
     const entry = attempts.get(address);
     if (!entry || now - entry.since > PAIR_WINDOW_MS) {
+      attempts.delete(address);
+      if (attempts.size >= PAIR_ADDRESSES) attempts.delete(attempts.keys().next().value!);
       attempts.set(address, { count: 1, since: now });
       return true;
     }

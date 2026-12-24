@@ -359,6 +359,8 @@ export async function pair(target: unknown, deviceName: string): Promise<Pairing
   return pairOver(socket, [url, ...data.urls.filter((u) => u !== url)], data.fp, () => ({ t: "pair", code: data.code, name: deviceName }));
 }
 
+const CODE_REFUSALS: ReadonlySet<string> = new Set(["expired", "locked", "rate_limited"]);
+
 /**
  * Pairs with a short code (src/pairing-code.ts). No certificate is known yet, so the one shown goes into the exchange:
  * it is kept, and this device named, only after the server's proof that it knows the code and shows that certificate.
@@ -374,8 +376,8 @@ async function pairWithCode({ digits, url }: Readonly<Record<string, unknown>>, 
   return pairOver(socket, [url], fp, async () => {
     const exchange = pairAsDevice(digits, fp);
     const share = await request(socket, exchange.first, (m) => m.t === "pair_share" || isPairReply(m));
-    // Said by nobody known yet, and shown to the person: a word, not a text of its own.
-    if (share.t === "pair_failed") throw new Error(`pairing failed: ${/^\w{1,20}$/.test(share.reason) ? share.reason : "unknown"}`);
+    // Said by nobody known yet, and shown to the person: only what a server refuses a short code with.
+    if (share.t === "pair_failed") throw new Error(`pairing failed: ${CODE_REFUSALS.has(share.reason) ? share.reason : "unknown"}`);
     // Nothing else counts before the proof, a `paired` least of all: it would pin whoever answered.
     const proof = share.t === "pair_share" ? exchange.prove(share) : undefined;
     if (!proof) throw new Error("pairing failed: unknown");

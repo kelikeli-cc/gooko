@@ -112,6 +112,8 @@ test("an export holds the person's own things, and nothing of anyone else or tha
   write(join(personPiDir(home, TEST_USER), "auth.json"), secret);
   symlinkSync(join(personPiDir(home, TEST_USER), "auth.json"), join(own, "memory", "link.md"));
   write(join(personGookoDir(home, member.id), "memory", "people.md"), "Bob's own memory");
+  // A folder that is itself a link, to where another person's things are.
+  symlinkSync(join(personGookoDir(home, member.id), "memory"), join(assistantDir(home, TEST_USER, assistant.id), "skills"));
 
   chat(assistantConversationId(TEST_USER, assistant.id), "assistant", "Rosa");
   chat("s-cart", "session", "Fix: the cart / checkout", TEST_USER, project);

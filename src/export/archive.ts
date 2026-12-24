@@ -3,7 +3,7 @@
 // are and remember. What gives access to something (saved secrets, sign-ins, device tokens, integrations, a project's
 // environment) is never read here: only what is named below goes in.
 import { constants } from "node:fs";
-import { type FileHandle, open, readdir } from "node:fs/promises";
+import { type FileHandle, lstat, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { assistantDir, assistantSlugFromId, listAssistants, sharedDir, userFile } from "../assistant.ts";
@@ -243,6 +243,8 @@ async function* assistantHome(dir: string, folder: string): AsyncGenerator<ZipFi
 
 /** The files in a folder, but nothing hidden (`.git`, `.env`) and nothing a link leads to. */
 async function* folderAt(dir: string, folder: string): AsyncGenerator<ZipFile, void, undefined> {
+  // `readdir` would follow the folder itself being a link.
+  if (!(await lstat(dir).catch(() => undefined))?.isDirectory()) return;
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (entry.name.startsWith(".")) continue;
