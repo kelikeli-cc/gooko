@@ -5,10 +5,10 @@
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
 import { Dot } from "@/components/ui/Dot";
+import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { turnHeadMarker } from "@/theme/markers.stylex";
 import { colors, radii } from "@/theme/tokens.stylex";
 import type { PendingNoteSummary, ProjectedNotesHeadline } from "../../../../../src/protocol.ts";
-import { Fold, FoldChevron } from "../../components/ui/Fold.tsx";
 import { useT } from "../../i18n.ts";
 import { conversationStyles } from "./conversation.styles.ts";
 import { usePersistedOpen } from "./expandState.tsx";

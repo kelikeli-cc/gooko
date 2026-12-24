@@ -3,6 +3,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { FoldChevron } from "@/components/ui/Fold";
 import { IconButton } from "@/components/ui/IconButton";
 import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -12,7 +13,6 @@ import { colors, typography } from "@/theme/tokens.stylex";
 import { SettingsSectionHeader } from "@/views/settings/SettingsHeader";
 import { settingsStyles } from "@/views/settings/settings.styles";
 import type { ProjectDetail } from "../../client.ts";
-import { FoldChevron } from "../../components/ui/Fold.tsx";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { projectSettingsStyles } from "./project-settings.styles.ts";

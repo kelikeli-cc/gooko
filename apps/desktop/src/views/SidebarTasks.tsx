@@ -4,6 +4,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useRef, useState } from "react";
 import { WithDot } from "@/components/ui/Dot";
+import { FoldChevron } from "@/components/ui/Fold";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
@@ -24,7 +25,6 @@ import type { TaskInfo } from "../../../../src/protocol.ts";
 import type { AssistantInfo, ConversationInfo, ProjectInfo } from "../client.ts";
 import { modalIsOpen } from "../components/focusTrap.ts";
 import { PrMark } from "../components/PrMark.tsx";
-import { FoldChevron } from "../components/ui/Fold.tsx";
 import { draftStore } from "../drafts.ts";
 import { prStateKey } from "../format.ts";
 import { useT } from "../i18n.ts";

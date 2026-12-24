@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
+import { FoldChevron } from "@/components/ui/Fold";
 import { Tick } from "@/components/ui/floating";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
@@ -17,7 +18,6 @@ import { useT } from "../i18n.ts";
 import { pairingErrorMessage, shortFingerprint } from "../pairing.ts";
 import { findNewlyPairedDeviceId } from "../views/settings/pairDeviceDiff.ts";
 import { QrCode } from "./QrCode.tsx";
-import { FoldChevron } from "./ui/Fold.tsx";
 
 interface PairingOffer {
   readonly link: string;

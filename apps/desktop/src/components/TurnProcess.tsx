@@ -4,6 +4,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { createContext, Fragment, memo, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { turnHeadMarker } from "@/theme/markers.stylex";
 import type { RunningToolActivity } from "../../../../src/shared/tool-step.ts";
 import type { GookoClient } from "../client.ts";
@@ -21,7 +22,6 @@ import { CopyButton } from "./CopyButton.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { labelText, listedTarget, type StepNames, stepText } from "./stepWords.ts";
 import { turnProcessStyles as styles } from "./turnProcess.styles.ts";
-import { Fold, FoldChevron } from "./ui/Fold.tsx";
 
 /** Gooko's working mark: a 3×3 grid that breathes corner to corner. */
 const PIXEL_DELAYS = [0, 120, 240, 120, 240, 360, 240, 360, 480];

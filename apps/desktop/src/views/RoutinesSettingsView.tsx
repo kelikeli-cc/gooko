@@ -6,12 +6,12 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { FoldChevron } from "@/components/ui/Fold";
 import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
 import { IconClock, IconPlusLarge } from "@/icons/central";
 import type { AssistantInfo, GookoClient, ProjectInfo, ScheduleInfo, ScheduleRunInfo } from "../client.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
-import { FoldChevron } from "../components/ui/Fold.tsx";
 import { Icon } from "../icon.tsx";
 import type { ModelChoices } from "../models.ts";
 import { RoutineDetail, runOutcome } from "./routines/RoutineDetail.tsx";

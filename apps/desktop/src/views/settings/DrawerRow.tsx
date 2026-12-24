@@ -3,9 +3,9 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useId, useState } from "react";
+import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { rowHoverMarker } from "@/theme/markers.stylex";
 import { colors } from "@/theme/tokens.stylex";
-import { Fold, FoldChevron } from "../../components/ui/Fold.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 
 interface DrawerRowProps {

@@ -4,8 +4,8 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { FoldChevron } from "@/components/ui/Fold";
 import { MentionText } from "../../components/MentionChip.tsx";
-import { FoldChevron } from "../../components/ui/Fold.tsx";
 import { useT } from "../../i18n.ts";
 import { mightNeedUserMessageCollapse, shouldCollapseUserMessageHeight } from "../../turnFolding.ts";
 import { conversationStyles as styles } from "./conversation.styles.ts";

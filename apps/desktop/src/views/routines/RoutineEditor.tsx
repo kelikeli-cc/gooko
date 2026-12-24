@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { DateField } from "@/components/ui/DateField";
 import { Dialog } from "@/components/ui/Dialog";
+import { FoldChevron } from "@/components/ui/Fold";
 import { DropdownMenu } from "@/components/ui/Menu";
 import { NumberInput } from "@/components/ui/NumberInput";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -18,7 +19,6 @@ import type { AssistantInfo, GookoClient, ProjectInfo, ScheduleDelivery, Schedul
 import { ClockField } from "../../components/ClockField.tsx";
 import { CodeEditor } from "../../components/CodeEditor.tsx";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
-import { FoldChevron } from "../../components/ui/Fold.tsx";
 import { dayOf } from "../../days.ts";
 import { Icon } from "../../icon.tsx";
 import type { ModelChoices } from "../../models.ts";

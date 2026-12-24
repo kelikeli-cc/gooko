@@ -2,8 +2,8 @@
 
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
+import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { Spinner } from "@/components/ui/Spinner";
-import { Fold, FoldChevron } from "../../components/ui/Fold.tsx";
 import { useT } from "../../i18n.ts";
 import { styles as onboarding } from "../Onboarding.styles.ts";
 import { shellStyles } from "../onboarding/OnboardingShell.styles.ts";

@@ -10,13 +10,13 @@ import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dot } from "@/components/ui/Dot";
+import { FoldChevron } from "@/components/ui/Fold";
 import { turnHeadMarker } from "@/theme/markers.stylex";
 import { colors, typography } from "@/theme/tokens.stylex";
 import type { ModelErrorKind } from "../../../../src/protocol.ts";
 import { useT } from "../i18n.ts";
 import type { TurnStop } from "../turnFolding.ts";
 import { modelErrorSettingsSection } from "../views/settings/settingsRules.ts";
-import { FoldChevron } from "./ui/Fold.tsx";
 
 const ERROR_I18N_KEY: Record<ModelErrorKind, "quota" | "tooLong" | "rateLimit" | "overloaded" | "auth" | "timeout" | "network" | "server" | "rejected"> = {
   quota: "quota",

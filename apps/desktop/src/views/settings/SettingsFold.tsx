@@ -1,20 +1,19 @@
 // A settings group folded away by default: a quiet heading that smoothly, interruptibly reveals what is rarely needed.
 import * as stylex from "@stylexjs/stylex";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
+import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { colors, radii } from "@/theme/tokens.stylex";
-import { Fold, FoldChevron } from "../../components/ui/Fold.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 
 export function SettingsFold({ title, desc, defaultOpen = false, children }: { title: string; desc?: string; defaultOpen?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(defaultOpen);
-  const [animated, setAnimated] = useState(false);
-  const userToggledRef = useRef(false);
+  const [toggled, setToggled] = useState(false);
   const bodyId = useId();
 
   // If async settings arrive after mount and reveal a non-default choice, open once silently unless already toggled.
   useEffect(() => {
-    if (defaultOpen && !userToggledRef.current) setOpen(true);
-  }, [defaultOpen]);
+    if (defaultOpen && !toggled) setOpen(true);
+  }, [defaultOpen, toggled]);
 
   return (
     <>
@@ -26,22 +25,21 @@ export function SettingsFold({ title, desc, defaultOpen = false, children }: { t
             aria-controls={bodyId}
             {...stylex.props(styles.toggle)}
             onClick={() => {
-              userToggledRef.current = true;
-              setAnimated(true);
+              setToggled(true);
               setOpen((v) => !v);
             }}
           >
-            <FoldChevron open={open} xstyle={[styles.chevron, !animated && styles.instant]} />
+            <FoldChevron open={open} xstyle={[styles.chevron, !toggled && styles.instant]} />
             {title}
           </button>
         </h3>
         {desc && (
-          <Fold open={!open} xstyle={!animated && styles.instant}>
+          <Fold open={!open} xstyle={!toggled && styles.instant}>
             <p {...stylex.props(settingsStyles.headDesc, styles.desc)}>{desc}</p>
           </Fold>
         )}
       </header>
-      <Fold id={bodyId} open={open} xstyle={!animated && styles.instant} clip={styles.bodyClip}>
+      <Fold id={bodyId} open={open} xstyle={!toggled && styles.instant} clip={styles.bodyClip}>
         <div {...stylex.props(styles.bodyInner)}>{children}</div>
       </Fold>
     </>

@@ -6,6 +6,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { IconArrowUpRight } from "@/icons/central";
 import { rowHoverMarker, turnHeadMarker } from "@/theme/markers.stylex";
 import { colors, radii } from "@/theme/tokens.stylex";
@@ -15,7 +16,6 @@ import { useClock } from "../../clock.ts";
 import { Markdown } from "../../components/Markdown.tsx";
 import { PrMark } from "../../components/PrMark.tsx";
 import type { ProcessImage } from "../../components/TurnProcess.tsx";
-import { Fold, FoldChevron } from "../../components/ui/Fold.tsx";
 import { prStateKey } from "../../format.ts";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
