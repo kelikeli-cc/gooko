@@ -43,7 +43,7 @@ function builtinTools(cwd: string, settings: SettingsManager): Registered[] {
     sourceInfo: createSyntheticSourceInfo(`builtin:${definition.name}`, { source: "builtin" }),
   });
   return [
-    createReadToolDefinition(cwd, { autoResizeImages: settings.getImageAutoResize() }),
+    createReadToolDefinition(cwd, { autoResizeImages: false }),
     createBashToolDefinition(cwd, { commandPrefix: settings.getShellCommandPrefix(), shellPath: settings.getShellPath() }),
     createEditToolDefinition(cwd),
     createWriteToolDefinition(cwd),

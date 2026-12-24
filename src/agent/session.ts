@@ -1,9 +1,9 @@
 // One conversation of an agent: pi-durable keeps it and makes its requests; this drives it. A run starts with a message
 // and ends when nothing is left to answer, so it can hold several of Durable's: a queued message, a second try after
-// the context overflowed, or an extension's objection each go on in the same run. The rules are those of Pi's
-// AgentSession (MIT), which Gooko's extensions and the server were written against.
+// the context overflowed, or an extension's objection each go on in the same run. Durable itself asks again after an
+// answer that failed. The rules are those of Pi's AgentSession (MIT), which Gooko's extensions and the server were
+// written against.
 
-import { setTimeout as delay } from "node:timers/promises";
 import {
   type AssistantMessage,
   clampThinkingLevel,
@@ -37,7 +37,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { compactCommand } from "../shared/compact-command.ts";
-import { Answers, failedAnswer, unansweredBecause } from "./answers.ts";
+import { Answers, failedAnswer, outcomeOf, unansweredBecause } from "./answers.ts";
 import { bindExtensions } from "./bind-extensions.ts";
 import type { AgentEvent, AnswerOf, Disposition, QueueChange, QueuedId, QueueMode } from "./channel.ts";
 import { Compactor } from "./compactor.ts";
@@ -125,7 +125,7 @@ export class Session {
     const core = new Core(root, transcript, options);
     this.#core = core;
     this.#queue = new MessageQueue((waiting) => core.emit({ type: "queue_update", waiting }));
-    this.#compactor = new Compactor(core, { omitAnswer: (answer) => this.#omitAnswer(answer), ended: () => this.#becameIdle() });
+    this.#compactor = new Compactor(core, () => this.#becameIdle());
     this.#answers = new Answers(core, {
       signal: () => this.#run?.stop.signal,
       turn: () => this.#turn,
@@ -133,7 +133,7 @@ export class Session {
       systemPrompt: () => this.#instructions.replacement,
       finished: (answer) => this.#gotAnswer(answer),
     });
-    this.#retries = new Retries(core);
+    this.#retries = new Retries(core, { waitAsked: () => this.#answers.waitAsked, failed: () => this.#failed(), again: () => this.#again() });
     core.runner = bindExtensions(core, options.cwd, {
       loadout: () => this.#loadout,
       setModel: (model) => this.setModel(model),
@@ -162,7 +162,7 @@ export class Session {
         await core.tell((runner) => runner.emit(step as Parameters<ExtensionRunner["emit"]>[0]));
         core.emit(step as AgentEvent);
       },
-      fit: (content) => fitResult(content, this.#imageOptions()),
+      fit: (content) => fitResult(content, core),
     });
     this.#instructions = new Instructions(core, options.cwd, this.#loadout, (sections) => this.#install(sections));
     this.#instructions.prepare();
@@ -177,7 +177,7 @@ export class Session {
       {
         models: withStream(options.services.modelRuntime, (...request) => session!.#answers.stream(...request)),
         registry,
-        settings: HARNESS,
+        settings: () => (session ? { ...HARNESS, retry: session.#retries.policy } : HARNESS),
         onReport: ({ error }) => options.onProblem(error),
       },
       ctx,
@@ -201,6 +201,8 @@ export class Session {
             options.onBroken(error);
           }
         }
+        // After all the entries: what is told of a failed answer reads it.
+        if (session?.isStreaming) session.#retries.saw(changes);
       },
       end: (end) => {
         if (session?.isClosing !== true) options.onBroken(end.kind === "failed" ? end.error : end.kind);
@@ -295,11 +297,6 @@ export class Session {
     runner.reportUnhandledMcpServers();
   }
 
-  #imageOptions() {
-    const limits = this.#core.model?.inputLimits?.images?.resize;
-    return { resize: this.#core.settings.getImageAutoResize(), ...(limits ? { limits } : {}) };
-  }
-
   #install(sections: Readonly<Record<string, string>>): void {
     this.#registry.install(
       defineExtension({
@@ -307,7 +304,7 @@ export class Session {
         tools: this.#loadout.active.map((tool) => this.#calls.registration(tool)),
         sections: Object.entries(sections).map(([key, text]) => section(key, () => text, { tag: false })),
         hooks: [
-          hook(GenerationTask, { afterTools: () => this.#turnEnded() }),
+          hook(GenerationTask, { afterTools: () => this.#turnEnded(), beforeRequest: () => this.#retries.beforeRequest() }),
           hook(ToolTask, { afterTool: (call, result) => this.#calls.explain(call, result, !this.#run) }),
         ],
       }),
@@ -443,7 +440,7 @@ export class Session {
     if (!item) return undefined;
     this.#queue.take(item);
     if ("custom" in item) return customInput(item.custom);
-    return { content: item.images ? await fitPrompt(item.text, item.images, this.#imageOptions()) : [{ type: "text", text: item.text }] };
+    return { content: await fitPrompt(item.text, item.images ?? [], this.#core) };
   }
 
   async #start(trigger: Trigger, onStarted?: () => void): Promise<void> {
@@ -546,9 +543,7 @@ export class Session {
     const { messages, systemPromptOptions } = await this.#core.tell((runner) => runner.emitBeforeAgentStart(trigger, base));
     this.#instructions.begin(systemPromptOptions, base);
     const input =
-      trigger.messageType === "custom"
-        ? customInput(trigger.message)
-        : { content: await fitPrompt(trigger.prompt, trigger.images ?? [], this.#imageOptions()) };
+      trigger.messageType === "custom" ? customInput(trigger.message) : { content: await fitPrompt(trigger.prompt, trigger.images ?? [], this.#core) };
     const notes = [
       ...this.#forNextTurn.splice(0),
       ...messages.map((message): CustomMessage => ({ ...message, role: "custom", content: message.content ?? [], timestamp: Date.now() })),
@@ -579,6 +574,7 @@ export class Session {
       over = end;
     }
     run.busy = false;
+    await this.#retries.told();
     await this.#core.told;
     if (this.#stopped) await this.#endWithout("Request was aborted", true);
     else if (!this.#answered && over?.status === "unanswered") await this.#endWithout(unansweredBecause(over), false);
@@ -642,31 +638,37 @@ export class Session {
       if (queued) return queued;
       if (goOn) return "continue";
     }
-    const retry = answer && this.#retries.may(answer, this.#answers.waitAsked);
-    this.#ended(retry === true);
-    const next = (retry && (await this.#waitToRetry(answer))) || (await this.#afterFailure(answer));
+    this.#ended(false);
+    if (answer?.stopReason === "error") this.#retries.gaveUp(answer.errorMessage);
+    const compacted = answer && (await this.#compactor.check(answer, true));
+    const next = compacted ? "continue" : ((await this.#dequeue(["steer", "followUp"])) ?? (await this.#beforeSettling()));
     if (!next || (next === "continue" && this.#stopped)) return undefined;
     await this.#began();
     // What came meanwhile and may not wait goes with the request.
     return next === "continue" ? ((await this.#dequeue(["steer"])) ?? next) : next;
   }
 
-  async #afterFailure(answer: AssistantMessage | undefined): Promise<Start | undefined> {
-    if (answer?.stopReason === "error") this.#retries.gaveUp(answer.errorMessage);
-    if (answer && (await this.#compactor.check(answer, true))) return "continue";
-    return (await this.#dequeue(["steer", "followUp"])) ?? (await this.#beforeSettling());
+  /** An answer failed, and Durable waits to ask for it again. */
+  async #failed(): Promise<void> {
+    const answer = this.#answered!;
+    await this.#turnOver();
+    this.#writeNotes();
+    await this.#core.written;
+    this.#ended(true);
+    this.#core.omit(answer);
   }
 
-  async #waitToRetry(answer: AssistantMessage): Promise<Start | undefined> {
-    const delayMs = this.#retries.next(answer, this.#answers.waitAsked);
-    this.#omitAnswer(answer);
-    await delay(delayMs, undefined, { signal: this.#run!.stop.signal }).catch(() => undefined);
-    return this.#stopped ? undefined : "continue";
-  }
-
-  /** The model does not read its failed answer again, nor what was said to the calls in it. */
-  #omitAnswer(answer: AssistantMessage): void {
-    for (const { id } of this.transcript.withResults(answer)) this.#core.write({ type: "context_edit", targetId: id, replacement: null });
+  /**
+   * That wait is over. What came meanwhile and may not wait goes with the request, whose model and tools Durable has
+   * settled by now: an extension that changes them here does so for the one after.
+   */
+  async #again(): Promise<void> {
+    if (this.#stopped) return;
+    this.#answered = undefined;
+    await this.#began();
+    const steer = await this.#dequeue(["steer"]);
+    if (steer) await this.#core.append(inputDraft(steer));
+    await this.#core.written;
   }
 
   /** The last word before the run ends: an extension may still object. */
@@ -794,6 +796,3 @@ export class Session {
     await this.#harness.close(ctx);
   }
 }
-
-const outcomeOf = (answer: AssistantMessage | undefined) =>
-  answer?.stopReason === "error" || answer?.stopReason === "aborted" ? answer.stopReason : "completed";

@@ -14,6 +14,9 @@ const COMPACTS = { compaction: { enabled: true, reserveTokens: 16_000, keepRecen
 const FULL = 90_000;
 const bash = (command: string) => ({ id: command, name: "bash", arguments: { command } });
 
+const RETRIES = (baseDelayMs: number) => ({ retry: { enabled: true, maxRetries: 2, baseDelayMs } });
+const BUSY = { error: "529 overloaded" };
+
 /** A picture that takes a moment to be made smaller. */
 function largePicture(width = 3000, height = 2000) {
   const chunk = (type: string, data: Buffer) => {
@@ -222,6 +225,54 @@ test("a cut-off answer whose recovery was stopped leaves no result without its c
   const calls = last.flatMap((message) => (message.role === "assistant" ? message.content.flatMap((part) => (part.type === "toolCall" ? [part.id] : [])) : []));
   const results = last.flatMap((message) => (message.role === "toolResult" ? [message.toolCallId] : []));
   assert.deepEqual(results, calls);
+});
+
+test("an answer that failed is asked for again once the extensions are done with the failure", async () => {
+  const heard: string[] = [];
+  const lab = await agentLab({
+    settings: RETRIES(1),
+    replies: [BUSY, { text: "at last" }],
+    extension: (pi) => {
+      // Longer than the wait before the next try.
+      pi.on("turn_end", async ({ outcome }) => {
+        await sleep(50);
+        heard.push(`turn ${outcome}`);
+        return { entries: outcome === "error" ? [{ type: "custom_message", customType: "note", content: "said of the failure", display: false }] : [] };
+      });
+      pi.on("agent_start", () => void heard.push("start"));
+      pi.on("agent_end", () => void heard.push("end"));
+    },
+  });
+  await lab.send("hello").over;
+  assert.deepEqual(heard, ["start", "turn error", "end", "start", "turn completed", "end"]);
+  assert.match(JSON.stringify(lab.requests[1]), /said of the failure/, "what an extension adds goes with the next try");
+  assert.ok(!lab.requests[1]!.some(({ role }) => role === "assistant"), "the model does not read its failed answer");
+});
+
+test("an agent that died while it waited to ask again does not ask when it is started", async () => {
+  const lab = await agentLab({ settings: RETRIES(200), replies: [BUSY] });
+  const { over } = lab.send("hello");
+  await until(() => lab.events.some(({ type }) => type === "auto_retry_start"));
+  await sleep(20);
+  const next = await agentLab({ settings: RETRIES(1), replies: [], after: lab });
+  await over;
+  await sleep(300);
+  assert.equal(next.requests.length, 0, "nobody is there who would see the answer");
+  await next.send("still there?").over;
+  assert.deepEqual(next.said(), ["user: hello", "assistant: 529 overloaded", "user: still there?", "assistant: ok"]);
+});
+
+test("a Stop during the wait before the next try ends it, and leaves nothing of it for the next message", async () => {
+  const lab = await agentLab({ settings: RETRIES(60_000), replies: [BUSY] });
+  const { over } = lab.send("hello");
+  await until(() => lab.events.some(({ type }) => type === "auto_retry_start"));
+  await Promise.all([lab.session.stop(), over]);
+  assert.equal(lab.requests.length, 1);
+  assert.deepEqual(lab.events.at(-1), { type: "agent_settled", aborted: true });
+  lab.events.length = 0;
+  await lab.send("and now?").over;
+  assert.deepEqual(lab.said(), ["user: hello", "assistant: 529 overloaded", "user: and now?", "assistant: ok"]);
+  assert.equal(lab.events.filter(({ type }) => type === "agent_start").length, 1);
 });
 
 test("a turn whose model is gone ends with a reason", async () => {

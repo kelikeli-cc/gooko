@@ -17,4 +17,19 @@ export const accepted: readonly Accepted[] = [
     difference: /"state \{\\"running\\":false.*→ "live \{\\"type\\":\\"agent_settled/,
     why: "Stop ends the check at once. The Pi child went on waiting for its answer, until the server killed it.",
   },
+  {
+    scenario: /^files\/pictures-that-are-(too-big|none)$/,
+    difference: /content\[0\].*\[Image(: original| omitted).* → .*\[Image note: /s,
+    why: "pi-durable makes pictures fit now, and says what it did in its own words; one only made lighter is no longer called resized by 1.00.",
+  },
+  {
+    scenario: /^files\/pictures-a-tool-reads$/,
+    difference: /poster\.png.*\[Image: original.* → .*poster\.png|\(nothing\) → .*\[Image note: |file\.size: /s,
+    why: "A picture `read` gives is made to fit where every tool's is, by pi-durable, so what was done is said at the end of the result.",
+  },
+  {
+    scenario: /^files\/pictures-that-are-too-big$/,
+    difference: /as the model got them.*"image\/jpeg 44x2000" → "image\/png 44x2000"/,
+    why: "pi-durable keeps a PNG a PNG while it fits, where Pi took the smaller of PNG and JPEG.",
+  },
 ];

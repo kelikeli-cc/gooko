@@ -24,16 +24,13 @@ const FAILED: Record<Reason, string> = {
 
 export class Compactor {
   readonly #core: Core;
-  /** The model does not read its failed answer again. */
-  readonly #omitAnswer: (answer: AssistantMessage) => void;
   readonly #ended: () => void;
   #running: AbortController | undefined;
   #overflowed = false;
 
-  constructor(core: Core, on: { readonly omitAnswer: (answer: AssistantMessage) => void; readonly ended: () => void }) {
+  constructor(core: Core, ended: () => void) {
     this.#core = core;
-    this.#omitAnswer = on.omitAnswer;
-    this.#ended = on.ended;
+    this.#ended = ended;
   }
 
   get running(): boolean {
@@ -128,7 +125,7 @@ export class Compactor {
       return false;
     }
     this.#overflowed = true;
-    this.#omitAnswer(answer);
+    this.#core.omit(answer);
     await this.#core.written;
     return this.#now("overflow", true);
   }
