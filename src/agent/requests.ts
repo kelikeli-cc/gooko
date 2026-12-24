@@ -30,7 +30,7 @@ export function requestOptions(settings: SettingsManager, options: SimpleStreamO
 }
 
 /** How long the provider asks to wait before the next try, from the headers of a failed response (lower-case names). */
-export function waitAsked(headers: Readonly<Record<string, string>>, now = Date.now()): number | undefined {
+export function readRetryAfter(headers: Readonly<Record<string, string>>, now = Date.now()): number | undefined {
   const ms = Number.parseFloat(headers["retry-after-ms"] ?? "");
   if (Number.isFinite(ms)) return Math.max(0, ms);
   const after = headers["retry-after"] ?? "";

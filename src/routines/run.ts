@@ -8,7 +8,7 @@ import { type ClientLanguage, clientError, localizer, pick } from "../client-err
 import type { ComputerController } from "../computer-control.ts";
 import type { ConversationHost } from "../conversations.ts";
 import { type ActiveRoutineRun, clip, lastAssistantFromEntries } from "../gooko/helpers.ts";
-import { conversationEnv, type GookoHome, piEnv } from "../home.ts";
+import { conversationEnv, type GookoHome, proxyFor } from "../home.ts";
 import type { LeaseManager } from "../lease.ts";
 import { mainOf, personDataDir, personGookoDir } from "../people.ts";
 import { type Project, toolPath } from "../projects.ts";
@@ -157,17 +157,13 @@ export async function routinePrecheckEnv(
   const specialist = schedule.assistant ? readAssistant(ctx.home, schedule.userId, schedule.assistant) : undefined;
   const cwd = project?.repo ?? (specialist ? assistantDir(ctx.home, schedule.userId, specialist.id) : personGookoDir(ctx.home, schedule.userId));
   const secrets = schedule.secrets?.length ? ctx.secretsFor(schedule.userId).readPermanent(schedule.secrets) : [];
-  const basePiEnv = piEnv(ctx.home);
-  const hasProxy = Boolean(basePiEnv.HTTPS_PROXY || basePiEnv.HTTP_PROXY || basePiEnv.https_proxy || basePiEnv.http_proxy);
   const pathWithTools = withAutomation(await toolPath(cwd));
   const dir = routineDir(ctx.home, schedule);
   return {
     cwd,
     env: {
-      ...conversationEnv(ctx.home),
-      ...project?.env,
-      ...basePiEnv,
-      ...(hasProxy ? { NODE_USE_ENV_PROXY: "1" } : {}),
+      ...conversationEnv(ctx.home, project?.env),
+      ...(proxyFor(ctx.home).url ? { NODE_USE_ENV_PROXY: "1" } : {}),
       ...Object.fromEntries(secrets.map((secret) => [secret.name, secret.value])),
       GOOKO_HOME: ctx.home.root,
       GOOKO_ROUTINE_ID: schedule.id,

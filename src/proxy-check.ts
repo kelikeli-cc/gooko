@@ -46,11 +46,11 @@ export async function checkProxy(
       const how = proxy && !through ? { direct: true as const } : {};
       try {
         // The proxy goes in curl's environment, not its arguments: a password in it would show in `ps`.
-        const env = !proxy
-          ? withoutProxy()
-          : through
-            ? { ...process.env, https_proxy: through, HTTPS_PROXY: through, ALL_PROXY: "", all_proxy: "" }
-            : process.env;
+        const env = through
+          ? { ...process.env, https_proxy: through, HTTPS_PROXY: through, ALL_PROXY: "", all_proxy: "" }
+          : proxy
+            ? process.env
+            : withoutProxy();
         const { stdout } = await curl(["-sS", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", String(timeoutSeconds), url], env);
         const status = Number(stdout.trim());
         return { name, url, ok: status > 0, ...(status > 0 ? { status } : { error: "no answer" }), ms: Date.now() - started, ...how };

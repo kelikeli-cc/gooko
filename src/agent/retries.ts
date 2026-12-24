@@ -5,35 +5,33 @@ import type { Core } from "./core.ts";
 
 export class Retries {
   readonly #core: Core;
-  /** The wait the provider asked for when it refused the last request. */
-  readonly #waitAsked: () => number | undefined;
   /** Those since the last answer that came through. */
   #made = 0;
 
-  constructor(core: Core, waitAsked: () => number | undefined) {
+  constructor(core: Core) {
     this.#core = core;
-    this.#waitAsked = waitAsked;
   }
 
   reset(): void {
     this.#made = 0;
   }
 
-  may(answer: AssistantMessage): boolean {
+  /** `waitAsked`: how long the provider asks to wait, when it said so. */
+  may(answer: AssistantMessage, waitAsked = 0): boolean {
     const policy = this.#core.settings.getRetrySettings();
     if (answer.stopReason !== "error" || !policy.enabled || this.#made >= policy.maxRetries) return false;
     // A limit that lasts for longer than anyone would watch: trying sooner only fails again. 0 is no longest wait.
     const longest = this.#core.settings.getProviderRetrySettings().maxRetryDelayMs;
-    if (longest > 0 && (this.#waitAsked() ?? 0) > longest) return false;
+    if (longest > 0 && waitAsked > longest) return false;
     return !isContextOverflow(answer) && isRetryableAssistantError(answer);
   }
 
   /** Counts one more; how long to wait before it. */
-  next({ errorMessage }: AssistantMessage): number {
+  next({ errorMessage }: AssistantMessage, waitAsked = 0): number {
     const policy = this.#core.settings.getRetrySettings();
     this.#made += 1;
     const attempt = this.#made;
-    const delayMs = Math.max(retryDelayMs(policy, attempt), this.#waitAsked() ?? 0);
+    const delayMs = Math.max(retryDelayMs(policy, attempt), waitAsked);
     this.#core.emit({ type: "auto_retry_start", attempt, maxAttempts: policy.maxRetries, delayMs, errorMessage: errorMessage || "Unknown error" });
     return delayMs;
   }

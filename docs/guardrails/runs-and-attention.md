@@ -81,7 +81,7 @@ and teardown code in `src/gooko.ts`.
   without such a turn while the conversation is idle (the person stops it in the app) must report and release
   `followUp` itself (`stopJobFor` in `src/gooko/settled.ts`).
 - **I14 A command's end is told once, in the turn if one runs.** While a turn runs, `jobs_ended` (asked at the end of
-  every tool call but a `wrap_up` that ends the turn, whose result nobody reads: `extensions/job-tools.ts`) claims what
+  every tool call but one that ends the turn, whose result nobody reads: `extensions/job-tools.ts`) claims what
   ended for that call (`claimedCall`); it counts as told only once a reply that neither failed nor was stopped is stored
   after that call's result (`replyStored`). Stored alone is not read: Stop stores the results it cut off. A result no
   reply followed gives it back (`releaseCalls`, on `settled`, `exit` and `retired`), but not on the `settled` of an older

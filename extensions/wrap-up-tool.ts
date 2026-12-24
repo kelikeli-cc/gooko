@@ -3,7 +3,7 @@
 // It asks the server nothing: the call's arguments, stored with the message, are the data (src/shared/wrap-up.ts reads
 // them back). The check is the server's own, so a call the bridge lets through is one the server shows.
 
-import { defineTool, type ExtensionContext, type ToolResultEvent } from "@earendil-works/pi-coding-agent";
+import { defineTool, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { WRAP_UP_MAX_COLUMNS, WRAP_UP_TOOL, wrapUpCheck } from "../src/shared/wrap-up.ts";
 import type { JsonWrap } from "./host.ts";
@@ -28,12 +28,6 @@ function runningMessage(ctx: ExtensionContext): unknown {
 const CLOSING_NEXT =
   "Shown under your closing message. Write that message now: your answer to your person, in full, as the last thing you say this turn, with no tool call after it. " +
   "Text you wrote before a tool call may have reached them only as a short summary, so do not point back to it ('see above'); say again what they need. Do not repeat the to-do or the buttons.";
-
-/** True for a result that ends the turn: no request of the model follows it, so nobody reads what is added to it. */
-export function closedTurn({ toolName, details }: Pick<ToolResultEvent, "toolName" | "details">): boolean {
-  const said = details as { ok?: boolean; next?: string } | undefined;
-  return toolName === WRAP_UP_TOOL && said?.ok === true && said.next === undefined;
-}
 
 export function createWrapUpTool(json: JsonWrap) {
   return defineTool({

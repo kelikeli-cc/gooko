@@ -84,23 +84,19 @@ const inside = (roots: readonly string[], path: string) => {
 
 /** The skills `on` lets through, the folders in `dirs` read again, by where they came from. */
 function readAgain(loaded: readonly Skill[], dirs: SkillDirs, on: (skill: Skill) => boolean) {
-  const managed = [dirs.project, dirs.own, dirs.shared, dirs.builtin].filter((dir): dir is string => Boolean(dir)).map(safeReal);
-  const freshByName = new Map<string, Skill>();
-  for (const [dir, source] of [
-    [dirs.project, "project"],
-    [dirs.own, "assistant"],
-    [dirs.shared, "shared"],
-    [dirs.builtin, "builtin"],
-  ] as const) {
-    if (!dir || !existsSync(dir)) continue;
-    const found = loadSkillsFromDir({ dir, source }).skills.filter(on);
-    for (const skill of found.sort((a, b) => a.name.localeCompare(b.name))) if (!freshByName.has(skill.name)) freshByName.set(skill.name, skill);
-  }
+  const folders = [
+    { dir: dirs.project, source: "project" },
+    { dir: dirs.own, source: "assistant" },
+    { dir: dirs.shared, source: "shared" },
+    { dir: dirs.builtin, source: "builtin" },
+  ].filter((folder): folder is { dir: string; source: string } => Boolean(folder.dir));
+  const managed = folders.map(({ dir }) => safeReal(dir));
+  const found = folders.filter(({ dir }) => existsSync(dir)).flatMap((folder) => loadSkillsFromDir(folder).skills.sort((a, b) => a.name.localeCompare(b.name)));
   const others = loaded.filter((skill) => on(skill) && !inside(managed, skill.baseDir));
   const cwd = [safeReal(dirs.cwd)];
   return {
     repository: others.filter((skill) => inside(cwd, skill.baseDir)),
-    fresh: [...freshByName.values()],
+    fresh: firstOfName(found.filter(on)),
     rest: others.filter((skill) => !inside(cwd, skill.baseDir)),
   };
 }

@@ -104,7 +104,8 @@ export function hostProxy(home: GookoHome): string | undefined {
   return loadSettings(home).httpProxyScope === "all" ? proxyFor(home).url : undefined;
 }
 
-const PROXY_NAMES = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"].flatMap((name) => [name, name.toLowerCase()]);
+/** The variables that name a proxy, in both cases. */
+export const PROXY_NAMES = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"].flatMap((name) => [name, name.toLowerCase()]);
 
 /** The server's own environment without the proxy it names. */
 export const withoutProxy = (): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(process.env).filter(([name]) => !PROXY_NAMES.includes(name)));
@@ -120,20 +121,20 @@ const gookoEnv = (home: GookoHome): Record<string, string> => ({
 });
 
 /**
- * The environment for a Pi process (a conversation's child, the model sign-in worker) and what belongs to a
- * conversation (a routine's precheck, MCP sign-ins): whenever a proxy is set, it is here, whatever its scope, so a
- * model request never leaves any other way. The commands a conversation runs inherit it from Pi, as any child does.
+ * The environment for a Pi process (a conversation's child, the model sign-in worker): whenever a proxy is set, it is
+ * here, whatever its scope, so a model request never leaves any other way. The commands a conversation runs inherit it
+ * from Pi, as any child does.
  */
 export function piEnv(home: GookoHome): Record<string, string> {
   return { ...gookoEnv(home), ...proxyEnv(proxyFor(home).url) };
 }
 
 /**
- * The same for what the server runs beside a conversation, on top of its own environment. A proxy only that one names is
- * nobody's choice in Gooko, and the conversation does not use it either.
+ * The same for what the server runs beside a conversation (a routine's precheck, MCP sign-ins), on top of its own environment. A proxy only that one names is
+ * nobody's choice in Gooko, and the conversation does not use it either. `own` (a project's) does not win over Gooko's.
  */
-export function conversationEnv(home: GookoHome): NodeJS.ProcessEnv {
-  return { ...(proxyFor(home).url ? process.env : withoutProxy()), ...piEnv(home) };
+export function conversationEnv(home: GookoHome, own: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  return { ...(proxyFor(home).url ? process.env : withoutProxy()), ...own, ...piEnv(home) };
 }
 
 /**

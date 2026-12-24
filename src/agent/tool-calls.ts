@@ -2,7 +2,7 @@
 // themselves. Extensions see every call before and after it, and the apps see each as a step.
 import type { ToolCall } from "@earendil-works/pi-ai";
 import { validateToolArguments } from "@earendil-works/pi-ai/utils/validation";
-import type { ExtensionRunner } from "@earendil-works/pi-coding-agent";
+import type { ExtensionRunner, ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import type { ToolExecutionResult, ToolRegistration } from "@earendil-works/pi-durable";
 import { messageOf } from "./core.ts";
 import type { AgentTool, Loadout, ToolOutcome, ToolResult } from "./loadout.ts";
@@ -27,6 +27,9 @@ export interface ToolCallHost {
 }
 
 const NO_LIMIT = { maxBytes: Number.MAX_SAFE_INTEGER, maxLines: Number.MAX_SAFE_INTEGER } as const;
+
+/** What extensions see of a result: Pi's event, and whether the turn ends with it. */
+export type ToolResultGiven = ToolResultEvent & { readonly terminate?: true };
 
 const failed = (text: string, terminate = false): ToolOutcome => ({
   result: { content: [{ type: "text", text }], details: {}, ...(terminate ? { terminate } : {}) },
@@ -270,7 +273,7 @@ export class ToolCalls {
   async #review(call: ToolCall, input: Record<string, unknown>, { result, isError }: ToolOutcome, parentToolCallId: string | undefined): Promise<ToolOutcome> {
     try {
       const { structuredContent, usage } = result;
-      const changed = await this.#host.runner.emitToolResult({
+      const given: ToolResultGiven = {
         type: "tool_result",
         toolName: call.name,
         toolCallId: call.id,
@@ -281,7 +284,9 @@ export class ToolCalls {
         ...(structuredContent === undefined ? {} : { structuredContent }),
         isError,
         ...(usage ? { usage } : {}),
-      });
+        ...(result.terminate ? { terminate: true } : {}),
+      };
+      const changed = await this.#host.runner.emitToolResult(given);
       const content = await this.#host.fit(changed?.content ?? result.content ?? []);
       const structured = changed ? changed.structuredContent : structuredContent;
       const { structuredContent: _old, ...rest } = result;

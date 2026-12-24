@@ -133,7 +133,7 @@ export class Session {
       systemPrompt: () => this.#instructions.replacement,
       finished: (answer) => this.#gotAnswer(answer),
     });
-    this.#retries = new Retries(core, () => this.#answers.waitAsked);
+    this.#retries = new Retries(core);
     core.runner = bindExtensions(core, options.cwd, {
       loadout: () => this.#loadout,
       setModel: (model) => this.setModel(model),
@@ -335,7 +335,11 @@ export class Session {
     if (this.#settling) return this.#later(() => this.prompt(text, options, expand, stops));
     const compaction = options.source === "rpc" && !options.images?.length ? compactCommand(text) : undefined;
     if (compaction && this.#run) return this.#wait({ text }, options);
-    if (compaction) return this.#compactByHand(compaction.instructions, () => options.taken?.("handled"));
+    if (compaction) {
+      const over = this.#compactByHand(compaction.instructions);
+      options.taken?.("handled");
+      return over;
+    }
     if (expand && (await this.#runCommand(text))) return options.taken?.("handled");
     if (this.#compactor.running && !this.#run) {
       if (!options.taken) throw new Error("The conversation is being compacted; send the message when that is over.");
@@ -365,10 +369,8 @@ export class Session {
   }
 
   /** What came of it is told in the compaction's own events. */
-  async #compactByHand(instructions: string, onStarted?: () => void): Promise<void> {
-    const over = this.#compactor.running ? undefined : this.#compactor.byHand(instructions || undefined).catch(() => undefined);
-    onStarted?.();
-    await over;
+  async #compactByHand(instructions: string): Promise<void> {
+    if (!this.#compactor.running) await this.#compactor.byHand(instructions || undefined).catch(() => undefined);
   }
 
   /** The next message that waits. A `/compact` before it is done now: the step it waited for is over. */
@@ -640,7 +642,7 @@ export class Session {
       if (queued) return queued;
       if (goOn) return "continue";
     }
-    const retry = answer && this.#retries.may(answer);
+    const retry = answer && this.#retries.may(answer, this.#answers.waitAsked);
     this.#ended(retry === true);
     const next = (retry && (await this.#waitToRetry(answer))) || (await this.#afterFailure(answer));
     if (!next || (next === "continue" && this.#stopped)) return undefined;
@@ -656,7 +658,7 @@ export class Session {
   }
 
   async #waitToRetry(answer: AssistantMessage): Promise<Start | undefined> {
-    const delayMs = this.#retries.next(answer);
+    const delayMs = this.#retries.next(answer, this.#answers.waitAsked);
     this.#omitAnswer(answer);
     await delay(delayMs, undefined, { signal: this.#run!.stop.signal }).catch(() => undefined);
     return this.#stopped ? undefined : "continue";

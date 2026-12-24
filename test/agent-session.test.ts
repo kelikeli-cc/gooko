@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { crc32, deflateSync } from "node:zlib";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { waitAsked } from "../src/agent/requests.ts";
+import { readRetryAfter } from "../src/agent/requests.ts";
 import { agentLab, until } from "./fixtures/agent-lab.ts";
 
 const COMPACTS = { compaction: { enabled: true, reserveTokens: 16_000, keepRecentTokens: 60 } };
@@ -249,10 +249,10 @@ test("each message sent while a run settles gets its own answer", async (t) => {
 
 test("the wait a provider asks for is read in each way providers write it", () => {
   const now = Date.parse("2026-01-01T00:00:00Z");
-  assert.equal(waitAsked({ "retry-after": "2.5" }, now), 2_500);
-  assert.equal(waitAsked({ "retry-after": "Thu, 01 Jan 2026 00:00:30 GMT" }, now), 30_000);
-  assert.equal(waitAsked({ "retry-after": "60", "retry-after-ms": "300" }, now), 300);
+  assert.equal(readRetryAfter({ "retry-after": "2.5" }, now), 2_500);
+  assert.equal(readRetryAfter({ "retry-after": "Thu, 01 Jan 2026 00:00:30 GMT" }, now), 30_000);
+  assert.equal(readRetryAfter({ "retry-after": "60", "retry-after-ms": "300" }, now), 300);
   // A date gone by asks for no wait, and nonsense is no wait either: NaN would be no delay at all.
-  assert.equal(waitAsked({ "retry-after": "Wed, 31 Dec 2025 23:59:00 GMT" }, now), 0);
-  assert.equal(waitAsked({ "retry-after": "soon" }, now), undefined);
+  assert.equal(readRetryAfter({ "retry-after": "Wed, 31 Dec 2025 23:59:00 GMT" }, now), 0);
+  assert.equal(readRetryAfter({ "retry-after": "soon" }, now), undefined);
 });

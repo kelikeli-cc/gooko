@@ -7,7 +7,7 @@ import type { SubmissionRecord } from "@earendil-works/pi-durable";
 import { CacheWarmer } from "./cache-warmer.ts";
 import type { AgentEvent } from "./channel.ts";
 import { type Core, messageOf, type StreamCall } from "./core.ts";
-import { requestOptions, sentMessages, waitAsked, withSystemPrompt } from "./requests.ts";
+import { readRetryAfter, requestOptions, sentMessages, withSystemPrompt } from "./requests.ts";
 import { plain } from "./transcript.ts";
 
 export interface AnswersHost {
@@ -82,7 +82,7 @@ export class Answers {
       const context = { messages: systemPrompt === undefined ? messages : withSystemPrompt(messages, systemPrompt) };
       this.#warmer.sent({ model, context, options, isCurrent: this.#stillCurrent(model) });
       const onResponse: SimpleStreamOptions["onResponse"] = async (response, responding) => {
-        this.waitAsked = response.status >= 400 ? waitAsked(response.headers) : undefined;
+        this.waitAsked = response.status >= 400 ? readRetryAfter(response.headers) : undefined;
         await options.onResponse?.(response, responding);
       };
       const events = models.streamSimple(model, context, { ...options, onResponse });

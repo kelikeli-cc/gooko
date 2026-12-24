@@ -1,7 +1,7 @@
 // Gooko's own tools and turn hooks, in every agent it starts (src/agent/worker.ts). They ask the server over host.ts.
 
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { type BridgeAudience, bridgeTools } from "../src/shared/bridge-methods.ts";
 import { MEMORY_WORTH } from "../src/shared/memory-notes.ts";
@@ -17,7 +17,7 @@ import {
 } from "./client-context.ts";
 import { registerDescribedBash } from "./described-bash.ts";
 import { confineToCwd } from "./dream-guard.ts";
-import { hintAtHistory } from "./history-hint.ts";
+import { hintAtHistory, lastOf } from "./history-hint.ts";
 import { host } from "./host.ts";
 import { createJobTools, tellEndedJobs } from "./job-tools.ts";
 import { stopLeakedToolCalls } from "./leaked-tool-call.ts";
@@ -602,18 +602,6 @@ function setupAssistantConversation(pi: ExtensionAPI, options: { readonly isMain
     pi.registerTool(saveAssistantTool);
     for (const tool of createPersonTools(host, json, process.env.GOOKO_MEMBERS)) pi.registerTool(tool);
   }
-  let flushReminderSent = false;
-  // A new process goes on with a conversation that may hold the reminder already.
-  const lookForReminder = (_event: unknown, ctx: ExtensionContext) => {
-    const branch = ctx.sessionManager.getBranch();
-    const compacted = branch.findLastIndex((entry) => entry.type === "compaction");
-    flushReminderSent = branch.slice(compacted + 1).some((entry) => entry.type === "custom_message" && entry.customType === FLUSH_REMINDER);
-  };
-  pi.on("session_start", lookForReminder);
-  pi.on("session_tree", lookForReminder);
-  pi.on("session_compact", () => {
-    flushReminderSent = false;
-  });
   pi.on("before_agent_start", async (event, ctx) => {
     if (event.messageType !== "user") return undefined;
     const notes = await host<HandedNotes>("notes", {});
@@ -622,8 +610,7 @@ function setupAssistantConversation(pi: ExtensionAPI, options: { readonly isMain
     const usage = ctx.getContextUsage();
     // The reminder to save memories comes a little before the conversation is compacted (by its model's window).
     const nearCompaction = typeof usage?.tokens === "number" && usage.tokens >= thresholds(usage.contextWindow).flushAt;
-    if (!flushReminderSent && nearCompaction && usage) {
-      flushReminderSent = true;
+    if (nearCompaction && lastOf(ctx.sessionManager.getBranch(), FLUSH_REMINDER) !== "custom_message") {
       return {
         message: {
           customType: FLUSH_REMINDER,
