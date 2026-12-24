@@ -193,7 +193,7 @@ describe("SecretVault & output redaction", () => {
     const run = await vault.runWithSecrets({
       conversationId: "main",
       secrets: ["DEMO_SECRET"],
-      command: `printf x; head -c 20000 /dev/zero | sed 's/\\x00/你/g'`,
+      command: `"${process.execPath}" -e 'process.stdout.write("x" + "你".repeat(20000))'`,
       cwd: dir,
       baseEnv: process.env,
     });
