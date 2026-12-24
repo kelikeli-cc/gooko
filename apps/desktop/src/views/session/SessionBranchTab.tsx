@@ -19,6 +19,7 @@ import {
   IconCommits,
   IconExclamationTriangle,
   IconFileText,
+  IconFinder,
   IconFolderOpen,
   IconPullRequest,
   IconSquareArrowTopRight,
@@ -430,7 +431,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                     {isLocal && (
                       <Tooltip content={t("media.revealInFinder")} side="top">
                         <IconButton
-                          icon={IconFolderOpen}
+                          icon={IconFinder}
                           size="sm"
                           label={t("media.revealInFinder")}
                           title=""

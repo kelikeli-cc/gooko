@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { CodeBlock } from "@/components/ui/CodeBlock";
 import { Dialog } from "@/components/ui/Dialog";
-import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
+import { DropdownMenu } from "@/components/ui/Menu";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { IconArrowDownWall, IconChevronDownMedium } from "@/icons/central";
 import type { GookoClient } from "../client.ts";
@@ -36,11 +36,8 @@ export function FilePreview({ client, source, file, onClose }: { client: GookoCl
   const size = file.size ?? source.size;
   const facts = [extensionLabel(source.name), size ? formatBytes(size) : undefined, file.copy ? t("media.fileKeptCopy") : undefined].filter(Boolean);
   const where = source.path ?? source.name;
-  // The menu's ways to open it, in one list; downloading has its own button, and the path a copy button.
-  const openItems = actions
-    .items()
-    .filter((item) => item.kind !== "download" && item.kind !== "copyPath")
-    .flatMap((item): MenuItem[] => item.items?.map((app, i) => ({ ...app, divider: i === 0 })) ?? [item]);
+  // Downloading it and copying its path have buttons of their own.
+  const openItems = actions.openItems();
 
   let body: ReactNode;
   let cutNote = file.cutAt === undefined ? undefined : t("media.previewCut", { size: formatBytes(file.cutAt) });
