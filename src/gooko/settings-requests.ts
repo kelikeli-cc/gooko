@@ -14,13 +14,13 @@ import type { PushService } from "../push/service.ts";
 import { runningRelease } from "../release.ts";
 import { saveReplyLanguage } from "../reply-language.ts";
 import {
-  assistantDefaults,
+  assistantUses,
   HOST_SWITCHES,
   hostSwitchPatch,
   listenAddress,
   loadPersonSettings,
   loadSettings,
-  mainDefaults,
+  mainUses,
   networkOpening,
   normalizeClockHHMM,
   offeredModel,
@@ -38,7 +38,6 @@ import { diagnostics, doctorChecks, optionalTools } from "../setup/doctor.ts";
 import { dismissOnboarding, readOnboarding } from "../setup/onboarding.ts";
 import { setupStatus, skipStep } from "../setup/status.ts";
 import type { MethodsIn } from "../shared/methods.ts";
-import { USUAL_THINKING_LEVEL } from "../shared/thinking.ts";
 import type { Store } from "../store.ts";
 import { makeParamHelpers, unknownRequest } from "./helpers.ts";
 import type { GookoRequestContext, RequestCall } from "./requests.ts";
@@ -253,22 +252,14 @@ export async function saveDefaultModel(ctx: DefaultsContext & Pick<GookoRequestC
 
 type DefaultsContext = Pick<GookoRequestContext, "host" | "store" | "assistants">;
 
-/** Moves Gooko and the assistants that name no model of their own to their person's new defaults, where these changed. */
+/** Moves Gooko and the assistants to their person's new defaults, where what they run on changed with them. */
 async function followDefaults(ctx: DefaultsContext, changes: readonly (readonly [string, Settings, Settings])[]): Promise<void> {
-  type Uses = { readonly model: string; readonly thinking?: string };
-  const follow = async (id: string, was: Uses, now: Uses) => {
-    if (now.model === was.model && now.thinking === was.thinking) return;
-    // A running Pi keeps its level until told another: where the new defaults name none, it is told the usual one.
-    const thinking = now.thinking ?? (was.thinking ? USUAL_THINKING_LEVEL : undefined);
-    await ctx.host.setModel(id, now.model, thinking).catch(() => undefined);
+  const follow = async (id: string, was: ReturnType<typeof assistantUses>, now: ReturnType<typeof assistantUses>) => {
+    if (now.model !== was.model || now.thinking !== was.thinking) await ctx.host.setModel(id, now.model, now.thinking).catch(() => undefined);
   };
   for (const [userId, was, now] of changes) {
-    await follow(mainOf(userId), mainDefaults(was), mainDefaults(now));
-    const [before, after] = [assistantDefaults(was), assistantDefaults(now)];
-    for (const a of ctx.assistants().filter((a) => a.userId === userId)) {
-      const own = { ...(a.model ? { model: a.model } : {}), ...(a.thinking ? { thinking: a.thinking } : {}) };
-      await follow(a.conversationId, { ...before, ...own }, { ...after, ...own });
-    }
+    await follow(mainOf(userId), mainUses(was), mainUses(now));
+    for (const a of ctx.assistants().filter((a) => a.userId === userId)) await follow(a.conversationId, assistantUses(was, a), assistantUses(now, a));
   }
 }
 

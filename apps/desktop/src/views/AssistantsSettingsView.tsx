@@ -2,7 +2,7 @@
 // with the model and thinking level of each (either follows the assistants' default or is its own).
 
 import * as stylex from "@stylexjs/stylex";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -14,7 +14,7 @@ import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { AssistantAvatar, SpecialistAvatar } from "../components/StatusMark.tsx";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
-import { assistantThinkingOptions, type ModelChoices, thinkingFor } from "../models.ts";
+import { assistantChoices, type ModelChoices } from "../models.ts";
 import { homeIdOf } from "../navigation.ts";
 import { GookoIdentityDialog } from "./settings/GookoIdentityDialog.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
@@ -49,28 +49,7 @@ export function AssistantsSettingsView({
   const [savingId, setSavingId] = useState<string | null>(null);
   const settings = controller.snapshot?.settings;
 
-  // What an assistant without a model of its own uses (Models → Assistants).
-  const defaultModelId = settings?.assistantModel ?? settings?.model ?? models.fallback;
-  const defaultModelName = useMemo(() => {
-    const found = models.models.find((m) => m.id === defaultModelId);
-    return found?.name ?? defaultModelId?.split("/").pop();
-  }, [models.models, defaultModelId]);
-
-  const baseModelOptions = useMemo(
-    () => [
-      {
-        value: "",
-        label: defaultModelName ? t("assistants.modelDefaultNamed", { model: defaultModelName }) : t("assistants.modelDefault"),
-      },
-      ...models.models.map((m) => ({ value: m.id, label: m.name, icon: m.icon })),
-    ],
-    [models.models, defaultModelName, t],
-  );
-
-  const optionsFor = (current?: string) =>
-    current && !models.models.some((m) => m.id === current) ? [...baseModelOptions, { value: current, label: current }] : baseModelOptions;
-
-  const modelOf = (own: string) => models.models.find((m) => m.id === (own || defaultModelId));
+  const choices = assistantChoices(models, t);
 
   const saveMain = ({ model, thinking }: Partial<Own>) => {
     setSavingId("main");
@@ -96,7 +75,7 @@ export function AssistantsSettingsView({
   };
 
   const modelRow = (name: string, { model, thinking }: Own, busy: boolean, save: (change: Partial<Own>) => void) => {
-    const levels = assistantThinkingOptions(modelOf(model), thinking, models.assistantThinking, t);
+    const levels = choices.thinkingOptions(model, thinking);
     return (
       <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
         <span {...stylex.props(settingsStyles.label)}>
@@ -108,9 +87,8 @@ export function AssistantsSettingsView({
             aria-label={`${name} ${t("assistants.model")}`}
             value={model}
             disabled={busy || models.models.length === 0}
-            options={optionsFor(model)}
-            // A level the new model does not take goes back to the default.
-            onChange={(next) => save({ model: next, thinking: thinkingFor(modelOf(next), thinking) })}
+            options={choices.modelOptions(model)}
+            onChange={(next) => save(choices.switchTo(next, thinking))}
           />
           {levels.length > 0 && (
             <Select

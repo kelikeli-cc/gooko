@@ -1,6 +1,6 @@
 // Create or edit a specialist assistant: name, avatar, description, SOUL.md persona, optional model and thinking level, and delete.
 import * as stylex from "@stylexjs/stylex";
-import { type KeyboardEvent, useMemo, useState } from "react";
+import { type KeyboardEvent, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { AlertDialog, Dialog } from "@/components/ui/Dialog";
 import { Select } from "@/components/ui/Select";
@@ -12,7 +12,7 @@ import type { AssistantInfo, GookoClient } from "../client.ts";
 import { type AvatarDraft, avatarForSave, sameAvatar } from "../components/AvatarPicker.tsx";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { useT } from "../i18n.ts";
-import { assistantThinkingOptions, type ModelChoices, thinkingFor } from "../models.ts";
+import { assistantChoices, type ModelChoices } from "../models.ts";
 import { homeIdOf } from "../navigation.ts";
 import { AssistantLookPicker } from "./AssistantLookPicker.tsx";
 
@@ -43,28 +43,12 @@ export function AssistantDialog({ client, models, editing, onClose, onSaved, onD
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  // What it uses without a model of its own: Models → Assistants, else the default model.
-  const defaultModelId = models.assistantFallback ?? models.fallback;
-  const defaultModelName = useMemo(() => {
-    const found = models.models.find((m) => m.id === defaultModelId);
-    return found?.name ?? defaultModelId?.split("/").pop();
-  }, [models.models, defaultModelId]);
-
-  const modelOptions = useMemo(
-    () => [
-      { value: "", label: defaultModelName ? t("assistants.modelDefaultNamed", { model: defaultModelName }) : t("assistants.modelDefault") },
-      ...models.models.map((m) => ({ value: m.id, label: m.name, icon: m.icon })),
-      ...(model && !models.models.some((m) => m.id === model) ? [{ value: model, label: model }] : []),
-    ],
-    [models.models, model, defaultModelName, t],
-  );
-
-  const modelOf = (own: string) => models.models.find((m) => m.id === (own || defaultModelId));
-  const thinkingLevels = assistantThinkingOptions(modelOf(model), thinking, models.assistantThinking, t);
+  const choices = assistantChoices(models, t);
+  const thinkingLevels = choices.thinkingOptions(model, thinking);
   const chooseModel = (next: string) => {
-    setModel(next);
-    // A level the new model does not take goes back to the default.
-    setThinking(thinkingFor(modelOf(next), thinking));
+    const change = choices.switchTo(next, thinking);
+    setModel(change.model);
+    setThinking(change.thinking);
   };
 
   const save = async () => {
@@ -187,7 +171,7 @@ export function AssistantDialog({ client, models, editing, onClose, onSaved, onD
           <div {...stylex.props(styles.formRow)}>
             <div {...stylex.props(styles.formField, styles.formFieldGrow)}>
               <span {...stylex.props(styles.fieldLabel)}>{t("assistants.model")}</span>
-              <Select aria-label={t("assistants.model")} value={model} options={modelOptions} onChange={chooseModel} />
+              <Select aria-label={t("assistants.model")} value={model} options={choices.modelOptions(model)} onChange={chooseModel} />
             </div>
             {thinkingLevels.length > 0 && (
               <div {...stylex.props(styles.formField, styles.formFieldGrow)}>

@@ -232,8 +232,9 @@ export class ConversationHost {
           this.#store.setModel(id, runtime.model, chosen ?? null);
           this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
         } else {
-          const known = await this.availableModels();
-          if (!known.some((m) => `${m.provider}/${m.id}` === model)) throw clientError(`Model not found: ${model}`, `找不到这个模型：${model}`);
+          // Asking for the list may start a Pi: not to change only how much it thinks.
+          const known = model === row.model ? undefined : await this.availableModels();
+          if (known && !known.some((m) => `${m.provider}/${m.id}` === model)) throw clientError(`Model not found: ${model}`, `找不到这个模型：${model}`);
           this.#store.setModel(id, model, chosen ?? null);
           // Listing the models may have started this very conversation (main): apply it now; otherwise show it.
           const started = runtime.agent;

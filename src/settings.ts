@@ -12,7 +12,7 @@ import { collectHostLanAddresses, isLoopbackBind, isMeshVpnAddress } from "./pai
 import { personDir } from "./people.ts";
 import type { AutomationControlSettings, KeepAwakeMode, MacAppId, McpRoleScope, PersonPushSettings, QuietHoursSettings, TrustedShortcut } from "./protocol.ts";
 import { normalizeServerUrl } from "./shared/pairing-text.ts";
-import { supportedThinkingLevels, THINKING_LEVELS } from "./shared/thinking.ts";
+import { supportedThinkingLevels, THINKING_LEVELS, USUAL_THINKING_LEVEL } from "./shared/thinking.ts";
 import { wallClockMinutes } from "./time-zone.ts";
 
 export { supportedThinkingLevels, THINKING_LEVELS };
@@ -105,6 +105,21 @@ export function assistantDefaults(settings: Pick<Settings, "model" | "thinkingLe
   const thinking = settings.assistantThinkingLevel === "default" ? undefined : (settings.assistantThinkingLevel ?? settings.thinkingLevel);
   return { model: settings.assistantModel ?? settings.model, ...(thinking ? { thinking } : {}) };
 }
+
+/**
+ * What an assistant runs on: its own choice, else its person's defaults. Always a level, as a running Pi keeps the last
+ * one until told another: where nobody chose, the usual one.
+ */
+export function assistantUses(
+  settings: Parameters<typeof assistantDefaults>[0],
+  own: { readonly model?: string; readonly thinking?: string } = {},
+): { readonly model: string; readonly thinking: string } {
+  const defaults = assistantDefaults(settings);
+  return { model: own.model ?? defaults.model, thinking: own.thinking ?? defaults.thinking ?? USUAL_THINKING_LEVEL };
+}
+
+/** What a person's own Gooko runs on. */
+export const mainUses = (settings: Settings) => assistantUses(settings, { model: settings.mainModel, thinking: settings.mainThinkingLevel });
 
 export const DEFAULT_MCP_SCOPE: McpRoleScope = { main: true, session: true, run: false };
 export const DEFAULT_AUTOMATION_CONTROL: AutomationControlSettings = { enabled: true, scopes: { main: true, session: true, run: false } };
@@ -588,19 +603,6 @@ export function settingsFor(home: Pick<GookoHome, "root">, userId: string): Sett
     }
   }
   return { ...settings, ...own };
-}
-
-/** The model and thinking of a person's own Gooko: what it names itself, else the assistants' defaults. */
-export function mainDefaults(settings: Parameters<typeof assistantDefaults>[0] & Pick<Settings, "mainModel" | "mainThinkingLevel">): {
-  readonly model: string;
-  readonly thinking?: string;
-} {
-  const defaults = assistantDefaults(settings);
-  return {
-    ...defaults,
-    ...(settings.mainModel ? { model: settings.mainModel } : {}),
-    ...(settings.mainThinkingLevel ? { thinking: settings.mainThinkingLevel } : {}),
-  };
 }
 
 /** Whether the instance offers `model`: on its list (empty: every model), or one of its own defaults. */

@@ -156,16 +156,15 @@ export function RoutineEditor({
     ...(model && !models.models.some((m) => m.id === model) ? [{ value: model, label: model }] : []),
   ];
   // The levels the model its runs will use takes (this routine's, else its assistant's, else the default).
-  const runModelId = model || assistants.find((a) => a.id === assistant)?.model || models.assistantFallback || models.fallback;
-  const runModel = models.models.find((m) => m.id === runModelId);
-  const levels = thinkingOptions(runModel, thinking, t("routines.modelDefault"), t);
+  const runModel = (own: string) => {
+    const id = own || assistants.find((a) => a.id === assistant)?.model || models.assistantFallback || models.fallback;
+    return models.models.find((m) => m.id === id);
+  };
+  const levels = thinkingOptions(runModel(model), thinking, t("routines.modelDefault"), t);
   const chooseModel = (next: string) => {
     setModel(next);
     // A level the new model does not take goes back to following the assistant.
-    const nextModel = models.models.find(
-      (m) => m.id === (next || assistants.find((a) => a.id === assistant)?.model || models.assistantFallback || models.fallback),
-    );
-    setThinking(thinkingFor(nextModel, thinking));
+    setThinking(thinkingFor(runModel(next), thinking));
   };
   // Named in the saved prompt or script but not ticked here: ticking is the same switch as in the menu below.
   const missingSecrets = (editing?.missingSecrets ?? []).filter((secret) => !secrets.includes(secret));

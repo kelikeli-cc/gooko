@@ -46,7 +46,7 @@ import type { AddedSessionWorktree, AddSessionWorktreeOptions } from "../session
 import type { PrFollower } from "../sessions/pr-follow.ts";
 import { handleSessionRequest } from "../sessions/requests.ts";
 import type { SessionRunner } from "../sessions/runner.ts";
-import { assistantDefaults, settingsFor, supportedThinkingLevels } from "../settings.ts";
+import { assistantUses, settingsFor, supportedThinkingLevels } from "../settings.ts";
 import { METHODS, type MethodArea, type MethodsIn, MUTATING_METHODS } from "../shared/methods.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { handleTaskRequest } from "../tasks/requests.ts";
@@ -205,7 +205,7 @@ async function handleCoreRequest(ctx: GookoRequestContext, method: MethodsIn<"co
         thinkingLevels: supportedThinkingLevels(m),
       }));
       // `assistantDefault`, `assistantThinking`: what an assistant that names none of its own uses (Models → Assistants).
-      const forAssistants = assistantDefaults(settings);
+      const forAssistants = assistantUses(settings);
       const defaults = {
         default: settings.model,
         assistantDefault: forAssistants.model,
