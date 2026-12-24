@@ -123,7 +123,7 @@
           "callId": "<id 12>",
           "toolName": "no_such_tool",
           "isError": true,
-          "output": "Tool no_such_tool not found"
+          "output": "Tool no_such_tool is not available"
         },
         {
           "id": "<id 14>",
@@ -455,7 +455,7 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 12>",
-                  "content": "Tool no_such_tool not found",
+                  "content": "Tool no_such_tool is not available",
                   "is_error": true
                 }
               ]

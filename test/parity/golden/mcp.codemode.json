@@ -303,7 +303,7 @@
               "effort": "low"
             }
           },
-          "system": "412369651e5d",
+          "system": "7db392a512aa",
           "tools": [
             "read",
             "bash",
@@ -665,7 +665,7 @@
             {
               "role": "system",
               "content": [
-                "Updated system prompt section \"codemode\":\n\n<codemode>\nNamespaces of tools scripts can call; a namespace is not a tool, api(\"<namespace>\") shows its tools:\n- mcp__labdeferred: LAB-MCP-DESC labdeferred\n- mcp__labscript: LAB-MCP-DESC labscript\n</codemode>"
+                "Updated system prompt section \"codemode\":\n\n<codemode>\nIn scripts, the tools you are offered resolve to text, except: `tools.read()` to `string | { data: string; mimeType: string; note: string; type: \"image\"; }`; `tools.bash()` to `{ output, truncated, full_output_path?, full_output_error?, exit_code, wall_time_seconds }`.\nNamespaces of tools scripts can call; a namespace is not a tool, api(\"<namespace>\") shows its tools:\n- mcp__labdeferred: LAB-MCP-DESC labdeferred\n- mcp__labscript: LAB-MCP-DESC labscript\n</codemode>"
               ]
             },
             {

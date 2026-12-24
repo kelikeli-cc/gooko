@@ -79,7 +79,7 @@
           "callId": "<id 3>",
           "toolName": "mcp__labdirect__echo",
           "isError": true,
-          "output": "Tool mcp__labdirect__echo not found"
+          "output": "Tool mcp__labdirect__echo is not available"
         },
         {
           "id": "<id 5>",
@@ -107,7 +107,7 @@
           "callId": "<id 6>",
           "toolName": "codemode",
           "isError": true,
-          "output": "Script failed\nWall time <duration>\nOutput:\n\nScript error:\nError: Tool \"mcp__labscript__echo\" is not available: mcp__labscript failed to connect: MCP connection closed\n\nTool calls made before the failure (they are not undone): mcp__labscript__echo (error)"
+          "output": "Script failed\nWall time <duration>\nOutput:\n\nScript error:\nTypeError: tools.mcp__labscript__echo does not exist. await api(\"mcp__labscript__echo\") shows the APIs it may mean. Check for a member with \"mcp__labscript__echo\" in tools.\n    at <anonymous> (codemode.js:<clock>)\n\nNo tool calls were made.\nmcp__labscript failed to connect: MCP connection closed"
         },
         {
           "id": "<id 8>",
@@ -248,7 +248,7 @@
               "effort": "low"
             }
           },
-          "system": "6e5551a5da15",
+          "system": "28dba3c52f98",
           "tools": [
             "read",
             "bash",
@@ -356,7 +356,7 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 3>",
-                  "content": "Tool mcp__labdirect__echo not found",
+                  "content": "Tool mcp__labdirect__echo is not available",
                   "is_error": true
                 }
               ]
@@ -398,7 +398,7 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 6>",
-                  "content": "Script failed\nWall time <duration>\nOutput:\n\nScript error:\nError: Tool \"mcp__labscript__echo\" is not available: mcp__labscript failed to connect: MCP connection closed\n\nTool calls made before the failure (they are not undone): mcp__labscript__echo (error)",
+                  "content": "Script failed\nWall time <duration>\nOutput:\n\nScript error:\nTypeError: tools.mcp__labscript__echo does not exist. await api(\"mcp__labscript__echo\") shows the APIs it may mean. Check for a member with \"mcp__labscript__echo\" in tools.\n    at <anonymous> (codemode.js:<clock>)\n\nNo tool calls were made.\nmcp__labscript failed to connect: MCP connection closed",
                   "is_error": true
                 }
               ]
@@ -490,7 +490,7 @@
                     "type": "tool_definition",
                     "definition": {
                       "name": "mcp__labdirect__echo",
-                      "description": "LAB-ODD echo: Says the query back.\n\nCodemode: `tools.mcp__labdirect__echo(args)` resolves to `{ content, structuredContent?, isError? }`.",
+                      "description": "LAB-ODD echo: Says the query back.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",
@@ -510,7 +510,7 @@
                     "type": "tool_definition",
                     "definition": {
                       "name": "mcp__labdirect__fails",
-                      "description": "LAB-ODD fails: Answers with an error.\n\nCodemode: `tools.mcp__labdirect__fails(args)` resolves to `{ content, structuredContent?, isError? }`.",
+                      "description": "LAB-ODD fails: Answers with an error.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",
@@ -530,7 +530,7 @@
                     "type": "tool_definition",
                     "definition": {
                       "name": "mcp__labdirect__refuses",
-                      "description": "LAB-ODD refuses: Is refused by the protocol.\n\nCodemode: `tools.mcp__labdirect__refuses(args)` resolves to `{ content, structuredContent?, isError? }`.",
+                      "description": "LAB-ODD refuses: Is refused by the protocol.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",
@@ -550,7 +550,7 @@
                     "type": "tool_definition",
                     "definition": {
                       "name": "mcp__labdirect__image",
-                      "description": "LAB-ODD image: Sends one pixel.\n\nCodemode: `tools.mcp__labdirect__image(args)` resolves to `{ content, structuredContent?, isError? }`.",
+                      "description": "LAB-ODD image: Sends one pixel.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",
@@ -570,7 +570,7 @@
                     "type": "tool_definition",
                     "definition": {
                       "name": "mcp__labdirect__structured",
-                      "description": "LAB-ODD structured: Sends structured content.\n\nCodemode: `tools.mcp__labdirect__structured(args)` resolves to `{ content, structuredContent?, isError? }`.",
+                      "description": "LAB-ODD structured: Sends structured content.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",
@@ -590,7 +590,7 @@
                     "type": "tool_definition",
                     "definition": {
                       "name": "mcp__labdirect__proxy_env",
-                      "description": "LAB-ODD proxy_env: Shows which proxy variables the server has.\n\nCodemode: `tools.mcp__labdirect__proxy_env(args)` resolves to `{ content, structuredContent?, isError? }`.",
+                      "description": "LAB-ODD proxy_env: Shows which proxy variables the server has.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",
@@ -610,7 +610,7 @@
                     "type": "tool_definition",
                     "definition": {
                       "name": "mcp__labdirect__crash",
-                      "description": "LAB-ODD crash: Ends the server before it answers.\n\nCodemode: `tools.mcp__labdirect__crash(args)` resolves to `{ content, structuredContent?, isError? }`.",
+                      "description": "LAB-ODD crash: Ends the server before it answers.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",

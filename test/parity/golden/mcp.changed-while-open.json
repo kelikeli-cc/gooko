@@ -143,7 +143,7 @@
           "callId": "<id 15>",
           "toolName": "mcp__labodd__echo",
           "isError": true,
-          "output": "Tool mcp__labodd__echo not found"
+          "output": "Tool mcp__labodd__echo is not available"
         },
         {
           "id": "<id 17>",
@@ -199,7 +199,7 @@
           "callId": "<id 20>",
           "toolName": "mcp__labodd__echo",
           "isError": true,
-          "output": "Tool mcp__labodd__echo not found"
+          "output": "Tool mcp__labodd__echo is not available"
         },
         {
           "id": "<id 23>",
@@ -248,7 +248,7 @@
           "callId": "<id 27>",
           "toolName": "mcp__labodd__structured",
           "isError": true,
-          "output": "Tool mcp__labodd__structured not found"
+          "output": "Tool mcp__labodd__structured is not available"
         },
         {
           "id": "<id 29>",
@@ -775,7 +775,7 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 15>",
-                  "content": "Tool mcp__labodd__echo not found",
+                  "content": "Tool mcp__labodd__echo is not available",
                   "is_error": true
                 }
               ]
@@ -984,7 +984,7 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 20>",
-                  "content": "Tool mcp__labodd__echo not found",
+                  "content": "Tool mcp__labodd__echo is not available",
                   "is_error": true
                 },
                 {
@@ -1113,7 +1113,7 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 27>",
-                  "content": "Tool mcp__labodd__structured not found",
+                  "content": "Tool mcp__labodd__structured is not available",
                   "is_error": true
                 }
               ]

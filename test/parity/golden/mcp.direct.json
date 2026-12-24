@@ -118,7 +118,7 @@
           "callId": "<id 11>",
           "toolName": "mcp__labdirect__no_such_tool",
           "isError": true,
-          "output": "Tool mcp__labdirect__no_such_tool not found"
+          "output": "Tool mcp__labdirect__no_such_tool is not available"
         },
         {
           "id": "<id 14>",
@@ -126,7 +126,7 @@
           "callId": "<id 12>",
           "toolName": "mcp__labdeferred__echo",
           "isError": true,
-          "output": "Tool mcp__labdeferred__echo not found"
+          "output": "Tool mcp__labdeferred__echo is not available"
         },
         {
           "id": "<id 15>",
@@ -428,13 +428,13 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 11>",
-                  "content": "Tool mcp__labdirect__no_such_tool not found",
+                  "content": "Tool mcp__labdirect__no_such_tool is not available",
                   "is_error": true
                 },
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 12>",
-                  "content": "Tool mcp__labdeferred__echo not found",
+                  "content": "Tool mcp__labdeferred__echo is not available",
                   "is_error": true
                 }
               ]
