@@ -1291,6 +1291,20 @@ struct ChatListTests {
             vm.scrollTrigger == triggerAfterEntry, "stale pendingDraftFlush must be cancelled by assistant applyEntry")
     }
 
+    @Test("An unread note from the afternoon says 14:05, also in a region with a 12-hour clock")
+    func pendingNoteAfternoonTime() throws {
+        // Needs a 12-hour region to catch anything, as the simulator's default (en_US) is.
+        let afternoon = try #require(
+            Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 4, hour: 14, minute: 5)))
+        let note = PendingNoteSummary(
+            id: 1, text: "CI failed", priority: "info", createdAt: afternoon.timeIntervalSince1970 * 1000)
+        guard case .notice(_, _, let body, _, _, _) = PendingNotesRow.row([note], assistantName: "Biscuit")?.kind else {
+            Issue.record("Expected the pending notes notice")
+            return
+        }
+        #expect(body.contains("**14:05**"))
+    }
+
     @Test("Notes the assistant has not read yet end the list as one notice, after the newest turn only")
     func pendingNotesRow() {
         let note = PendingNoteSummary(
