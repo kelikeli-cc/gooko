@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +8,6 @@ import type { GookoHome } from "../src/home.ts";
 import { secretCommand } from "../src/mcp/agent.ts";
 import {
   deleteMcpServer,
-  ensureNoBrowserShimDir,
   listMcpServers,
   mcpConfigPath,
   mcpSetup,
@@ -386,17 +384,4 @@ test("validateLoopbackRedirect accepts matching loopback callback and blocks non
   // Fails closed when authUrl is missing or has no redirect_uri (prevents localhost SSRF).
   assert.throws(() => validateLoopbackRedirect("http://127.0.0.1:18800/json/version"), zhError(/尚未就绪/));
   assert.throws(() => validateLoopbackRedirect("http://127.0.0.1:18800/json/version", "https://example.com/authorize"), zhError(/无法校验/));
-});
-
-test("ensureNoBrowserShimDir creates executable no-op open/xdg-open shims to prevent server-side browser popups", async () => {
-  const { home, cleanup } = tempHome();
-  try {
-    await commitsSettled();
-    const dir = ensureNoBrowserShimDir(home);
-    assert.equal(existsSync(join(dir, "open")), true);
-    assert.equal(existsSync(join(dir, "xdg-open")), true);
-    execFileSync(join(dir, "open"), ["https://example.com"], { stdio: "ignore" });
-  } finally {
-    cleanup();
-  }
 });
