@@ -3,9 +3,9 @@ import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { UiIcon } from "@/icon";
 import { IconChevronDownMedium } from "@/icons/central";
-import { colors, layout, shadows } from "@/theme/tokens.stylex";
+import { colors, layout } from "@/theme/tokens.stylex";
 import { useUi } from "@/uiText";
-import { fieldSizes, fieldStyles } from "./field.styles.ts";
+import { fieldSizes, fieldStyles, fieldTrigger } from "./field.styles.ts";
 import { away, floatingStyles, Glide, Tick } from "./floating.tsx";
 import { sx, type XStyle } from "./sx.ts";
 
@@ -46,10 +46,10 @@ export function Select({ options, value, onChange, placeholder, size = "md", dis
     >
       <Base.Trigger
         aria-label={rest["aria-label"]}
-        className={(s) => sx(fieldStyles.box, fieldSizes[size], styles.trigger, s.open && styles.triggerOpen, disabled && styles.disabled, xstyle)}
+        className={(s) => sx(fieldStyles.box, fieldSizes[size], fieldTrigger.box, s.open && fieldTrigger.open, disabled && fieldStyles.disabled, xstyle)}
       >
         {lead != null && <span {...stylex.props(floatingStyles.icon)}>{lead}</span>}
-        <span {...stylex.props(styles.value, !picked && styles.placeholder)}>{picked?.label ?? resolvedPlaceholder}</span>
+        <span {...stylex.props(fieldTrigger.value, !picked && fieldTrigger.placeholder)}>{picked?.label ?? resolvedPlaceholder}</span>
         <Base.Icon className={(s) => sx(styles.chevron, s.open && styles.chevronOpen)}>
           <UiIcon icon={IconChevronDownMedium} size={16} />
         </Base.Icon>
@@ -85,23 +85,6 @@ export function Select({ options, value, onChange, placeholder, size = "md", dis
 }
 
 const styles = stylex.create({
-  trigger: {
-    width: "100%",
-    gap: 8,
-    margin: 0,
-    borderWidth: 0,
-    font: "inherit",
-    color: colors.ink,
-    textAlign: "start",
-    // Not the field's text cursor: a button, so the cursor layer (arrow, or the hand when it is on) decides.
-    cursor: null,
-    outline: { default: "none", ":focus-visible": `2px solid ${colors.focus}` },
-    outlineOffset: 2,
-  },
-  triggerOpen: { boxShadow: { default: shadows.fieldFocus, ":hover": shadows.fieldFocus } },
-  disabled: { opacity: 0.55 },
-  value: { flex: 1, minWidth: 0, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" },
-  placeholder: { color: colors.faint },
   chevron: {
     display: "grid",
     flex: "none",

@@ -23,9 +23,6 @@ export const historyStyles = stylex.create({
   },
   field: { flex: 1, minWidth: 0 },
   fieldIcon: { display: "grid", color: colors.muted },
-  day: { position: "relative", display: "grid", flexShrink: 0 },
-  // The native date field, only for its calendar: it opens under the button.
-  dayInput: { position: "absolute", left: 0, right: 0, bottom: 0, height: 1, opacity: 0, pointerEvents: "none" },
   dayChip: {
     flexShrink: 0,
     alignSelf: "flex-start",

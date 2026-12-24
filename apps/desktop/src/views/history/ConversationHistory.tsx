@@ -3,6 +3,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, memo, type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
 import { ScrollArea } from "@/components/ui/ScrollArea";
@@ -15,6 +16,7 @@ import type { RecordKind } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
 import { modalIsOpen } from "../../components/focusTrap.ts";
 import { ImageLightbox } from "../../components/LazyImageLightbox.tsx";
+import { dayOf } from "../../days.ts";
 import { showFile } from "../../files/previewStore.ts";
 import { fileResolver, isVideoMime } from "../../files/resolver.ts";
 import { useT } from "../../i18n.ts";
@@ -25,7 +27,7 @@ import { galleryEntry } from "../conversation/galleryCatalog.ts";
 import { searchTerms, useSearchHighlights } from "../conversation/useSearchHighlights.ts";
 import { FileRow, LinkRow, MediaCell, MessageRow, sourceOf } from "./HistoryRows.tsx";
 import { historyStyles as styles } from "./history.styles.ts";
-import { byMonth, dayOf, daySpan, EMPTY_SEARCH, type HistorySearch, isNarrowed } from "./historySearch.ts";
+import { byMonth, daySpan, EMPTY_SEARCH, type HistorySearch, isNarrowed } from "./historySearch.ts";
 import { type RecordOf, useConversationRecords } from "./useConversationRecords.ts";
 
 const TYPING_PAUSE_MS = 140;
@@ -70,7 +72,6 @@ export function ConversationHistory({
   /** The message last gone to (its `seq`: a new answer moves the rows down). */
   const [activeSeq, setActiveSeq] = useState<number>();
   const input = useRef<HTMLInputElement>(null);
-  const dayInput = useRef<HTMLInputElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
 
   const change = useCallback(
@@ -168,6 +169,8 @@ export function ConversationHistory({
       aria-label={t("history.title")}
       onKeyDown={(e) => {
         if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing) return;
+        // From the calendar, which React has inside the panel: Escape closes that only.
+        if (!e.currentTarget.contains(e.target as Node)) return;
         e.preventDefault();
         onClose();
       }}
@@ -194,27 +197,17 @@ export function ConversationHistory({
           onCompositionEnd={() => setComposing(false)}
           onKeyDown={onKeyDown}
         />
-        <span {...stylex.props(styles.day)}>
-          <Tooltip content={t("history.byDay")} side="bottom">
-            <IconButton
-              icon={IconCalendar1}
-              label={t("history.byDay")}
-              title=""
-              pressed={search.day !== undefined}
-              onClick={() => dayInput.current?.showPicker()}
-            />
-          </Tooltip>
-          <input
-            ref={dayInput}
-            {...stylex.props(styles.dayInput)}
-            type="date"
-            tabIndex={-1}
-            aria-hidden="true"
-            max={dayOf(Date.now())}
-            value={search.day ?? ""}
-            onChange={(e) => change({ day: e.target.value || undefined })}
-          />
-        </span>
+        <DatePicker
+          aria-label={t("history.byDay")}
+          tooltip={t("history.byDay")}
+          align="end"
+          max={dayOf(Date.now())}
+          value={search.day}
+          onChange={(day) => change({ day })}
+          trigger={({ open, triggerProps }) => (
+            <IconButton {...triggerProps} icon={IconCalendar1} label={t("history.byDay")} title="" pressed={open || search.day !== undefined} />
+          )}
+        />
         <Tooltip content={t("common.close")} shortcut="Esc" side="bottom">
           <IconButton icon={IconCrossMedium} label={t("common.close")} title="" onClick={onClose} />
         </Tooltip>

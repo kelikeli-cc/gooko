@@ -57,6 +57,10 @@ test("a timed routine cannot be saved using an invalid clock value", () => {
     assert.deepEqual(cadenceFields({ ...form, time: "930" }), { kind: "cron", cronExpr: "30 9 * * 1-5" });
     assert.deepEqual(cadenceFields({ ...form, frequency: "manual", time: "25:99" }), { kind: "manual" });
   }
+  // Saved with ⌘Enter while its time is still being typed.
+  const once = { ...cadenceForm(undefined), frequency: "once" as const };
+  assert.equal(cadenceFields({ ...once, runAt: "2026-12-24T930" })?.runAt, new Date(2026, 11, 24, 9, 30).getTime());
+  assert.equal(cadenceFields({ ...once, runAt: "2026-12-24T25:99" })?.runAt, undefined);
 });
 
 test("a time of day can be typed loosely and nudged around the clock", () => {

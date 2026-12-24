@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { byMonth, dayOf, daySpan } from "../apps/desktop/src/views/history/historySearch.ts";
+import { dayOf } from "../apps/desktop/src/days.ts";
+import { byMonth, daySpan } from "../apps/desktop/src/views/history/historySearch.ts";
 
 const hours = (span: ReturnType<typeof daySpan>) => span && (span.untilMs - span.sinceMs) / 3_600_000;
 
