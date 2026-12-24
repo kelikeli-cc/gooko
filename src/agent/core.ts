@@ -1,6 +1,6 @@
 // What the parts of a session share: the store it is kept in, the extensions that hear of everything, and the model.
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { AssistantMessage, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { AgentSessionServices, ExtensionRunner, Skill } from "@earendil-works/pi-coding-agent";
 import type { Conversation, EntryDraft, HarnessSettings, Tx } from "@earendil-works/pi-durable";
 import type { AgentEvent } from "./channel.ts";
@@ -13,9 +13,8 @@ export type StreamCall = Parameters<AgentSessionServices["modelRuntime"]["stream
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** When to compact, when to try again and what goes next is decided here, not by Durable. */
+/** When to compact and what goes next is decided here, not by Durable. */
 export const HARNESS: HarnessSettings = {
-  retry: { enabled: false },
   compaction: { enabled: false },
   steeringMode: "one-at-a-time",
   afterFailedRun: "keep",
@@ -89,6 +88,11 @@ export class Core {
   /** Writes an entry without waiting for it: what follows (a request, another entry) waits. */
   write(entry: NewEntry): void {
     this.commit((tx) => tx.appendEntry(this.root.id, entryDraft(entry, this.transcript))).catch(this.onProblem);
+  }
+
+  /** The model does not read its failed answer again, nor what was said to the calls in it. */
+  omit(answer: AssistantMessage): void {
+    for (const { id } of this.transcript.withResults(answer)) this.write({ type: "context_edit", targetId: id, replacement: null });
   }
 
   /** Durable makes its requests with the model and level chosen here. */

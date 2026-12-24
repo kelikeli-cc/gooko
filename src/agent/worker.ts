@@ -196,8 +196,8 @@ const HANDLERS: { readonly [T in Exclude<CommandType, "prompt" | "go_on" | "take
   get_entries: ({ since }, { transcript }) => ({ entries: (since !== undefined && transcript.since(since)) || transcript.getEntries() }),
   get_models: (_command, _session, { modelRuntime }) => ({ models: modelRuntime.getAvailableSnapshot() }),
   get_state: (_command, session) => ({
-    model: session.model,
-    thinkingLevel: session.thinkingLevel,
+    model: session.choice.model,
+    thinkingLevel: session.choice.thinkingLevel,
     isStreaming: session.isStreaming,
     isCompacting: session.isCompacting,
     restsOn: session.restsOn,

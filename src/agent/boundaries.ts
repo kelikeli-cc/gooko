@@ -1,6 +1,7 @@
 // Where a turn could end, and an extension may have its say: add to the conversation, and have the model go on.
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { BoundaryContextPreview, ExtensionRunner } from "@earendil-works/pi-coding-agent";
+import { outcomeOf } from "./answers.ts";
 import type { Core } from "./core.ts";
 import type { MessageQueue } from "./message-queue.ts";
 import type { NewEntry } from "./transcript.ts";
@@ -86,6 +87,3 @@ export class Boundaries {
     };
   }
 }
-
-const outcomeOf = (answer: AssistantMessage | undefined) =>
-  answer?.stopReason === "error" || answer?.stopReason === "aborted" ? answer.stopReason : "completed";

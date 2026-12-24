@@ -13,6 +13,8 @@ export interface Reply {
   readonly text?: string;
   readonly calls?: readonly { readonly id: string; readonly name: string; readonly arguments: Record<string, string> }[];
   readonly stop?: AssistantMessage["stopReason"];
+  /** The provider fails with this. */
+  readonly error?: string;
   /** Tokens the request is said to have had. */
   readonly tokens?: number;
   /** It never ends by itself. */
@@ -93,7 +95,8 @@ export async function agentLab(options: {
                 provider: model.provider,
                 model: model.id,
                 usage: usage(reply.tokens ?? 10),
-                stopReason: reply.stop ?? (reply.calls ? "toolUse" : "stop"),
+                stopReason: reply.error ? "error" : (reply.stop ?? (reply.calls ? "toolUse" : "stop")),
+                ...(reply.error ? { errorMessage: reply.error } : {}),
                 timestamp: Date.now(),
               };
               const stopped = () => {
@@ -102,6 +105,7 @@ export async function agentLab(options: {
               };
               if (request?.signal?.aborted) stopped();
               else if (reply.hangs) request?.signal?.addEventListener("abort", stopped, { once: true });
+              else if (reply.error) stream.push({ type: "error", reason: "error", error: message });
               else stream.push({ type: "done", reason: message.stopReason as "stop" | "length" | "toolUse", message });
               return stream;
             },

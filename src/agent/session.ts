@@ -1,14 +1,13 @@
 // One conversation of an agent: pi-durable keeps it and makes its requests; this drives it. A run starts with a message
 // and ends when nothing is left to answer, so it can hold several of Durable's: a queued message, a second try after
-// the context overflowed, or an extension's objection each go on in the same run. The rules are those of Pi's
-// AgentSession (MIT), which Gooko's extensions and the server were written against.
+// the context overflowed, or an extension's objection each go on in the same run. Durable itself asks again after an
+// answer that failed. The rules are those of Pi's AgentSession (MIT), which Gooko's extensions and the server were
+// written against.
 
-import { setTimeout as delay } from "node:timers/promises";
-import type { AssistantMessage, ImageContent, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { AssistantMessage, ImageContent } from "@earendil-works/pi-ai";
 import { type CompactionResult, type ExtensionRunner, type SessionEntry, sessionEntryToContextMessages } from "@earendil-works/pi-coding-agent";
 import {
   AssistantEntry,
-  type Conversation,
   createRegistry,
   defineExtension,
   type EntryDraft,
@@ -22,6 +21,7 @@ import {
   type SubmissionRecord,
   section,
   ToolTask,
+  type Tx,
 } from "@earendil-works/pi-durable";
 import { compactCommand } from "../shared/compact-command.ts";
 import { Answers, failedAnswer, unansweredBecause } from "./answers.ts";
@@ -29,7 +29,7 @@ import { bindExtensions, runCommand } from "./bind-extensions.ts";
 import { Boundaries } from "./boundaries.ts";
 import type { AgentEvent, AnswerOf, Disposition, QueueChange, QueuedId, QueuedPlace, QueueMode } from "./channel.ts";
 import { Compactor } from "./compactor.ts";
-import { Core, type CoreOptions, type CustomMessage, ctx } from "./core.ts";
+import { Core, type CoreOptions, type CustomMessage, ctx, HARNESS } from "./core.ts";
 import { cutOffResults, endLeftover, goOnNote, isUnfinished } from "./cut-off.ts";
 import { fitPrompt, fitResult } from "./images.ts";
 import { Instructions } from "./instructions.ts";
@@ -37,7 +37,7 @@ import { Loadout, type ToolChoice } from "./loadout.ts";
 import { MessageQueue, type Queued, WaitingDoc } from "./message-queue.ts";
 import { ModelChoice } from "./model-choice.ts";
 import { customEntry, customInput, type Input, inputDraft } from "./notes.ts";
-import { openStore } from "./opened-store.ts";
+import { type OpenedStore, observe, openStore } from "./opened-store.ts";
 import { withStream } from "./requests.ts";
 import { Rests, restsOn } from "./rests.ts";
 import { Retries } from "./retries.ts";
@@ -117,7 +117,7 @@ export class Session {
   /** The answer just given, until the run has decided what follows from it. */
   #answered: AssistantMessage | undefined;
 
-  private constructor(options: SessionOptions, harness: Harness, root: Conversation, registry: Registry, transcript: Transcript) {
+  private constructor(options: SessionOptions, { harness, root, transcript }: OpenedStore, registry: Registry) {
     this.#harness = harness;
     this.#registry = registry;
     this.transcript = transcript;
@@ -126,7 +126,7 @@ export class Session {
     this.#queue = new MessageQueue((waiting) => core.emit({ type: "queue_update", waiting }));
     this.#rests = new Rests(harness, core);
     this.#boundaries = new Boundaries(core, { queue: this.#queue, stopped: () => this.#stopped, writeNotes: () => this.#writeNotes() });
-    this.#compactor = new Compactor(core, { omitAnswer: (answer) => this.#omitAnswer(answer), ended: () => this.#becameIdle() });
+    this.#compactor = new Compactor(core, () => this.#becameIdle());
     this.#answers = new Answers(core, {
       signal: () => this.#run?.stop.signal,
       turn: () => this.#boundaries.turn,
@@ -134,7 +134,7 @@ export class Session {
       systemPrompt: () => this.#instructions.replacement,
       finished: (answer) => this.#gotAnswer(answer),
     });
-    this.#retries = new Retries(core);
+    this.#retries = new Retries(core, { waitAsked: () => this.#answers.waitAsked, failed: () => this.#failed(), again: () => this.#again() });
     core.runner = bindExtensions(core, options.cwd, {
       loadout: () => this.#loadout,
       setModel: (model) => this.choice.setModel(model),
@@ -163,7 +163,7 @@ export class Session {
         await core.tell((runner) => runner.emit(step as Parameters<ExtensionRunner["emit"]>[0]));
         core.emit(step as AgentEvent);
       },
-      fit: (content) => fitResult(content, this.#imageOptions()),
+      fit: (content) => fitResult(content, core),
       resting: () => this.restsOn !== undefined,
       mayRest: () => !this.#stopped && this.#queue.items.length === 0,
       rest: (callId) => this.#rest(callId),
@@ -178,32 +178,31 @@ export class Session {
   static async open(options: SessionOptions): Promise<Session> {
     const registry = createRegistry();
     let session: Session | undefined;
-    const { harness, root, transcript } = await openStore({
-      ...options,
-      registry,
+    const store = await openStore({
+      ...{ file: options.file, cwd: options.cwd, id: options.id, registry },
       models: withStream(options.services.modelRuntime, (...request) => session!.#answers.stream(...request)),
-      stored: (entries) => session && session.#stored(entries),
-      onBroken: (error) => !session?.isClosing && options.onBroken(error),
+      settings: () => (session ? { ...HARNESS, retry: session.#retries.policy } : HARNESS),
+      onReport: ({ error }) => options.onProblem(error),
     });
-    session = new Session(options, harness, root, registry, transcript);
-    session.#queue.restore((await harness.snapshot(WaitingDoc, root.id, ctx))?.items ?? []);
+    const opened = new Session(options, store, registry);
+    session = opened;
+    observe(store, {
+      stored: (entries) => opened.#stored(entries),
+      // After all the entries: what is told of a failed answer reads it.
+      committed: (changes) => opened.isStreaming && opened.#retries.saw(changes),
+      onBroken: (error) => !opened.isClosing && options.onBroken(error),
+    });
+    const { harness, root } = store;
+    opened.#queue.restore((await harness.snapshot(WaitingDoc, root.id, ctx))?.items ?? []);
     const live = await harness.snapshot(LiveDoc, root.id, ctx);
     const callId = restsOn(live);
-    if (callId === undefined) await endLeftover(harness, session.#core);
-    else session.#restAgain(callId, live!.run!.inputs);
+    if (callId === undefined) await endLeftover(harness, opened.#core);
+    else opened.#restAgain(callId, live!.run!.inputs);
     harness.resume();
-    return session;
+    return opened;
   }
 
   // --- What there is ---
-
-  get model(): Model<string> | undefined {
-    return this.#core.model;
-  }
-
-  get thinkingLevel(): ModelThinkingLevel {
-    return this.#core.thinkingLevel;
-  }
 
   get isStreaming(): boolean {
     return this.#run !== undefined;
@@ -272,11 +271,6 @@ export class Session {
     runner.reportUnhandledMcpServers();
   }
 
-  #imageOptions() {
-    const limits = this.#core.model?.inputLimits?.images?.resize;
-    return { resize: this.#core.settings.getImageAutoResize(), ...(limits ? { limits } : {}) };
-  }
-
   #install(sections: Readonly<Record<string, string>>): void {
     this.#registry.install(
       defineExtension({
@@ -284,7 +278,7 @@ export class Session {
         tools: this.#loadout.active.map((tool) => this.#calls.registration(tool)),
         sections: Object.entries(sections).map(([key, text]) => section(key, () => text, { tag: false })),
         hooks: [
-          hook(GenerationTask, { afterTools: () => this.#turnEnded() }),
+          hook(GenerationTask, { afterTools: () => this.#turnEnded(), beforeRequest: () => this.#retries.beforeRequest() }),
           hook(ToolTask, { afterTool: (call, result) => this.#calls.explain(call, result, !this.#run) }),
         ],
       }),
@@ -486,7 +480,7 @@ export class Session {
     if (!item) return undefined;
     this.#queue.take(item);
     if ("custom" in item) return customInput(item.custom);
-    return { content: item.images ? await fitPrompt(item.text, item.images, this.#imageOptions()) : [{ type: "text", text: item.text }] };
+    return { content: await fitPrompt(item.text, item.images ?? [], this.#core) };
   }
 
   async #start(trigger: Trigger, onStarted?: () => void): Promise<void> {
@@ -568,9 +562,7 @@ export class Session {
     if (last) await this.#compactor.check(last, false);
     const said = await this.#beforeStart(trigger);
     const input =
-      trigger.messageType === "custom"
-        ? customInput(trigger.message)
-        : { content: await fitPrompt(trigger.prompt, trigger.images ?? [], this.#imageOptions()) };
+      trigger.messageType === "custom" ? customInput(trigger.message) : { content: await fitPrompt(trigger.prompt, trigger.images ?? [], this.#core) };
     const notes = [...this.#forNextTurn.splice(0), ...said];
     return { ...input, after: notes.map((note) => entryDraft(customEntry(note), this.transcript)) };
   }
@@ -605,6 +597,7 @@ export class Session {
       over = end;
     }
     run.busy = false;
+    await this.#retries.told();
     if (run.quiet) return;
     await this.#core.told;
     if (this.#stopped) await this.#endWithout("Request was aborted", true);
@@ -646,14 +639,20 @@ export class Session {
     if (!input) await this.#beforeNextRequest();
     else {
       const id = await this.#core.commit(async (tx) => {
+        if (this.#stopped) return this.#place(tx, input);
         await this.#queue.keep(tx, this.#core.root.id, true);
-        if (this.#stopped) await tx.appendEntry(this.#core.root.id, inputDraft(input));
-        else return this.#core.root.admit(tx, { type: "input", ...input, whenBusy: "steer" });
+        return this.#core.root.admit(tx, { type: "input", ...input, whenBusy: "steer" });
       });
       const submission = id === undefined ? undefined : await this.#harness.submission(id, ctx);
       if (submission) run.asked.push({ input, submission });
     }
     return undefined;
+  }
+
+  /** The message taken last goes into the conversation as it is, for a request that is made anyway. */
+  async #place(tx: Tx, input: Input): Promise<undefined> {
+    await this.#queue.keep(tx, this.#core.root.id, true);
+    await tx.appendEntry(this.#core.root.id, inputDraft(input));
   }
 
   async #beforeNextRequest(): Promise<void> {
@@ -680,31 +679,37 @@ export class Session {
       if (queued) return queued;
       if (goOn) return "continue";
     }
-    const retry = answer && this.#retries.may(answer, this.#answers.waitAsked);
-    this.#ended(retry === true);
-    const next = (retry && (await this.#waitToRetry(answer))) || (await this.#afterFailure(answer));
+    this.#ended(false);
+    if (answer?.stopReason === "error") this.#retries.gaveUp(answer.errorMessage);
+    const compacted = answer && (await this.#compactor.check(answer, true));
+    const next = compacted ? "continue" : ((await this.#dequeue(["steer", "followUp"])) ?? (await this.#beforeSettling()));
     if (!next || (next === "continue" && this.#stopped)) return undefined;
     await this.#began();
     // What came meanwhile and may not wait goes with the request.
     return next === "continue" ? ((await this.#dequeue(["steer"])) ?? next) : next;
   }
 
-  async #afterFailure(answer: AssistantMessage | undefined): Promise<Start | undefined> {
-    if (answer?.stopReason === "error") this.#retries.gaveUp(answer.errorMessage);
-    if (answer && (await this.#compactor.check(answer, true))) return "continue";
-    return (await this.#dequeue(["steer", "followUp"])) ?? (await this.#beforeSettling());
+  /** An answer failed, and Durable waits to ask for it again. */
+  async #failed(): Promise<void> {
+    const answer = this.#answered!;
+    await this.#boundaries.turnOver(answer);
+    this.#writeNotes();
+    await this.#core.written;
+    this.#ended(true);
+    this.#core.omit(answer);
   }
 
-  async #waitToRetry(answer: AssistantMessage): Promise<Start | undefined> {
-    const delayMs = this.#retries.next(answer, this.#answers.waitAsked);
-    this.#omitAnswer(answer);
-    await delay(delayMs, undefined, { signal: this.#run!.stop.signal }).catch(() => undefined);
-    return this.#stopped ? undefined : "continue";
-  }
-
-  /** The model does not read its failed answer again, nor what was said to the calls in it. */
-  #omitAnswer(answer: AssistantMessage): void {
-    for (const { id } of this.transcript.withResults(answer)) this.#core.write({ type: "context_edit", targetId: id, replacement: null });
+  /**
+   * That wait is over. What came meanwhile and may not wait goes with the request, whose model and tools Durable has
+   * settled by now: an extension that changes them here does so for the one after.
+   */
+  async #again(): Promise<void> {
+    if (this.#stopped) return;
+    this.#answered = undefined;
+    await this.#began();
+    const steer = await this.#dequeue(["steer"]);
+    if (steer) await this.#core.commit((tx) => this.#place(tx, steer));
+    await this.#core.written;
   }
 
   /** The last word before the run ends: an extension may still object. */

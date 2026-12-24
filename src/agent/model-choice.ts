@@ -12,6 +12,14 @@ export class ModelChoice {
     this.#chosen = chosen;
   }
 
+  get model(): Model<string> | undefined {
+    return this.#core.model;
+  }
+
+  get thinkingLevel(): ModelThinkingLevel {
+    return this.#core.thinkingLevel;
+  }
+
   /** The model a conversation starts with. Only a new conversation writes it down: an old one has said it. */
   async start(model: Model<string>, thinkingLevel: ModelThinkingLevel, record: { model: boolean; thinkingLevel: boolean }): Promise<void> {
     this.#core.model = model;
