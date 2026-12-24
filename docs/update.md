@@ -230,6 +230,6 @@ as during any `scripts/launchd.sh restart`:
 ## Checks
 
 `test/update-engine.test.ts` runs the engine as a state machine with fakes; `test/update-system.test.ts` covers the
-reports, the lock, the backup, git in a real checkout and the hold. `pnpm spike:update` runs the whole
+reports, the lock, the backup, git in a real checkout and the hold. `node spikes/update.ts` runs the whole
 cycle on a throwaway install, including an update started by the server for the app
-(`node spikes/update.ts --launchd` does the same under a throwaway launchd job of its own label); `test/update-service.test.ts` covers requests, confirmations and notices (see `docs/testing.md`).
+(`--launchd` does the same under a throwaway launchd job of its own label); `test/update-service.test.ts` covers requests, confirmations and notices (see `docs/testing.md`).

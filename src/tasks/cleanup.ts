@@ -20,7 +20,7 @@ export const FOLDER_KEEP_MS = DAY;
 export const prOpen = (pr: Pick<ConversationPrSummary, "state"> | undefined): boolean => pr?.state === "OPEN" || pr?.state === "DRAFT";
 
 /** When anyone last wrote in a session (its person, its assistant, itself): its newest entry, or when it was made. */
-export const sessionLastActivity = (row: Pick<ConversationRow, "lastActivityAt" | "createdAt">): number => row.lastActivityAt ?? row.createdAt;
+const sessionLastActivity = (row: Pick<ConversationRow, "lastActivityAt" | "createdAt">): number => row.lastActivityAt ?? row.createdAt;
 
 /** What auto-completing a task looks at beyond the task's own marks. */
 export interface AutoDoneSession {

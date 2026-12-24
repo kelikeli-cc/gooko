@@ -4,7 +4,7 @@
 //   pnpm demo                    # the desktop app, in English; Ctrl-C closes everything
 //   pnpm demo --lang zh-CN       # the same story in Chinese
 //   pnpm demo --ios              # also the iOS app, in a simulator of its own ("Gooko Demo")
-//   pnpm demo:clean              # deletes the demo's folder and its simulator
+//   pnpm demo --clean            # deletes the demo's folder and its simulator
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -216,4 +216,4 @@ if (options.ios) {
   simctl("openurl", udid, cli("pair"));
   console.log("The iOS app is open: confirm the pairing in the simulator.");
 }
-console.log("Ctrl-C closes the demo; pnpm demo:clean deletes it.");
+console.log("Ctrl-C closes the demo; pnpm demo --clean deletes it.");

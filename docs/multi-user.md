@@ -221,7 +221,7 @@ with them (`followDefaults`).
   start the server hands the cua-driver daemon to launchd (`com.trycua.cua-driver`) with
   `~/.gooko/server/cua-driver-policy.rego` in its environment (`src/cua-daemon.ts`; only for the default Gooko folder
   and outside smoke tests, and left alone when the policy has not changed). After upgrading cua-driver, run
-  `pnpm spike:cua-policy` on the host.
+  `node spikes/cua-policy.ts` on the host.
 
 ### 4.6 Usage and running at once
 
