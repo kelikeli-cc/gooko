@@ -734,7 +734,7 @@ export const conversationStyles = stylex.create({
   // Icon in its own column, centered on the first 18px line; the text beside it wraps under itself, not under the icon.
   decisionReceiptLine: {
     display: "grid",
-    gridTemplateColumns: "13px minmax(0, 1fr)",
+    gridTemplateColumns: "16px minmax(0, 1fr)",
     columnGap: 5,
     alignItems: "start",
   },
@@ -782,7 +782,7 @@ export const conversationStyles = stylex.create({
     flexDirection: "column",
     gap: 8,
     margin: 0,
-    paddingInlineStart: 18,
+    paddingInlineStart: 21,
   },
   decisionReceiptRow: {
     display: "flex",

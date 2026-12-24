@@ -9,17 +9,12 @@ export function Svg({
   size = 24,
   className,
   small,
-  solid,
-  filled,
   children,
 }: {
   size?: number;
   className?: string;
   /** The drawing for 12 px: its lines for stroke 2 fall on whole pixels there, those of `children` do not. */
   small?: ReactNode;
-  /** Draws `filled` where the icon has it: the current item of a navigation. */
-  solid?: boolean;
-  filled?: ReactNode;
   children: ReactNode;
 }) {
   const id = useId();
@@ -38,7 +33,7 @@ export function Svg({
       <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
         <rect width="24" height="24" fill="#000" />
         <g fill="none" style={{ color: "#fff", strokeWidth: tiny ? 2 : "var(--icon-stroke, 1.5)" }}>
-          {(solid && filled) || (tiny && small) || children}
+          {(tiny && small) || children}
         </g>
       </mask>
       <rect width="24" height="24" fill="currentColor" mask={`url(#${id})`} />

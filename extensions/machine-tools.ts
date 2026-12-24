@@ -13,16 +13,31 @@ import {
 import { Type } from "typebox";
 import { sniffRasterImageMime } from "../src/files/types.ts";
 import type { MachineCommandResult } from "../src/machines/dialog.ts";
+import { sameName } from "../src/machines/saved.ts";
 import type { HostCall, JsonWrap } from "./host.ts";
 
 type Refused = { readonly error?: string; readonly code?: string };
 
-export function createMachineTools(host: HostCall, json: JsonWrap, names: readonly string[]) {
-  const machine = Type.String({ description: `Which one, by name: ${names.map((name) => `"${name}"`).join(", ")}` });
+/** A machine as the agent knew it when it started. */
+export interface KnownMachine {
+  readonly id: string;
+  readonly name: string;
+}
+
+export function createMachineTools(host: HostCall, json: JsonWrap, machines: readonly KnownMachine[]) {
+  const names = machines.map(({ name }) => `"${name}"`).join(", ");
+  const machine = Type.String({ description: `Which one, by name: ${names}` });
   const PATHS = "Paths are that machine's: absolute, or from the home folder there.";
 
-  const ask = async <T extends object>(method: string, payload: object, signal: AbortSignal | undefined): Promise<T> => {
-    const answer = await host<T & Refused>(method, payload, signal);
+  const ask = async <T extends object>(
+    method: string,
+    payload: { readonly machine: string; readonly [key: string]: unknown },
+    signal: AbortSignal | undefined,
+  ): Promise<T> => {
+    // Names may change hands while this agent runs; the machine it means does not.
+    const known = machines.find(({ name }) => sameName(name) === sameName(payload.machine));
+    if (!known) throw new Error(`No machine is called "${payload.machine}". Your person's machines: ${names}.`);
+    const answer = await host<T & Refused>(method, { ...payload, machineId: known.id }, signal);
     if (signal?.aborted) throw new Error("Operation aborted");
     if (!answer) throw new Error("Gooko's server did not answer");
     if (answer.error !== undefined) throw Object.assign(new Error(answer.error), { code: answer.code });

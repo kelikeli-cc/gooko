@@ -223,8 +223,10 @@ async function handleCoreRequest(ctx: GookoRequestContext, method: MethodsIn<"co
     }
     case "revoke_device": {
       const id = need("id");
-      if (!ctx.store.revokeDevice(id)) throw clientError("Device not found, or it has already been removed", "找不到这台设备，或设备已被移除");
+      const device = ctx.store.listDevices().find((one) => one.id === id);
+      if (!device || !ctx.store.revokeDevice(id)) throw clientError("Device not found, or it has already been removed", "找不到这台设备，或设备已被移除");
       ctx.push.unregister(id);
+      ctx.machines.revoked(device);
       ctx.disconnectDevice(id);
       return { devices: ctx.devicesSnapshot() };
     }

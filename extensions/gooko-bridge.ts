@@ -23,7 +23,7 @@ import { createJobTools, tellEndedJobs } from "./job-tools.ts";
 import { stopLeakedToolCalls } from "./leaked-tool-call.ts";
 import { compactAfterRuns, setupLongTermMemory, thresholds } from "./long-term-memory.ts";
 import { createMacAppTools } from "./mac-app-tools.ts";
-import { createMachineTools } from "./machine-tools.ts";
+import { createMachineTools, type KnownMachine } from "./machine-tools.ts";
 import { registerMcpLoadout } from "./mcp-loadout.ts";
 import { createMcpTools } from "./mcp-tools.ts";
 import { type HandedNotes, idleNotesMessage, readNotesOnOwnerTurns } from "./notes-delivery.ts";
@@ -43,7 +43,7 @@ import { createWrapUpTool } from "./wrap-up-tool.ts";
 /** Said when it matters, with the result, not in the tool's description, which every request carries. */
 const ASKED_NEXT =
   "The card is open. Go on with what does not depend on the answer; leave alone what does, and never act on a guess of it. " +
-  "The answer comes as a message. If your person settles it in a message of their own instead, take the card back: call `ask_user` with an empty `questions` list. " +
+  "The answer comes as a message. If your person settles it in a message of their own instead, take it back: call `ask_user` with an empty `questions` list. That closes every open card, so ask again what is still open. " +
   "When only work that depends on it is left, end your turn: say what is done and what waits for the answer.";
 
 const askUserTool = defineTool({
@@ -775,7 +775,7 @@ export default function gookoBridge(pi: ExtensionAPI) {
     if (macApps.includes(app)) for (const tool of tools) if (allowed.includes(tool.name)) pi.registerTool(tool);
   }
   // Their other computers (src/machines).
-  const machines = JSON.parse(process.env.GOOKO_MACHINES ?? "[]") as string[];
+  const machines = JSON.parse(process.env.GOOKO_MACHINES ?? "[]") as KnownMachine[];
   if (machines.length > 0) for (const tool of createMachineTools(host, json, machines)) if (allowed.includes(tool.name)) pi.registerTool(tool);
   // A person's own conversations; not background runs, which nobody watches.
   if (["main", "assistant", "session"].includes(process.env.GOOKO_KIND ?? "")) {

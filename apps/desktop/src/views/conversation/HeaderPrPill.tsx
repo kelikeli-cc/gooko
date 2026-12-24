@@ -227,7 +227,7 @@ export function HeaderPrPill({
               {branch ? (
                 <Tooltip content={t("session.copyBranch")} side="top">
                   <button type="button" {...stylex.props(styles.branchBtn)} onClick={() => void branchCopy.copy(branch)}>
-                    <Icon icon={branchCopy.copied ? IconCheckmark1 : IconBranch} />
+                    <Icon icon={branchCopy.copied ? IconCheckmark1 : IconBranch} size={branchCopy.copied ? 12 : 14} />
                     <span {...stylex.props(styles.branchText)}>{base ? `${branch} → ${base}` : branch}</span>
                   </button>
                 </Tooltip>

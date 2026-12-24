@@ -13,7 +13,7 @@ import type { MachineCheck, MachineInfo } from "../protocol.ts";
 import { loadPersonSettings, savePersonSettings } from "../settings.ts";
 import type { Store } from "../store.ts";
 import { MachineLink } from "./link.ts";
-import { type SavedMachines, type SshMachine, sshAddress } from "./saved.ts";
+import { type SavedMachines, type SshMachine, sameName, sshAddress } from "./saved.ts";
 
 /** Read when a machine is first used: most servers never need it. */
 const piEnv = () => import("@earendil-works/pi-env");
@@ -64,7 +64,8 @@ export class Machines {
 
   /** The app of `deviceId` lets its person's agents in, over `socket`. */
   attach(socket: WebSocket, device: { readonly id: string; readonly userId: string }): void {
-    this.#links.get(device.id)?.close(4409, "replaced");
+    this.#links.get(device.id)?.close(4409, "it connected again");
+    this.#close(device.id);
     const link = new MachineLink(socket);
     this.#links.set(device.id, link);
     socket.on("close", () => {
@@ -86,10 +87,20 @@ export class Machines {
     if (this.#saved(userId).devices.includes(id)) this.#changed(userId);
   }
 
-  /** Runs `work` with the files and commands of the person's machine called `name`; when it cannot, says why in words for the agent that asked. */
-  async use<T>(userId: string, name: string, work: (env: RemoteExecutionEnv) => Promise<T>): Promise<T> {
+  /** A device was removed: its agents' other machines may go by other names now. */
+  revoked({ id, userId }: { readonly id: string; readonly userId: string }): void {
+    this.#links.get(id)?.close(4401, "it was removed");
+    this.#close(id);
+    this.#keepDevice({ id, userId }, false);
+  }
+
+  /**
+   * Runs `work` with the files and commands of the person's machine `id`; when it cannot, says why in words for the agent
+   * that asked. `name` is what the agent calls it: another machine may go by that name since it started.
+   */
+  async use<T>(userId: string, { id, name }: { readonly id: string; readonly name: string }, work: (env: RemoteExecutionEnv) => Promise<T>): Promise<T> {
     const machines = this.list(userId);
-    const machine = machines.find((one) => sameName(one.name) === sameName(name));
+    const machine = machines.find((one) => one.id === id);
     if (!machine) throw new Error(`No machine is called "${name}". Your person's machines: ${machines.map((one) => one.name).join(", ") || "none"}.`);
     if (machine.kind === "app" && !machine.online)
       throw new Error(
@@ -115,10 +126,13 @@ export class Machines {
   addSsh(userId: string, input: { readonly name: string; readonly address: string }): string {
     const address = input.address.trim();
     if (!sshAddress(address))
-      throw clientError("Enter a server address, user@host, or a name from the SSH configuration", "请输入服务器地址、user@host，或 SSH 配置里的名字");
+      throw clientError("Enter a server address, user@host, or a name from the SSH configuration", "请输入服务器地址、user@host，或 SSH 配置里的名称");
     const name = (input.name.trim() || address).replace(/\s+/g, " ").slice(0, NAME_CHARS);
     if (this.list(userId).some((one) => sameName(one.name) === sameName(name)))
-      throw clientError(`There is already a computer called ${name}`, `已经有一台叫「${name}」的电脑`);
+      throw clientError(
+        `“${name}” is already the name of another computer or server. Choose a different one.`,
+        `「${name}」已被另一台电脑或服务器使用，请换个名称`,
+      );
     const machine: SshMachine = { id: randomUUID(), name, address };
     this.#save(userId, { ssh: [...this.#saved(userId).ssh, machine] });
     return machine.id;
@@ -157,7 +171,7 @@ export class Machines {
   async trustSsh(userId: string, id: string, fingerprints: readonly string[]): Promise<void> {
     const target = this.#target(userId, this.#ssh(userId, id));
     const now = await scanKey(target);
-    if (now.fingerprints.join() !== fingerprints.join())
+    if (now.fingerprints.length === 0 || now.fingerprints.join() !== fingerprints.join())
       throw clientError("The server’s key is not the one shown. Test the connection again.", "服务器密钥和刚才显示的不一样，请重新测试连接");
     const { acceptHostKey, forgetHostKey } = await piEnv();
     await forgetHostKey(target);
@@ -221,7 +235,7 @@ export class Machines {
 
   #ssh(userId: string, id: string): SshMachine {
     const machine = this.#isOwner(userId) ? this.#saved(userId).ssh.find((one) => one.id === id) : undefined;
-    if (!machine) throw clientError("This computer is no longer there", "这台电脑已经不在了");
+    if (!machine) throw clientError("Server not found, or it has already been removed", "找不到这台服务器，或服务器已被移除");
     return machine;
   }
 
@@ -251,9 +265,6 @@ export class Machines {
     this.#save(userId, { devices: on ? [...devices, id] : devices.filter((one) => one !== id) });
   }
 }
-
-/** Names are compared as they are read: macOS writes "Alice’s Mac", a model or a person "alice's mac". */
-const sameName = (name: string) => name.trim().toLowerCase().replaceAll("’", "'");
 
 /** The key a server shows now; its fingerprints as ssh-keygen says them, without the alias it is kept under. */
 async function scanKey(target: SshConnectOptions): Promise<{ readonly lines: readonly string[]; readonly fingerprints: readonly string[] }> {

@@ -63,6 +63,7 @@ export function MachineDialog({ client, machine, onClose }: MachineDialogProps) 
     return (
       <Dialog
         {...frame}
+        closeOnBackdrop={!adding.isPending && !address.trim() && !name.trim()}
         title={t("machines.add")}
         error={adding.error && errorText(adding.error)}
         footer={
@@ -93,7 +94,7 @@ export function MachineDialog({ client, machine, onClose }: MachineDialogProps) 
   const { data: answer, error } = checking;
   const key = answer && "fingerprints" in answer ? answer : undefined;
   const changed = key?.status === "changed_key";
-  const failure = error ? errorText(error) : answer?.status === "failed" ? answer.error : undefined;
+  const failure = answer?.status === "failed" ? answer.error : undefined;
   return (
     <Dialog
       {...frame}
@@ -102,14 +103,16 @@ export function MachineDialog({ client, machine, onClose }: MachineDialogProps) 
         <>
           {close(key ? "common.cancel" : "common.close")}
           {key && <Button onClick={() => check(target.id, key.fingerprints)}>{t(changed ? "machines.trustNew" : "machines.trust")}</Button>}
-          {failure !== undefined && <Button onClick={() => check(target.id)}>{t("settings.retry")}</Button>}
+          {(error || failure !== undefined) && <Button onClick={() => check(target.id)}>{t("settings.retry")}</Button>}
         </>
       }
     >
       <div {...stylex.props(styles.body, styles.said)} aria-live="polite">
         {key ? (
           <p {...stylex.props(styles.text)}>{t(changed ? "machines.changedKey" : "machines.unknownKey")}</p>
-        ) : failure !== undefined || answer ? (
+        ) : error ? (
+          <p {...stylex.props(styles.text)}>{errorText(error)}</p>
+        ) : answer ? (
           <p {...stylex.props(styles.text)}>{t(answer?.status === "ok" ? "machines.works" : "machines.failed")}</p>
         ) : (
           <p {...stylex.props(styles.text, styles.busy)}>

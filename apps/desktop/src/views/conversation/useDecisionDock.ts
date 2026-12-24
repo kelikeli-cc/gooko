@@ -56,6 +56,11 @@ export function useDecisionDock({
     return pendingDecision.questions.length > 0 ? { callId: pendingDecision.callId, questions: pendingDecision.questions } : undefined;
   }, [pendingDecision, running, canAttach, t]);
 
+  const shownCallIdRef = useRef(pendingBatch?.callId);
+  useLayoutEffect(() => {
+    shownCallIdRef.current = pendingBatch?.callId;
+  }, [pendingBatch?.callId]);
+
   // Keep the dock hidden after an accepted send until `pendingBatch` actually clears or rotates,
   // avoiding a flash-back-open window between `command_result` and the next streaming/entry event.
   useEffect(() => {
@@ -113,7 +118,8 @@ export function useDecisionDock({
         }
         if (activeIdRef.current === targetId) {
           setSubmittingCallId((cur) => (cur === callId ? null : cur));
-          setDecisionResetTick((n) => n + 1);
+          // The next card may be there by now, with an answer begun.
+          if (shownCallIdRef.current === callId) setDecisionResetTick((n) => n + 1);
         }
       };
       try {

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { computeConversationStatus } from "../src/attention/status.ts";
-import { type AskOutcome, askUserDialog, goesOnFrom, InTurnAsks } from "../src/conversation-asks.ts";
+import { type AskOutcome, answeredCall, askUserDialog, goesOnFrom, InTurnAsks } from "../src/conversation-asks.ts";
 import { projectEntries } from "../src/entry-projection-batch.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { notifyPushForInTurnAsk, notifyPushForSettled } from "../src/push/triggers.ts";
@@ -254,6 +254,11 @@ test("a card the agent goes on without is pushed on its own, and the end of the 
     assert.equal((await askUserDialog({ store, host }, row, input)).status, "asked", "asked again by the next agent: still one card");
     await new Promise((resolve) => setTimeout(resolve, 30));
     assert.deepEqual(due, ["ask-1"]);
+    // Its agent may die inside the call: the answer is a message all the same, as the call has no place for one.
+    assert.equal(answeredCall(store.attention, { type: "answer", request: "ask-1", answers: [] }), undefined);
+    store.attention.claimForAnswer(TEST_MAIN, "ask-1", "key-1");
+    notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-1" }); // answered, and waiting for the turn's next step
+    store.attention.releaseAnswerClaim("ask-1", "key-1");
     notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-1" });
     turnEnds({ home, store, push, row }, { text: "The tests are done." });
     await settle();

@@ -230,7 +230,7 @@ export function notifyPushForSettled(options: {
 export function notifyPushForInTurnAsk(options: {
   readonly home: GookoHome;
   readonly store: Store;
-  readonly host?: Pick<ConversationHost, "lastClient" | "runningActors">;
+  readonly host?: Pick<ConversationHost, "lastClient" | "runningActors"> & Partial<Pick<ConversationHost, "lastTurnActor">>;
   readonly push: PushService;
   readonly row: ConversationRow;
   readonly callId: string;
@@ -238,7 +238,8 @@ export function notifyPushForInTurnAsk(options: {
   const { home, store, host, push, row, callId } = options;
   if (row.kind === "run") return;
   const item = store.attention.openItems(row.id).find((open) => open.id === callId);
-  if (item?.kind !== "question") return;
+  // Answered already: the answer waits for the running turn to take it.
+  if (item?.kind !== "question" || item.submitting) return;
   const first = item.payload.questions[0];
   const body = cleanBody(first?.question) || say(clientUiLanguage(store, row.userId), "Waiting for your decision", "等待你的确认");
   const sources: NoticeSources = { home, store, ...(host ? { host } : {}), marks: push.timeSensitiveReplies };

@@ -250,7 +250,7 @@ export function classifyRunningToolActivity(name: string, args: unknown): Runnin
   }
   if (lower === "read") return "read";
   if (lower === "ls" || lower === "browse_folders") return "browse";
-  if (lower === "edit" || lower === "write") return "edit";
+  if (lower === "edit" || lower === "write" || lower === "copy") return "edit";
   if (lower === "subagent") return "research";
   if (lower === "grep" || lower === "find" || lower === "glob") return "search";
   if (lower === "ask_user" || lower === "request_secret") return "ask";

@@ -42,8 +42,16 @@ test("the turn goes on while the card is open, and the answer joins it at its ne
     assert.deepEqual([card?.inTurn, card?.payload.keepsWorking], [true, true]);
     assert.equal(it.stage.host.isRunning(it.id), true);
     assert.equal(it.phase(), "asking", "a list says that it needs its person");
+    let told = 0;
+    const { host } = it.stage;
+    const listChanged = host.listChanged.bind(host);
+    host.listChanged = () => {
+      told += 1;
+      listChanged();
+    };
     await it.send({ type: "answer", request: card!.id, answers: DEV });
     assert.equal(it.phase(), "running", "answered: nothing is needed any more");
+    assert.ok(told > 0, "and the lists hear of it now, not when the step is over");
     go.resolve();
     await it.until(() => it.requests().length === 3, "the request after the step");
     assert.match(it.said(), /Replied: Which branch\?: dev/);

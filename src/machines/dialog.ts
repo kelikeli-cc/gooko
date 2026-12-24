@@ -2,7 +2,8 @@
 // person's machines. A failure of the work itself is an answer (`error`, with Node's code when it has one); a machine
 // that cannot be used throws.
 import { randomUUID } from "node:crypto";
-import { mkdir, open, rename, rm, stat } from "node:fs/promises";
+import { constants } from "node:fs";
+import { mkdir, open, realpath, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, posix, resolve } from "node:path";
 import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { FileError, Result } from "@earendil-works/pi-durable/env";
@@ -28,6 +29,8 @@ const TAIL = { maxBytes: 100 * 1024, maxLines: 3_000 };
 const SPILL = { afterBytes: 50 * 1024, afterLines: 2_000 };
 const MAX_FILE_BYTES = 10 * 2 ** 20;
 const COPY_PIECE = 4 * 2 ** 20;
+/** A machine that went away is not waited for to take a part of a copy back. */
+const CLEAN_UP_MS = 5_000;
 const DEFAULT_TIMEOUT_S = 120;
 const MAX_TIMEOUT_S = 3_600;
 
@@ -40,7 +43,7 @@ export async function handleMachineDialog(
 ): Promise<unknown> {
   const { need, str } = makeParamHelpers(input);
   const context = withAbortSignal(signal, BACKGROUND_CONTEXT);
-  return await ctx.machines.use(row.userId, need("machine"), async (env) => {
+  return await ctx.machines.use(row.userId, { id: need("machineId"), name: need("machine") }, async (env) => {
     /** As that machine means it: `~` and relative ones start at the home of its account. */
     const path = async (key: string) => must(await env.absolutePath(need(key), context));
     switch (method) {
@@ -107,26 +110,38 @@ async function run(
 }
 
 async function read(env: RemoteExecutionEnv, path: string, context: Context) {
-  const info = await env.fileInfo(path, context);
-  if (!info.ok) return failed(info.error);
-  if (info.value.size > MAX_FILE_BYTES)
-    return {
-      error: `${path} is ${Math.round(info.value.size / 2 ** 20)} MB, too large to read whole: take the part you need with machine_bash.`,
-      code: "EFBIG",
-    };
-  const bytes = await env.readBinaryFile(path, context);
-  return bytes.ok ? { data: Buffer.from(bytes.value).toString("base64") } : failed(bytes.error);
+  // Asked of the opened file: `fileInfo` of a link is the link's own.
+  const opened = await env.openBinaryReader(path, undefined, context);
+  if (!opened.ok) return failed(opened.error);
+  const reader = opened.value;
+  try {
+    const info = await reader.info(context);
+    if (!info.ok) return failed(info.error);
+    if (info.value.size > MAX_FILE_BYTES)
+      return {
+        error: `${path} is ${Math.round(info.value.size / 2 ** 20)} MB, too large to read whole: take the part you need with machine_bash.`,
+        code: "EFBIG",
+      };
+    const bytes = await reader.read(0, MAX_FILE_BYTES, context);
+    return bytes.ok ? { data: Buffer.from(bytes.value).toString("base64") } : failed(bytes.error);
+  } finally {
+    await reader.close(BACKGROUND_CONTEXT);
+  }
 }
 
 /** A copy is made beside its place and moved there once whole: one cut off leaves what was there before. */
 const partOf = (path: string) => `${path}.${randomUUID().slice(0, 8)}.part`;
 
 async function copyTo(env: RemoteExecutionEnv, from: string, to: string, context: Context) {
-  const file = await open(from, "r");
+  // Not to wait for the writer of a named pipe.
+  const file = await open(from, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     if (!(await file.stat()).isFile()) throw new Error(`${from} is not a file: pack a folder first (tar)`);
-    const there = await env.fileInfo(to, context);
-    const target = there.ok && there.value.kind === "directory" ? posix.join(to, basename(from)) : to;
+    // Where a link leads: moved onto the link itself, the copy would take its place.
+    const real = await env.canonicalPath(to, context);
+    const place = real.ok ? real.value : to;
+    const there = await env.fileInfo(place, context);
+    const target = there.ok && there.value.kind === "directory" ? posix.join(place, basename(from)) : place;
     must(await env.createDir(posix.dirname(target), { recursive: true }, context));
     const part = partOf(target);
     try {
@@ -142,7 +157,7 @@ async function copyTo(env: RemoteExecutionEnv, from: string, to: string, context
       must(await env.renameFile(part, target, context));
       return { ok: true, path: target, bytes: size };
     } catch (error) {
-      await env.remove(part, { force: true }, BACKGROUND_CONTEXT);
+      await env.remove(part, { force: true }, withAbortSignal(AbortSignal.timeout(CLEAN_UP_MS), BACKGROUND_CONTEXT));
       throw error;
     }
   } finally {
@@ -153,11 +168,12 @@ async function copyTo(env: RemoteExecutionEnv, from: string, to: string, context
 async function copyFrom(env: RemoteExecutionEnv, from: string, to: string, context: Context) {
   const reader = must(await env.openBinaryReader(from, undefined, context));
   try {
-    const folder = await stat(to).then(
+    const place = await realpath(to).catch(() => to);
+    const folder = await stat(place).then(
       (info) => info.isDirectory(),
       () => false,
     );
-    const target = folder ? join(to, posix.basename(from)) : to;
+    const target = folder ? join(place, posix.basename(from)) : place;
     await mkdir(dirname(target), { recursive: true });
     const part = partOf(target);
     const file = await open(part, "wx");
@@ -166,7 +182,7 @@ async function copyFrom(env: RemoteExecutionEnv, from: string, to: string, conte
       for (;;) {
         const bytes = must(await reader.read(size, COPY_PIECE, context));
         if (bytes.length === 0) break;
-        await file.write(bytes);
+        await file.writeFile(bytes);
         size += bytes.length;
       }
       await file.close();

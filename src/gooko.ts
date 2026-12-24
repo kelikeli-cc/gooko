@@ -539,9 +539,8 @@ export class Gooko {
     const row = this.#store.conversation(id);
     if (!row || row.kind === "run" || row.status === "archived") return;
     const runStartedAt = this.#host.runStartedAt(id);
-    const running = runStartedAt !== undefined;
-    const askingInTurn = running && (this.#host.askWaiting(id) !== undefined || this.#store.attention.asksWhileWorking(id));
-    const input = { running, runStartedAt, askingInTurn, openAttention: this.#store.attention.openKinds(id) };
+    const askingInTurn = runStartedAt !== undefined && (this.#host.askWaiting(id) !== undefined || this.#store.attention.asksWhileWorking(id));
+    const input = { running: runStartedAt !== undefined, runStartedAt, askingInTurn, openAttention: this.#store.attention.openKinds(id) };
     this.#status.recompute(id, input, () => this.#host.listChanged());
   }
 

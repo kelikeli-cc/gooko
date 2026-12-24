@@ -26,6 +26,9 @@ export function savedMachines(raw: unknown): SavedMachines {
   };
 }
 
+/** Names are compared as they are read: macOS writes "Alice’s Mac", a model or a person "alice's mac". */
+export const sameName = (name: string) => name.trim().toLowerCase().replaceAll("’", "'");
+
 /** `host`, `user@host`, `host:22` or an alias of the SSH configuration. Nothing in it can be read as an option of `ssh`. */
 export function sshAddress(text: string): { readonly host: string; readonly user?: string; readonly port?: number } | undefined {
   const parts = /^(?:(?<user>[\w.][\w.-]*)@)?(?<host>[\w.][\w.-]*|\[[0-9a-fA-F:.]+\])(?::(?<port>\d{1,5}))?$/.exec(text.trim())?.groups;

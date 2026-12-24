@@ -168,7 +168,7 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
     /// (src/shared/shell-steps.ts): said with the reader's joiner. Names and commands stay as written.
     public var listedTarget: String {
         let raw = target ?? ""
-        guard ref == nil, !quote, group != nil || verb == .script else { return raw }
+        guard ref == nil, !quote, [.read, .list, .search, .script].contains(verb) else { return raw }
         return raw.replacingOccurrences(of: "、", with: L10n.t("tool.listSeparator"))
     }
 

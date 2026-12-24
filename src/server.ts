@@ -450,6 +450,8 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       clearTimeout(authTimer);
       socket.off("message", onMessage);
       signedIn.set(socket, device);
+      // A pong may wait behind the file it is sending.
+      socket.on("message", () => alive.add(socket));
       if (on) return gooko.machines.attach(socket, device);
       gooko.machines.detach(device);
       socket.close(1000, "noted");

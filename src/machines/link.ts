@@ -36,7 +36,9 @@ export class MachineLink {
     return this.#socket.readyState === this.#socket.OPEN;
   }
 
+  /** What is under way ends now, not when the other side has answered: it may be gone. */
   close(code: number, reason: string): void {
+    this.#end(reason);
     this.#socket.close(code, reason);
   }
 

@@ -3,7 +3,7 @@
 // removing this Mac's server, remote URLs and disconnecting live under Advanced.
 
 import * as stylex from "@stylexjs/stylex";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
@@ -44,6 +44,7 @@ export interface DevicesSettingsSectionProps {
 
 export function DevicesSettingsSection({ client, status, controller, loadError }: DevicesSettingsSectionProps) {
   const t = useT();
+  const queryClient = useQueryClient();
   const isLocal = useClient(client, () => client.isLocal);
   const connection = useClient(client, () => client.connection);
   const selfInfo = useClient(client, () => client.selfInfo);
@@ -90,12 +91,13 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
   useEffect(() => {
     if (onlineKey === lastOnlineKey.current) return;
     lastOnlineKey.current = onlineKey;
+    void queryClient.invalidateQueries({ queryKey: settingsKeys.machines });
     if (!snapshotRef.current) return;
     void client
       .request<SettingsSnapshot>("get_settings")
       .then((snap) => mountedRef.current && updateDevices(snap.devices))
       .catch(() => undefined);
-  }, [client, onlineKey, snapshotRef, updateDevices]);
+  }, [client, onlineKey, queryClient, snapshotRef, updateDevices]);
 
   const confirmDisconnect = async () => {
     try {

@@ -43,7 +43,7 @@ export function Avatar({ name, src, size = 32, shape = "circle", seed, className
         style={{ borderRadius: shape === "square" ? size / 4 : "50%", ...(key ? avatarTint(key) : null) }}
       >
         <span {...stylex.props(styles.initials, ready && styles.hidden)} style={{ fontSize: Math.round(size * 0.37 * 2) / 2 }} dir="auto" aria-hidden="true">
-          {initials || <IconUser size={size * 0.55} />}
+          {initials || <IconUser size={Math.max(14, size * 0.55)} />}
         </span>
         {showImage && (
           <img

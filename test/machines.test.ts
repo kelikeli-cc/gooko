@@ -3,11 +3,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { createServer } from "node:https";
+import type { AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import WebSocket from "ws";
+import WebSocket, { WebSocketServer } from "ws";
 import type { IpcRegistrar } from "../apps/desktop/electron/ipc-main.ts";
 import { createMachineAccess, piEnvDaemon } from "../apps/desktop/electron/machine-access.ts";
 import type { WindowState } from "../apps/desktop/electron/window-state.ts";
@@ -49,7 +51,8 @@ const textOf = (result: Result) => result.content.map((part) => part.text ?? "")
 
 /** A server with its owner's Gooko, and the owner's laptop paired with it. */
 async function setup(name: string) {
-  const root = scratch(name);
+  // Resolved, as `pwd` says it: the temporary folder is a link on a Mac.
+  const root = realpathSync(scratch(name));
   const home = testHome(root);
   const store = testStore(join(root, "app.sqlite"));
   const host = new ConversationHost(home, store, { model: "test/mock" });
@@ -68,7 +71,7 @@ async function setup(name: string) {
   const url = `wss://127.0.0.1:${port}`;
 
   /** The Gooko app of a device: `turn` is its switch, as its settings page moves it. */
-  const app = (device: { readonly deviceId: string; readonly token: string }, options: { readonly isHere?: boolean } = {}) => {
+  const app = (device: { readonly deviceId: string; readonly token: string }, options: { readonly isHere?: boolean; readonly daemon?: string } = {}) => {
     const there = join(root, `home-${device.deviceId}`);
     mkdirSync(there, { recursive: true });
     let saved: WindowState["machine"];
@@ -77,7 +80,7 @@ async function setup(name: string) {
     const access = createMachineAccess({
       ipcMain,
       trusted: () => true,
-      daemon: () => DAEMON,
+      daemon: () => options.daemon ?? DAEMON,
       isHere: () => options.isHere === true,
       saved: () => saved,
       save: (choice) => (saved = choice),
@@ -95,15 +98,15 @@ async function setup(name: string) {
       .map((machine) => machine.name);
 
   /** The tools of a conversation, as its process has them. */
-  const tools = (conversation = TEST_MAIN) => {
+  const tools = (conversation = TEST_MAIN, machine = { id: laptop.deviceId, name: "Laptop" }) => {
     const row = store.conversation(conversation)!;
     const call = (async (method: string, payload: unknown, signal?: AbortSignal) =>
       await handleMachineDialog(gooko, row, method, payload as Record<string, unknown>, signal ?? new AbortController().signal)) as HostCall;
     const json: JsonWrap = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }], details: undefined });
-    const made = createMachineTools(call, json, ["Laptop"]);
+    const made = createMachineTools(call, json, [machine]);
     return async (tool: (typeof made)[number]["name"], params: object, signal?: AbortSignal): Promise<string> => {
       const one = made.find(({ name }) => name === tool)!;
-      return textOf(await one.execute("call", { machine: "Laptop", ...params } as never, signal, undefined, { cwd: root, model: undefined } as never));
+      return textOf(await one.execute("call", { machine: machine.name, ...params } as never, signal, undefined, { cwd: root, model: undefined } as never));
     };
   };
   const pair = (called: string) => {
@@ -223,6 +226,77 @@ test("a file larger than one message is copied whole, both ways", async () => {
   assert.deepEqual(readdirSync(join(there, "in")), ["big.bin"], "and no part of one");
 });
 
+test("a link to a folder there is copied into, not replaced", async () => {
+  const { tools, laptopOn, root } = await setup("machines-links");
+  const { there } = await laptopOn();
+  mkdirSync(join(there, "disk"));
+  symlinkSync(join(there, "disk"), join(there, "work"));
+  writeFileSync(join(root, "a.txt"), "a");
+  await tools()("machine_copy", { direction: "to_machine", source: join(root, "a.txt"), destination: "~/work" });
+  assert.equal(readFileSync(join(there, "disk/a.txt"), "utf8"), "a");
+  assert.ok(lstatSync(join(there, "work")).isSymbolicLink());
+
+  // The size that counts is the file's: read whole, it would fill the server's memory.
+  writeFileSync(join(there, "huge.log"), "");
+  truncateSync(join(there, "huge.log"), 11 * 2 ** 20);
+  symlinkSync(join(there, "huge.log"), join(there, "current.log"));
+  await assert.rejects(tools()("machine_read", { path: "current.log", limit: 5 }), /too large to read whole/);
+});
+
+test("work meant for one computer never goes to another that has its name since", async () => {
+  const { app, online, tools, laptopOn, pair, laptop, gooko, store } = await setup("machines-same-name");
+  await laptopOn();
+  const second = pair("Laptop");
+  const other = app(second);
+  await other.turn(true);
+  await until(() => online().length === 2, "both are online");
+  store.revokeDevice(laptop.deviceId);
+  gooko.machines.revoked({ id: laptop.deviceId, userId: TEST_USER });
+  await until(() => online().join() === "Laptop", "the other one is the only Laptop now");
+  await assert.rejects(tools()("machine_bash", { command: "touch mark" }), /No machine is called/);
+  assert.equal(existsSync(join(other.there, "mark")), false);
+});
+
+test("the switch turned off ends what runs, also when the server never answers the close", async () => {
+  const { app, laptop, root } = await setup("machines-silent-server");
+  const tls = ensureTlsIdentity(join(root, "silent-tls"));
+  const https = createServer({ key: tls.key, cert: tls.cert });
+  const silent = new WebSocketServer({ server: https });
+  const said: string[] = [];
+  silent.on("connection", (socket) => {
+    socket.on("message", (data, isBinary) => {
+      if (isBinary) return;
+      said.push(String(data));
+      socket.send(JSON.stringify({ t: "serve", token: "ab".repeat(16) }));
+    });
+    // Deaf from the moment the app hangs up: its close is never read.
+    socket.on("message", () => setTimeout(() => socket.pause(), 500));
+  });
+  await new Promise<void>((done) => https.listen(0, "127.0.0.1", done));
+  const url = `wss://127.0.0.1:${(https.address() as AddressInfo).port}`;
+  cleanups.push(() => {
+    for (const socket of silent.clients) socket.terminate();
+    https.close();
+  });
+  const marker = join(root, "daemon-pid");
+  const daemon = join(root, "daemon.sh");
+  writeFileSync(daemon, `#!/bin/sh\necho $$ > '${marker}'\nexec sleep 60\n`);
+  chmodSync(daemon, 0o755);
+  const its = app(laptop, { daemon });
+  its.access.paired({ ...its.pairing, fp: tls.fingerprint, urls: () => [url] });
+  await its.turn(true);
+  await until(() => existsSync(marker) && readFileSync(marker, "utf8") !== "", "the daemon runs");
+  const pid = Number(readFileSync(marker, "utf8"));
+  await sleep(600);
+  await its.turn(false);
+  const end = Date.now() + 3_000;
+  while (isAlive(pid) && Date.now() < end) await sleep(20);
+  assert.equal(isAlive(pid), false, "what ran there is gone at once");
+  await until(() => said.some((one) => one.includes('"on":false')), "the server is told");
+  await sleep(300);
+  assert.equal(Number(readFileSync(marker, "utf8")), pid, "and nothing starts again, whatever it asks for");
+});
+
 test("a computer is its person's alone: another member neither sees nor uses it", async () => {
   const { tools, laptopOn, home, gooko, store, host } = await setup("machines-people");
   await laptopOn();
@@ -233,7 +307,7 @@ test("a computer is its person's alone: another member neither sees nor uses it"
   const bobs = store.listConversations().find((row) => row.userId === bob.id && row.kind === "main")!;
   assert.deepEqual(gooko.machines.list(bob.id), []);
   await assert.rejects(tools(bobs.id)("machine_bash", { command: "true" }), /No machine is called "Laptop".*none/s);
-  await assert.rejects(gooko.machines.removeSsh(bob.id, "any"), /no longer there/);
+  await assert.rejects(gooko.machines.removeSsh(bob.id, "any"), /already been removed/);
 });
 
 test("a device that is removed loses its connection, and what runs there ends", async () => {
@@ -313,7 +387,7 @@ test("a server is used only with the key its person looked at, and not when that
   const { server, newKey } = fakeSsh(root);
   const { machines } = gooko;
   const id = machines.addSsh(TEST_USER, { name: "Laptop", address: "me@builder" });
-  const use = (command: string) => tools()("machine_bash", { command });
+  const use = (command: string) => tools(TEST_MAIN, { id, name: "Laptop" })("machine_bash", { command });
   const keyShown = async (status: string) => {
     const check = await machines.checkSsh(TEST_USER, id);
     assert.ok(check.status === status && "fingerprints" in check, JSON.stringify(check));
@@ -337,12 +411,12 @@ test("a server is used only with the key its person looked at, and not when that
   await machines.trustSsh(TEST_USER, id, second);
   assert.equal(await use("echo back"), "back");
 
-  assert.throws(() => machines.addSsh(TEST_USER, { name: "laptop", address: "other" }), /already a computer/);
+  assert.throws(() => machines.addSsh(TEST_USER, { name: "laptop", address: "other" }), /already the name of another/);
   machines.addSsh(TEST_USER, { name: "Alice’s box", address: "box" });
-  assert.throws(() => machines.addSsh(TEST_USER, { name: "alice's box", address: "other" }), /already a computer/);
+  assert.throws(() => machines.addSsh(TEST_USER, { name: "alice's box", address: "other" }), /already the name of another/);
   assert.throws(() => machines.addSsh(TEST_USER, { name: "x", address: "-oProxyCommand=touch" }), /server address/);
   const bob = store.accounts.createMember("Bob");
-  await assert.rejects(machines.checkSsh(bob.id, id), /no longer there/);
+  await assert.rejects(machines.checkSsh(bob.id, id), /already been removed/);
   await machines.removeSsh(TEST_USER, id);
   await assert.rejects(use("true"), /No machine is called/);
 });

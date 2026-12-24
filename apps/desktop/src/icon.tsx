@@ -2,14 +2,14 @@
 // owner's license (not this project's: see NOTICE). How thick their lines are drawn: icons/svg.tsx.
 import type { ComponentType } from "react";
 
-export type IconComponent = ComponentType<{ size?: number; solid?: boolean; className?: string }>;
+export type IconComponent = ComponentType<{ size?: number; className?: string }>;
 
 /** The size goes with the text beside the icon (docs/design-system.md §4); 12 is for a chevron, a tick or a cross. */
 export type IconSize = 12 | 14 | 16 | 18 | 20;
 
-/** An icon beside text or in a button. Its line is as thick as the strokes of the text beside it (`icons/svg.tsx`); `solid` is for the page one is on. */
-export const Icon = ({ icon: Glyph, size = 16, solid, className }: { icon: IconComponent; size?: IconSize; solid?: boolean; className?: string }) => (
-  <Glyph size={size} solid={solid} className={className} />
+/** An icon beside text or in a button. Its line is as thick as the strokes of the text beside it (`icons/svg.tsx`). */
+export const Icon = ({ icon: Glyph, size = 16, className }: { icon: IconComponent; size?: IconSize; className?: string }) => (
+  <Glyph size={size} className={className} />
 );
 
 /** A solid bolt: a mark this small (a worktree ready to go) reads better solid. */

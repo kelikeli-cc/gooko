@@ -66,7 +66,7 @@ const registered = (env: Record<string, string>): Set<string> => inspectBridge(e
 const MAC_APPS = { GOOKO_MAC_APPS: "reminders,calendar,shortcuts" };
 
 /** Another computer the person's agents may use (none by default: test/machines.test.ts). */
-const MACHINES = { GOOKO_MACHINES: JSON.stringify(["Laptop"]) };
+const MACHINES = { GOOKO_MACHINES: JSON.stringify([{ id: "there", name: "Laptop" }]) };
 
 const LAUNCH: Record<BridgeAudience, Record<string, string>> = {
   main: { ...MAC_APPS, ...MACHINES, GOOKO_KIND: "main", GOOKO_MEMBERS: JSON.stringify([{ name: "Bob", assistant: "Gooko" }]) },

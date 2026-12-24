@@ -144,13 +144,11 @@ else: in Chinese 600 is hardly heavier than 500. Next to its description a name 
   that opens or leads on, a tick, a cross. Those take line 2 (1.8 beside 12 px text, 1.95 beside 13).
   An icon with no text beside it is 16 in a button, 20 in an empty state, over a picture, or for the outcome of a step. A
   file's mark, a provider's logo and a favicon fill more of their box and are 16.
+- The copy and quote buttons under a message are 14: they stand on their own below it and are to stay quieter than its text.
 - The line is not set where an icon is used: `icons/svg.tsx` draws 1.5. What has a medium label beside its icon (a
   button, a checked row, a tag) sets `"--icon-stroke": 1.75` in its own styles. An icon that stands alone, in an icon
   button or on a tile, stays at 1.5 whatever is near it.
-- Outlines, and one place for a solid icon (`solid`): the page one is on, in a navigation. It takes `colors.text`, not
-  the ink of its label. A solid icon has 1.7 times the ink of an outline at line 2; seen through the eye's contrast
-  sensitivity (a 2x screen at 50 cm) it stands out 1.4 times as much as its label in the same ink, and as much as the
-  label at 65% black. `colors.text` is 61%, and comes out at 0.93 of the label in the light theme and 0.98 in the dark.
+- Outlines only, for the page one is on in a navigation too: its row and its label say that.
 - An icon beside text takes the color of its text or one step quieter (`colors.muted`), and never a color of its own (§3).
 - On iOS, SF Symbols follow the weight and size of the font they are given: set the text's own font on them, not a size
   and weight by hand. Outlines there too; `.fill` for what is selected or a state, as the system's own controls have it.

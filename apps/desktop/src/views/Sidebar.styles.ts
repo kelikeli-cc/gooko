@@ -289,9 +289,8 @@ export const styles = stylex.create({
     flexShrink: 0,
     color: colors.muted,
   },
-  // A solid icon in the ink of its label would outweigh it: this gray is the one that comes out even with it.
   navItemIconCurrent: {
-    color: colors.text,
+    color: colors.ink,
   },
   navTitle: {
     flex: 1,

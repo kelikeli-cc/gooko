@@ -35,6 +35,7 @@ export function MessageCopy({
           label={label}
           title=""
           size="sm"
+          iconSize={14}
           xstyle={[styles.button, rest === "hidden" && styles.hidden, copied && styles.copied]}
           onClick={() => void copy(text)}
         />
@@ -46,6 +47,7 @@ export function MessageCopy({
             label={t("chat.quote")}
             title=""
             size="sm"
+            iconSize={14}
             xstyle={[styles.button, rest === "hidden" && styles.hidden]}
             onClick={(event) => quote({ text: wholeMessage(event.currentTarget, text), ...(seq ? { seq } : {}) })}
           />

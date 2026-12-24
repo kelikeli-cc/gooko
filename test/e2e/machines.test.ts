@@ -15,9 +15,9 @@ test("real Pi E2E machines: a command runs on the computer it names, and Stop en
   const there = mkdtempSync(join(tmpRoot(), "gooko-e2e-there-"));
   const connection = new Connection({ command: [localDaemon()] });
   const env = new RemoteExecutionEnv({ connection, id: "there", cwd: there });
-  const machines = { use: (_user: string, _name: string, work: Parameters<Machines["use"]>[2]) => work(env) };
+  const machines = { use: (_user: string, _machine: unknown, work: Parameters<Machines["use"]>[2]) => work(env) };
   const pi = await realPi("machines", [], {
-    env: { GOOKO_MACHINES: JSON.stringify(["Laptop"]) },
+    env: { GOOKO_MACHINES: JSON.stringify([{ id: "there", name: "Laptop" }]) },
     hooks: () => ({
       dialog: async (row, method, payload, signal) =>
         method.startsWith("machine_")

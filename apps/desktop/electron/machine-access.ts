@@ -57,6 +57,8 @@ export function createMachineAccess(options: MachineAccessOptions) {
   const { daemon, isHere, saved, save, env = shellEnv } = options;
   let pairing: PairedWith | undefined;
   let socket: WebSocket | undefined;
+  /** Stops what runs here for `socket`. */
+  let stopDaemon: (() => void) | undefined;
   let retry: NodeJS.Timeout | undefined;
   let tries = 0;
   /** Counts up whenever what is under way is no longer wanted. */
@@ -71,6 +73,9 @@ export function createMachineAccess(options: MachineAccessOptions) {
   function hangUp(): void {
     current += 1;
     clearTimeout(retry);
+    // At once: the close takes as long as the server's answer to it.
+    stopDaemon?.();
+    stopDaemon = undefined;
     socket?.close(1000);
     socket = undefined;
   }
@@ -96,12 +101,13 @@ export function createMachineAccess(options: MachineAccessOptions) {
       tries = 0;
       quiet.refresh();
     };
-    const stop = serveDaemon(line, daemon(), env);
+    const stop = kept.on ? serveDaemon(line, daemon(), env) : undefined;
+    stopDaemon = stop;
     line.on("ping", heard);
     line.on("message", heard);
     line.on("close", (code) => {
       clearTimeout(quiet);
-      stop();
+      stop?.();
       if (mine !== current) return;
       socket = undefined;
       // It has noted that the switch is off: there is nothing left to say.
@@ -137,6 +143,8 @@ export function createMachineAccess(options: MachineAccessOptions) {
     /** The app's own connection is up: so can this one be. */
     reachable(): void {
       const line = socket;
+      // One that is closing already is connected again when it is closed.
+      if (line && line.readyState !== line.OPEN) return void line.terminate();
       if (line) {
         // The app's own connection was made again: after sleep this one is likely dead too, and would not say so for a while.
         const late = setTimeout(() => line.terminate(), ANSWER_MS).unref();
@@ -151,10 +159,11 @@ export function createMachineAccess(options: MachineAccessOptions) {
   };
 }
 
-/** Runs the daemon the server asks for on `socket`, one at a time; returns how to stop it. */
+/** Runs the daemon the server asks for on `socket`, one at a time; returns how to stop it for good. */
 function serveDaemon(socket: WebSocket, daemon: string, env: () => Promise<NodeJS.ProcessEnv>): () => void {
   /** `early`: what the server sent before the daemon was there to hear it; it speaks first. */
   let running: { readonly token: string; readonly early: Buffer[]; child?: ChildProcess } | undefined;
+  let over = false;
 
   const stop = () => {
     const child = running?.child;
@@ -195,12 +204,16 @@ function serveDaemon(socket: WebSocket, daemon: string, env: () => Promise<NodeJ
   }
 
   socket.on("message", (data: Buffer, isBinary) => {
+    if (over) return;
     if (isBinary) return void (running?.child ? running.child.stdin?.write(data) : running?.early.push(data));
     const message = parse(data);
     if (message?.t === "serve" && /^[0-9a-f]+$/.test(message.token)) void start(message.token);
     else if (message?.t === "end") stop();
   });
-  return stop;
+  return () => {
+    over = true;
+    stop();
+  };
 }
 
 function parse(data: Buffer): ToMachine | undefined {

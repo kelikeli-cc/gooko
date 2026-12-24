@@ -15,7 +15,7 @@ import { type Accepted, AgentProcess, NoAnswer } from "./agent/process.ts";
 import { applyInputToAttention, applyPersistedEntriesToAttention, markAttentionKeyApplied } from "./attention/rules.ts";
 import { clientError, errorText, type LocalText, pick } from "./client-errors.ts";
 import { failedAck, REFUSALS, RoomFull, refusalError } from "./command-refusals.ts";
-import { type AskOutcome, goesOnFrom, InTurnAsks, personWrites, waitsForAnswer } from "./conversation-asks.ts";
+import { type AskOutcome, answeredCall, goesOnFrom, InTurnAsks, personWrites, waitsForAnswer } from "./conversation-asks.ts";
 import {
   type CommandActor,
   composeLiveDraft,
@@ -604,6 +604,7 @@ export class ConversationHost {
         this.#inFlight.delete(key);
         runtime.pending -= 1;
         if (runtime.handoff.release(key)) this.broadcastDock(id);
+        if (command.type === "answer") this.#hooks.runningChanged?.(id); // its card needs nobody now, or is open again
         // Handed over (a run it started counts as starting now) or not: either way its slot is let go.
         const releasedSlot = runtime.slotHeld;
         runtime.slotHeld = false;
@@ -826,7 +827,7 @@ export class ConversationHost {
       runtime.inFlight = inFlight;
       try {
         const queue = { id: tracked.id, mode: agentMode(tracked.mode), shown: tracked };
-        const answers = command.type === "answer" ? command.request : undefined;
+        const answers = answeredCall(this.#store.attention, command);
         const body = { type: "prompt", message: tracked.rawMessage, ...(images.length > 0 ? { images } : {}), queue, answers } as const;
         disposition = await agent.prompt(body, () => runtime.stopEpoch === stopEpoch, this.#options.compactionWaitMs);
       } finally {

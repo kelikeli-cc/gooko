@@ -283,7 +283,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
   const macAppsHere = !member && ctx.macApps !== undefined && !ctx.macApps.unavailable;
   const macApps = macAppsHere ? MAC_APPS.filter((app) => isAutomationAllowed(settings.macApps[app], row.kind)) : [];
   const macAppsNote = macAppsHere && macApps.length === 0 ? MAC_APPS_OFF : undefined;
-  const machines = row.kind === "run" ? [] : (ctx.machines?.list(row.userId) ?? []).map(({ name }) => name);
+  const machines = row.kind === "run" ? [] : (ctx.machines?.list(row.userId) ?? []).map(({ id, name }) => ({ id, name }));
   const sharedData = personDataDir(ctx.home, row.userId);
   const sharedDataHint = `Shared cross-assistant data directory: ${sharedData} ($GOOKO_SHARED_DATA_DIR). Store watchlists, scraped data, and cross-assistant state files in topic subfolders there so they persist independently of individual assistants.`;
   const multiUser = otherPeople(ctx.store, row.userId).length > 0;

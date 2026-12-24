@@ -184,11 +184,21 @@ function askedAgain({ store, host }: AskUserContext, card: AttentionRow): AskOut
 }
 
 /**
+ * The call an `answer` command is the result of, if its turn rests on it. The answer to a card its agent goes on without
+ * is always a message: that call ended with `asked`, also when its agent died before it could say so.
+ */
+export function answeredCall(attention: Pick<AttentionStore, "get">, command: Command): string | undefined {
+  if (command.type !== "answer") return undefined;
+  const card = attention.get(command.request);
+  return card && keepsWorking(card) ? undefined : command.request;
+}
+
+/**
  * When the turn that rests on this very card is taken to have begun, if the command answers it: with the card, since the
  * apps leave out the time it waited. They hear of no wait over a day (src/shared/step-time.ts), so that is left out here.
  */
 export function goesOnFrom(attention: Pick<AttentionStore, "get">, restsOn: string | undefined, command: Command, now = Date.now()): number | undefined {
-  if (command.type !== "answer" || restsOn !== command.request) return undefined;
+  if (restsOn === undefined || restsOn !== answeredCall(attention, command)) return undefined;
   const askedAt = attention.get(restsOn)?.createdAt;
   return askedAt !== undefined && now - askedAt > DAY_MS ? now : askedAt;
 }

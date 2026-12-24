@@ -20,7 +20,8 @@ export function SshServersSection({ client, connected, servers }: { client: Gook
   const queryClient = useQueryClient();
   /** The dialog that is open: to test a server, or without one to add it. */
   const [dialog, setDialog] = useState<{ readonly machine?: MachineInfo }>();
-  const [removing, setRemoving] = useState<MachineInfo>();
+  /** Kept while the dialog closes: its title names it. */
+  const [removing, setRemoving] = useState<{ readonly machine: MachineInfo; readonly open: boolean }>();
 
   return (
     <>
@@ -52,7 +53,7 @@ export function SshServersSection({ client, connected, servers }: { client: Gook
                 <Button size="sm" variant="secondary" disabled={!connected} onClick={() => setDialog({ machine })}>
                   {t("machines.check")}
                 </Button>
-                <Button size="sm" variant="secondary" disabled={!connected} onClick={() => setRemoving(machine)}>
+                <Button size="sm" variant="secondary" disabled={!connected} onClick={() => setRemoving({ machine, open: true })}>
                   {t("settings.deviceRevoke")}
                 </Button>
               </span>
@@ -63,14 +64,15 @@ export function SshServersSection({ client, connected, servers }: { client: Gook
 
       {dialog && <MachineDialog client={client} machine={dialog.machine} onClose={() => setDialog(undefined)} />}
       <AlertDialog
-        open={removing !== undefined}
-        onOpenChange={(open) => !open && setRemoving(undefined)}
-        title={t("machines.removeTitle", { name: removing?.name ?? "" })}
+        open={removing?.open === true}
+        onOpenChange={(open) => setRemoving((now) => now && { ...now, open })}
+        danger
+        title={t("machines.removeTitle", { name: removing?.machine.name ?? "" })}
         description={t("machines.removeHint")}
         cancelLabel={t("common.cancel")}
         confirmLabel={t("settings.deviceRevoke")}
         onConfirm={async () => {
-          const { machines } = await client.request<{ machines: MachineInfo[] }>("remove_machine", { id: removing?.id });
+          const { machines } = await client.request<{ machines: MachineInfo[] }>("remove_machine", { id: removing?.machine.id });
           queryClient.setQueryData(settingsKeys.machines, machines);
         }}
       />
