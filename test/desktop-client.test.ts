@@ -160,6 +160,51 @@ test("a page read around a search hit keeps its messages when the conversation l
   assert.equal(client.view("s1").loaded, false, "a view no longer on screen is let go");
 });
 
+test("a search hit opened with its conversation is shown whether the snapshot or the page around it comes first", async (ctx) => {
+  const entry = (seq: number) => ({ seq, id: `e${seq}`, kind: "user", text: `${seq}` }) as ProjectedEntry;
+  const page = (first: number, last: number) => Array.from({ length: last - first + 1 }, (_, i) => entry(first + i));
+  const snapshot = {
+    t: "snapshot",
+    conversation: "s1",
+    epoch: 1,
+    seq: 0,
+    total: 300,
+    entries: page(200, 300),
+    state: { running: false, streaming: false },
+    draft: { parts: [] },
+    unsent: [],
+  } as unknown as ServerMessage;
+  let answer: (() => void) | undefined;
+  const { client, bridge } = await fakeClient(ctx, (message, reply) => {
+    if (message.t !== "request" || message.method !== "history_around") return;
+    const seq = Number(message.params.seq);
+    const entries = page(seq - 5, seq + 5);
+    const result = { conversation: "s1", epoch: 1, total: 300, anchorSeq: seq, entries, hasOlder: true, hasNewer: true, archived: false };
+    answer = () => reply({ t: "response", key: message.key, result });
+  });
+  const seqs = () => client.view("s1").entries.map((e) => e.seq);
+  bridge.onStatus("connected");
+
+  // The page around the hit is asked for as the conversation mounts, before it is followed: the server may answer in any order.
+  const old = client.loadHistoryAround("s1", 50);
+  const stop = client.subscribe("s1");
+  bridge.onMessage(snapshot);
+  answer?.();
+  assert.ok(await old, "the hit was given up and the conversation opened at its end");
+  assert.deepEqual([seqs().at(0), seqs().at(-1), client.view("s1").anchorHasNewer], [45, 55, true]);
+  stop();
+
+  // The snapshot already has the hit: it stays, with what is new in the conversation.
+  client.views.clear();
+  const recent = client.loadHistoryAround("s1", 250);
+  const stopAgain = client.subscribe("s1");
+  bridge.onMessage(snapshot);
+  answer?.();
+  assert.ok(await recent);
+  assert.deepEqual([seqs().at(0), seqs().at(-1)], [200, 300]);
+  stopAgain();
+});
+
 test("a finished task that is open keeps what it is and stays followed once its folder is put away and it leaves the list", async (ctx) => {
   const subscribes: string[] = [];
   const { client, bridge } = await fakeClient(ctx, (message) => {
