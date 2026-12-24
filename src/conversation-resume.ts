@@ -2,7 +2,9 @@
 // the turn hears of its end once. What the dead agent was running is not run again; the model is told and looks first
 // (src/agent/cut-off.ts). docs/guardrails/runs-and-attention.md, I17.
 import { setTimeout as delay } from "node:timers/promises";
+import type { QueuedPlace } from "./agent/channel.ts";
 import type { AgentProcess } from "./agent/process.ts";
+import { arrangeAs, isUnmarkedOwnerChat, type TrackedQueuedItem } from "./conversation-queue.ts";
 import { type Run, resumingRunOf } from "./conversation-runs.ts";
 import type { Runtime } from "./conversation-runtime.ts";
 import { endAbandonedCommands } from "./jobs/abandoned.ts";
@@ -20,6 +22,30 @@ export function mayResume(store: Store, id: string, run: Run): boolean {
   if (store.accounts.user(row.userId)?.status !== "active") return false;
   // An older secret request can stay open beside any number of turns; the other cards are of the last one.
   return !store.attention.openItems(id).some((item) => item.kind !== "secret" || item.createdAt >= run.startedAt);
+}
+
+/** What a command's record says while its message may still wait: an agent that died before it answered has it all the same. */
+const MAY_WAIT: ReadonlySet<string | undefined> = new Set(["pending", "sent", "unknown"]);
+
+/**
+ * Takes over the messages that a new agent found waiting in its store, as they were there: a server that came after it
+ * knows them from nowhere else. They wait for a turn that goes on; in a conversation without one they are withdrawn,
+ * and their person has them back as unsent.
+ */
+export async function adoptWaiting(runtime: Runtime, store: Store, agent: AgentProcess, waiting: readonly QueuedPlace[]): Promise<void> {
+  const known = resumingRunOf(runtime.runs) ? waiting.flatMap(({ shown }) => (shown ? [shown as TrackedQueuedItem] : [])) : [];
+  const items = known.filter(({ commandKey }) => MAY_WAIT.has(store.commandState(commandKey)?.state));
+  runtime.queuedItems = arrangeAs(waiting, items);
+  runtime.queuedUnmarkedOwnerChats = items.filter(isUnmarkedOwnerChat).length;
+  const meta = store.commandMetaBatch(items.map(({ commandKey }) => commandKey));
+  for (const { commandKey } of items) {
+    store.setCommandState(commandKey, "sent", undefined, "queued");
+    const details = meta.get(commandKey)?.details;
+    if (details?.kind === "answer") store.attention.claimForAnswer(runtime.id, details.request, commandKey, { silentChanged: true });
+  }
+  if (items.length === waiting.length) return;
+  const order = waiting.flatMap(({ id, mode }) => (items.some((item) => item.id === id) ? [{ id, mode }] : []));
+  await agent.call({ type: "arrange_queue", order });
 }
 
 export const saveOpenTurn = (store: Store, conversationId: string, { id: runId, fromSeq, startedAt, resumes = 0 }: Run): void =>
@@ -41,9 +67,14 @@ export interface Resume {
 /** Hands the turn to a new agent, or says that it is over. Ends once the agent has it, not once it is done. */
 export async function resumeTurn({ runtime, run, store, draining, jobsDir, agent, over }: Resume): Promise<void> {
   // Whoever takes the run out meanwhile (archiving), or begins it (an agent whose answer was lost), has it from there.
+  const giveUp = async () => {
+    // What waits would begin the next turn by itself, and its person is about to have it back.
+    if (runtime.queuedItems.length > 0 && runtime.agent?.running) await runtime.agent.call({ type: "clear_queue" });
+    over(false);
+  };
   while (resumingRunOf(runtime.runs) === run && !draining()) {
     const time = (run.resumes ?? 0) + 1;
-    if (time > MAX_RESUMES || runtime.retired || !mayResume(store, runtime.id, run)) return over(false);
+    if (time > MAX_RESUMES || runtime.retired || !mayResume(store, runtime.id, run)) return giveUp();
     // Counted before it is tried: it may take the server down with it.
     run.resumes = time;
     saveOpenTurn(store, runtime.id, run);
@@ -54,7 +85,8 @@ export async function resumeTurn({ runtime, run, store, draining, jobsDir, agent
       if (resumingRunOf(runtime.runs) !== run || !mayResume(store, runtime.id, run)) continue;
       const said = rolesSince(store, runtime.id, run);
       // Nothing of it was stored, not even the message it began with: what the agent would go on with is the turn before.
-      if (said.length === 0) return over(false);
+      // That is right for one that went on with an answer: the call it answers is of the turn before.
+      if (said.length === 0 && !(await next.getState()).restsOn) return giveUp();
       const { goesOn } = await next.call({ type: "go_on", time });
       if (!goesOn) return over(said.includes("assistant"));
       if (run.phase === "starting") run.phase = "streaming"; // the answer may be read before the `agent_start` after it

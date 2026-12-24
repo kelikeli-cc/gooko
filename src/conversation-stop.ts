@@ -80,9 +80,12 @@ export async function stopTurn(stop: Stop): Promise<ServerMessage> {
   const accepted = (dropped: readonly QueuedMessage[]): ServerMessage => ({ t: "ack", key, status: "accepted", ...(dropped.length > 0 ? { dropped } : {}) });
   // Stopping an idle conversation never starts a child; it still cancels an open question or update.
   if ((!runtime.agent?.running || runtime.closing) && !runtime.starting) {
-    if (!cancelCards() && back.length > 0) stop.dockChanged();
+    // Its agent died, and these waited for the next one.
+    const own = dropQueued(runtime, store, id, runtime.queuedItems);
+    if (own.length > 0) stop.leftUnsent();
+    if (!cancelCards() && own.length + back.length > 0) stop.dockChanged();
     store.setCommandState(key, "sent");
-    return accepted(back);
+    return accepted([...own, ...back]);
   }
   let agent: AgentProcess;
   try {

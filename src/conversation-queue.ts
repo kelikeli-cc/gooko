@@ -1,5 +1,6 @@
 // The messages that wait for a running turn. The agent keeps what it sends the model (src/agent/message-queue.ts); what the
-// apps show of each (clean text, files, sender) is kept here under the same id.
+// apps show of each (clean text, files, sender) is kept here under the same id, and beside it in the agent's store, so
+// that both are there after a crash.
 import { randomBytes } from "node:crypto";
 import type { QueuedId } from "./agent/channel.ts";
 import type { AgentProcess } from "./agent/process.ts";
@@ -213,6 +214,16 @@ export const agentMode = (mode: QueueMode): QueuedId["mode"] => (mode === "steer
 export const isUnmarkedOwnerChat = (item: TrackedQueuedItem): boolean =>
   item.origin === "owner" && item.intent === "chat" && !item.rawMessage.includes("<!--gooko:cmd") && !compactCommand(item.rawMessage);
 
+export interface QueueChangeInput {
+  readonly home: GookoHome;
+  readonly store: Pick<Store, "cancelQueued" | "updateQueuedCommand">;
+  readonly agent: Pick<AgentProcess, "call">;
+  readonly conversationId: string;
+  readonly queue: { queuedItems: TrackedQueuedItem[] };
+  readonly mutation: QueueMutation;
+  readonly personOnly?: boolean;
+}
+
 export interface QueueChanged {
   /** The model had the message before it could be changed. */
   readonly alreadySent: boolean;
@@ -223,15 +234,7 @@ export interface QueueChanged {
  * Changes the messages that wait, in one step in the agent: none is lost, sent twice or brought back when the model gets
  * one meanwhile. `queue` changes before the agent hears of it: what it says from then on is about the new items.
  */
-export async function executeQueueMutation(input: {
-  readonly home: GookoHome;
-  readonly store: Pick<Store, "cancelQueued" | "updateQueuedCommand">;
-  readonly agent: Pick<AgentProcess, "call">;
-  readonly conversationId: string;
-  readonly queue: { queuedItems: TrackedQueuedItem[] };
-  readonly mutation: QueueMutation;
-  readonly personOnly?: boolean;
-}): Promise<QueueChanged> {
+export async function executeQueueMutation(input: QueueChangeInput): Promise<QueueChanged> {
   const { home, store, agent, conversationId, queue, mutation, personOnly } = input;
   const items = queue.queuedItems;
   const { nextItems, targetFound } = applyQueueMutation(items, mutation, { personOnly, home, conversationId });
@@ -243,7 +246,7 @@ export async function executeQueueMutation(input: {
   const order = nextItems.map((item) => {
     const place = { id: item.id, mode: agentMode(item.mode) } as const;
     if (item.id !== target || mutation.action !== "edit") return place;
-    return { ...place, message: item.rawMessage, images: loadPiImagesForFiles(home, item.files ?? []) };
+    return { ...place, message: item.rawMessage, images: loadPiImagesForFiles(home, item.files ?? []), shown: item };
   });
   const answer = await agent.call({ type: "arrange_queue", order }).catch((error) => {
     // Nothing is known to have changed: what was to go still waits.
@@ -267,4 +270,18 @@ export async function executeQueueMutation(input: {
     store.updateQueuedCommand(changed.commandKey, { type, message, ...(files?.length ? { files } : {}) });
   }
   return { alreadySent: false, withdrawn };
+}
+
+/** The same for a person, from one of their devices: only what is theirs changes, and an answer they withdraw gives its card back. */
+export async function changeQueue(
+  input: QueueChangeInput & { readonly store: Store; readonly queue: { queuedUnmarkedOwnerChats: number } },
+): Promise<QueueChanged> {
+  const changed = await executeQueueMutation({ ...input, personOnly: true });
+  const { queue, store } = input;
+  queue.queuedUnmarkedOwnerChats = Math.max(0, queue.queuedUnmarkedOwnerChats - changed.withdrawn.filter(isUnmarkedOwnerChat).length);
+  store.attention.releaseAnswerClaimsByKeys(
+    changed.withdrawn.map((item) => item.commandKey),
+    { silentChanged: true },
+  );
+  return changed;
 }
