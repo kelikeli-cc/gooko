@@ -896,6 +896,45 @@ test("a followed PR that is merged or closed ends following, and the round waiti
   assert.equal(g.gh.snapshot, 0);
 });
 
+test("upgrade: a session followed under always-on with a PR stays followed, written as on; every other state is off", () => {
+  const f = follower({ followed: false });
+  const rows = ["s2", "s3", "s4", "s5"];
+  for (const id of rows) {
+    f.store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id, kind: "session", cwd: `/w/${id}`, title: id, status: "ready" });
+  }
+  const seen = { ids: ["c1"], head: "aaa", headAt: T0 };
+  const round = {
+    id: "pr-1",
+    text: "x",
+    details: { kind: "pr_follow" as const, prNumbers: [7], failedChecks: 1, hasConflict: false, commentCount: 0, summaryBody: "" },
+    commits: [],
+    summary: "",
+  };
+  // Followed then, mid-flight: it had looked at its PR and was not switched off.
+  f.store.kvSet("pr-follow:s2", JSON.stringify({ prs: { [URL]: seen }, wakes: [T0] }));
+  // Switched off by its person.
+  f.store.kvSet("pr-follow:s3", JSON.stringify({ off: true, prs: { [URL]: seen }, wakes: [], pendingRound: round }));
+  // Never saw a PR.
+  f.store.kvSet("pr-follow:s4", JSON.stringify({ prs: {}, wakes: [] }));
+  // Written since the upgrade: left as it is, even with a PR it had seen.
+  f.store.kvSet("pr-follow:s5", JSON.stringify({ on: false, prs: { [URL]: seen }, wakes: [] }));
+  f.pf.reconcileOnBoot();
+  const stored = (id: string) => JSON.parse(f.store.kvGet(`pr-follow:${id}`)!) as Record<string, unknown>;
+  assert.deepEqual(stored("s2"), { prs: { [URL]: seen }, wakes: [T0], on: true, declined: [] });
+  // What was switched off then is written down as turned down: following another PR later must not bring it back.
+  assert.deepEqual(stored("s3"), { prs: { [URL]: seen }, wakes: [], on: false, declined: [URL] });
+  assert.deepEqual(stored("s4"), { prs: {}, wakes: [], on: false, declined: [] });
+  assert.deepEqual(stored("s5"), { on: false, prs: { [URL]: seen }, wakes: [], declined: [URL] });
+  assert.deepEqual(
+    rows.map((id) => f.pf.enabled(id)),
+    [true, false, false, false],
+  );
+  // Once: a later start does not apply the rule again to a state it wrote.
+  f.pf.setEnabled("s2", false);
+  f.pf.reconcileOnBoot();
+  assert.equal(f.pf.enabled("s2"), false);
+});
+
 test("an unfollowed session's open PR badge is read again now and then, and only the badge changes", async () => {
   const f = follower({ followed: false });
   const open = { number: 7, url: URL, state: "OPEN", draft: false } as const;

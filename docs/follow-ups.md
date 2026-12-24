@@ -84,7 +84,9 @@ worktrees), or for every PR, which the person chooses once.
   followed PR open or still to be looked at (one chosen a moment ago).
   A round not yet sent is dropped then. A chosen PR that none of the session's folders is on any more is read by its
   address, so its end is seen too.
-- **State**: `pr-follow:<session>` in the kv table, with `on: true` or `on: false` written out. A followed state from before PRs were chosen one by one (no `approved`) follows the PRs it had looked at.
+- **State**: `pr-follow:<session>` in the kv table, with `on: true` or `on: false` written out. A state from before
+  following was opt-in (no `on`) is upgraded once at start: followed if it had looked at a PR and was not switched off,
+  otherwise not. A followed state from before PRs were chosen one by one (no `approved`) follows the PRs it had looked at.
 
 ## Daily notification limit
 

@@ -48,6 +48,7 @@ import {
   followsPr,
   loadFollowState,
   markDeclined,
+  migrateLegacyStates,
   type PendingPrRound,
   type PrFollowState,
   writeFollowState,
@@ -326,10 +327,14 @@ export class PrFollower implements BackgroundSource {
     }
   }
 
-  /** Boot reconciliation: commits already-persisted claimed rounds and releases unpersisted ones. */
+  /** Boot reconciliation: upgrades states from before opt-in, commits already-persisted claimed rounds and releases unpersisted ones. */
   reconcileOnBoot(): void {
-    for (const row of this.#deps.store.listActiveConversations()) {
-      if (row.kind !== "session") continue;
+    const sessions = this.#deps.store.listActiveConversations().filter((row) => row.kind === "session");
+    migrateLegacyStates(
+      this.#deps.store,
+      sessions.map((row) => row.id),
+    );
+    for (const row of sessions) {
       const state = loadFollowState(this.#deps.store, row.id);
       if (!state.claimedRound) continue;
       const persisted = this.#deps.store.persistedBackgroundIds(row.id, "gooko-pr-follow");
