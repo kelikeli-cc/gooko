@@ -1,10 +1,25 @@
 // The PATH of the server launchd starts: launchd gives a job only its plist's fixed PATH, and the tools agents call
 // (git, gh, node from mise or nvm, ffmpeg…) are in the directories the person's login shell adds. src/main.ts reads
 // that PATH once at start, before anything is spawned, so a tool installed later is found after the next restart. A
-// server started from a terminal has the person's PATH already.
+// server started from a terminal has the person's PATH already. The desktop app takes it from here too, so this imports
+// nothing of the server.
 import { execFile } from "node:child_process";
+import { userInfo } from "node:os";
 import { isAbsolute } from "node:path";
-import { userEnv } from "./home.ts";
+
+/**
+ * Who the commands run as, as a login shell has it: launchd gives the server these, and tools ask (xcodebuild: "Couldn't
+ * find current username" without USER).
+ */
+export function userEnv(): Record<string, string> {
+  const me = userInfo();
+  return {
+    HOME: process.env.HOME || me.homedir,
+    USER: process.env.USER || me.username,
+    LOGNAME: process.env.LOGNAME || me.username,
+    SHELL: process.env.SHELL || me.shell || "/bin/zsh",
+  };
+}
 
 /** The fixed PATH of both plists (scripts/launchd.sh, apps/desktop/electron/server-install.ts), and the last resort. */
 export const FALLBACK_PATH = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
@@ -38,7 +53,7 @@ export function mergePath(current: string, shellPath: string | undefined): strin
 /**
  * The PATH the server should run with: `current` merged with the account's login shell's (interactive first, where
  * most people set it; then a plain login shell). Gives up after `timeoutMs` in all and keeps `current` and the
- * Homebrew prefixes. `$SHELL` is not set under launchd: the account's shell is used (userEnv, src/home.ts).
+ * Homebrew prefixes. `$SHELL` is not set under launchd: the account's shell is used (`userEnv`).
  */
 export async function loginShellPath(
   current: string,

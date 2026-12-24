@@ -147,20 +147,6 @@ export function serverEnv(home: GookoHome): NodeJS.ProcessEnv {
 }
 
 /**
- * Who the commands run as, as a login shell has it: launchd gives the server these, and tools ask (xcodebuild: "Couldn't
- * find current username" without USER).
- */
-export function userEnv(): Record<string, string> {
-  const me = userInfo();
-  return {
-    HOME: process.env.HOME || me.homedir,
-    USER: process.env.USER || me.username,
-    LOGNAME: process.env.LOGNAME || me.username,
-    SHELL: process.env.SHELL || me.shell || "/bin/zsh",
-  };
-}
-
-/**
  * The home of the installed Gooko, not one made for a test, a demo or a second server: in the account's own folder,
  * which a run given a `HOME` of its own (a package's smoke test) does not have.
  */

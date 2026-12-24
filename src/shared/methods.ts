@@ -15,7 +15,7 @@ export type Access = "conversation" | "schedule" | "device" | "project" | "self"
  * socket (pairing, presence, drafts, the update card).
  */
 export type MethodArea =
-  "connection" | "core" | "sessions" | "projects" | "routines" | "tasks" | "skills" | "mcp" | "settings" | "macApps" | "push" | "secrets";
+  "connection" | "core" | "sessions" | "projects" | "routines" | "tasks" | "skills" | "mcp" | "settings" | "macApps" | "machines" | "push" | "secrets";
 
 export interface MethodSpec {
   readonly area: MethodArea;
@@ -83,6 +83,12 @@ export const METHODS = {
   save_mac_apps: { area: "macApps", access: "owner", mutating: true },
   grant_mac_app: { area: "macApps", access: "owner", mutating: true },
   distrust_shortcut: { area: "macApps", access: "owner", mutating: true },
+  // The computers a person's agents may work on; the ones reached with SSH are the owner's (src/machines).
+  list_machines: { area: "machines", access: "self" },
+  add_machine: { area: "machines", access: "owner", mutating: true },
+  remove_machine: { area: "machines", access: "owner", mutating: true },
+  check_machine: { area: "machines", access: "owner" },
+  trust_machine: { area: "machines", access: "owner", mutating: true },
   check_proxy: { area: "settings", access: "owner" },
   model_auth: { area: "settings", access: "owner" },
   setup_status: { area: "settings", access: "owner" },

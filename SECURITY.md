@@ -24,6 +24,14 @@ Gooko runs AI agents on your Mac, or the Linux server you install it on ([docs/s
   run waits for a yes; one the owner lets always run then runs at once with whatever the agent gives it, also in
   scheduled tasks allowed to use Shortcuts, until they take that back in Settings. Like the rest above, this is about Gooko's own tools: the agent also has a shell.
 
+- **Other computers** are reached only when you let them. Your own is let in by a switch in the Gooko app on that
+  computer (Settings → Computer & devices, off by default); the server and its agents cannot turn it on. While it is on
+  and the app is open, your assistants run commands and change files there as you, over its network, with no approval,
+  like on the host: whoever controls the host then controls that computer too. Turning it off, or removing the device,
+  ends the connection and what runs there. The owner can also add servers Gooko signs in to with SSH, using the SSH setup of the
+  host's account. Gooko keeps no password or key for them, and shows a server's key fingerprint before it is trusted the first
+  time or after it changed.
+
 Run Gooko on a Mac and a user account whose contents you are willing to let an agent act on.
 
 ## Connections
@@ -72,7 +80,8 @@ and SHA-256 its release names; the package is not signed.
 
 People sharing a host each see only their own conversations, assistants, memory and settings in the apps. This is
 privacy in the product, **not isolation in the operating system**: all agents run as the same macOS user and can read
-each other's files. Share a host only with people you trust with that user's data. See `docs/multi-user.md`.
+each other's files. A computer you let your assistants use is offered to yours alone, but the same holds for it: the
+connection to it ends in a server that runs as that user. Share a host only with people you trust with that user's data. See `docs/multi-user.md`.
 
 ## Secrets
 

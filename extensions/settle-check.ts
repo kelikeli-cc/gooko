@@ -41,7 +41,18 @@ const POINT_CHARS = 400;
  * Tools that change files or run commands. A run that called none of them only read and answered, and a question
  * answered from reading needs no check. `codemode` counts: its script may call any of them.
  */
-export const CHANGING_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "bash", "codemode", "start_job", "run_with_secrets"]);
+export const CHANGING_TOOLS: ReadonlySet<string> = new Set([
+  "edit",
+  "write",
+  "bash",
+  "codemode",
+  "start_job",
+  "run_with_secrets",
+  "machine_bash",
+  "machine_edit",
+  "machine_write",
+  "machine_copy",
+]);
 
 export type Verdict = { readonly verdict: "ok" } | { readonly verdict: "concern" | "blocker"; readonly points: readonly string[] };
 

@@ -13,6 +13,8 @@ import { handleJobDialog } from "../jobs/dialog.ts";
 import type { Jobs } from "../jobs/jobs.ts";
 import { handleMacAppsDialog } from "../mac-apps/dialog.ts";
 import type { MacApps } from "../mac-apps/helper.ts";
+import { handleMachineDialog } from "../machines/dialog.ts";
+import type { Machines } from "../machines/machines.ts";
 import { handleMcpDialog } from "../mcp/dialog.ts";
 import type { McpLive } from "../mcp/live.ts";
 import type { DreamRunner } from "../memory/dream.ts";
@@ -55,6 +57,7 @@ export interface GookoDialogContext {
   readonly browser: BrowserController;
   readonly computer: ComputerController;
   readonly macApps: MacApps; // Reminders, Calendar and Shortcuts of the host Mac (src/mac-apps)
+  readonly machines: Machines; // the person's other computers (src/machines)
   readonly secrets: SecretVault;
   readonly scheduler: RoutineScheduler;
   readonly activeRuns: ReadonlyMap<string, ActiveRoutineRun>;
@@ -127,7 +130,13 @@ const missingList = (assistant: string): never => {
   throw clientError(`No such assistant: ${assistant}`, `没有这个助手：${assistant}`);
 };
 
-export async function handleGookoDialog(ctx: GookoDialogContext, row: ConversationRow, method: string, payload: unknown): Promise<unknown> {
+export async function handleGookoDialog(
+  ctx: GookoDialogContext,
+  row: ConversationRow,
+  method: string,
+  payload: unknown,
+  signal = new AbortController().signal,
+): Promise<unknown> {
   const input = (payload ?? {}) as Record<string, unknown>;
   // Who may ask for what is one table (src/shared/bridge-methods.ts); the bridge registers its tools by the same.
   const spec = bridgeMethod(method);
@@ -163,6 +172,8 @@ export async function handleGookoDialog(ctx: GookoDialogContext, row: Conversati
       return await handleAutomationDialog(ctx, row, method, input);
     case "macApps":
       return await handleMacAppsDialog(ctx, row, method, input);
+    case "machines":
+      return await handleMachineDialog(ctx, row, method, input, signal);
     case "secrets":
       return await handleSecretDialog(ctx, row, method, input);
     case "routines":

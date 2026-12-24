@@ -4,7 +4,7 @@
 // few seconds. A bad message or socket error only ever closes that one connection.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { type WebSocket, WebSocketServer } from "ws";
+import { type RawData, type WebSocket, WebSocketServer } from "ws";
 import { authorize, ownsConversation, scopeResult } from "./access.ts";
 import { readUserContext } from "./assistant.ts";
 import { type ClientLanguage, clientError, clientLanguage, errorText, pick } from "./client-errors.ts";
@@ -311,6 +311,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   };
 
   const disconnectDevice = (targetDeviceId: string) => {
+    gooko?.machines.dropInactive();
     const users: string[] = [];
     for (const [socket, ctx] of [...live.entries()]) {
       if (ctx.deviceId !== targetDeviceId) continue;
@@ -361,6 +362,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   const disconnectUser = (userId: string) => {
     for (const [socket, ctx] of [...live.entries()]) if (ctx.userId === userId) socket.close(4403, "disabled");
     options.gooko?.stopPerson(userId);
+    options.gooko?.machines.dropInactive();
     options.gooko?.push.cleanupUser(userId);
   };
   const renameDevice = (targetDeviceId: string, name: string) => {
@@ -397,6 +399,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     }
   }, HEARTBEAT_MS);
   const revocations = setInterval(() => {
+    gooko?.machines.dropInactive();
     if (live.size === 0) return;
     const revoked = new Set(options.store.revokedAmong([...new Set([...live.values()].map((c) => c.deviceId))]));
     if (revoked.size === 0) return;
@@ -450,8 +453,20 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     alive.add(socket);
     socket.on("pong", () => alive.add(socket));
 
+    // The other connection of a desktop app: from its first message on it carries only what src/machines/link.ts says.
+    const machine = ({ token, on }: Extract<ClientMessage, { t: "machine" }>) => {
+      const device = options.store.deviceByToken(token);
+      if (!device || !gooko) return socket.close(4401, "unauthorized");
+      clearTimeout(authTimer);
+      socket.off("message", onMessage);
+      if (on) return gooko.machines.attach(socket, device);
+      gooko.machines.detach(device);
+      socket.close(1000, "noted");
+    };
+
     const handle = async (message: ClientMessage) => {
       if (!clientCtx) {
+        if (message.t === "machine") return machine(message);
         if (pairing(message)) return;
         const device = message.t === "hello" ? options.store.deviceByToken(message.token) : undefined;
         const user = device && options.store.accounts.user(device.userId);
@@ -665,7 +680,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       }
     };
 
-    socket.on("message", (data) => {
+    const onMessage = (data: RawData) => {
       const message = parseMessage(data);
       if (!message) {
         // A command or request we could not accept still gets its keyed answer, so the sender is not left waiting.
@@ -683,7 +698,8 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
         console.error("request failed:", error);
         send({ t: "error", message: "internal error" });
       });
-    });
+    };
+    socket.on("message", onMessage);
     socket.on("close", () => {
       clearTimeout(authTimer);
       const hadAuth = live.delete(socket);

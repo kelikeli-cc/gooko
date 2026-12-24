@@ -1,5 +1,5 @@
 // Settings → Computer & devices: this host (connection status, network access, keep awake, HTTP proxy), paired devices and
-// pairing a new one; server address, proxy scope, repairing or removing this Mac's server, remote URLs and
+// pairing a new one, the computers assistants may use; server address, proxy scope, repairing or removing this Mac's server, remote URLs and
 // disconnecting live under Advanced.
 
 import * as stylex from "@stylexjs/stylex";
@@ -21,6 +21,7 @@ import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { ago, shortDate } from "../../time.ts";
 import { HostSection } from "./HostSection.tsx";
+import { MachinesSection } from "./MachinesSection.tsx";
 import { ProxyScopeRow } from "./ProxySettingRow.tsx";
 import { PublicUrlsSection } from "./PublicUrlsSection.tsx";
 import { settingsKeys } from "./queries.ts";
@@ -345,6 +346,8 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
       ) : (
         loadError
       )}
+
+      {snapshot && <MachinesSection client={client} status={status} />}
 
       <SettingsFold
         title={t("settings.advanced")}

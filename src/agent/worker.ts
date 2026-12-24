@@ -50,7 +50,10 @@ connectHost({
         asked.delete(id);
         done(answer);
       };
-      const giveUp = () => finish(undefined);
+      const giveUp = () => {
+        send({ type: "host_drop", id });
+        finish(undefined);
+      };
       signal?.addEventListener("abort", giveUp, { once: true });
       asked.set(id, finish);
       send({ type: "host_call", id, method, payload });

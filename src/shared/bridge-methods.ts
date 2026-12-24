@@ -7,7 +7,7 @@
 export type BridgeAudience = "main" | "assistant" | "session" | "run";
 
 /** Which handler answers (src/gooko/dialog.ts hands the call over). */
-export type BridgeArea = "core" | "automation" | "secrets" | "routines" | "mcp" | "avatar" | "memory" | "jobs" | "tasks" | "macApps";
+export type BridgeArea = "core" | "automation" | "secrets" | "routines" | "mcp" | "avatar" | "memory" | "jobs" | "tasks" | "macApps" | "machines";
 
 export interface BridgeMethodSpec {
   readonly for: readonly BridgeAudience[];
@@ -140,6 +140,15 @@ export const BRIDGE_METHODS = {
   delete_calendar_event: { for: INTERACTIVE, area: "macApps", ownerOnly: true, parentOnly: true },
   list_shortcuts: { for: WORKING, area: "macApps", ownerOnly: true, parentOnly: true },
   run_shortcut: { for: WORKING, area: "macApps", ownerOnly: true, parentOnly: true },
+
+  // Another computer of the person's, once they let their agents in there (src/machines). Not for a background run,
+  // which nobody watches.
+  machine_info: { for: INTERACTIVE, area: "machines", tool: false },
+  machine_bash: { for: INTERACTIVE, area: "machines", parentOnly: true },
+  machine_read: { for: INTERACTIVE, area: "machines", parentOnly: true },
+  machine_write: { for: INTERACTIVE, area: "machines", parentOnly: true },
+  machine_edit: { for: INTERACTIVE, area: "machines", parentOnly: true },
+  machine_copy: { for: INTERACTIVE, area: "machines", parentOnly: true },
 } as const satisfies Record<string, BridgeMethodSpec>;
 
 const specs: Readonly<Record<string, BridgeMethodSpec>> = BRIDGE_METHODS;

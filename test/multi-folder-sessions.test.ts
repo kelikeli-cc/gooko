@@ -336,6 +336,7 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
     browser: {} as never,
     computer: {} as never,
     macApps: {} as never,
+    machines: {} as never,
     secrets: { setProjectGrants: () => [] } as never,
     scheduler: {} as never,
     activeRuns: new Map(),

@@ -46,9 +46,10 @@ import { projectEntries } from "./entry-projection-batch.ts";
 import { fitProjectedEntry, fitProjectedPage } from "./entry-projection-fit.ts";
 import { loadPiImagesForFiles } from "./files/ingest.ts";
 import { FileProjectionScanner } from "./files/projection.ts";
-import { conversationMark, conversationSessionDir, type GookoHome, piEnv, userEnv } from "./home.ts";
+import { conversationMark, conversationSessionDir, type GookoHome, piEnv } from "./home.ts";
 import { jobsDir } from "./jobs/jobs.ts";
 import { LiveDeltaCoalescer } from "./live-coalesce.ts";
+import { userEnv } from "./login-path.ts";
 import { mainOf, personHome } from "./people.ts";
 import type {
   ClientContext,
@@ -1104,10 +1105,10 @@ export class ConversationHost {
         ...this.#options.env,
       },
       ...(this.#options.prepare ? { prepare: this.#options.prepare } : {}),
-      onHostCall: async (method, payload) => {
+      onHostCall: async (method, payload, signal) => {
         if (!current() || !this.#hooks.dialog) return undefined;
         try {
-          return (await this.#hooks.dialog(this.#store.conversation(id) ?? row, method, payload)) ?? null;
+          return (await this.#hooks.dialog(this.#store.conversation(id) ?? row, method, payload, signal)) ?? null;
         } catch (error) {
           return { error: error instanceof Error ? error.message : String(error) };
         }

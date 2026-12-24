@@ -1094,6 +1094,24 @@ export interface TrustedShortcut {
   readonly name: string;
 }
 
+/** A computer a person's agents may work on, beside the one Gooko runs on. */
+export interface MachineInfo {
+  readonly id: string;
+  readonly name: string;
+  /** `app`: a device of theirs whose Gooko app lets them in; `ssh`: one the server signs in to. */
+  readonly kind: "app" | "ssh";
+  /** Whether that app is connected now (an `ssh` one is only known when it is used). */
+  readonly online?: boolean;
+  /** Where `ssh` goes: a host or an alias of the server account's SSH configuration, with a user and port if given. */
+  readonly address?: string;
+}
+
+/** What signing in to an `ssh` machine came to. `unknown_key`, `changed_key`: its person has to look at the key first. */
+export type MachineCheck =
+  | { readonly status: "ok"; readonly platform: string }
+  | { readonly status: "unknown_key" | "changed_key"; readonly fingerprints: readonly string[] }
+  | { readonly status: "failed"; readonly error: string };
+
 export type KeepAwakeMode = "off" | "running" | "always";
 
 export interface AutomationLeaseView {
@@ -1774,6 +1792,11 @@ export type ClientMessage =
   | { readonly t: "pair_proof"; readonly proof: string; readonly name: string }
   /** Loopback auto-pairing using the server's 0600 local credential. Answered with a normal device token. */
   | { readonly t: "pair_local"; readonly secret: string; readonly name: string }
+  /**
+   * A connection of its own that carries no conversations: this device's person lets their agents work on this
+   * computer (`on`), or no longer does. What follows is src/machines/link.ts.
+   */
+  | { readonly t: "machine"; readonly token: string; readonly on: boolean }
   | { readonly t: "subscribe"; readonly conversation: string; readonly since?: { readonly seq: number; readonly entryId: string; readonly mediaRev?: number } }
   | { readonly t: "unsubscribe"; readonly conversation: string }
   | { readonly t: "history"; readonly conversation: string; readonly beforeSeq: number; readonly limit?: number }
