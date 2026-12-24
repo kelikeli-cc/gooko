@@ -46,7 +46,7 @@ export const ASK_PUSH_GRACE_MS = 20_000;
 interface Waiting {
   readonly callId: string;
   readonly settle: (outcome: AskOutcome) => void;
-  readonly timers: readonly ReturnType<typeof setTimeout>[];
+  readonly timers: readonly (NodeJS.Timeout | undefined)[];
 }
 
 export interface InTurnAsksOptions {
@@ -80,23 +80,16 @@ export class InTurnAsks {
   /** Holds call `callId` (its card already open) until it is answered, written past, parked or stopped. One per conversation. */
   wait(conversationId: string, callId: string): Promise<AskOutcome> {
     return new Promise<AskOutcome>((resolve) => {
-      const park = setTimeout(() => this.#settle(conversationId, { status: "awaiting_owner_response" }), this.#options.waitMs ?? ASK_WAIT_MS);
-      const push = this.#pushTimer(conversationId, callId);
-      const timers = push ? [park, push] : [park];
-      for (const timer of timers) timer.unref();
-      this.#waits.set(conversationId, { callId, settle: resolve, timers });
+      const park = setTimeout(() => this.#settle(conversationId, { status: "awaiting_owner_response" }), this.#options.waitMs ?? ASK_WAIT_MS).unref();
+      this.#waits.set(conversationId, { callId, settle: resolve, timers: [park, this.pushLater(conversationId, callId)] });
       this.#options.changed(conversationId);
     });
   }
 
-  /** Tells the person of a card nothing waits for, if it is still open after the grace. */
-  pushLater(conversationId: string, callId: string): void {
-    this.#pushTimer(conversationId, callId)?.unref();
-  }
-
-  #pushTimer(conversationId: string, callId: string): NodeJS.Timeout | undefined {
+  /** Tells the person of a card if it is still open after the grace. */
+  pushLater(conversationId: string, callId: string): NodeJS.Timeout | undefined {
     const { pushDue, pushGraceMs = ASK_PUSH_GRACE_MS } = this.#options;
-    return pushDue && setTimeout(() => pushDue(conversationId, callId), pushGraceMs);
+    return pushDue && setTimeout(() => pushDue(conversationId, callId), pushGraceMs).unref();
   }
 
   /** Answers the waiting call; false when `callId` is not the one waiting (it was parked: the answer is a new turn). */
@@ -199,7 +192,7 @@ export function goesOnFrom(attention: Pick<AttentionStore, "get">, restsOn: stri
 
 /** Whether run `startedAt` asked its person something that they can still answer, and waits on it, whatever became of its agent. */
 export const waitsForAnswer = (store: Store, id: string, startedAt: number): boolean =>
-  store.attention.openRows(id).some((row) => row.kind === "question" && !keepsWorking(row) && row.expiresAt === null && row.createdAt >= startedAt);
+  store.attention.blockingRows(id).some((row) => row.kind === "question" && row.expiresAt === null && row.createdAt >= startedAt);
 
 /** What the server asks before it does something that cannot be taken back. */
 export interface Confirmation {

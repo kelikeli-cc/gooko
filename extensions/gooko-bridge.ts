@@ -115,8 +115,7 @@ const askUserTool = defineTool({
       });
     }
     try {
-      const keepWorking = params.keepWorking === true;
-      const result = await host<Record<string, unknown>>("ask_user", { callId: id, questions: raw, ...(keepWorking ? { keepWorking } : {}) }, signal);
+      const result = await host<Record<string, unknown>>("ask_user", { callId: id, questions: raw, keepWorking: params.keepWorking }, signal);
       if (signal?.aborted) return json({ ok: false, error: "stopped" });
       if (result?.ok !== true || typeof result.error === "string") {
         return json({ ok: false, error: typeof result?.error === "string" ? result.error : "no Gooko host" });

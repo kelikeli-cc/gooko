@@ -4,7 +4,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { QueuedPlace } from "./agent/channel.ts";
 import type { AgentProcess } from "./agent/process.ts";
-import { keepsWorking } from "./attention/store.ts";
 import { arrangeAs, isUnmarkedOwnerChat, recordAsWaits, type TrackedQueuedItem } from "./conversation-queue.ts";
 import { type Run, resumingRunOf } from "./conversation-runs.ts";
 import type { Runtime } from "./conversation-runtime.ts";
@@ -20,8 +19,8 @@ export function mayResume(store: Store, id: string, run: Run): boolean {
   const row = store.conversation(id);
   if (!row || row.kind === "run" || row.status === "archived" || run.abortedBy) return false;
   if (store.accounts.user(row.userId)?.status !== "active") return false;
-  // An older secret request can stay open beside any number of turns, and the agent goes on without some questions; the other cards are of the last turn.
-  return !store.attention.openRows(id).some((row) => !keepsWorking(row) && (row.kind !== "secret" || row.createdAt >= run.startedAt));
+  // An older secret request can stay open beside any number of turns; the other cards are of the last one.
+  return !store.attention.blockingRows(id).some((open) => open.kind !== "secret" || open.createdAt >= run.startedAt);
 }
 
 /** What a command's record says while its message may still wait: an agent that died before it answered has it all the same. */

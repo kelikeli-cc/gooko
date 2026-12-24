@@ -72,9 +72,7 @@ export function describeGookoTool(lower: string, args: Args): ToolStepLabel | un
     if (form.as === "known" && form.ref) return { verb: rule.verb, target, ref: form.ref, ...(form.quote === false ? {} : { quote: true }) };
     return form.as === "named" ? { verb: rule.verb, target, quote: true } : { verb: rule.verb, target };
   }
-  // `ask_user` with no questions takes its cards back: nothing was asked.
-  const empty = rule.forms?.some(({ first }) => first && Array.isArray(args?.[first]) && args[first].length === 0);
-  return rule.minor || empty ? { verb: rule.verb, minor: true } : { verb: rule.verb };
+  return rule.minor ? { verb: rule.verb, minor: true } : { verb: rule.verb };
 }
 
 const QUERY_KEYS = ["query", "q", "search", "keywords", "text", "jql"];

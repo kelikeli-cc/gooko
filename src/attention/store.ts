@@ -35,7 +35,7 @@ export interface AttentionCallbacks {
   readonly onChanged?: (conversationId: string) => void;
   /** Fired for each item that transitions from open -> resolved (guaranteed at most once per item). */
   readonly onResolved?: (row: AttentionRow, resolution: AttentionResolution) => void;
-  /** Fired when a conversation transitions from having open attention items to having none. */
+  /** Fired when something closed and the conversation stands still on nothing any more (`hasBlocking`, as the wake gate asks). */
   readonly onUnblocked?: (conversationId: string, reason: AttentionResolution) => void;
 }
 
@@ -85,10 +85,10 @@ function clipSummary(text: string, max: number): string {
   return one.length <= max ? one : `${one.slice(0, max - 1)}…`;
 }
 
-/** Order: `question` / `update` first, then questions the agent goes on without, then `secret` (oldest first within each group). */
-function sortOpenRows(rows: readonly AttentionRow[]): AttentionRow[] {
-  const rank = (row: AttentionRow) => (row.kind === "secret" ? 2 : keepsWorking(row) ? 1 : 0);
-  return [...rows].sort((a, b) => rank(a) - rank(b) || a.createdAt - b.createdAt);
+/** Whose place a new card takes. A question the agent goes on without takes nobody's, and nobody takes its. */
+function takesPlaceOf(input: OpenAttentionInput, row: AttentionRow): boolean {
+  if (input.kind === "secret") return row.kind === "secret" && (row.payload as PendingSecretRequest).name === (input.payload as PendingSecretRequest).name;
+  return row.kind !== "secret" && !keepsWorking(row) && !keepsWorking(input);
 }
 
 export class AttentionStore {
@@ -147,33 +147,16 @@ export class AttentionStore {
   }
 
   /**
-   * Opens a new attention item, superseding conflicting open items and emitting one change notification. Questions the
-   * agent goes on without stay open beside any other.
+   * Opens a new attention item, superseding conflicting open items and emitting one change notification.
    */
   open(input: OpenAttentionInput): AttentionRow {
     const now = this.#now();
     const superseded: AttentionRow[] = [];
     this.#backend.transaction(() => {
       const existing = this.#backend.selectOpen(input.conversationId).map(toRow);
-      if (keepsWorking(input)) {
-        // It takes nobody's place.
-      } else if (input.kind === "question" || input.kind === "update") {
-        for (const row of existing) {
-          if ((row.kind === "question" || row.kind === "update") && !keepsWorking(row)) {
-            if (this.#backend.markResolved(row.id, "superseded", input.id, now)) {
-              superseded.push({ ...row, resolvedAt: now, resolution: "superseded", resolvedBy: input.id });
-            }
-          }
-        }
-      } else if (input.kind === "secret") {
-        const name = (input.payload as PendingSecretRequest).name;
-        for (const row of existing) {
-          if (row.kind === "secret" && (row.payload as PendingSecretRequest).name === name) {
-            if (this.#backend.markResolved(row.id, "superseded", input.id, now)) {
-              superseded.push({ ...row, resolvedAt: now, resolution: "superseded", resolvedBy: input.id });
-            }
-          }
-        }
+      for (const row of existing) {
+        if (takesPlaceOf(input, row) && this.#backend.markResolved(row.id, "superseded", input.id, now))
+          superseded.push({ ...row, resolvedAt: now, resolution: "superseded", resolvedBy: input.id });
       }
       let createdAt: number;
       if (input.kind === "secret") {
@@ -216,22 +199,29 @@ export class AttentionStore {
     return rec ? toRow(rec) : undefined;
   }
 
-  /** All unresolved, unexpired rows for a conversation, what the conversation stands still on first: `question`/`update`, the questions its agent goes on without, `secret` (zero side effects). */
+  /**
+   * All unresolved, unexpired rows for a conversation (zero side effects): `question` / `update` first, then questions
+   * its agent goes on without, then `secret`, the oldest first in each. One whose answer is on its way comes last: it may
+   * wait for the running turn's next step, and the next card shows meanwhile.
+   */
   openRows(conversationId: string): AttentionRow[] {
     const now = this.#now();
-    return sortOpenRows(
-      this.#backend
-        .selectOpen(conversationId)
-        .map(toRow)
-        .filter((r) => this.#isActive(r, now)),
-    );
+    const rank = (row: AttentionRow) => (this.#claims.has(row.id) ? 3 : row.kind === "secret" ? 2 : keepsWorking(row) ? 1 : 0);
+    return this.#backend
+      .selectOpen(conversationId)
+      .map(toRow)
+      .filter((r) => this.#isActive(r, now))
+      .sort((a, b) => rank(a) - rank(b) || a.createdAt - b.createdAt);
+  }
+
+  /** The open rows the conversation stands still on: all but the questions its agent goes on without. */
+  blockingRows(conversationId: string): AttentionRow[] {
+    return this.openRows(conversationId).filter((row) => !keepsWorking(row));
   }
 
   /** Wire projection (`AttentionItem[]`) for `Dock.attention`, attaching `submitting` and secret `more` counts. */
   openItems(conversationId: string): AttentionItem[] {
-    // An answer on its way may wait for the running turn's next step: the next card shows meanwhile.
-    const open = this.openRows(conversationId);
-    const rows = [...open.filter((r) => !this.#claims.has(r.id)), ...open.filter((r) => this.#claims.has(r.id))];
+    const rows = this.openRows(conversationId);
     const secrets = rows.filter((r) => r.kind === "secret");
     return rows.map((row): AttentionItem => {
       const submitting = this.#claims.has(row.id);
@@ -271,9 +261,8 @@ export class AttentionStore {
     return this.openRows(conversationId).length > 0;
   }
 
-  /** Whether something open keeps the conversation standing still: anything but a question its agent goes on without. */
   hasBlocking(conversationId: string): boolean {
-    return this.openRows(conversationId).some((row) => !keepsWorking(row));
+    return this.blockingRows(conversationId).length > 0;
   }
 
   /** Whether a question its agent goes on without is still to be answered. */
@@ -287,8 +276,8 @@ export class AttentionStore {
   }
 
   /** Concise question titles from the open `question` item (replaces `extractPendingAskQuestions`). */
-  questionSummaries(conversationId: string): string[] {
-    const q = this.openRows(conversationId).find((r) => r.kind === "question");
+  questionSummaries(conversationId: string, rows = this.openRows(conversationId)): string[] {
+    const q = rows.find((r) => r.kind === "question");
     if (!q) return [];
     const payload = q.payload as QuestionAttentionPayload;
     return payload.questions.slice(0, 4).map((item) => clipSummary(item.header ? `${item.header}：${item.question}` : item.question, 140));
@@ -336,15 +325,15 @@ export class AttentionStore {
     this.#armExpiryTimer();
     this.#emitResolved(resolved, resolution);
     if (!options?.silentChanged) this.#callbacks.onChanged?.(resolved.conversationId);
-    if (!options?.deferUnblocked && !this.hasOpen(resolved.conversationId)) {
+    if (!options?.deferUnblocked && !this.hasBlocking(resolved.conversationId)) {
       this.#callbacks.onUnblocked?.(resolved.conversationId, resolution);
     }
     return resolved;
   }
 
-  /** Fires `onUnblocked` once if the conversation currently has no open attention items (paired with `deferUnblocked`). */
+  /** Fires `onUnblocked` once if the conversation stands still on nothing (paired with `deferUnblocked`). */
   notifyUnblockedIfClear(conversationId: string, reason: AttentionResolution): void {
-    if (!this.hasOpen(conversationId)) {
+    if (!this.hasBlocking(conversationId)) {
       this.#callbacks.onUnblocked?.(conversationId, reason);
     }
   }
@@ -379,7 +368,7 @@ export class AttentionStore {
     }
     this.#armExpiryTimer();
     if (!options?.silentChanged) this.#callbacks.onChanged?.(conversationId);
-    if (!options?.deferUnblocked && !this.hasOpen(conversationId)) {
+    if (!options?.deferUnblocked && !this.hasBlocking(conversationId)) {
       this.#callbacks.onUnblocked?.(conversationId, resolution);
     }
     return resolved;
@@ -483,7 +472,7 @@ export class AttentionStore {
    * A question the agent goes on without holds nothing: the conversation does not wait on it.
    */
   checkPeerHold(targetConversationId: string, readerConversationId: string, running: boolean): PeerHoldResponse | undefined {
-    const relevant = this.openRows(targetConversationId).filter((row) => !keepsWorking(row));
+    const relevant = this.blockingRows(targetConversationId);
     if (relevant.length === 0) return undefined;
     if (relevant.every((row) => row.heldFor.includes(readerConversationId))) {
       return undefined;
@@ -495,7 +484,7 @@ export class AttentionStore {
       }
     });
 
-    const questions = this.questionSummaries(targetConversationId);
+    const questions = this.questionSummaries(targetConversationId, relevant);
     const updateRow = relevant.find((r) => r.kind === "update");
     const updateCard = updateRow ? (updateRow.payload as PendingUpdateCard) : undefined;
     const secretRow = relevant.find((r) => r.kind === "secret");

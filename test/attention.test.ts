@@ -168,6 +168,8 @@ test("input to a conversation with open cards: the owner's resolves them, other 
 
 test("a question the agent goes on without holds nothing and nobody takes its place; only a message that begins a turn closes it", () => {
   const attn = new AttentionStore(new MemoryAttentionBackend(), { scheduleTimer: false });
+  const unblocked: string[] = [];
+  attn.setCallbacks({ onUnblocked: (id) => unblocked.push(id) });
   const open = () => attn.openRows("c1").map((row) => row.id);
   const ask = (id: string, keepsWorking?: true) =>
     attn.open({
@@ -187,6 +189,7 @@ test("a question the agent goes on without holds nothing and nobody takes its pl
 
   const chat = { conversationId: "c1", commandKey: "k", origin: "owner", intent: "chat" } as const;
   applyInputToAttention(attn, { ...chat, joinsTurn: true });
+  assert.deepEqual(unblocked, ["c1"], "what waited in the background is looked at again, though these stay open");
   assert.deepEqual(open(), ["k1", "k2"], "the message lets the waiting one go, and may be of something else than the others");
   attn.claimForAnswer("c1", "k1", "answer-1");
   assert.equal(attn.asksWhileWorking("c1"), true);

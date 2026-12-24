@@ -56,7 +56,7 @@ import { MessageCopy } from "./conversation/MessageCopy.tsx";
 import { NoticeEntryRow } from "./conversation/NoticeItem.tsx";
 import { PendingNotes } from "./conversation/PendingNotes.tsx";
 import { PendingSteerBubbles } from "./conversation/PendingSteerBubbles.tsx";
-import { AskPreviewContent, DecisionReceiptCard, ReceiptPreviewContent, receiptIcon } from "./conversation/PreviewCards.tsx";
+import { AskPreviewContent, answerTo, DecisionReceiptCard, ReceiptPreviewContent, receiptIcon } from "./conversation/PreviewCards.tsx";
 import { QuoteToolbar } from "./conversation/QuoteToolbar.tsx";
 import { quotedSeq } from "./conversation/quoting.ts";
 import { initialRenderFrom, revealOlder, windowEntries } from "./conversation/renderWindow.ts";
@@ -98,7 +98,6 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   isLatest,
   atWindowEdge = false,
   pendingAskCallId,
-  askHoldsTurn,
   askedMeanwhile,
   answeredItems,
   absorbedAnswerItems,
@@ -123,9 +122,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   /** The last turn of a history window with newer entries not loaded. */
   atWindowEdge?: boolean;
   pendingAskCallId?: string;
-  /** The turn waits on that card, rather than going on with what does not depend on it. */
-  askHoldsTurn?: boolean;
-  /** Every card the agent goes on without that still waits for its answer: several can. */
+  /** The cards the agent goes on without that still wait for an answer; only where this turn asked one. */
   askedMeanwhile?: ReadonlySet<string>;
   answeredItems?: readonly AnsweredItem[];
   absorbedAnswerItems?: readonly AnsweredItem[];
@@ -212,7 +209,9 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const stoppedInfo = useMemo(() => (stopNote && stopNote.kind !== "error" ? { kind: stopNote.kind, latest: isLatest } : undefined), [stopNote, isLatest]);
   useRevealSteps(revealSeq, entries, filteredSegments, folded.folded, setOpen);
   const showLiveLoader = streaming && segments.length === 0;
-  const waitingForAnswer = streaming && Boolean(pendingAskCallId && askHoldsTurn);
+  /** The turn waits on that card, rather than going on with what does not depend on it. */
+  const heldByAsk = pendingAskCallId !== undefined && !askedMeanwhile?.has(pendingAskCallId);
+  const waitingForAnswer = streaming && heldByAsk;
   // The turn waits on the card it asked after writing something: no steps head it, so a line of its own says so.
   const waitingAfterText = waitingForAnswer && filteredSegments.at(-1)?.kind === "text";
   // Once the user answers via the structured card and that message was absorbed into this turn,
@@ -220,10 +219,10 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const hasStructuredAnswer = Boolean(answeredItems && answeredItems.length > 0);
   /** The questions the receipt's answers are of: the turn may have asked others since, without waiting. */
   const receiptQuestions = useMemo(() => {
-    const answered = askedBatches.filter((batch) => batch.questions.some((q) => absorbedAnswerItems?.some((a) => a.question === q.question)));
+    const answered = askedBatches.filter((batch) => batch.questions.some((q) => answerTo(q, absorbedAnswerItems)));
     return (answered.length > 0 ? answered : askedBatches.slice(-1)).flatMap((batch) => batch.questions);
   }, [askedBatches, absorbedAnswerItems]);
-  const showDecisionReceipt = Boolean(absorbedAnswerItems?.length) && receiptQuestions.length > 0 && !(pendingAskCallId && askHoldsTurn);
+  const showDecisionReceipt = Boolean(absorbedAnswerItems?.length) && receiptQuestions.length > 0 && !heldByAsk;
   const isPendingAsk = (callId: string) => callId === pendingAskCallId || Boolean(askedMeanwhile?.has(callId));
   const visibleAskedBatches = askedBatches.filter((batch) => isPendingAsk(batch.callId) || !hasStructuredAnswer);
   const copySource = folded.folded ? (folded.finalText?.text ?? "") : assistantText;
@@ -473,7 +472,6 @@ export function Conversation({
   client,
   empty,
   pendingAskCallId,
-  askHoldsTurn,
   pendingSteers,
   waitingIds,
   sending,
@@ -494,7 +492,6 @@ export function Conversation({
   /** What a conversation without a message shows. */
   empty?: ReactNode;
   pendingAskCallId?: string;
-  askHoldsTurn?: boolean;
   /** Steer messages sent but not yet delivered to the model: shown at the tail right away so a send never looks lost. */
   pendingSteers?: readonly QueuedMessage[];
   /** Of those, the ones on their way to the agent rather than in its queue. */
@@ -882,10 +879,11 @@ export function Conversation({
     return undefined;
   }, [items, pendingAskCallId]);
 
-  const askedMeanwhile = useMemo(
-    () => new Set(view.draft.dock?.attention.flatMap((item) => (item.kind === "question" && item.payload.keepsWorking && !item.submitting ? [item.id] : []))),
-    [view.draft.dock],
-  );
+  // Kept while the ids stay the same: every dock event brings a new dock, and the rows below are built again with the set.
+  const askedKey = (view.draft.dock?.attention ?? [])
+    .flatMap((item) => (item.kind === "question" && item.payload.keepsWorking && !item.submitting ? [item.id] : []))
+    .join("\n");
+  const askedMeanwhile = useMemo<ReadonlySet<string>>(() => new Set(askedKey ? askedKey.split("\n") : []), [askedKey]);
 
   // Built per history change, not per streamed frame: the settled rows are the same elements across live tokens, so
   // React skips them and only the live turn renders again.
@@ -938,6 +936,8 @@ export function Conversation({
           </EntryBoundary>
         );
       }
+      const asksHere =
+        askedMeanwhile.size > 0 && item.entries.some((entry) => entry.parts.some((part) => part.type === "tool_call" && askedMeanwhile.has(part.callId)));
       return (
         <EntryBoundary key={item.id} fallback={renderFailedFallback} gap={gaps[idx]}>
           <AssistantTurnItem
@@ -952,12 +952,11 @@ export function Conversation({
             onQuickReply={onQuickReply}
             atWindowEdge={view.anchorHasNewer && item === items.at(-1)}
             pendingAskCallId={item.id === pendingAskTurnId ? pendingAskCallId : undefined}
-            askHoldsTurn={askHoldsTurn}
-            askedMeanwhile={askedMeanwhile}
+            askedMeanwhile={asksHere ? askedMeanwhile : undefined}
             answeredItems={answersByTurnId.get(item.id)}
             absorbedAnswerItems={absorbedAnswersByTurnId.get(item.id)}
             triggers={triggersByTurnId.get(item.id)}
-            onRevealDecision={item.id === pendingAskTurnId ? onRevealDecision : undefined}
+            onRevealDecision={asksHere || item.id === pendingAskTurnId ? onRevealDecision : undefined}
             client={client}
             onOpenSettings={onOpenSettings}
             itemId={item.id}
@@ -999,7 +998,6 @@ export function Conversation({
     latestAssistantId,
     pendingAskTurnId,
     pendingAskCallId,
-    askHoldsTurn,
     askedMeanwhile,
     view.anchorHasNewer,
     view.draft.dock?.next,

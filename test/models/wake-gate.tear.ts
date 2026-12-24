@@ -108,7 +108,7 @@ class WakeGateModelApp {
           // Planted bug: ignores open secret items.
           return this.attention.openKinds(id).some((k) => k !== "secret");
         }
-        return this.attention.hasOpen(id);
+        return this.attention.hasBlocking(id);
       },
       busyRetryMs: BUSY_RETRY_MS,
     });

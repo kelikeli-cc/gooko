@@ -633,7 +633,6 @@ export function ConversationChatColumn({
                 )
               }
               pendingAskCallId={dockedDecisions.length > 0 ? pendingBatch?.callId : undefined}
-              askHoldsTurn={!pendingDecision?.keepsWorking}
               pendingSteers={pendingSteers}
               waitingIds={waitingIds}
               sending={outgoing}

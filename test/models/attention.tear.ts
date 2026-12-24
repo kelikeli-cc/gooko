@@ -124,8 +124,15 @@ class AttentionModelApp {
     return this.store.openRows(CONV).flatMap((row) => (keepsWorking(row) ? [row.id] : []));
   }
 
+  #ask(how: { keepsWorking?: true } = {}): string {
+    const id = this.#nextId("q");
+    const question = { id: `${id}:0`, callId: id, index: 0, question: "Which?", kind: "decision", multiSelect: false, options: [] } as const;
+    this.store.open({ id, conversationId: CONV, kind: "question", payload: { callId: id, questions: [question], ...how } });
+    return id;
+  }
+
   step(act: Act): void {
-    const stays = act.op === "open_question" || act.op === "open_update" || act.op === "peer_send" || act.op === "ask_in_turn";
+    const stays = act.op === "open_question" || act.op === "open_update" || act.op === "peer_send" || act.op === "ask_in_turn" || act.op === "bg_attempt";
     const before = this.#kept();
     this.#step(act);
     if (stays && this.#kept().length !== before.length) this.keptViolation = `${act.op} closed one of ${before}`;
@@ -137,16 +144,7 @@ class AttentionModelApp {
 
     switch (act.op) {
       case "open_question": {
-        const id = this.#nextId("q");
-        this.store.open({
-          id,
-          conversationId: CONV,
-          kind: "question",
-          payload: {
-            callId: id,
-            questions: [{ id: `${id}:0`, callId: id, index: 0, question: "Proceed?", kind: "approval", multiSelect: false, options: [] }],
-          },
-        });
+        this.#ask();
         break;
       }
       case "open_update": {
@@ -172,18 +170,8 @@ class AttentionModelApp {
         break;
       }
       case "ask_meanwhile": {
-        const id = this.#nextId("q");
         const before = this.#kept();
-        this.store.open({
-          id,
-          conversationId: CONV,
-          kind: "question",
-          payload: {
-            callId: id,
-            questions: [{ id: `${id}:0`, callId: id, index: 0, question: "Which?", kind: "decision", multiSelect: false, options: [] }],
-            keepsWorking: true,
-          },
-        });
+        const id = this.#ask({ keepsWorking: true });
         if (this.#kept().length !== before.length + 1) this.keptViolation = `${id} took another's place`;
         break;
       }
@@ -278,7 +266,6 @@ class AttentionModelApp {
         break;
       }
       case "bg_attempt": {
-        const before = this.#kept();
         if (this.store.hasBlocking(CONV)) {
           // Gate MUST block background delivery while anything the conversation stands still on is open (Invariant #1).
           const status = computeConversationStatus({ running: false, openAttention: this.store.openKinds(CONV) });
@@ -292,7 +279,6 @@ class AttentionModelApp {
           origin: "system",
           intent: act.intent,
         });
-        if (this.#kept().length !== before.length) this.keptViolation = `a background delivery closed one of ${before}`;
         break;
       }
       case "secret_submit": {
@@ -317,14 +303,7 @@ class AttentionModelApp {
       case "ask_in_turn": {
         // One card waits at a time: the dialog refuses a second.
         if (this.asks.waiting(CONV)) break;
-        const id = this.#nextId("q");
-        this.store.open({
-          id,
-          conversationId: CONV,
-          kind: "question",
-          payload: { callId: id, questions: [{ id: `${id}:0`, callId: id, index: 0, question: "Which?", kind: "decision", multiSelect: false, options: [] }] },
-        });
-        void this.asks.wait(CONV, id);
+        void this.asks.wait(CONV, this.#ask());
         break;
       }
       case "answer_in_turn": {

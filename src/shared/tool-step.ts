@@ -403,6 +403,8 @@ export function describeToolStep(name: string, args: unknown): ToolStepLabel {
     const risks = shellRisks(record ? (stringField(record, ["command"]) ?? "") : "");
     return risks.length ? { ...label, risks } : label;
   }
+  // With no questions it takes its cards back: nothing was asked.
+  if (lower === "ask_user" && Array.isArray(record?.questions) && record.questions.length === 0) return { verb: "ask", minor: true };
   if (lower === "job_status" && Number(record?.wait_seconds) > 0) return { verb: "waitJobs" };
   return describeGookoTool(lower, record) ?? describeMcp(name.trim(), record) ?? { verb: "tool", subject: name.trim(), ...readableTarget(record) };
 }

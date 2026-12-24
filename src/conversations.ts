@@ -131,7 +131,7 @@ export class ConversationHost {
   /** The `ask_user` call waiting in the conversation's turn, if one is. */
   readonly askWaiting = (id: string): string | undefined => this.#asks.waiting(id);
   /** A card its agent goes on without (`keepWorking`) was opened: its person is told if it stays open. */
-  readonly askedMeanwhile = (id: string, callId: string): void => this.#asks.pushLater(id, callId);
+  readonly askedMeanwhile = (id: string, callId: string): void => void this.#asks.pushLater(id, callId);
   /** An update holds new work: cards waiting in their turns are parked, and later ones park at once. */
   holdAsks(on: boolean): void {
     this.#asksHeld = on;
@@ -859,8 +859,8 @@ export class ConversationHost {
       }
       // The person wrote while a card waits in the turn: it gives way now, or the message would wait behind it.
       const writesPast = disposition === "queued" && this.#asks.waiting(id) && personWrites(prepared);
-      const past = { conversationId: id, commandKey: key, origin: "owner", intent: prepared.intent, joinsTurn: true } as const;
-      if (writesPast && markAttentionKeyApplied(runtime.appliedAttentionKeys, key)) applyInputToAttention(this.#store.attention, past);
+      if (writesPast && markAttentionKeyApplied(runtime.appliedAttentionKeys, key))
+        applyInputToAttention(this.#store.attention, { conversationId: id, commandKey: key, origin: "owner", intent: prepared.intent, joinsTurn: true });
       if (disposition === "queued" && isUnmarkedOwnerChat(tracked)) runtime.queuedUnmarkedOwnerChats += 1;
       // No message of its own is stored for an answer its turn went on with: "handled", as when the turn waited for it.
       this.#store.setCommandState(key, "sent", undefined, disposition === "resumed" ? "handled" : disposition);

@@ -169,16 +169,15 @@ export function notifyPushForSettled(options: {
 
   // A turn that parked only on cards names them: when its person was told of all of them while the turn waited, its end
   // is nothing new, unless it is an emergency none of them carried (the service decides: src/push/routing.ts `raise`).
-  const open = store.attention.openItems(row.id);
   // Questions it went on without are told on their own (`notifyPushForInTurnAsk`): its end is about something else.
-  const stands = store.attention.hasBlocking(row.id);
-  const parked = stands && open.every((item) => item.kind === "question") && !pendingSecret;
+  const open = store.attention.blockingRows(row.id);
+  const parked = open.length > 0 && open.every((item) => item.kind === "question") && !pendingSecret;
   const covers = parked ? open.map((item) => `ask:${item.id}`) : undefined;
 
   const recent = store.entries(row.id, 30);
   const last = lastAssistantFromEntries(recent, fromSeq);
-  const questions = stands ? store.attention.questionSummaries(row.id) : [];
-  const hasPendingUpdate = store.attention.openKinds(row.id).includes("update");
+  const questions = store.attention.questionSummaries(row.id, open);
+  const hasPendingUpdate = open.some((item) => item.kind === "update");
   const sources: NoticeSources = { home, store, host };
   const subject = `turn:${fromSeq}`;
 

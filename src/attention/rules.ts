@@ -13,10 +13,7 @@ export interface AcceptedInputEvent {
   readonly intent: InputIntent;
   /** For `intent === "answer"`, the `attention.id` being answered. */
   readonly request?: string;
-  /**
-   * A turn that was running takes it: a question that turn goes on without stays open, since the message may be of
-   * something else. The model takes the card back when it is not (src/conversation-asks.ts).
-   */
+  /** A turn that was running takes it: questions that turn goes on without stay open (src/conversation-asks.ts). */
   readonly joinsTurn?: boolean;
   /** Optional predicate restricting which open rows this input may supersede (e.g. chronology guard on entry sync). */
   readonly rowFilter?: (row: AttentionRow) => boolean;
@@ -27,18 +24,14 @@ export interface AcceptedInputEvent {
  * Returns the attention rows resolved by this input (empty if none).
  */
 export function applyInputToAttention(attention: AttentionStore, input: AcceptedInputEvent): AttentionRow[] {
-  const allow = (row: AttentionRow) => !(input.joinsTurn && keepsWorking(row)) && (!input.rowFilter || input.rowFilter(row));
+  const givesWay = (row: AttentionRow) =>
+    (row.kind === "question" || row.kind === "update") && !(input.joinsTurn && keepsWorking(row)) && (input.rowFilter?.(row) ?? true);
   switch (input.intent) {
     case "chat":
     case "handover":
       // Owner chat & task handover supersede open `question` and `update`; leave `secret` untouched.
       if (input.origin !== "owner") return [];
-      return attention.resolveConversation(
-        input.conversationId,
-        "superseded",
-        input.commandKey,
-        (row) => (row.kind === "question" || row.kind === "update") && allow(row),
-      );
+      return attention.resolveConversation(input.conversationId, "superseded", input.commandKey, givesWay);
 
     case "answer": {
       if (input.origin !== "owner" || !input.request) return [];
@@ -51,12 +44,7 @@ export function applyInputToAttention(attention: AttentionStore, input: Accepted
       // in `held_for`; leaves `secret` untouched.
       if (!input.origin.startsWith("assistant:")) return [];
       const peerConvId = input.origin.slice("assistant:".length);
-      return attention.resolveConversation(
-        input.conversationId,
-        "superseded",
-        input.commandKey,
-        (row) => (row.kind === "question" || row.kind === "update") && row.heldFor.includes(peerConvId) && allow(row),
-      );
+      return attention.resolveConversation(input.conversationId, "superseded", input.commandKey, (row) => givesWay(row) && row.heldFor.includes(peerConvId));
     }
 
     case "secret_resume":
