@@ -1093,6 +1093,7 @@ export function Conversation({
     scrollPrefetchRef.current = { isJumpPending, canShowOlder, loadingHistory: view.loadingHistory, showOlder };
   }, [isJumpPending, canShowOlder, view.loadingHistory, showOlder]);
 
+  const lastTop = useRef(0);
   const handleScroll = useCallback(() => {
     if (scrollRafRef.current) return;
     scrollRafRef.current = requestAnimationFrame(() => {
@@ -1100,12 +1101,15 @@ export function Conversation({
       const el = box.current;
       if (!el) return;
       const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+      const moved = el.scrollTop - lastTop.current;
+      lastTop.current = el.scrollTop;
       // Gliding (to the bottom, or up to a jump's row from near it): where it is going decides, not where it is.
       if (scrollingDown.current || jumpGlide.current) return;
       // Only the reader scrolling up leaves the bottom: a row growing (an image arriving, a block highlighted) puts it
-      // far from the end a moment before the resize observer follows.
-      if (dist < 80) pinned.current = true;
-      else if (isReaderScroll()) pinned.current = false;
+      // far from the end a moment before the resize observer follows. They leave with the first pixel: while steps fold
+      // the observer follows on every frame, and would undo a scroll that has to get some way first.
+      if (isReaderScroll() && (moved < 0 || dist >= 80)) pinned.current = dist <= 1;
+      else if (dist <= 1 || (moved > 0 && dist < 80)) pinned.current = true;
       chromeRef.current?.setScrollState(!pinned.current && dist > 140, el.scrollTop < 48);
       const s = scrollPrefetchRef.current;
       if (!s.isJumpPending && s.canShowOlder && !s.loadingHistory && el.scrollTop < prefetchMargin(el)) s.showOlder();
