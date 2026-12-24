@@ -51,6 +51,8 @@ export const colors = stylex.defineConsts({
   qrInk: "var(--qr-ink)",
   /** The tile behind a brand's logo in its own colors: white in light and dark. */
   brandPaper: "var(--brand-paper)",
+  /** A letter on that tile, for a service without a logo. */
+  brandInk: "var(--brand-ink)",
   /** A soft hover fill for quiet controls (ghost buttons, icon buttons). */
   wash: "var(--wash)",
   /** The raised thumb of a segmented control or toggle group: the card in light, a lighter gray in dark. */
