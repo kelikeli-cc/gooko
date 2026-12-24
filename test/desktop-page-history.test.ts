@@ -21,10 +21,11 @@ test("after Settings is closed, back and forward go on from the page shown, not 
   assert.equal(pages.step(1), undefined);
 });
 
-test("Settings does not go back to a conversation deleted while it was open", () => {
+test("neither Settings nor back and forward go to a conversation that was deleted", () => {
   const pages = new PageHistory(HOME);
   pages.visit(TASK);
   pages.visit(GENERAL);
   pages.forget("s1", "main");
   assert.deepEqual(pages.leaveSettings(), HOME);
+  assert.deepEqual([pages.step(-1), pages.step(-1), pages.step(-1)], [GENERAL, HOME, undefined]);
 });

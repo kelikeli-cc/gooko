@@ -43,9 +43,18 @@ export class PageHistory {
     return this.#beforeSettings;
   }
 
-  /** A conversation was deleted: Settings goes back to `home` instead of to it. */
+  /** A conversation was deleted: `home` takes its place, for back and forward and for closing Settings. */
   forget(conversationId: string, home: string): void {
-    const page = this.#beforeSettings;
-    if (page.kind === "conversation" && page.id === conversationId) this.#beforeSettings = { kind: "conversation", id: home };
+    const swap = (page: Page): Page => (page.kind === "conversation" && page.id === conversationId ? { kind: "conversation", id: home } : page);
+    this.#beforeSettings = swap(this.#beforeSettings);
+    const pages: Page[] = [];
+    let at = 0;
+    for (const [i, page] of this.#pages.map(swap).entries()) {
+      // Home beside home is one page: a press that shows the same page again looks broken.
+      if (!pages.length || !samePage(pages.at(-1)!, page)) pages.push(page);
+      if (i === this.#at) at = pages.length - 1;
+    }
+    this.#pages = pages;
+    this.#at = at;
   }
 }
