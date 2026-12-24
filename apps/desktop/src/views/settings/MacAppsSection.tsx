@@ -3,8 +3,8 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, type ReactNode } from "react";
-import { ScopeToggle } from "@/components/ScopeToggle";
+import type { ReactNode } from "react";
+import { ScopeToggle, scopeText } from "@/components/ScopeToggle";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
 import { Switch } from "@/components/ui/Switch";
@@ -16,6 +16,7 @@ import { friendlyDeviceName } from "../../deviceName.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon, type IconComponent } from "../../icon.tsx";
+import { DrawerRow, DrawerSetting } from "./DrawerRow.tsx";
 import { errorText, settingsKeys } from "./queries.ts";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { settingsStyles } from "./settings.styles.ts";
@@ -26,8 +27,6 @@ const APPS: readonly MacAppId[] = ["reminders", "calendar", "shortcuts"];
 const ICONS = { reminders: IconCheckCircle2, calendar: IconCalendar, shortcuts: IconLayersTwo } as const;
 
 const styles = stylex.create({
-  // Part of the app's own row: closer to it, and in line with its name.
-  scopes: { minHeight: 0, paddingTop: 0, paddingLeft: 56 },
   // An app's icon has its own shape and a margin around it: it reaches past the 28 px of a logo to look as large.
   // The shadow is the edge of a white one on the white card.
   appIcon: { display: "block", flexShrink: 0, width: 34, height: 34, margin: -3, filter: `drop-shadow(0 0 0.5px ${colors.lineStrong})` },
@@ -39,35 +38,45 @@ function AppRow({
   image,
   name,
   hint,
-  divider,
+  divided,
+  meta,
+  controls,
   children,
 }: {
   icon: IconComponent;
   image?: string;
   name: string;
   hint: string;
-  divider?: boolean;
+  divided?: boolean;
+  meta?: string;
+  controls?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <div {...stylex.props(settingsStyles.row, divider && settingsStyles.rowDivider)}>
-      <span {...stylex.props(settingsStyles.rowMain)}>
-        {image ? (
+    <DrawerRow
+      divided={divided}
+      icon={
+        image ? (
           <img {...stylex.props(styles.appIcon)} src={image} alt="" />
         ) : (
           <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
             <Icon icon={icon} size={15} />
           </span>
-        )}
+        )
+      }
+      label={
         <span {...stylex.props(settingsStyles.label)}>
           <b {...stylex.props(settingsStyles.labelTitle)}>{name}</b>
           <small {...stylex.props(settingsStyles.labelDesc)} aria-live="polite">
             {hint}
           </small>
         </span>
-      </span>
-      {children && <span {...stylex.props(settingsStyles.control)}>{children}</span>}
-    </div>
+      }
+      meta={meta}
+      controls={controls}
+    >
+      {children}
+    </DrawerRow>
   );
 }
 
@@ -153,46 +162,54 @@ export function MacAppsSection({ client }: { client: GookoClient }) {
           const name = t(`macApps.${id}`);
           const gap = enabled ? missing(id, app) : undefined;
           return (
-            <Fragment key={id}>
-              <AppRow icon={ICONS[id]} image={icons?.[id]} name={name} hint={gap?.text ?? t(`macApps.${id}Hint`)} divider={index > 0}>
-                {gap?.action}
-                <Switch checked={enabled} disabled={change.isPending} onCheckedChange={(next) => save(id, { enabled: next })} aria-label={name} />
-              </AppRow>
+            <AppRow
+              key={id}
+              icon={ICONS[id]}
+              image={icons?.[id]}
+              name={name}
+              hint={gap?.text ?? t(`macApps.${id}Hint`)}
+              divided={index > 0}
+              meta={scopeText(t, scopes)}
+              controls={
+                <>
+                  {gap?.action}
+                  <Switch checked={enabled} disabled={change.isPending} onCheckedChange={(next) => save(id, { enabled: next })} aria-label={name} />
+                </>
+              }
+            >
               {enabled && !gap && (
-                <div {...stylex.props(settingsStyles.row, styles.scopes)}>
-                  <span {...stylex.props(settingsStyles.labelDesc)}>{t("mcp.scopeLabel")}</span>
-                  <span {...stylex.props(settingsStyles.control)}>
+                <>
+                  <DrawerSetting label={t("mcp.scopeLabel")}>
                     <ScopeToggle
                       label={t("macApps.scopeOf", { app: name })}
                       disabled={change.isPending}
                       scopes={scopes}
                       onChange={(next) => save(id, { scopes: next })}
                     />
-                  </span>
-                </div>
+                  </DrawerSetting>
+                  {id === "shortcuts" && status.trustedShortcuts.length > 0 && (
+                    <DrawerSetting label={t("macApps.trusted")}>
+                      <span {...stylex.props(styles.trusted)}>
+                        {status.trustedShortcuts.map((shortcut) => (
+                          <Button
+                            key={shortcut.id}
+                            size="sm"
+                            variant="secondary"
+                            disabled={change.isPending}
+                            aria-label={t("macApps.distrust", { name: shortcut.name })}
+                            title={t("macApps.distrust", { name: shortcut.name })}
+                            iconRight={<Icon icon={IconCrossMedium} size={12} />}
+                            onClick={() => change.mutate({ method: "distrust_shortcut", params: { id: shortcut.id } })}
+                          >
+                            {shortcut.name}
+                          </Button>
+                        ))}
+                      </span>
+                    </DrawerSetting>
+                  )}
+                </>
               )}
-              {id === "shortcuts" && enabled && !gap && status.trustedShortcuts.length > 0 && (
-                <div {...stylex.props(settingsStyles.row, styles.scopes)}>
-                  <span {...stylex.props(settingsStyles.labelDesc)}>{t("macApps.trusted")}</span>
-                  <span {...stylex.props(styles.trusted)}>
-                    {status.trustedShortcuts.map((shortcut) => (
-                      <Button
-                        key={shortcut.id}
-                        size="sm"
-                        variant="secondary"
-                        disabled={change.isPending}
-                        aria-label={t("macApps.distrust", { name: shortcut.name })}
-                        title={t("macApps.distrust", { name: shortcut.name })}
-                        iconRight={<Icon icon={IconCrossMedium} size={12} />}
-                        onClick={() => change.mutate({ method: "distrust_shortcut", params: { id: shortcut.id } })}
-                      >
-                        {shortcut.name}
-                      </Button>
-                    ))}
-                  </span>
-                </div>
-              )}
-            </Fragment>
+            </AppRow>
           );
         })}
       </div>
