@@ -6,6 +6,8 @@
 // one that ends only when aborted), "refuse" is refused (as a missing API key would be), "at once" has the answer to
 // the prompt and the whole run leave in one write, as a run that ends at once is read. A "slow to queue" sent mid-run is
 // in the queue at once and answered 300 ms later; one "busy when it comes" keeps it from reading anything for 200 ms.
+// It keeps nothing of the turn an earlier one died in: FAKE_AGENT_GO_ON says what going on with it does ("answer", the
+// default; "hold"; "crash"; "nothing left").
 import { readFileSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 
@@ -51,10 +53,10 @@ const settle = (aborted = false) => {
   write({ type: "agent_end", messages: [] });
   write({ type: "agent_settled", aborted });
 };
-const run = (message) => {
+const run = (message, role = "user") => {
   streaming = true;
   write({ type: "agent_start" });
-  entry("user", message);
+  entry(role, message);
   if (message.includes("crash")) return setTimeout(() => process.exit(1), 20);
   if (message.includes("hang")) {
     hung = true;
@@ -119,6 +121,12 @@ function handle(command) {
       write({ type: "queue_update", waiting: waiting() });
       if (command.message.includes("slow to queue")) return setTimeout(() => reply({ disposition: "queued" }), 300);
       return reply({ disposition: "queued" });
+    }
+    case "go_on": {
+      const does = process.env.FAKE_AGENT_GO_ON ?? "answer";
+      if (does === "nothing left") return reply({ goesOn: false });
+      reply({ goesOn: true });
+      return run(`go on ${command.time}: ${does}`, "custom");
     }
     case "clear_queue": {
       if (dies) process.exit(1);

@@ -42,6 +42,7 @@ import { bindExtensions } from "./bind-extensions.ts";
 import type { AgentEvent, AnswerOf, Disposition, QueueChange, QueuedId, QueueMode } from "./channel.ts";
 import { Compactor } from "./compactor.ts";
 import { Core, type CoreOptions, type CustomMessage, ctx, HARNESS, messageOf } from "./core.ts";
+import { endLeftover, goOnNote, isUnfinished } from "./cut-off.ts";
 import { fitPrompt, fitResult } from "./images.ts";
 import { Instructions } from "./instructions.ts";
 import { Loadout, type ToolChoice } from "./loadout.ts";
@@ -107,6 +108,8 @@ export class Session {
   /** Messages that came while the last run was settling. */
   readonly #afterSettling: (() => Promise<void>)[] = [];
   #idle = Promise.withResolvers<void>();
+  /** The process is about to end (`close`). */
+  #ends = false;
   isClosing = false;
 
   readonly #queue: MessageQueue;
@@ -211,7 +214,7 @@ export class Session {
       await root.commit((tx) => tx.appendEntry(root.id, sessionDraft(header)), ctx);
     }
     session = new Session(options, harness, root, registry, transcript);
-    await session.#recover();
+    await endLeftover(harness, session.#core);
     return session;
   }
 
@@ -270,18 +273,6 @@ export class Session {
         this.#core.emit({ type: "entry_appended", entry });
       }
     }
-  }
-
-  /** What the last agent of this conversation left running ends here: nothing is asked or run a second time. */
-  async #recover(): Promise<void> {
-    const live = await this.#harness.snapshot(LiveDoc, this.#core.root.id, ctx);
-    if (live?.run) {
-      await this.#core.commit(async (tx) => void delete (await tx.doc(LiveDoc, this.#core.root.id)).generation?.message);
-      const ended = this.#core.root.abort(ctx);
-      this.#harness.resume();
-      await ended;
-    }
-    this.#harness.resume();
   }
 
   // --- Extensions, tools and the system prompt ---
@@ -359,6 +350,12 @@ export class Session {
     if (stops !== this.#stops) return options.taken?.("stopped");
     if (this.#run) return this.#wait({ text: prompt, ...(images?.length ? { images } : {}) }, options);
     await this.#start({ messageType: "user", prompt, ...(images ? { images: [...images] } : {}) }, () => options.taken?.("started"));
+  }
+
+  /** Goes on with a turn its last agent died in; `taken`: whether there is something left to do in it. */
+  async goOn(time: number, taken: (goesOn: boolean) => void): Promise<void> {
+    if (this.#run || !isUnfinished(this.transcript.messages)) return taken(this.#run !== undefined);
+    await this.#start({ messageType: "custom", message: goOnNote(time) }, () => taken(true));
   }
 
   /** For the running turn. */
@@ -697,7 +694,8 @@ export class Session {
     this.#settling = true;
     try {
       await this.#core.tell((runner) => runner.emit({ type: "agent_settled", aborted }));
-      this.#core.emit({ type: "agent_settled", aborted });
+      // One cut off by the end of its process is not over: the server has the next one go on with it.
+      if (!this.#ends) this.#core.emit({ type: "agent_settled", aborted });
     } finally {
       this.#settling = false;
     }
@@ -786,6 +784,7 @@ export class Session {
 
   /** Ends what is going on and closes the file. */
   async close(): Promise<void> {
+    this.#ends = true;
     this.#answers.close();
     await this.abort();
     await this.#core.tell((runner) => runner.emit({ type: "session_shutdown", reason: "quit" })).catch(this.#core.onProblem);

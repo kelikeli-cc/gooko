@@ -69,6 +69,8 @@ interface Exchanges {
   set_thinking_level: [{ readonly level: ModelThinkingLevel }, unknown];
   /** `queue`: its name and place among the waiting messages when a turn is running; refused then without it. */
   prompt: [{ readonly message: string; readonly images?: readonly ImageContent[]; readonly queue?: QueuedId }, { readonly disposition: Disposition }];
+  /** Goes on with the turn the last agent died in, for the `time`th time. `goesOn`: false when nothing was left to do. */
+  go_on: [{ readonly time: number }, { readonly goesOn: boolean }];
   /**
    * The messages that wait from now on, in this order; the ones left out are withdrawn, and one the model has got
    * meanwhile does not come back. No `queue_update` follows: the answer says it all.

@@ -5,6 +5,7 @@
 // then goes to the agent and waits for its reply (not for the model run) before the next one. Until the agent has a message,
 // every device shows it waiting (`conversation-handoff.ts`); one waiting out a compaction is answered at once. Accepted
 // commands are never replayed automatically after a crash: an accepted prompt that was not stored is reported as unsent.
+// A turn that had begun goes on by itself (`conversation-resume.ts`).
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -36,6 +37,7 @@ import type { HostHooks, HostOptions, Launch } from "./conversation-hooks.ts";
 import type { CommandInputMeta, MessageCommand, PreparedCommand } from "./conversation-input.ts";
 import * as convInput from "./conversation-input.ts";
 import { agentMode, executeQueueMutation, isUnmarkedOwnerChat, type QueueMutation, toPublicQueue } from "./conversation-queue.ts";
+import { mayResume, resumeTurn, saveOpenTurn } from "./conversation-resume.ts";
 import * as runState from "./conversation-runs.ts";
 import type { Listener, Runtime } from "./conversation-runtime.ts";
 import * as rt from "./conversation-runtime.ts";
@@ -575,6 +577,8 @@ export class ConversationHost {
     if (command.type === "abort") {
       runtime.stopEpoch += 1;
       runState.markActiveRunAborted(runtime.runs, actor);
+      const stopped = runState.activeRunOf(runtime.runs);
+      if (stopped) this.#store.openTurns.close(id, stopped.id); // for good, whatever happens before it has ended
       runtime.pending += 1;
       // A device has its messages back once the queue is empty: the agent answers only when the turn is over, minutes later at worst.
       const { promise: answered, resolve: cleared } = Promise.withResolvers<ServerMessage>();
@@ -658,9 +662,10 @@ export class ConversationHost {
       await rt.closeAgent(runtime, agent);
       if (agent.running) agent.kill("SIGKILL");
     }
-    const hadActive = Boolean(runState.takeActiveRunForExit(runtime.runs));
+    const active = runState.takeActiveRunForExit(runtime.runs);
+    if (active) this.#store.openTurns.close(id, active.id);
     rt.clearRuntimeForExit(runtime);
-    if (hadActive) this.#hooks.runningChanged?.(id);
+    if (active) this.#hooks.runningChanged?.(id);
     if (runtime.listeners.size === 0) this.#runtimes.delete(id);
     this.#notifySlotFreed(id);
     return true;
@@ -697,6 +702,7 @@ export class ConversationHost {
   /** Refuses new commands from now on (the first step of a shutdown); an update's hold can be lifted again. */
   beginDrain(on = true): void {
     this.#draining = on;
+    if (!on) this.resumeOpenTurns(); // of an agent that died meanwhile
     if (on) this.#turns.wake(); // messages waiting for a session slot give up
     if (on) this.#asks.park(); // a card waiting in its turn lets the turn end now, not at the drain's deadline
   }
@@ -990,6 +996,60 @@ export class ConversationHost {
     return runtime.starting;
   }
 
+  /** Goes on with the turns nobody is at work on: the last server left them, or their agent died during a drain. */
+  resumeOpenTurns(): void {
+    for (const { conversationId: id, runId, ...turn } of this.#store.openTurns.all()) {
+      if (this.isRunning(id)) continue;
+      const run: runState.Run = { id: runId, phase: "starting", kind: "internal", ...turn };
+      if (mayResume(this.#store, id, run)) this.#resume(id, run);
+      else this.#store.openTurns.close(id, runId);
+    }
+  }
+
+  /** In the conversation's queue: what is sent meanwhile reaches the turn once it goes on. */
+  #resume(id: string, run: runState.Run): void {
+    const runtime = this.#runtime(id);
+    runState.holdForNextAgent(runtime.runs, run);
+    this.#hooks.runningChanged?.(id);
+    runtime.pending += 1;
+    runtime.dispatch = runtime.dispatch
+      .then(() =>
+        resumeTurn({
+          ...{ runtime, run, store: this.#store, draining: () => this.#draining, agent: () => this.#ensure(id) },
+          jobsDir: jobsDir(this.#home, this.#store.conversation(id)!.userId, id),
+          over: (finished) => {
+            runState.takeActiveRunForExit(runtime.runs);
+            this.#notifySlotFreed(id);
+            this.#hooks.runningChanged?.(id);
+            this.#runLost(id, run, finished);
+            this.broadcastDock(id);
+            this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
+            this.listChanged();
+          },
+        }),
+      )
+      .catch((error) => console.error(`turn of ${id} that was cut off:`, error))
+      .then(() => {
+        // Not handed over because of a drain: it waits on disk.
+        if (runState.resumingRunOf(runtime.runs) !== run) return;
+        runState.takeActiveRunForExit(runtime.runs);
+        this.#hooks.runningChanged?.(id);
+      })
+      .finally(() => (runtime.pending -= 1));
+  }
+
+  /** A run whose agent died is over. A child ended by Stop (it did not answer the abort) counts as stopped, not as a crash. */
+  #runLost(id: string, run: runState.Run, finished = false): void {
+    this.#store.openTurns.close(id, run.id);
+    const row = this.#store.conversation(id);
+    if (!row) return;
+    const { actors, decisionAnswerContinuation } = runState.runActorsFromCommands(this.#store.commandsForRun(run.id));
+    const { fromSeq, abortedBy } = run;
+    if (actors.length > 0) this.#runtime(id).lastTurnActor = actors[actors.length - 1];
+    if (row.kind !== "run" && abortedBy?.kind !== "owner") this.#store.setUnread(id, true);
+    this.#hooks.settled?.(row, { fromSeq, aborted: Boolean(abortedBy), exited: !finished, actors, abortedBy, decisionAnswerContinuation });
+  }
+
   async #start(id: string): Promise<AgentProcess> {
     const row = this.#store.conversation(id);
     if (!row) throw refusalError(REFUSALS.noConversation(id));
@@ -1003,7 +1063,7 @@ export class ConversationHost {
       if (runtime.retired || this.#draining) throw refusalError(this.#draining ? REFUSALS.restarting : REFUSALS.archiving);
       runtime.process = "starting";
       runtime.stale = false;
-      runState.takeActiveRunForExit(runtime.runs);
+      if (!runState.resumingRunOf(runtime.runs)) runState.takeActiveRunForExit(runtime.runs);
       runtime.retry = undefined;
       runtime.compactionReason = undefined;
       runtime.draft = rt.emptyDraft();
@@ -1061,29 +1121,23 @@ export class ConversationHost {
       },
       onExit: () => {
         if (!current()) return;
-        // Died during a run (not stopped by Gooko): capture active run first, then reset before invoking hooks.settled.
         this.#asks.drop(id); // its card stays open, parked
-        const activeRun = runState.takeActiveRunForExit(runtime.runs);
-        const unexpected = Boolean(activeRun) && runtime.process !== "closing" && !runtime.closing && !this.#draining;
-        const fromSeq = activeRun?.fromSeq ?? this.#store.lastSeq(id);
-        const { actors, decisionAnswerContinuation } = activeRun
-          ? runState.runActorsFromCommands(this.#store.commandsForRun(activeRun.id))
-          : { actors: [], decisionAnswerContinuation: false };
-        const abortedBy = activeRun?.abortedBy;
+        const cutOff = !runtime.closing && runtime.process !== "closing" && !this.#draining;
+        // One that was to go on with a turn: whoever started it tries again (`#resume`).
+        const resuming = runState.resumingRunOf(runtime.runs);
+        const run = resuming ? undefined : runState.takeActiveRunForExit(runtime.runs);
+        // Died during a run it had begun (not stopped by Gooko): the next one goes on with it.
+        const goesOn = run?.phase === "streaming" && cutOff && mayResume(this.#store, id, run);
         this.#admitted.delete(id);
         const hadQueue = rt.clearRuntimeForExit(runtime);
         const releasedClaims = this.#store.attention.releaseAnswerClaimsForConversation(id, this.#inFlight, { silentChanged: true });
         this.#hooks.backgroundRelease?.(id, "exit");
-        this.#notifySlotFreed(id);
-        this.#hooks.runningChanged?.(id);
-        if (unexpected) {
-          const currentRow = this.#store.conversation(id);
-          if (actors.length > 0) runtime.lastTurnActor = actors[actors.length - 1];
-          if (currentRow && currentRow.kind !== "run" && abortedBy?.kind !== "owner") this.#store.setUnread(id, true);
-          if (currentRow) {
-            // A child ended by Stop (it did not answer the abort) counts as stopped, not as a crash.
-            this.#hooks.settled?.(currentRow, { fromSeq, aborted: Boolean(abortedBy), exited: true, actors, abortedBy, decisionAnswerContinuation });
-          }
+        if (goesOn) this.#resume(id, run);
+        else if (!resuming) {
+          this.#notifySlotFreed(id);
+          this.#hooks.runningChanged?.(id);
+          if (run && cutOff) this.#runLost(id, run);
+          else if (run && !this.#draining) this.#store.openTurns.close(id, run.id); // a drain leaves it to the next server
         }
         // Clients keep the dock across a state frame: broadcast cleared queue and revealed attention items before idle state.
         if (hadQueue || releasedClaims > 0 || this.#store.attention.hasOpen(id)) this.broadcastDock(id);
@@ -1141,7 +1195,7 @@ export class ConversationHost {
       if (current()) {
         runtime.agent = previous?.running ? previous : undefined;
         runtime.process = previous?.running ? prevProcess : "none";
-        if (!previous?.running && runState.takeActiveRunForExit(runtime.runs)) this.#hooks.runningChanged?.(id);
+        if (!previous?.running && !runState.resumingRunOf(runtime.runs) && runState.takeActiveRunForExit(runtime.runs)) this.#hooks.runningChanged?.(id);
       }
       agent.kill("SIGKILL");
       this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
@@ -1178,9 +1232,11 @@ export class ConversationHost {
         const initialSeq = this.#store.lastSeq(id);
         const { run, firstStart } = runState.onRunAgentStart(runtime.runs, initialSeq);
         if (firstStart) {
+          saveOpenTurn(this.#store, id, run);
           run.fromSeqReady = runtime.sync.then(() => {
             const seq = this.#store.lastSeq(id);
             run.fromSeq = seq;
+            if (runState.isRunActive(runtime.runs, run.id)) saveOpenTurn(this.#store, id, run);
             return seq;
           });
         }
@@ -1193,6 +1249,7 @@ export class ConversationHost {
         // Transition active run `streaming/starting -> settling` BEFORE clearing attention/dock so isBusy() stays true
         // across the cards' cancel, #queueSync, and hooks.settled, and Run N is frozen against any Run N+1 commands.
         const settledRun = runState.onRunAgentSettled(runtime.runs, runtime.handoff.startedKeys());
+        if (settledRun) this.#store.openTurns.close(id, settledRun.id);
         if (!settledRun) {
           this.#turns.wake();
           if (event.aborted) {

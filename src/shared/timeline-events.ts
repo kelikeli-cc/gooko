@@ -63,6 +63,11 @@ export const CUSTOM_MESSAGE_POLICIES = {
     inSession: "hidden",
     why: "Points a second read of a session's run raised before it settled, for the session's model only",
   },
+  "gooko-go-on": {
+    inAssistant: "hidden",
+    inSession: "hidden",
+    why: "Tells the model that its process died in the middle of the turn it goes on with",
+  },
   "gooko-greet": {
     inAssistant: "hidden",
     inSession: "hidden",
