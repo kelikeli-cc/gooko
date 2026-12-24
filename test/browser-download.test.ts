@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { appendFileSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { BrowserController, type DriverResult } from "../src/browser-control.ts";
 import { collectDownloads, folderNames } from "../src/browser-download.ts";
 import { LeaseManager } from "../src/lease.ts";
+import { scratch } from "./temp.ts";
 
 const GUID_A = "6d6c2dbc-d418-4920-9224-272203d10e61";
 const GUID_B = "2fdb3c70-2d82-48c7-aa22-47fbfa002080";
@@ -16,7 +16,7 @@ const PNG = Buffer.from(
 const now = new Date("2026-12-02T06:50:06Z");
 
 test("a download is the GUID-named file that arrived, named after its type; nothing else in the folder is", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "gooko-dl-"));
+  const dir = scratch("dl");
   writeFileSync(join(dir, "old.csv"), "a,b\n");
   const before = folderNames(dir);
   writeFileSync(join(dir, GUID_A), "Month,Service description,Cost\n2026-12,Translate,1142.5\n2026-12,Gemini,3.2\n");
@@ -46,7 +46,7 @@ test("a download is the GUID-named file that arrived, named after its type; noth
 });
 
 test("one still growing is not taken for a finished download", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "gooko-dl-"));
+  const dir = scratch("dl");
   const before = folderNames(dir);
   writeFileSync(join(dir, GUID_A), "part");
   setTimeout(() => appendFileSync(join(dir, GUID_A), " more"), 20);
@@ -55,7 +55,7 @@ test("one still growing is not taken for a finished download", async () => {
 });
 
 test("a download the driver did not see finish (another tab or frame) still returns the file it saved", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "gooko-dl-"));
+  const dir = scratch("dl");
   const calls: [string, Record<string, unknown>, number | undefined][] = [];
   const driver = {
     installed: () => true,

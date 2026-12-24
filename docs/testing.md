@@ -14,7 +14,11 @@
 | `pnpm verify:ios` | iOS Unit + TearPBT | `pnpm ios:lint` (swift-format, `apps/ios/.swift-format`, `--strict`), then `xcodegen generate` + `xcodebuild test` (`scripts/ios-test.sh`) on a simulator of its own, "Gooko Tests" (an `iPhone 17 Pro`, created on first run and shut down after; the unsigned test build never replaces the signed app `pnpm ios:sim` installs, so its Keychain pairing stays; extra arguments such as `-only-testing:GookoTests/ChatScrollLabTests` go to `xcodebuild`), including `ConversationReducerPropertyTests` via Swift `TearPBT` and the iOS scroll lab (`GookoTests/ChatScrollLabTests.swift`: the real `ChatHistoryController` in a window on a clock the test steps a frame at a time, turns replayed as the host streams them, every commit and frame checked for following the bottom and the row read holding (both within one physical pixel), text drawn and rows not overlapping, through sending, reading earlier, steps closing, the keyboard, a queued message, stopping, rotation and window resizes, older pages, a cached open and a fresh snapshot, pictures and text size changing, compaction, and a 140-paragraph answer streamed and read twice with the bitmap memory it holds measured; about 10 seconds; `TEST_RUNNER_GOOKO_LAB_SHOTS=<dir>` saves screenshots). `pnpm ios:format` rewrites the Swift to match; the pre-commit hook does it for staged Swift files. |
 | `pnpm test:mutation` | Stryker baseline | Mutation testing over the 5 highest-risk modules (`stryker.config.mjs`) with `PBT_FAILURE_DIR=none`. Run weekly by Nightly or on demand (not a PR gate). |
 
-A Gooko session's `TMPDIR` has a `:` in it, which splits a `PATH` entry: tests put throwaway folders under `/tmp` then (`tmpRoot` in `test/helpers.ts`), and `scripts/launchd.sh` refuses to change the real service under a `HOME` that is not the account's own.
+A Gooko session's `TMPDIR` has a `:` in it, which splits a `PATH` entry: tests put throwaway folders under `/tmp` then (`test/temp.ts`), and `scripts/launchd.sh` refuses to change the real service under a `HOME` that is not the account's own.
+
+A test file's throwaway folders come from `scratch()` (`test/temp.ts`, also from `test/helpers.ts`). They are in one folder,
+which is the file's `TMPDIR` too, so what the code under test puts there is in it. It goes when the file passes; a file that
+fails keeps it and prints where it is.
 
 ## CI layout
 
