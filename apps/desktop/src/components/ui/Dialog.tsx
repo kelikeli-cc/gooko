@@ -314,7 +314,8 @@ const styles = stylex.create({
   title: { margin: 0, fontSize: 14, lineHeight: "22px", fontWeight: 500, letterSpacing: "-0.005em", color: colors.strong, overflowWrap: "anywhere" },
   desc: { margin: 0, color: colors.text, overflowWrap: "anywhere" },
   close: { marginTop: -3 },
-  // The content scrolls between the head and the buttons; a hairline shows at the edge that has more.
+  // The content scrolls between the head and the buttons; a hairline shows at the edge that has more. It sits 1 px in
+  // under a 3 px cover: a card centered on half a pixel rounds the two apart, and the line would show with nothing to scroll.
   body: {
     flex: "1 1 auto",
     minHeight: 0,
@@ -326,8 +327,8 @@ const styles = stylex.create({
     overflowWrap: "anywhere",
     scrollbarWidth: "thin",
     backgroundImage: `linear-gradient(${colors.raised} 0 0), linear-gradient(${colors.raised} 0 0), linear-gradient(${colors.line} 0 0), linear-gradient(${colors.line} 0 0)`,
-    backgroundPosition: "top, bottom, top, bottom",
-    backgroundSize: "100% 2px, 100% 2px, 100% 1px, 100% 1px",
+    backgroundPosition: "top, bottom, left 0 top 1px, left 0 bottom 1px",
+    backgroundSize: "100% 3px, 100% 3px, 100% 1px, 100% 1px",
     backgroundRepeat: "no-repeat",
     backgroundAttachment: "local, local, scroll, scroll",
     backgroundColor: colors.raised,
