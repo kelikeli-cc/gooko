@@ -1,6 +1,7 @@
 // A routine's schedule as people pick and read it (every day at 9:45, weekdays, Mondays…), to and from the server's
 // cron / once / manual / watch (a follow-up). Cron the picker cannot express stays as written under "custom".
 import type { ScheduleInfo } from "../../../src/protocol.ts";
+import { dayOf, parseDay } from "./days.ts";
 import { formatClock, formatClockValue, type SystemClock, weekDays } from "./systemClock.ts";
 
 export type Frequency = "daily" | "weekdays" | "weekly" | "monthly" | "once" | "watch" | "manual" | "custom";
@@ -12,9 +13,9 @@ export interface CadenceForm {
   /** Days of the week, Sunday 0. */
   readonly days: readonly number[];
   readonly monthDay: number;
-  /** `datetime-local` value: when a one-time routine runs, a follow-up's first check. */
+  /** A day and a time ("2026-12-24T09:30"): when a one-time routine runs, a follow-up's first check. */
   readonly runAt: string;
-  /** `date` value: a follow-up's last day. */
+  /** A follow-up's last day. */
   readonly until: string;
   readonly cron: string;
 }
@@ -25,10 +26,18 @@ type CadenceFields = Pick<ScheduleInfo, "kind" | "cronExpr" | "runAt" | "untilAt
 const WATCH_DAYS = 14;
 
 const pad = (n: number) => String(n).padStart(2, "0");
-export const datetimeLocal = (ms: number) => {
+/** A moment as a day and a time in this computer's own time. */
+const dayAndTime = (ms: number) => {
   const d = new Date(ms);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${dayOf(ms)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
+
+/** The moment of a day and a time, which may be as typed ("2026-12-24T930"); none when either is not one. */
+export function momentOf(dayAndTime: string): number | undefined {
+  const [day = "", time = ""] = dayAndTime.split("T");
+  const [hour, minute] = (parseClock(time) ?? "").split(":").map(Number);
+  return minute === undefined ? undefined : parseDay(day)?.setHours(hour!, minute);
+}
 
 const WHOLE = /^\d{1,2}$/;
 /** Before or after noon, as a 12-hour clock writes it in English or Chinese. */
@@ -84,8 +93,8 @@ export function cadenceForm(schedule: CadenceFields | undefined, now = Date.now(
     time: "09:00",
     days: [1],
     monthDay: 1,
-    runAt: datetimeLocal(schedule?.runAt ?? now + 3_600_000),
-    until: datetimeLocal(schedule?.untilAt ?? (schedule?.runAt ?? now) + WATCH_DAYS * 86_400_000).slice(0, 10),
+    runAt: dayAndTime(schedule?.runAt ?? now + 3_600_000),
+    until: dayOf(schedule?.untilAt ?? (schedule?.runAt ?? now) + WATCH_DAYS * 86_400_000),
     cron: schedule?.cronExpr ?? "0 9 * * 1-5",
   };
   if (!schedule) return form;
@@ -94,6 +103,13 @@ export function cadenceForm(schedule: CadenceFields | undefined, now = Date.now(
   if (schedule.kind === "manual") return { ...form, frequency: "manual" };
   const read = schedule.cronExpr ? readCron(schedule.cronExpr) : undefined;
   return read ? { ...form, ...read, days: read.days.length ? read.days : form.days } : { ...form, frequency: "custom" };
+}
+
+/** A one-time routine set to a time that is over; one that has run (`saved`) may keep its time, to be renamed. */
+export function neverRuns(form: CadenceForm, saved: CadenceFields | undefined, now = Date.now()): boolean {
+  if (form.frequency !== "once" || (saved?.kind === "once" && form.runAt === cadenceForm(saved).runAt)) return false;
+  const at = momentOf(form.runAt);
+  return at !== undefined && at <= now;
 }
 
 export function cadenceUsesClock(frequency: Frequency): boolean {
@@ -115,16 +131,11 @@ export function cadenceFields(form: CadenceForm): CadenceFields | undefined {
       return { kind: "cron", cronExpr: `${at} * * ${[...form.days].sort((a, b) => a - b).join(",") || "1"}` };
     case "monthly":
       return { kind: "cron", cronExpr: `${at} ${form.monthDay} * *` };
-    case "once": {
-      const parsed = Date.parse(form.runAt);
-      return { kind: "once", runAt: Number.isFinite(parsed) ? parsed : undefined };
-    }
-    case "watch": {
-      const first = Date.parse(form.runAt);
+    case "once":
+      return { kind: "once", runAt: momentOf(form.runAt) };
+    case "watch":
       // Through the end of its last day, this Mac's time.
-      const last = Date.parse(`${form.until}T23:59`);
-      return { kind: "watch", runAt: Number.isFinite(first) ? first : undefined, untilAt: Number.isFinite(last) ? last : undefined };
-    }
+      return { kind: "watch", runAt: momentOf(form.runAt), untilAt: momentOf(`${form.until}T23:59`) };
     case "manual":
       return { kind: "manual" };
     default:

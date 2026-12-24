@@ -19,6 +19,7 @@ import {
   runningTasks,
   SUGGESTIONS_SHOWN,
   TASK_FILTERS,
+  timeForDay,
   waitingSections,
 } from "../apps/desktop/src/views/tasks/taskList.ts";
 import { rowText, wordText } from "../apps/desktop/src/views/tasks/taskReasons.ts";
@@ -211,13 +212,18 @@ test("Later offers 18:00 today (not in the evening), 9:00 tomorrow and 9:00 next
   assert.equal(parkTimes(new Date(2026, 11, 17, 10, 30), 0).nextWeek, at(11, 20, 9));
   assert.equal(parkTimes(new Date(2026, 11, 13, 8, 0), 0).nextWeek, at(11, 20, 9));
   assert.equal(parkTimes(new Date(2026, 11, 31, 20, 0)).tomorrow, new Date(2027, 0, 1, 9).getTime());
-  // Picked by hand: an <input type="datetime-local"> value, read as local time.
+  // Picked by hand: a day and a time, read as local time.
   const now = at(11, 17, 10);
   assert.equal(pickedTime("2026-12-20T15:30", now), at(11, 20, 15, 30));
   assert.equal(pickedTime("2026-12-17T09:00", now), undefined);
   assert.equal(pickedTime("", now), undefined);
   assert.equal(pickedTime("not a time", now), undefined);
-  // How long it has been set aside, in whole days.
+  // A day just picked comes with a time that is still ahead, so it can be confirmed at once.
+  for (const hour of [0, 8, 10, 23]) {
+    const today = new Date(2026, 11, 17, hour, 30);
+    assert.ok(pickedTime(`2026-12-17T${timeForDay("2026-12-17", today)}`, today.getTime()), `at ${hour}:30`);
+  }
+  assert.equal(timeForDay("2026-12-18", new Date(2026, 11, 17, 23, 30)), "09:00");
 });
 
 test("every word the server sends for a task has its text in both languages", () => {

@@ -10,6 +10,12 @@ or {
     $tag <: r"^dialog$",
     register_diagnostic(span=$element, message="No native <dialog>: use the Base UI Dialog (components/ui/Dialog.tsx) so portals stack.")
   },
+  // The browser draws a date field's popup, and it cannot be styled.
+  JsxAttribute(name=$name, initializer=$value) as $attribute where {
+    $name <: r"^type$",
+    $value <: r"^=\s*[\"'](?:date|datetime-local|month|week|time)[\"']$",
+    register_diagnostic(span=$attribute, message="No native date or time field: use DateField or DatePicker (components/ui) and ClockField.")
+  },
   JsPropertyObjectMember(name=$name, value=$value) as $member where {
     or {
       // StyleX rules sit above `@layer cursor` (base.css), which follows the owner's pointer-cursor setting.

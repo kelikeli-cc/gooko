@@ -3,6 +3,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { DateField } from "@/components/ui/DateField";
 import { Dialog } from "@/components/ui/Dialog";
 import { DropdownMenu } from "@/components/ui/Menu";
 import { NumberInput } from "@/components/ui/NumberInput";
@@ -14,9 +15,10 @@ import { TextField } from "@/components/ui/TextField";
 import { IconChevronDownMedium, IconFolder1, IconKey1, IconRobot2 } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { AssistantInfo, GookoClient, ProjectInfo, ScheduleDelivery, ScheduleInfo } from "../../client.ts";
-import { useClock } from "../../clock.ts";
+import { ClockField } from "../../components/ClockField.tsx";
 import { CodeEditor } from "../../components/CodeEditor.tsx";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
+import { dayOf } from "../../days.ts";
 import { Icon } from "../../icon.tsx";
 import type { ModelChoices } from "../../models.ts";
 import {
@@ -25,8 +27,8 @@ import {
   cadenceForm,
   cadenceUsesClock,
   type Frequency,
+  neverRuns,
   parseClock,
-  shiftClock,
   timezoneOptions,
   weekdayNames,
 } from "../../routineCadence.ts";
@@ -39,66 +41,6 @@ import { useRoutineText } from "./useRoutineText.ts";
 /** New routines run on this Mac's clock; the server reads their times in the routine's own zone. */
 const DEVICE_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 type Mode = "agent" | "script";
-
-/**
- * A time of day typed as text ("930", "9:30", "21.15", "9:30 PM"), settled on blur or Enter; ↑/↓ move it by 5 minutes.
- * `value` is "HH:MM" once settled, shown as this Mac writes it. The native time picker's popup cannot be styled.
- */
-function ClockField({
-  label,
-  value,
-  invalid,
-  onChange,
-  onSettle,
-}: {
-  label: string;
-  value: string;
-  invalid: boolean;
-  onChange: (value: string) => void;
-  onSettle: () => void;
-}) {
-  const clock = useClock();
-  // What is being typed; a settled value shows as this Mac writes it.
-  const [draft, setDraft] = useState<string>();
-  const text = draft ?? clock.value(value);
-  const settle = () => {
-    onSettle();
-    const next = parseClock(text);
-    if (next) {
-      onChange(next);
-      setDraft(undefined);
-    }
-  };
-  return (
-    <TextField
-      aria-label={label}
-      aria-invalid={invalid || undefined}
-      aria-describedby={invalid ? "routine-time-error" : undefined}
-      inputMode={clock.hourCycle === "h23" ? "numeric" : "text"}
-      value={text}
-      placeholder={clock.value("09:00")}
-      onChange={(e) => {
-        setDraft(e.target.value);
-        onChange(e.target.value);
-      }}
-      onBlur={settle}
-      onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-        if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
-          e.preventDefault();
-          settle();
-        } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-          e.preventDefault();
-          const time = parseClock(text);
-          if (time) {
-            onChange(shiftClock(time, e.key === "ArrowUp" ? 5 : -5));
-            setDraft(undefined);
-          }
-        }
-      }}
-    />
-  );
-}
 
 /** One setting in the card at the top: its name on the left, the control after it. */
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -187,6 +129,7 @@ export function RoutineEditor({
   const days = useMemo(() => weekdayNames(locale), [locale]);
   // A clock time is read in the routine's timezone; a one-off date (this Mac's time) is not.
   const usesTimezone = !["once", "watch", "manual"].includes(cadence.frequency);
+  const today = dayOf(Date.now());
   // Every zone the system knows: worked out once per language and pick, not on each keystroke.
   const zones = useMemo(() => (usesTimezone ? timezoneOptions(locale, DEVICE_TIMEZONE, timezone) : []), [usesTimezone, locale, timezone]);
   // A follow-up speaks only when it has something to tell: that is what ends it.
@@ -267,6 +210,10 @@ export function RoutineEditor({
       setError(t("routines.invalidRunAt"));
       return;
     }
+    if (neverRuns(cadence, editing)) {
+      setError(t("routines.runAtPast"));
+      return;
+    }
     if (fields.kind === "watch" && fields.untilAt === undefined) {
       setError(t("routines.invalidUntil"));
       return;
@@ -303,9 +250,11 @@ export function RoutineEditor({
     }
   };
 
-  const invalidClock = clockChecked && parseClock(cadence.time) === undefined;
-  const zoneNote = timezone.trim() && timezone.trim() !== DEVICE_TIMEZONE ? timezone.trim() : undefined;
   const clock = cadenceUsesClock(cadence.frequency);
+  const [runDay = "", runTime = ""] = cadence.runAt.split("T");
+  const dated = cadence.frequency === "once" || watching;
+  const invalidClock = clockChecked && (clock || dated) && parseClock(clock ? cadence.time : runTime) === undefined;
+  const zoneNote = timezone.trim() && timezone.trim() !== DEVICE_TIMEZONE ? timezone.trim() : undefined;
 
   return (
     <Dialog
@@ -371,18 +320,44 @@ export function RoutineEditor({
                 />
               </div>
             )}
-            {clock && (
+            {dated && (
+              <div {...stylex.props(styles.fieldNarrow)}>
+                <DateField
+                  aria-label={watching ? t("routines.watchFrom") : t("routines.runAt")}
+                  title={watching ? t("routines.watchFrom") : undefined}
+                  min={today}
+                  value={runDay}
+                  // A follow-up's last day is never before its first check.
+                  onChange={(day) => patch({ runAt: `${day}T${runTime}`, until: [day, cadence.until].sort()[1] })}
+                />
+              </div>
+            )}
+            {(clock || dated) && (
               <div {...stylex.props(styles.fieldTime)}>
                 <ClockField
-                  label={t("routines.time")}
-                  value={cadence.time}
+                  // A one-time run's time is not the daily one's: what is being typed stays with its own.
+                  key={clock ? "time" : "runAt"}
+                  aria-label={t("routines.time")}
+                  aria-describedby={invalidClock ? "routine-time-error" : undefined}
+                  value={clock ? cadence.time : runTime}
                   invalid={invalidClock}
-                  onChange={(next) => patch({ time: next })}
+                  onChange={(next) => patch(clock ? { time: next } : { runAt: `${runDay}T${next}` })}
                   onSettle={() => setClockChecked(true)}
                 />
               </div>
             )}
-            {clock && invalidClock && (
+            {watching && (
+              <div {...stylex.props(styles.fieldNarrow)}>
+                <DateField
+                  aria-label={t("routines.watchUntil")}
+                  title={t("routines.watchUntil")}
+                  min={[today, runDay].sort()[1]}
+                  value={cadence.until}
+                  onChange={(until) => patch({ until })}
+                />
+              </div>
+            )}
+            {invalidClock && (
               <small id="routine-time-error" role="alert" {...stylex.props(styles.fieldHint, sharedStyles.noteError)}>
                 {t("routines.invalidTime")}
               </small>
@@ -408,30 +383,6 @@ export function RoutineEditor({
                   );
                 })}
               </fieldset>
-            )}
-            {(cadence.frequency === "once" || watching) && (
-              <div {...stylex.props(styles.fieldWide)}>
-                <TextField
-                  type="datetime-local"
-                  aria-label={watching ? t("routines.watchFrom") : t("routines.runAt")}
-                  title={watching ? t("routines.watchFrom") : undefined}
-                  inputXstyle={sharedStyles.mono}
-                  value={cadence.runAt}
-                  onChange={(e) => patch({ runAt: e.target.value })}
-                />
-              </div>
-            )}
-            {watching && (
-              <div {...stylex.props(styles.fieldTime)}>
-                <TextField
-                  type="date"
-                  aria-label={t("routines.watchUntil")}
-                  title={t("routines.watchUntil")}
-                  inputXstyle={sharedStyles.mono}
-                  value={cadence.until}
-                  onChange={(e) => patch({ until: e.target.value })}
-                />
-              </div>
             )}
             {watching && <small {...stylex.props(styles.fieldHint)}>{t("routines.watchHint")}</small>}
             {cadence.frequency === "custom" && (

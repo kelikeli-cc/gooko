@@ -23,6 +23,8 @@ const buildUi = () => ({
   code: t("common.code"),
   breadcrumb: t("common.breadcrumb"),
   resize: t("common.resize"),
+  previous: t("common.previous"),
+  next: t("common.next"),
 });
 
 export type UiLabels = ReturnType<typeof buildUi>;

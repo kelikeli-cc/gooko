@@ -1,7 +1,7 @@
 // A routine's schedule as the desktop picks and shows it (apps/desktop/src/routineCadence.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cadenceFields, cadenceForm, describeCadence, parseClock, shiftClock, timezoneOptions } from "../apps/desktop/src/routineCadence.ts";
+import { cadenceFields, cadenceForm, describeCadence, neverRuns, parseClock, shiftClock, timezoneOptions } from "../apps/desktop/src/routineCadence.ts";
 
 const labels = {
   daily: (time: string) => `每天 ${time}`,
@@ -50,6 +50,17 @@ test("a follow-up is picked as a first check and a last day, and reads as how lo
   assert.equal(describeCadence({ kind: "watch", runAt: first, untilAt: new Date(2026, 11, 20, 23, 59).getTime() }, labels, "zh-CN", h23Monday), "跟进到 12/20");
 });
 
+test("a one-time routine is not saved for a time that is over, but one that has run can still be edited", () => {
+  const now = new Date(2026, 11, 24, 15, 0).getTime();
+  const form = { ...cadenceForm(undefined, now), frequency: "once" as const };
+  assert.equal(neverRuns(form, undefined, now), false, "an hour from now, as offered");
+  assert.equal(neverRuns({ ...form, runAt: "2026-12-24T09:00" }, undefined, now), true, "today, earlier");
+  const ran = { kind: "once" as const, runAt: new Date(2026, 11, 20, 9, 0, 30).getTime() };
+  assert.equal(neverRuns(cadenceForm(ran), ran, now), false);
+  assert.equal(neverRuns({ ...cadenceForm(ran), runAt: "2026-12-21T09:00" }, ran, now), true, "moved to another time that is over");
+  assert.equal(neverRuns({ ...form, frequency: "daily", runAt: "2026-12-20T09:00" }, undefined, now), false);
+});
+
 test("a timed routine cannot be saved using an invalid clock value", () => {
   for (const original of [undefined, cron("15 8 * * 1-5")]) {
     const form = cadenceForm(original);
@@ -57,6 +68,10 @@ test("a timed routine cannot be saved using an invalid clock value", () => {
     assert.deepEqual(cadenceFields({ ...form, time: "930" }), { kind: "cron", cronExpr: "30 9 * * 1-5" });
     assert.deepEqual(cadenceFields({ ...form, frequency: "manual", time: "25:99" }), { kind: "manual" });
   }
+  // Saved with ⌘Enter while its time is still being typed.
+  const once = { ...cadenceForm(undefined), frequency: "once" as const };
+  assert.equal(cadenceFields({ ...once, runAt: "2026-12-24T930" })?.runAt, new Date(2026, 11, 24, 9, 30).getTime());
+  assert.equal(cadenceFields({ ...once, runAt: "2026-12-24T25:99" })?.runAt, undefined);
 });
 
 test("a time of day can be typed loosely and nudged around the clock", () => {

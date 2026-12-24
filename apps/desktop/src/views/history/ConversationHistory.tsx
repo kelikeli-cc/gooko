@@ -3,6 +3,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, memo, type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
 import { ScrollArea } from "@/components/ui/ScrollArea";
@@ -25,7 +26,7 @@ import { galleryEntry } from "../conversation/galleryCatalog.ts";
 import { searchTerms, useSearchHighlights } from "../conversation/useSearchHighlights.ts";
 import { FileRow, LinkRow, MediaCell, MessageRow, sourceOf } from "./HistoryRows.tsx";
 import { historyStyles as styles } from "./history.styles.ts";
-import { byMonth, dayOf, daySpan, EMPTY_SEARCH, type HistorySearch, isNarrowed } from "./historySearch.ts";
+import { byMonth, daySpan, EMPTY_SEARCH, type HistorySearch, isNarrowed } from "./historySearch.ts";
 import { type RecordOf, useConversationRecords } from "./useConversationRecords.ts";
 
 const TYPING_PAUSE_MS = 140;
@@ -70,7 +71,6 @@ export function ConversationHistory({
   /** The message last gone to (its `seq`: a new answer moves the rows down). */
   const [activeSeq, setActiveSeq] = useState<number>();
   const input = useRef<HTMLInputElement>(null);
-  const dayInput = useRef<HTMLInputElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
 
   const change = useCallback(
@@ -194,27 +194,17 @@ export function ConversationHistory({
           onCompositionEnd={() => setComposing(false)}
           onKeyDown={onKeyDown}
         />
-        <span {...stylex.props(styles.day)}>
-          <Tooltip content={t("history.byDay")} side="bottom">
-            <IconButton
-              icon={IconCalendar1}
-              label={t("history.byDay")}
-              title=""
-              pressed={search.day !== undefined}
-              onClick={() => dayInput.current?.showPicker()}
-            />
-          </Tooltip>
-          <input
-            ref={dayInput}
-            {...stylex.props(styles.dayInput)}
-            type="date"
-            tabIndex={-1}
-            aria-hidden="true"
-            max={dayOf(Date.now())}
-            value={search.day ?? ""}
-            onChange={(e) => change({ day: e.target.value || undefined })}
-          />
-        </span>
+        <DatePicker
+          aria-label={t("history.byDay")}
+          tooltip={t("history.byDay")}
+          align="end"
+          max="today"
+          value={search.day}
+          onChange={(day) => change({ day })}
+          trigger={({ open, triggerProps }) => (
+            <IconButton {...triggerProps} icon={IconCalendar1} label={t("history.byDay")} title="" pressed={open || search.day !== undefined} />
+          )}
+        />
         <Tooltip content={t("common.close")} shortcut="Esc" side="bottom">
           <IconButton icon={IconCrossMedium} label={t("common.close")} title="" onClick={onClose} />
         </Tooltip>

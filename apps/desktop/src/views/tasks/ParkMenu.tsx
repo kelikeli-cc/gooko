@@ -1,26 +1,32 @@
 // "Later": sets a task aside. An optional line on why, then when it
 // comes back: later today, tomorrow morning, next week, or a time picked by hand.
 import * as stylex from "@stylexjs/stylex";
-import { type ComponentPropsWithRef, type KeyboardEvent, type ReactNode, useCallback, useState } from "react";
+import { type ComponentPropsWithRef, type KeyboardEvent, type ReactNode, useState } from "react";
+import { Calendar } from "@/components/ui/Calendar";
 import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { TextField } from "@/components/ui/TextField";
+import { ClockField } from "../../components/ClockField.tsx";
 import { regionLocale, useT } from "../../i18n.ts";
+import { parseClock } from "../../routineCadence.ts";
 import { workWeekStart } from "../../systemClock.ts";
 import { formatMessageTime } from "../../time.ts";
 import { newTaskPillStyles } from "./newTaskPill.styles.ts";
-import { parkTimes, pickedTime } from "./taskList.ts";
+import { parkTimes, pickedTime, timeForDay } from "./taskList.ts";
 
-/** Arrow down from a field moves into the choices; Enter in it does nothing on its own (a choice says when). */
+/** The menu with the calendar in it. */
+const PICKING_HEIGHT = 334;
+
+const firstChoice = (field: HTMLElement) =>
+  field.closest<HTMLElement>("[data-menu]")?.querySelector<HTMLElement>("[role^='menuitem']:not([aria-disabled='true'])");
+
+/** Arrow down from the note moves into the choices; Enter in it does nothing on its own (a choice says when). */
 function onFieldKeyDown(e: KeyboardEvent<HTMLInputElement>) {
   if (e.key === "Escape" || e.nativeEvent.isComposing) return;
   if (e.key === "ArrowDown") {
     e.preventDefault();
-    e.currentTarget.closest<HTMLElement>("[data-menu]")?.querySelector<HTMLElement>("[role^='menuitem']:not([aria-disabled='true'])")?.focus();
+    firstChoice(e.currentTarget)?.focus();
   } else if (e.key === "Enter") {
     e.preventDefault();
-    // With a time picked, Enter sets it aside until then (the first choice).
-    if (e.currentTarget.type === "datetime-local")
-      e.currentTarget.closest<HTMLElement>("[data-menu]")?.querySelector<HTMLElement>("[role^='menuitem']:not([aria-disabled='true'])")?.click();
   }
 }
 
@@ -39,40 +45,47 @@ export function ParkMenu({
   const t = useT();
   const [note, setNote] = useState("");
   const [picking, setPicking] = useState(false);
-  const [picked, setPicked] = useState("");
+  const [day, setDay] = useState<string>();
+  /** The time picked with it; until there is one, the day's own (`timeForDay`). */
+  const [clock, setClock] = useState<string>();
   // Worked out as the menu opens, so the times are those of now.
   const [times, setTimes] = useState(() => parkTimes(undefined, workWeekStart(regionLocale())));
-  // The field for a time takes the focus as it appears (the choice that showed it goes away).
-  const focusOnShow = useCallback((el: HTMLInputElement | null) => el?.focus({ preventScroll: true }), []);
   const park = (until: number) => onPark(until, note.trim() || undefined);
-  const pickedAt = pickedTime(picked);
+  const time = clock ?? timeForDay(day ?? "");
+  const pickedAt = day ? pickedTime(`${day}T${time}`) : undefined;
   const { later } = times;
-  const items: MenuItem[] = [
-    ...(picking
-      ? [
-          {
-            label: pickedAt ? t("tasks.park.until", { when: formatMessageTime(pickedAt) }) : t("tasks.park.pickFirst"),
-            disabled: !pickedAt,
-            onSelect: () => pickedAt && park(pickedAt),
-          },
-        ]
-      : []),
-    ...(later ? [{ label: t("tasks.park.laterToday"), description: formatMessageTime(later), divider: picking, onSelect: () => park(later) }] : []),
-    { label: t("tasks.park.tomorrow"), description: formatMessageTime(times.tomorrow), divider: picking && !later, onSelect: () => park(times.tomorrow) },
-    { label: t("tasks.park.nextWeek"), description: formatMessageTime(times.nextWeek), onSelect: () => park(times.nextWeek) },
-    ...(picking ? [] : [{ label: t("tasks.park.pick"), keepOpen: true, onSelect: () => setPicking(true) }]),
-  ];
+  const items: MenuItem[] = picking
+    ? [
+        {
+          label: pickedAt
+            ? t("tasks.park.until", { when: formatMessageTime(pickedAt) })
+            : day && parseClock(time)
+              ? t("tasks.park.past")
+              : t("tasks.park.pickFirst"),
+          disabled: !pickedAt,
+          onSelect: () => pickedAt && park(pickedAt),
+        },
+      ]
+    : [
+        ...(later ? [{ label: t("tasks.park.laterToday"), description: formatMessageTime(later), onSelect: () => park(later) }] : []),
+        { label: t("tasks.park.tomorrow"), description: formatMessageTime(times.tomorrow), onSelect: () => park(times.tomorrow) },
+        { label: t("tasks.park.nextWeek"), description: formatMessageTime(times.nextWeek), onSelect: () => park(times.nextWeek) },
+        { label: t("tasks.park.pick"), keepOpen: true, onSelect: () => setPicking(true) },
+      ];
   return (
     <DropdownMenu
       aria-label={t("tasks.park.menu", { title })}
       align="end"
       width={260}
+      tallHeader={picking ? PICKING_HEIGHT : undefined}
       onOpenChange={(open) => {
-        if (open) setTimes(parkTimes(undefined, workWeekStart(regionLocale())));
-        else {
+        // Begun anew as it opens, not as it closes: it would change its size while it fades.
+        if (open) {
+          setTimes(parkTimes(undefined, workWeekStart(regionLocale())));
           setNote("");
           setPicking(false);
-          setPicked("");
+          setDay(undefined);
+          setClock(undefined);
         }
         onOpenChange?.(open);
       }}
@@ -88,15 +101,12 @@ export function ParkMenu({
             onKeyDown={onFieldKeyDown}
           />
           {picking && (
-            <TextField
-              size="sm"
-              ref={focusOnShow}
-              type="datetime-local"
-              aria-label={t("tasks.park.pick")}
-              value={picked}
-              onChange={(e) => setPicked(e.target.value)}
-              onKeyDown={onFieldKeyDown}
-            />
+            <>
+              {/* It takes the focus as it appears: the choice that showed it goes away. */}
+              <Calendar autoFocus min="today" value={day} onChange={setDay} />
+              {/* Enter sets the task aside until then (the one choice left). */}
+              <ClockField size="sm" aria-label={t("tasks.park.time")} value={time} onChange={setClock} onEnter={(field) => firstChoice(field)?.click()} />
+            </>
           )}
         </div>
       }

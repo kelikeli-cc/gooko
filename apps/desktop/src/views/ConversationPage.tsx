@@ -482,7 +482,10 @@ export function ConversationPage({
                 aria-modal="true"
                 aria-label={panelLabel}
                 data-details-drawer=""
-                onKeyDown={(e) => handleFocusTrapTab(e.nativeEvent, e.currentTarget)}
+                onKeyDown={(e) => {
+                  // A menu or calendar opened from it stands elsewhere in the page and moves the focus itself.
+                  if (e.currentTarget.contains(e.target as Node)) handleFocusTrapTab(e.nativeEvent, e.currentTarget);
+                }}
               >
                 {sidePanel}
               </div>

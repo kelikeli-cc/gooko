@@ -121,6 +121,26 @@ export const fieldStyles = stylex.create({
   },
 });
 
+/** A field that is a button: it opens what its value is picked from (a list, a calendar). */
+export const fieldTrigger = stylex.create({
+  box: {
+    width: "100%",
+    gap: 8,
+    margin: 0,
+    borderWidth: 0,
+    font: "inherit",
+    color: colors.ink,
+    textAlign: "start",
+    // Not the field's text cursor: a button, so the cursor layer (arrow, or the hand when it is on) decides.
+    cursor: null,
+    outline: { default: "none", ":focus-visible": `2px solid ${colors.focus}` },
+    outlineOffset: 2,
+  },
+  open: { boxShadow: { default: shadows.fieldFocus, ":hover": shadows.fieldFocus } },
+  value: { flex: 1, minWidth: 0, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" },
+  placeholder: { color: colors.faint },
+});
+
 /** Height, padding, text size and corner by size. */
 export const fieldSizes = stylex.create({
   sm: { height: 28, paddingInlineStart: 8, paddingInlineEnd: 8, borderRadius: 6, fontSize: 13 },

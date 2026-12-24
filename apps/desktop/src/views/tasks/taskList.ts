@@ -4,6 +4,8 @@
 // (test/desktop-tasks.test.ts).
 import type { TaskInfo } from "../../../../../src/protocol.ts";
 import { waitsOnPerson } from "../../../../../src/shared/task-view.ts";
+import { dayOf } from "../../days.ts";
+import { momentOf } from "../../routineCadence.ts";
 import { daysToWeekStart } from "./taskGroups.ts";
 
 /** The page's filters. */
@@ -75,9 +77,14 @@ export function parkTimes(now = new Date(), weekStart = 1): { readonly later?: n
   };
 }
 
-/** A time picked by hand (an `<input type="datetime-local">` value), as epoch ms; none when empty or not ahead of `now`. */
+/** A day and time picked by hand ("2026-12-24T09:30"), as epoch ms; none when empty or not ahead of `now`. */
 export function pickedTime(value: string, now = Date.now()): number | undefined {
-  if (!value) return undefined;
-  const at = new Date(value).getTime();
-  return Number.isFinite(at) && at > now ? at : undefined;
+  const at = momentOf(value);
+  return at !== undefined && at > now ? at : undefined;
+}
+
+/** The time a picked day starts with: 9:00, but today the next full hour, as 9:00 may be over (the last minute at night). */
+export function timeForDay(day: string, now = new Date()): string {
+  if (day !== dayOf(now.getTime())) return "09:00";
+  return now.getHours() === 23 ? "23:59" : `${String(now.getHours() + 1).padStart(2, "0")}:00`;
 }
