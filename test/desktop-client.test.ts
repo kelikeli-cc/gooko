@@ -538,3 +538,33 @@ test("a quote is offered only to a server that keeps it: an older one would drop
   );
   assert.equal(takesQuotes(undefined), true, "not connected yet: what is written now goes to a server that is not known");
 });
+
+test("without the server, a search within a project finds only that project's conversations and messages", async (ctx) => {
+  const message = (conversationId: string, seq: number) => ({
+    conversationId,
+    seq,
+    entryId: `e${seq}`,
+    role: "user" as const,
+    timestampMs: seq,
+    snippet: "maps",
+    highlights: [],
+  });
+  // Two of the other project's messages come first, so a cache asked for no more than the limit would give only those.
+  const cached = [message("s2", 3), message("s2", 2), message("s1", 1)];
+  const { client, bridge } = await fakeClient(ctx, () => undefined, {
+    cacheSearch: async (query: string, options?: { limit?: number }) => ({ query, tookMs: 0, messages: cached.slice(0, options?.limit) }),
+  });
+  bridge.onMessage({
+    t: "welcome",
+    conversations: [
+      { id: "s1", kind: "session", title: "Offline maps", project: "app" },
+      { id: "s2", kind: "session", title: "Maps on the site", project: "site" },
+    ],
+    projects: [],
+    self: {},
+  } as unknown as ServerMessage);
+  bridge.onStatus("offline");
+
+  const found = await client.search({ query: "maps", project: "app", limit: 2 });
+  assert.deepEqual([found.conversations.map((c) => c.id), found.messages.map((m) => m.conversationId)], [["s1"], ["s1"]]);
+});

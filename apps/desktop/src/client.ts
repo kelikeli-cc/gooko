@@ -633,7 +633,8 @@ export class GookoClient {
     const local = wantMessages
       ? await this.#bridge?.cacheSearch?.(params.query, {
           conversationId: params.scope === "conversation" ? params.conversationId : undefined,
-          limit: params.limit,
+          // The cache knows no projects: it gives as many as it can, and offlineSearch keeps the project's.
+          limit: params.project ? 200 : params.limit,
         })
       : undefined;
     return offlineSearch(params, this.conversations, local);

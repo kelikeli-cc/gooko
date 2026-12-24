@@ -9,6 +9,7 @@ export function offlineSearch(
   local: LocalCacheSearchResult | undefined,
 ): SearchResponse & { readonly offline: true } {
   const wantMessages = !params.kinds || params.kinds.includes("message");
+  const inProject = (project: string | undefined) => !params.project || project === params.project;
   const convById = new Map(known.map((c) => [c.id, c]));
   const terms = params.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const wantConversations = params.scope !== "conversation" && (!params.kinds || params.kinds.includes("conversation"));
@@ -16,6 +17,7 @@ export function offlineSearch(
     wantConversations && terms.length > 0
       ? known
           .filter((c) => {
+            if (!inProject(c.project)) return false;
             const hay = `${c.title} ${c.branch ?? ""} ${c.project ?? ""} ${c.preview ?? ""}`.toLowerCase();
             return terms.every((term) => hay.includes(term));
           })
@@ -34,8 +36,9 @@ export function offlineSearch(
           }))
       : [];
   const messages: SearchMessageHit[] = wantMessages
-    ? (local?.messages ?? []).map((m) => {
+    ? (local?.messages ?? []).flatMap((m) => {
         const conv = convById.get(m.conversationId);
+        if (!inProject(conv?.project)) return [];
         return {
           conversationId: m.conversationId,
           conversationTitle: conv?.title || m.conversationId,
@@ -56,7 +59,7 @@ export function offlineSearch(
     tookMs: local?.tookMs ?? 0,
     conversations,
     entities: [],
-    messages,
+    messages: messages.slice(0, params.limit),
     ...(local?.totalMessages !== undefined ? { totalMessages: local.totalMessages } : {}),
     offline: true,
   };
