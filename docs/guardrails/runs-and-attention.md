@@ -57,7 +57,8 @@ and teardown code in `src/gooko.ts`.
 - **I8 Claims are released by events, not by a timer.** A claim that never became an entry is released on exactly these
   reasons: `send_message_error`, `settled`, `exit`, `wake_failed`, `retired` (`BackgroundReleaseReason`). Only
   `send_message_error` backs off, from 2 s doubling up to 60 s. A wake blocked by `awaiting`, `running` or `no_slot`
-  arms no retry timer. It waits for `poke()` or `slotFreed()`.
+  arms no retry timer. It waits for `poke()` or `slotFreed()`. A released note was due already: it stays urgent and does
+  not wait for its batch again (`NotesBackgroundSource.release`).
 - **I9 Archiving cleans up.** The teardown steps in `src/gooko.ts` call `BackgroundPump.cancel` (timers, backoff and
   unpersisted claims) and resolve every open attention item of the conversation as `retired`.
 - **I10 A hold stops new work only.** `setHold(true)` in `src/gooko.ts` holds off new sessions and routine runs and

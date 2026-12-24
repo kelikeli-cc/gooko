@@ -120,13 +120,17 @@ export class NotesBackgroundSource implements BackgroundSource {
     const numeric = ids.map((id) => Number(id)).filter((n) => Number.isInteger(n) && n > 0);
     if (numeric.length === 0) return;
     this.#deps.store.markNotesDelivered(numeric);
+    // Read on the person's turn before their wake came: how soon they were due says nothing about the next ones.
+    if (!this.#hasActionableNotes(conversationId)) this.forget(conversationId);
     this.#deps.onNotesDelivered(conversationId);
   }
 
-  release(_conversationId: string, ids: readonly string[]): void {
+  release(conversationId: string, ids: readonly string[]): void {
     const numeric = ids.map((id) => Number(id)).filter((n) => Number.isInteger(n) && n > 0);
     if (numeric.length === 0) return;
     this.#deps.store.releaseNoteIds(numeric);
+    // They were due when claimed, and still are: the claim dropped their urgency and the batch's longest wait.
+    this.noteArrived(conversationId, { urgent: true });
   }
 
   pendingConversations(): readonly string[] {
