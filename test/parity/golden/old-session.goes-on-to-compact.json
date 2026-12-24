@@ -413,7 +413,116 @@
             {
               "role": "system",
               "content": [
-                "Updated system prompt section \"addendum\":\n\n<addendum>\nYou are running inside Gooko as a coding session. Project: LAB-PROJECT-TITLE lab. Working directory: <root>/repo, the project folder itself (your person's main checkout: other sessions or your person may work here too; do not switch branches or discard changes you did not make). Each project folder's path in this session is in $GOOKO_DIR_<NAME> (GOOKO_DIR_REPO). Ports <port>-<port> are this session's ($GOOKO_PORT is the first): start dev servers and previews on them, never on ports outside them (those belong to other conversations); when a task names another port, use one of yours and say so. While you work, run the checks for what you changed, and the full suite once when you are done; when something fails, fix it and rerun only what failed. Where the repository says how it is checked, do that instead. Check visible changes in the running app (device-testing skill) and keep screenshots in $GOOKO_EVIDENCE_DIR. When you stop, end with a short summary: what changed, how you verified it (with the evidence files), and what is left or needs your person.\n\nGooko rules:\n- You have full access to this Linux computer, a server your person… [5764 characters, dbc372b2d339]"
+                "Updated system prompt section \"addendum\":\n\n<addendum>\nYou are running inside Gooko as a coding session. Project: LAB-PROJECT-TITLE lab. Working directory: <root>/repo, the project folder itself (your person's main checkout: other sessions or your person may work here too; do not switch branches or discard changes you did not make). Each project folder's path in this session is in $GOOKO_DIR_<NAME> (GOOKO_DIR_REPO). Ports <port>-<port> are this session's ($GOOKO_PORT is the first): start dev servers and previews on them, never on ports outside them (those belong to other conversations); when a task names another port, use one of yours and say so. While you work, run the checks for what you changed, and the full suite once when you are done; when something fails, fix it and rerun only what failed. Where the repository says how it is checked, do that instead. Check visible changes in the running app (device-testing skill) and keep screenshots in $GOOKO_EVIDENCE_DIR. When you stop, end with a short summary: what changed, how you verified it (with the evidence files), and what is left or needs your person.\n\nGooko rules:\n- You have full access to this Linux computer, a server your person… [5764 characters, dbc372b2d339]",
+                {
+                  "type": "tool_addition",
+                  "tool": {
+                    "type": "tool_definition",
+                    "definition": {
+                      "name": "ask_user",
+                      "description": "Show 1–4 decision or confirmation cards above your person's composer (numbered choices, optional recommended tag, multi-select, key-value facts, plus built-in custom-input and skip controls). Use it only for genuine ambiguity, a meaningful trade-off, or an explicit confirmation with 2–5 distinct choices—never for trivial questions or facts you can inspect yourself. Keep `question` to one short, direct sentence (the decision itself; do not repeat `header` or write 'multi-select', which the UI labels automatically). Put what they need to decide in the card itself: background, risks, or constraints (1–2 short sentences) in `context` or structured `facts`, each option's consequence in its `description`. Text you write before calling it may reach them only as a short summary; when the decision needs more explanation than the card holds, end your turn with that explanation and the question as your message instead of calling `ask_user`. Never include 'Other' or 'Skip' as options. Call it alone, and write nothing after it in that message: no repeat of the options, no pointer to the card. Your person may answer hours later. When part of the work does not depend on the answer, ask as soon as… [1575 characters, e7a5da1a8a87]",
+                      "eager_input_streaming": true,
+                      "input_schema": {
+                        "type": "object",
+                        "properties": {
+                          "keepWorking": {
+                            "type": "boolean",
+                            "description": "true: go on now with the work that does not depend on the answer (default: wait for it, when everything left does)"
+                          },
+                          "questions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "question"
+                              ],
+                              "properties": {
+                                "header": {
+                                  "type": "string",
+                                  "description": "Short topic label (<= 24 chars), distinct from question"
+                                },
+                                "question": {
+                                  "type": "string",
+                                  "description": "One short, direct question (the decision itself)"
+                                },
+                                "context": {
+                                  "type": "string",
+                                  "description": "Optional 1–2 short sentences of background, risk, or constraint shown under the question"
+                                },
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "const": "decision"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": "approval"
+                                    }
+                                  ],
+                                  "description": "decision (default), or approval for approve/decline"
+                                },
+                                "multiSelect": {
+                                  "type": "boolean",
+                                  "description": "Several options may be chosen (default false; labeled automatically)"
+                                },
+                                "facts": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "label",
+                                      "value"
+                                    ],
+                                    "properties": {
+                                      "label": {
+                                        "type": "string",
+                                        "description": "Short key (<= 16 chars)"
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "description": "Concise value"
+                                      }
+                                    }
+                                  },
+                                  "description": "1–3 key-value facts shown above the options (for approval or structured trade-offs)"
+                                },
+                                "options": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "label"
+                                    ],
+                                    "properties": {
+                                      "label": {
+                                        "type": "string",
+                                        "description": "Short, mutually exclusive option title (never 'Other' or 'Skip')"
+                                      },
+                                      "description": {
+                                        "type": "string",
+                                        "description": "Short one-line trade-off or consequence note"
+                                      },
+                                      "recommended": {
+                                        "type": "boolean",
+                                        "description": "At most one; place it first when set"
+                                      }
+                                    }
+                                  },
+                                  "description": "2–5 choices for a decision (omit for approval)"
+                                }
+                              }
+                            },
+                            "maxItems": 4
+                          }
+                        },
+                        "required": [
+                          "questions"
+                        ]
+                      }
+                    }
+                  }
+                }
               ]
             },
             {
@@ -566,7 +675,6 @@
             "grep",
             "find",
             "ls",
-            "ask_user",
             "wrap_up",
             "request_secret",
             "list_available_secrets",
@@ -584,6 +692,7 @@
             "follow_pr",
             "unfollow_pr",
             "subagent",
+            "ask_user",
             "__pi_deferred_placeholder__"
           ],
           "cache": [
