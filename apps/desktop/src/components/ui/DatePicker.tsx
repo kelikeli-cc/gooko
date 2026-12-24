@@ -20,11 +20,12 @@ export function DatePicker({ trigger, align = "start", tooltip, onChange, "aria-
   const [open, setOpen] = useState(false);
   const popup = useRef<HTMLDivElement>(null);
   return (
-    <Popover.Root open={open} onOpenChange={(next) => setOpen(next)}>
+    // Modal as a select's list is: a press beside it closes the calendar, not also the dialog it was opened from.
+    <Popover.Root modal open={open} onOpenChange={(next) => setOpen(next)}>
       <Tooltip content={tooltip} side="bottom" disabled={open}>
         <Popover.Trigger render={(props, state) => trigger({ open: state.open, triggerProps: props as ComponentPropsWithRef<"button"> })} />
       </Tooltip>
-      <Popover.Portal>
+      <Popover.Portal className={sx(floatingStyles.layer)}>
         <Popover.Positioner side="bottom" align={align} sideOffset={6} collisionPadding={8} className={sx(floatingStyles.positioner)}>
           <Popover.Popup
             ref={popup}
@@ -47,4 +48,4 @@ export function DatePicker({ trigger, align = "start", tooltip, onChange, "aria-
   );
 }
 
-const styles = stylex.create({ popup: { padding: 8 } });
+const styles = stylex.create({ popup: { padding: 8, overflowY: "auto" } });

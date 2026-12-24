@@ -16,7 +16,6 @@ import type { RecordKind } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
 import { modalIsOpen } from "../../components/focusTrap.ts";
 import { ImageLightbox } from "../../components/LazyImageLightbox.tsx";
-import { dayOf } from "../../days.ts";
 import { showFile } from "../../files/previewStore.ts";
 import { fileResolver, isVideoMime } from "../../files/resolver.ts";
 import { useT } from "../../i18n.ts";
@@ -169,8 +168,6 @@ export function ConversationHistory({
       aria-label={t("history.title")}
       onKeyDown={(e) => {
         if (e.key !== "Escape" || e.defaultPrevented || e.nativeEvent.isComposing) return;
-        // From the calendar, which React has inside the panel: Escape closes that only.
-        if (!e.currentTarget.contains(e.target as Node)) return;
         e.preventDefault();
         onClose();
       }}
@@ -201,7 +198,7 @@ export function ConversationHistory({
           aria-label={t("history.byDay")}
           tooltip={t("history.byDay")}
           align="end"
-          max={dayOf(Date.now())}
+          max="today"
           value={search.day}
           onChange={(day) => change({ day })}
           trigger={({ open, triggerProps }) => (

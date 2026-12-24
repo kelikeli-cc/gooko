@@ -6,12 +6,15 @@ import { Calendar } from "@/components/ui/Calendar";
 import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { TextField } from "@/components/ui/TextField";
 import { ClockField } from "../../components/ClockField.tsx";
-import { dayOf } from "../../days.ts";
 import { regionLocale, useT } from "../../i18n.ts";
+import { parseClock } from "../../routineCadence.ts";
 import { workWeekStart } from "../../systemClock.ts";
 import { formatMessageTime } from "../../time.ts";
 import { newTaskPillStyles } from "./newTaskPill.styles.ts";
 import { parkTimes, pickedTime, timeForDay } from "./taskList.ts";
+
+/** The menu with the calendar in it. */
+const PICKING_HEIGHT = 334;
 
 const firstChoice = (field: HTMLElement) =>
   field.closest<HTMLElement>("[data-menu]")?.querySelector<HTMLElement>("[role^='menuitem']:not([aria-disabled='true'])");
@@ -54,7 +57,11 @@ export function ParkMenu({
   const items: MenuItem[] = picking
     ? [
         {
-          label: pickedAt ? t("tasks.park.until", { when: formatMessageTime(pickedAt) }) : t("tasks.park.pickFirst"),
+          label: pickedAt
+            ? t("tasks.park.until", { when: formatMessageTime(pickedAt) })
+            : day && parseClock(time)
+              ? t("tasks.park.past")
+              : t("tasks.park.pickFirst"),
           disabled: !pickedAt,
           onSelect: () => pickedAt && park(pickedAt),
         },
@@ -70,9 +77,11 @@ export function ParkMenu({
       aria-label={t("tasks.park.menu", { title })}
       align="end"
       width={260}
+      tallHeader={picking ? PICKING_HEIGHT : undefined}
       onOpenChange={(open) => {
-        if (open) setTimes(parkTimes(undefined, workWeekStart(regionLocale())));
-        else {
+        // Begun anew as it opens, not as it closes: it would change its size while it fades.
+        if (open) {
+          setTimes(parkTimes(undefined, workWeekStart(regionLocale())));
           setNote("");
           setPicking(false);
           setDay(undefined);
@@ -94,7 +103,7 @@ export function ParkMenu({
           {picking && (
             <>
               {/* It takes the focus as it appears: the choice that showed it goes away. */}
-              <Calendar autoFocus min={dayOf(Date.now())} value={day} onChange={setDay} />
+              <Calendar autoFocus min="today" value={day} onChange={setDay} />
               {/* Enter sets the task aside until then (the one choice left). */}
               <ClockField size="sm" aria-label={t("tasks.park.time")} value={time} onChange={setClock} onEnter={(field) => firstChoice(field)?.click()} />
             </>

@@ -12,7 +12,7 @@ import { IconButton } from "./IconButton.tsx";
 export type CalendarProps = {
   /** The picked day, "2026-12-24"; empty when there is none. */
   value?: string;
-  /** The first and last day that can be picked. */
+  /** The first and last day that can be picked; "today" is worked out as the calendar opens, also in a window left open for days. */
   min?: string;
   max?: string;
   onChange: (day: string) => void;
@@ -36,13 +36,15 @@ export const calendarFocus = (root: HTMLElement | null) => root?.querySelector<H
  * A month of days to pick one from. The arrows turn the months; a press on the month's name offers the year's months.
  * Keys as in the ARIA date grid: arrows, Home and End in the week, Page Up and Down by month, with Shift by year.
  */
-export function Calendar({ value, min, max, onChange, autoFocus = false }: CalendarProps) {
+export function Calendar({ value, min: first, max: last, onChange, autoFocus = false }: CalendarProps) {
   const labels = useUi();
   const locale = useRegionLocale();
   const { firstDay } = useClock();
   const titleId = useId();
   const root = useRef<HTMLDivElement>(null);
   const today = dayOf(Date.now());
+  const min = first === "today" ? today : first;
+  const max = last === "today" ? today : last;
   const clamp = (day: string) => (min && day < min ? min : max && day > max ? max : day);
   /** The day the keys are on; its month is the one shown. */
   const [at, setAt] = useState(() => clamp(value && parseDay(value) ? value : today));

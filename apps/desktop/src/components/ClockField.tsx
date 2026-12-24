@@ -29,7 +29,8 @@ export function ClockField({
   const settle = () => {
     onSettle?.();
     const next = parseClock(text);
-    if (next) {
+    // Only what was typed: passing through the field changes nothing.
+    if (next && draft !== undefined) {
       onChange(next);
       setDraft(undefined);
     }

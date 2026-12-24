@@ -4,6 +4,7 @@ import type { BaseUIEvent } from "@base-ui/react/types";
 import * as stylex from "@stylexjs/stylex";
 import { type ComponentPropsWithRef, type ReactElement, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { IconChevronRightMedium } from "@/icons/central";
+import { colors } from "@/theme/tokens.stylex";
 import { away, floatingStyles, Glide, Tick } from "./floating.tsx";
 import { Glyph, type GlyphSource } from "./glyph.tsx";
 import { sx } from "./sx.ts";
@@ -36,7 +37,7 @@ export type MenuItem = {
 export type DropdownMenuItem = MenuItem;
 export type ContextMenuItem = MenuItem;
 
-function Items({ items }: { items: MenuItem[] }) {
+function Items({ items, hover = false }: { items: MenuItem[]; hover?: boolean }) {
   return items.map((item, i) => {
     const key = `${i}:${item.label}`;
     const body = (
@@ -60,6 +61,7 @@ function Items({ items }: { items: MenuItem[] }) {
         item.danger && floatingStyles.itemDanger,
         item.disabled && floatingStyles.itemDisabled,
         on && floatingStyles.itemChecked,
+        hover && !item.disabled && styles.hover,
       );
     const row = item.items ? (
       <Menu.SubmenuRoot key={key} disabled={item.disabled}>
@@ -136,9 +138,9 @@ function shieldHeaderInput(e: ReactKeyboardEvent<HTMLDivElement>) {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) e.stopPropagation();
 }
 
-type PanelProps = { items: MenuItem[]; title?: string; header?: ReactNode; empty?: ReactNode; width?: number | string; label?: string };
+type PanelProps = { items: MenuItem[]; title?: string; header?: ReactNode; empty?: ReactNode; width?: number | string; tallHeader?: number; label?: string };
 
-function Panel({ items, title, header, empty, width, label }: PanelProps) {
+function Panel({ items, title, header, empty, width, tallHeader, label }: PanelProps) {
   const popup = useRef<HTMLDivElement>(null);
   // A header's field (a search) takes the focus on opening, so typing filters; Base UI would put it on the list.
   const hasHeader = header != null;
@@ -155,8 +157,12 @@ function Panel({ items, title, header, empty, width, label }: PanelProps) {
       // What the app looks for to tell a menu is open (the menu role sits on the list inside).
       ref={popup}
       data-menu=""
-      className={(s) => sx(floatingStyles.surface, away(s) && floatingStyles.away)}
-      style={width != null ? { width, maxWidth: "calc(100vw - 16px)" } : undefined}
+      className={(s) => sx(floatingStyles.surface, hasHeader && styles.withHeader, away(s) && floatingStyles.away)}
+      style={{
+        ...(width != null ? { width, maxWidth: "calc(100vw - 16px)" } : {}),
+        // Never more than half the window: one side of the trigger always has that much.
+        ...(tallHeader != null ? { minHeight: `min(${tallHeader}px, calc(50vh - 40px))` } : {}),
+      }}
     >
       {title && <span {...stylex.props(floatingStyles.title)}>{title}</span>}
       {header != null && (
@@ -164,9 +170,13 @@ function Panel({ items, title, header, empty, width, label }: PanelProps) {
         <div onKeyDown={shieldHeaderInput}>{header}</div>
       )}
       {/* The menu role is on the list, so a header (a search field) isn't inside a menu. */}
-      <Menu.List aria-label={label ?? title} className={sx(floatingStyles.list)}>
+      <Menu.List aria-label={label ?? title} className={sx(floatingStyles.list, hasHeader && styles.listUnderHeader)}>
         <Glide danger={isDanger} />
-        {items.length === 0 && empty != null ? <span {...stylex.props(floatingStyles.empty)}>{empty}</span> : <Items items={items} />}
+        {items.length === 0 && empty != null ? (
+          <span {...stylex.props(floatingStyles.empty)}>{empty}</span>
+        ) : (
+          <Items items={items} hover={tallHeader != null} />
+        )}
       </Menu.List>
     </Menu.Popup>
   );
@@ -184,6 +194,11 @@ export type DropdownMenuProps = {
   header?: ReactNode;
   onOpenChange?: (open: boolean) => void;
   width?: number | string;
+  /**
+   * The menu's height while its header holds something to work in (a calendar, a time). It then moves to the side of the
+   * trigger that has room for it, and the pointer passing over an item leaves the focus where the person is typing.
+   */
+  tallHeader?: number;
   /** Shown when there are no items. */
   empty?: ReactNode;
   /** The trigger doesn't open it (set this, not the button's own `disabled`, which `triggerProps` overrides). */
@@ -200,16 +215,17 @@ export function DropdownMenu({
   header,
   onOpenChange,
   width,
+  tallHeader,
   empty,
   disabled,
   ...rest
 }: DropdownMenuProps) {
   return (
-    <Menu.Root disabled={disabled} onOpenChange={onOpenChange ? (open) => onOpenChange(open) : undefined}>
+    <Menu.Root disabled={disabled} highlightItemOnHover={tallHeader == null} onOpenChange={onOpenChange ? (open) => onOpenChange(open) : undefined}>
       <Menu.Trigger render={(props, state) => trigger({ open: state.open, triggerProps: props as ComponentPropsWithRef<"button"> }) as ReactElement} />
       <Menu.Portal className={sx(floatingStyles.layer)}>
         <Menu.Positioner side={side} align={align} sideOffset={6} collisionPadding={8} className={sx(floatingStyles.positioner)}>
-          <Panel items={items} title={title} header={header} empty={empty} width={width} label={rest["aria-label"]} />
+          <Panel items={items} title={title} header={header} empty={empty} width={width} tallHeader={tallHeader} label={rest["aria-label"]} />
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>
@@ -248,3 +264,18 @@ export function ContextMenu({ children, items, title, onOpenChange, width, ...re
     </BaseContext.Root>
   );
 }
+
+const styles = stylex.create({
+  // Where the pointer does not move the highlight (`tallHeader`).
+  hover: { backgroundColor: { default: null, ":hover": colors.hover } },
+  // Its rows scroll under a header; where a tall header (a calendar) leaves them no room, the header does, and they stay in sight.
+  withHeader: { overflowY: "auto", scrollbarWidth: "thin" },
+  listUnderHeader: {
+    position: "sticky",
+    bottom: 0,
+    minHeight: 36,
+    backgroundColor: colors.popover,
+    // Over the padding under it, where what scrolls by would show.
+    boxShadow: `0 4px 0 ${colors.popover}`,
+  },
+});

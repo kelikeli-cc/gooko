@@ -27,6 +27,7 @@ import {
   cadenceForm,
   cadenceUsesClock,
   type Frequency,
+  neverRuns,
   parseClock,
   timezoneOptions,
   weekdayNames,
@@ -207,6 +208,10 @@ export function RoutineEditor({
     }
     if ((fields.kind === "once" || fields.kind === "watch") && fields.runAt === undefined) {
       setError(t("routines.invalidRunAt"));
+      return;
+    }
+    if (neverRuns(cadence, editing)) {
+      setError(t("routines.runAtPast"));
       return;
     }
     if (fields.kind === "watch" && fields.untilAt === undefined) {

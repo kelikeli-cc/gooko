@@ -105,6 +105,13 @@ export function cadenceForm(schedule: CadenceFields | undefined, now = Date.now(
   return read ? { ...form, ...read, days: read.days.length ? read.days : form.days } : { ...form, frequency: "custom" };
 }
 
+/** A one-time routine set to a time that is over; one that has run (`saved`) may keep its time, to be renamed. */
+export function neverRuns(form: CadenceForm, saved: CadenceFields | undefined, now = Date.now()): boolean {
+  if (form.frequency !== "once" || (saved?.kind === "once" && form.runAt === cadenceForm(saved).runAt)) return false;
+  const at = momentOf(form.runAt);
+  return at !== undefined && at <= now;
+}
+
 export function cadenceUsesClock(frequency: Frequency): boolean {
   return frequency === "daily" || frequency === "weekdays" || frequency === "weekly" || frequency === "monthly";
 }
