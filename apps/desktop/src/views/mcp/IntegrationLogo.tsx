@@ -24,7 +24,7 @@ const styles = stylex.create({
     boxShadow: `inset 0 0 0 0.5px ${colors.lineStrong}`,
     color: colors.brandInk,
     fontSize: 13,
-    fontWeight: 600,
+    fontWeight: 500,
   },
   image: { display: "block", width: 18, height: 18, objectFit: "contain" },
   off: { opacity: 0.45 },

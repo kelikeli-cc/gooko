@@ -57,7 +57,7 @@ function Fold({ title, open, onToggle, children }: { title: string; open: boolea
     <div {...stylex.props(styles.foldWrap)}>
       <button type="button" {...stylex.props(styles.foldToggle)} aria-expanded={open} onClick={onToggle}>
         <span>{title}</span>
-        <Icon icon={IconChevronDownMedium} size={14} className={stylex.props(styles.foldChevron, open && styles.foldChevronOpen).className} />
+        <Icon icon={IconChevronDownMedium} size={12} className={stylex.props(styles.foldChevron, open && styles.foldChevronOpen).className} />
       </button>
       {open && <div {...stylex.props(styles.foldBody)}>{children}</div>}
     </div>
@@ -406,10 +406,7 @@ export function RoutineEditor({
                   aria-label={t("routines.assistant")}
                   value={assistant}
                   onChange={setAssistant}
-                  options={[
-                    { value: "", label: own.name },
-                    ...assistants.map((a) => ({ value: a.id, label: a.name, icon: <Icon icon={IconRobot2} size={14} /> })),
-                  ]}
+                  options={[{ value: "", label: own.name }, ...assistants.map((a) => ({ value: a.id, label: a.name, icon: <Icon icon={IconRobot2} /> }))]}
                 />
               </div>
             </Row>
@@ -498,7 +495,7 @@ export function RoutineEditor({
                 onChange={setProject}
                 options={[
                   { value: "", label: t("routines.projectAll") },
-                  ...projects.map((p) => ({ value: p.id, label: p.title, icon: <Icon icon={IconFolder1} size={14} /> })),
+                  ...projects.map((p) => ({ value: p.id, label: p.title, icon: <Icon icon={IconFolder1} /> })),
                 ]}
               />
             </div>
@@ -550,7 +547,7 @@ export function RoutineEditor({
               }))}
               empty={t("routines.secretsEmpty")}
               trigger={({ triggerProps }) => (
-                <Button size="lg" variant="secondary" icon={<Icon icon={IconKey1} size={14} />} title={t("routines.secretsHint")} {...triggerProps}>
+                <Button size="lg" variant="secondary" icon={<Icon icon={IconKey1} />} title={t("routines.secretsHint")} {...triggerProps}>
                   {secretsText}
                 </Button>
               )}

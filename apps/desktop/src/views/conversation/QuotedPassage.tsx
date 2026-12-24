@@ -16,7 +16,7 @@ export function QuotedPassage({ quote }: { quote: MessageQuote }) {
   const inner = (
     <>
       <span {...stylex.props(styles.icon)} aria-hidden="true">
-        <Icon icon={IconCloseQuote2} size={13} />
+        <Icon icon={IconCloseQuote2} />
       </span>
       <span {...stylex.props(styles.text)}>{quote.text}</span>
     </>
@@ -41,7 +41,7 @@ const styles = stylex.create({
     backgroundColor: "transparent",
     color: colors.muted,
     fontFamily: "inherit",
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: "18px",
     textAlign: "start",
   },

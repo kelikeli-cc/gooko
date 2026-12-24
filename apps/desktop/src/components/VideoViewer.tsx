@@ -73,7 +73,7 @@ export function VideoViewer({ client, source, onClose }: { client: GookoClient; 
           </div>
           <Tooltip content={t("common.close")} shortcut="Esc · ⌘W" side="bottom">
             <button ref={closeRef} type="button" {...stylex.props(lightboxStyles.close)} aria-label={t("common.close")} onClick={onClose}>
-              <Icon icon={IconCrossMedium} size={16} />
+              <Icon icon={IconCrossMedium} />
             </button>
           </Tooltip>
           <div
@@ -97,7 +97,7 @@ export function VideoViewer({ client, source, onClose }: { client: GookoClient; 
               {buttons.map(({ icon, label, action }) => (
                 <Tooltip key={action} content={label} side="top">
                   <button type="button" {...stylex.props(lightboxStyles.btn)} onClick={() => void actions.run(action)} aria-label={label}>
-                    <Icon icon={icon} size={15} />
+                    <Icon icon={icon} />
                   </button>
                 </Tooltip>
               ))}

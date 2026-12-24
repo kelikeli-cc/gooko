@@ -1635,6 +1635,7 @@
               },
               "step": {
                 "verb": "ask",
+                "minor": true,
                 "activity": "ask"
               }
             }

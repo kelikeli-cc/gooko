@@ -160,7 +160,7 @@ export function RoutineDetail({
         <div {...stylex.props(styles.head)}>
           <span dir="auto" {...stylex.props(styles.sub)}>
             <span aria-hidden="true" {...stylex.props(styles.mark, markTone[markOf(item)])} />
-            <Icon icon={IconArrowsRepeat} size={13} />
+            <Icon icon={IconArrowsRepeat} />
             {[item.cadence, item.owner].filter(Boolean).join(" · ")}
           </span>
           {schedule.description && (
@@ -171,10 +171,10 @@ export function RoutineDetail({
           <span {...stylex.props(styles.meta)}>{meta}</span>
         </div>
         <div {...stylex.props(routineStyles.detailActions)}>
-          <Button size="sm" variant="primary" icon={<Icon icon={IconPlay} size={14} />} loading={running} onClick={onRunNow}>
+          <Button size="sm" variant="primary" icon={<Icon icon={IconPlay} />} loading={running} onClick={onRunNow}>
             {running ? t("routines.runningNow") : t("routines.runNow")}
           </Button>
-          <Button size="sm" variant="secondary" icon={<Icon icon={IconPencil} size={14} />} onClick={onEdit}>
+          <Button size="sm" variant="secondary" icon={<Icon icon={IconPencil} />} onClick={onEdit}>
             {t("routines.edit")}
           </Button>
           <div {...stylex.props(routineStyles.detailEnd)}>

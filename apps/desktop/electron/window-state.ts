@@ -24,6 +24,8 @@ export interface WindowState {
   notifications?: boolean;
   /** The desktop release ("version-build") the person skipped: not offered again until a newer one. */
   dismissedUpdate?: string;
+  /** Whether the person's agents may work on this computer, for the pairing it was chosen for; `on: false` until the server knows. */
+  machine?: { readonly deviceId: string; readonly on: boolean };
 }
 
 /** A display's usable area, or a window's frame. */
@@ -58,6 +60,7 @@ export function parseWindowState(input: unknown): WindowState {
   const language = typeof raw.language === "string" && LANG_TAG.test(raw.language) ? raw.language : undefined;
   const notifications = typeof raw.notifications === "boolean" ? raw.notifications : undefined;
   const dismissedUpdate = typeof raw.dismissedUpdate === "string" && RELEASE_KEY.test(raw.dismissedUpdate) ? raw.dismissedUpdate : undefined;
+  const machine = raw.machine && typeof raw.machine === "object" ? (raw.machine as Record<string, unknown>) : {};
   return {
     ...(width !== undefined ? { width } : {}),
     ...(height !== undefined ? { height } : {}),
@@ -68,6 +71,7 @@ export function parseWindowState(input: unknown): WindowState {
     ...(language !== undefined ? { language } : {}),
     ...(notifications !== undefined ? { notifications } : {}),
     ...(dismissedUpdate !== undefined ? { dismissedUpdate } : {}),
+    ...(typeof machine.deviceId === "string" && typeof machine.on === "boolean" ? { machine: { deviceId: machine.deviceId, on: machine.on } } : {}),
   };
 }
 
@@ -165,24 +169,44 @@ export function saveWindowState(filePath: string, state: unknown): void {
   }
 }
 
-/** Debounced writer for `window-state.json` (used by Electron main on bounds/theme/notification edits). */
-export function createWindowStateSaver(getFilePath: () => string, getState: () => WindowState, onBeforeFlush?: () => void, delayMs = 400) {
+const SAVE_AFTER_MS = 400;
+
+/** What `window-state.json` keeps while the app runs, written a moment after it changed (or at once, with `flush`). */
+export function createKeptWindowState(
+  getFilePath: () => string,
+  getWindow: () => (Parameters<typeof nextWindowState>[1] & { isDestroyed(): boolean }) | null | undefined,
+) {
+  let state: WindowState = {};
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let frameMoved = false;
   const flush = () => {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-      timer = undefined;
-    }
-    saveWindowState(getFilePath(), getState());
+    clearTimeout(timer);
+    const win = getWindow();
+    if (frameMoved && win && !win.isDestroyed()) state = nextWindowState(state, win);
+    frameMoved = false;
+    saveWindowState(getFilePath(), state);
   };
   const schedule = () => {
-    if (timer !== undefined) clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = undefined;
-      onBeforeFlush?.();
-      saveWindowState(getFilePath(), getState());
-    }, delayMs);
+    clearTimeout(timer);
+    timer = setTimeout(flush, SAVE_AFTER_MS);
     timer.unref?.();
   };
-  return { flush, schedule };
+  return {
+    get: () => state,
+    load: () => {
+      state = loadWindowState(getFilePath());
+      return state;
+    },
+    /** Keeps a choice of this Mac's (theme, notifications, quiet hours) for the next start. */
+    remember: (patch: Partial<WindowState>) => {
+      state = { ...state, ...patch };
+      schedule();
+    },
+    /** The window's frame is read when it is written: the animated macOS zoom resizes through frames that are not zoomed yet. */
+    frameChanged: () => {
+      frameMoved = true;
+      schedule();
+    },
+    flush,
+  };
 }

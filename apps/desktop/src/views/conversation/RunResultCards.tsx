@@ -120,7 +120,7 @@ function ResultCard({
               </>
             )}
             <span {...stylex.props(styles.compactTime)}>{clock.time(card.at)}</span>
-            {hasDetail && <Icon icon={IconChevronRightMedium} size={11} className={stylex.props(styles.chevron, open && styles.chevronOpen).className} />}
+            {hasDetail && <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.chevron, open && styles.chevronOpen).className} />}
           </button>
           {target && onOpen && (
             <button
@@ -292,7 +292,7 @@ const styles = stylex.create({
     backgroundColor: "transparent",
     borderRadius: radii.xs,
     textAlign: "left",
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: "18px",
     color: colors.muted,
     transitionProperty: "color",
@@ -343,7 +343,7 @@ const styles = stylex.create({
     marginLeft: "auto",
     paddingLeft: 8,
     flexShrink: 0,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
   },
@@ -441,7 +441,7 @@ const styles = stylex.create({
     rowGap: 2,
     maxWidth: "100%",
     minWidth: 0,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: "18px",
   },
   title: {

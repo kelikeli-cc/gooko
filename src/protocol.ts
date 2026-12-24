@@ -1094,6 +1094,24 @@ export interface TrustedShortcut {
   readonly name: string;
 }
 
+/** A computer a person's agents may work on, beside the one Gooko runs on. */
+export interface MachineInfo {
+  readonly id: string;
+  readonly name: string;
+  /** `app`: a device of theirs whose Gooko app lets them in; `ssh`: one the server signs in to. */
+  readonly kind: "app" | "ssh";
+  /** Whether that app is connected now (an `ssh` one is only known when it is used). */
+  readonly online?: boolean;
+  /** Where `ssh` goes: a host or an alias of the server account's SSH configuration, with a user and port if given. */
+  readonly address?: string;
+}
+
+/** What signing in to an `ssh` machine came to. `unknown_key`, `changed_key`: its person has to look at the key first. */
+export type MachineCheck =
+  | { readonly status: "ok" }
+  | { readonly status: "unknown_key" | "changed_key"; readonly fingerprints: readonly string[] }
+  | { readonly status: "failed"; readonly error: string };
+
 export type KeepAwakeMode = "off" | "running" | "always";
 
 export interface AutomationLeaseView {
@@ -1601,6 +1619,8 @@ export type AttentionResolution = "answered" | "superseded" | "cancelled" | "exp
 export interface QuestionAttentionPayload {
   readonly callId: string;
   readonly questions: readonly PendingDecisionQuestion[];
+  /** The agent goes on with what does not depend on the answer: nothing waits on the card, and the answer comes as a message. */
+  readonly keepsWorking?: true;
 }
 
 /** One unresolved owner-attention item in `Dock.attention` (persisted in SQLite `attention` table). */
@@ -1613,7 +1633,8 @@ export type AttentionItem =
       readonly submitting?: boolean;
       /**
        * The card waits inside its running turn (protocol 14): the answer is the call's result and the turn goes on with
-       * it. Shown while the turn runs; the conversation waits on its person rather than works.
+       * it. Shown while the turn runs; the conversation waits on its person rather than works. Also set, to be shown,
+       * on a card the turn goes on without (`payload.keepsWorking`).
        */
       readonly inTurn?: true;
       readonly payload: QuestionAttentionPayload;
@@ -1644,7 +1665,7 @@ export interface Dock {
   readonly queue: readonly QueuedMessage[];
   readonly handoff: readonly HandoffMessage[];
   readonly notes: readonly PendingNoteSummary[];
-  /** Unresolved attention items (`question` / `update` before `secret`); empty while a turn is running. */
+  /** Unresolved attention items (`question` / `update` before `secret`, one with `keepsWorking` after the others); while a turn runs only the questions marked `inTurn`. */
   readonly attention: readonly AttentionItem[];
   /** Non-blocking notices (routine missing secrets, MCP sign-ins). */
   readonly notices: readonly DockNotice[];
@@ -1667,8 +1688,9 @@ export interface PendingDecision {
   readonly questions: readonly PendingDecisionQuestion[];
   readonly update?: PendingUpdateCard;
   readonly submitting?: boolean;
-  /** Its turn waits on it (`AttentionItem.inTurn`): shown while the turn runs. */
+  /** Shown while the turn runs (`AttentionItem.inTurn`), which waits on it unless it `keepsWorking`. */
   readonly inTurn?: boolean;
+  readonly keepsWorking?: boolean;
 }
 
 export type { DraftPart, DraftToolCall };
@@ -1774,6 +1796,11 @@ export type ClientMessage =
   | { readonly t: "pair_proof"; readonly proof: string; readonly name: string }
   /** Loopback auto-pairing using the server's 0600 local credential. Answered with a normal device token. */
   | { readonly t: "pair_local"; readonly secret: string; readonly name: string }
+  /**
+   * A connection of its own that carries no conversations: this device's person lets their agents work on this
+   * computer (`on`), or no longer does. What follows is src/machines/link.ts.
+   */
+  | { readonly t: "machine"; readonly token: string; readonly on: boolean }
   | { readonly t: "subscribe"; readonly conversation: string; readonly since?: { readonly seq: number; readonly entryId: string; readonly mediaRev?: number } }
   | { readonly t: "unsubscribe"; readonly conversation: string }
   | { readonly t: "history"; readonly conversation: string; readonly beforeSeq: number; readonly limit?: number }

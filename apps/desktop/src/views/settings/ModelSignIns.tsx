@@ -84,14 +84,12 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
       ? [
           {
             label: p.stored ? t("modelAuth.again") : t("modelAuth.signIn"),
-            icon: <Icon icon={IconArrowRotateClockwise} size={14} />,
+            icon: <Icon icon={IconArrowRotateClockwise} />,
             onSelect: () => setDialog({ provider: p }),
           },
         ]
       : []),
-    ...(p.stored
-      ? [{ label: t("modelAuth.signOut"), icon: <Icon icon={IconArrowBoxLeft} size={14} />, danger: true, divider: true, onSelect: () => signOut(p) }]
-      : []),
+    ...(p.stored ? [{ label: t("modelAuth.signOut"), icon: <Icon icon={IconArrowBoxLeft} />, danger: true, divider: true, onSelect: () => signOut(p) }] : []),
   ];
 
   const signedIn = list?.providers.filter((p) => p.configured || p.stored) ?? [];
@@ -108,7 +106,7 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
     <Button
       size="sm"
       variant={signedIn.length ? "secondary" : "primary"}
-      icon={<Icon icon={IconPlusLarge} size={14} />}
+      icon={<Icon icon={IconPlusLarge} />}
       disabled={action.isPending}
       onClick={() => setDialog({})}
     >
@@ -176,7 +174,7 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
             <div key={p.id} {...stylex.props(settingsStyles.row, embedded && embeddedStyles.row, i > 0 && settingsStyles.rowDivider)}>
               <span {...stylex.props(settingsStyles.rowMain)}>
                 <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                  <ProviderMark provider={p.id} {...stylex.props(settingsStyles.logoSvg)} />
+                  <ProviderMark provider={p.id} />
                 </span>
                 <span {...stylex.props(settingsStyles.label)}>
                   <b {...stylex.props(settingsStyles.labelTitle)}>{providerName(p)}</b>

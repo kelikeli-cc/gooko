@@ -323,7 +323,7 @@ export const Sidebar = memo(function Sidebar({
               onClick={() => onPage({ kind: "tasks" })}
             >
               <span {...stylex.props(styles.leadSlot)} aria-hidden="true">
-                <Icon icon={IconInbox} size={16} className={stylex.props(styles.navItemIcon, onInbox && styles.navItemIconCurrent).className} />
+                <Icon icon={IconInbox} className={stylex.props(styles.navItemIcon, onInbox && styles.navItemIconCurrent).className} />
               </span>
               <span {...stylex.props(styles.navTitle)}>{t("nav.inbox")}</span>
               {taskCounts.waiting > 0 && (
@@ -335,7 +335,7 @@ export const Sidebar = memo(function Sidebar({
           </Tooltip>
           <button type="button" data-shot="nav-new" {...stylex.props(styles.navItem, searchHoverMarker)} onClick={() => onNewTask()}>
             <span {...stylex.props(styles.leadSlot)} aria-hidden="true">
-              <Icon icon={IconPencil} size={15} className={stylex.props(styles.navItemIcon).className} />
+              <Icon icon={IconPencil} className={stylex.props(styles.navItemIcon).className} />
             </span>
             <span {...stylex.props(styles.navTitle)}>{t("tasks.new")}</span>
             <span {...stylex.props(styles.rowShortcut)} aria-hidden="true">
@@ -501,7 +501,7 @@ export const Sidebar = memo(function Sidebar({
               onClick={() => onPage({ kind: "settings", section: "general" })}
             >
               <span {...stylex.props(styles.leadSlot)} aria-hidden="true">
-                <Icon icon={IconSettingsGear2} size={15} className={stylex.props(styles.navItemIcon).className} />
+                <Icon icon={IconSettingsGear2} className={stylex.props(styles.navItemIcon).className} />
               </span>
               <span {...stylex.props(styles.navTitle)}>{t("nav.settings")}</span>
             </button>

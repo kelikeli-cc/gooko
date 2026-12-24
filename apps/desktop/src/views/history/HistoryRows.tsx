@@ -129,7 +129,7 @@ export const LinkRow = memo(function LinkRow({ record, onGoTo }: { record: Recor
     <div {...stylex.props(rowHoverMarker, styles.row)}>
       <a {...stylex.props(styles.main)} href={record.url} target="_blank" rel="noreferrer noopener" title={record.url}>
         <span {...stylex.props(styles.tile)} aria-hidden="true">
-          {kind ? <LinkBrandIcon kind={kind} className={stylex.props(styles.tileMark).className} /> : <Icon icon={IconGlobe2} size={16} />}
+          {kind ? <LinkBrandIcon kind={kind} className={stylex.props(styles.tileMark).className} /> : <Icon icon={IconGlobe2} />}
         </span>
         <ItemLines title={record.title} detail={record.host} at={record.timestampMs} />
       </a>
@@ -161,7 +161,7 @@ export const MediaCell = memo(function MediaCell({
         onClick={() => onOpen(record)}
       >
         {broken ? (
-          <Icon icon={video ? IconPlay : IconImages} size={18} />
+          <Icon icon={video ? IconPlay : IconImages} size={20} />
         ) : (
           <img
             {...stylex.props(styles.picture)}
@@ -175,7 +175,7 @@ export const MediaCell = memo(function MediaCell({
         )}
         {video && (
           <span {...stylex.props(styles.length)} aria-hidden="true">
-            <Icon icon={IconPlay} size={9} />
+            <Icon icon={IconPlay} size={12} />
             {file.durationMs ? formatClock(file.durationMs) : null}
           </span>
         )}

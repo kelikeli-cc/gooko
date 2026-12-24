@@ -157,7 +157,7 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
         description={t("skills.sub")}
         action={
           skills && skills.length > 0 ? (
-            <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={openCreate}>
+            <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} />} onClick={openCreate}>
               {t("skills.add")}
             </Button>
           ) : undefined
@@ -184,7 +184,7 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
             xstyle={settingsStyles.search}
             aria-label={t("skills.search")}
             placeholder={t("skills.search")}
-            prefix={<Icon icon={IconMagnifyingGlass} size={14} />}
+            prefix={<Icon icon={IconMagnifyingGlass} />}
             value={query}
             clearable
             onClear={() => setQuery("")}

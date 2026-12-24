@@ -84,7 +84,7 @@ export function HostSection({ client, status, controller }: { client: GookoClien
         <div {...stylex.props(settingsStyles.row)}>
           <span {...stylex.props(settingsStyles.rowMain)}>
             <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-              <Icon icon={IconImac} size={15} />
+              <Icon icon={IconImac} />
             </span>
             <span {...stylex.props(settingsStyles.label)}>
               <b {...stylex.props(settingsStyles.labelTitle)}>
@@ -103,7 +103,7 @@ export function HostSection({ client, status, controller }: { client: GookoClien
           {screenSharing && (
             <span {...stylex.props(settingsStyles.control)}>
               <Tooltip content={t("automation.screenSharingHint", { host })} side="top">
-                <Button size="sm" variant="secondary" icon={<Icon icon={IconSquareArrowTopRight} size={14} />} onClick={() => void client.openScreenSharing()}>
+                <Button size="sm" variant="secondary" icon={<Icon icon={IconSquareArrowTopRight} />} onClick={() => void client.openScreenSharing()}>
                   {t("automation.screenSharing")}
                 </Button>
               </Tooltip>

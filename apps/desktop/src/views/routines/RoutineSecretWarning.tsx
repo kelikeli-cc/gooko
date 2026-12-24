@@ -48,7 +48,7 @@ export function RoutineSecretWarning({
   return (
     <div {...stylex.props(styles.line, spaced && styles.spaced)} role="status">
       <span {...stylex.props(styles.icon)}>
-        <Icon icon={IconKey1} size={14} />
+        <Icon icon={IconKey1} />
       </span>
       <span {...stylex.props(styles.text)}>
         {name ? t("routines.secretsMissingNamed", { name, secrets: list }) : t("routines.secretsMissing", { secrets: list })}
@@ -82,7 +82,7 @@ const styles = stylex.create({
   text: {
     flex: 1,
     minWidth: 0,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: "18px",
     color: colors.text,
     overflow: "hidden",

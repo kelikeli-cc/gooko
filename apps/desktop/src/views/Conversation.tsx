@@ -56,7 +56,7 @@ import { MessageCopy } from "./conversation/MessageCopy.tsx";
 import { NoticeEntryRow } from "./conversation/NoticeItem.tsx";
 import { PendingNotes } from "./conversation/PendingNotes.tsx";
 import { PendingSteerBubbles } from "./conversation/PendingSteerBubbles.tsx";
-import { AskPreviewContent, DecisionReceiptCard, ReceiptPreviewContent, receiptIcon } from "./conversation/PreviewCards.tsx";
+import { AskPreviewContent, answerTo, DecisionReceiptCard, ReceiptPreviewContent, receiptIcon } from "./conversation/PreviewCards.tsx";
 import { QuoteToolbar } from "./conversation/QuoteToolbar.tsx";
 import { quotedSeq } from "./conversation/quoting.ts";
 import { initialRenderFrom, revealOlder, windowEntries } from "./conversation/renderWindow.ts";
@@ -98,6 +98,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   isLatest,
   atWindowEdge = false,
   pendingAskCallId,
+  askedMeanwhile,
   answeredItems,
   absorbedAnswerItems,
   triggers,
@@ -121,6 +122,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   /** The last turn of a history window with newer entries not loaded. */
   atWindowEdge?: boolean;
   pendingAskCallId?: string;
+  /** The cards the agent goes on without that still wait for an answer; only where this turn asked one. */
+  askedMeanwhile?: ReadonlySet<string>;
   answeredItems?: readonly AnsweredItem[];
   absorbedAnswerItems?: readonly AnsweredItem[];
   triggers?: readonly TriggerTimelineItem[];
@@ -206,14 +209,22 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const stoppedInfo = useMemo(() => (stopNote && stopNote.kind !== "error" ? { kind: stopNote.kind, latest: isLatest } : undefined), [stopNote, isLatest]);
   useRevealSteps(revealSeq, entries, filteredSegments, folded.folded, setOpen);
   const showLiveLoader = streaming && segments.length === 0;
+  /** The turn waits on that card, rather than going on with what does not depend on it. */
+  const heldByAsk = pendingAskCallId !== undefined && !askedMeanwhile?.has(pendingAskCallId);
+  const waitingForAnswer = streaming && heldByAsk;
   // The turn waits on the card it asked after writing something: no steps head it, so a line of its own says so.
-  const waitingAfterText = streaming && Boolean(pendingAskCallId) && filteredSegments.at(-1)?.kind === "text";
+  const waitingAfterText = waitingForAnswer && filteredSegments.at(-1)?.kind === "text";
   // Once the user answers via the structured card and that message was absorbed into this turn,
   // render the merged inline decision receipt inside this turn instead of a separate user bubble + standalone asked pill.
   const hasStructuredAnswer = Boolean(answeredItems && answeredItems.length > 0);
-  const latestAskedQuestions = useMemo(() => askedBatches.at(-1)?.questions ?? [], [askedBatches]);
-  const showDecisionReceipt = Boolean(absorbedAnswerItems && absorbedAnswerItems.length > 0) && latestAskedQuestions.length > 0 && !pendingAskCallId;
-  const visibleAskedBatches = askedBatches.filter((batch) => batch.callId === pendingAskCallId || !hasStructuredAnswer);
+  /** The questions the receipt's answers are of: the turn may have asked others since, without waiting. */
+  const receiptQuestions = useMemo(() => {
+    const answered = askedBatches.filter((batch) => batch.questions.some((q) => answerTo(q, absorbedAnswerItems)));
+    return (answered.length > 0 ? answered : askedBatches.slice(-1)).flatMap((batch) => batch.questions);
+  }, [askedBatches, absorbedAnswerItems]);
+  const showDecisionReceipt = Boolean(absorbedAnswerItems?.length) && receiptQuestions.length > 0 && !heldByAsk;
+  const isPendingAsk = (callId: string) => callId === pendingAskCallId || Boolean(askedMeanwhile?.has(callId));
+  const visibleAskedBatches = askedBatches.filter((batch) => isPendingAsk(batch.callId) || !hasStructuredAnswer);
   const copySource = folded.folded ? (folded.finalText?.text ?? "") : assistantText;
   const showCopy = !streaming && Boolean(copySource.trim());
   const answerSeq = showCopy ? quotedSeq({ entries }) : undefined;
@@ -278,7 +289,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
                 active={isActiveTail}
                 autoOpen={isActiveTail}
                 startedAt={isActiveTail && liveStartedAt !== undefined ? liveStartedAt + base.waitedMs : undefined}
-                activeLabel={isActiveTail && pendingAskCallId ? t("chat.waitingForAnswer") : undefined}
+                activeLabel={isActiveTail && waitingForAnswer ? t("chat.waitingForAnswer") : undefined}
                 scopeKey={itemId}
                 segmentKey={seg.key}
                 manualOpen={readOpen(seg.key)}
@@ -300,7 +311,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           );
         })
       )}
-      {(retry || showLiveLoader || waitingAfterText) && <TurnStatus retry={retry} waitingForAnswer={streaming && Boolean(pendingAskCallId)} />}
+      {(retry || showLiveLoader || waitingAfterText) && <TurnStatus retry={retry} waitingForAnswer={waitingForAnswer} />}
       {showDecisionReceipt && absorbedAnswerItems && (
         <HoverCard
           side="top"
@@ -310,7 +321,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           closeDelay={180}
           width={344}
           xstyle={styles.askPreviewCard}
-          content={<AskPreviewContent questions={latestAskedQuestions} answers={absorbedAnswerItems} />}
+          content={<AskPreviewContent questions={receiptQuestions} answers={absorbedAnswerItems} />}
         >
           <DecisionReceiptCard answers={absorbedAnswerItems} hoverable />
         </HoverCard>
@@ -320,7 +331,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           {visibleAskedBatches.map((batch) => {
             const first = batch.questions[0]!;
             const summary = batch.questions.length === 1 ? first.header || first.question : t("decision.questionCount", { count: batch.questions.length });
-            const isPending = batch.callId === pendingAskCallId;
+            const isPending = isPendingAsk(batch.callId);
             return isPending && onRevealDecision ? (
               <button
                 key={batch.callId}
@@ -344,7 +355,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
                 content={<AskPreviewContent questions={batch.questions} answers={answeredItems} />}
               >
                 <div {...stylex.props(styles.receiptPill, styles.receiptPillPreview)}>
-                  <Icon icon={IconBubble2} size={12} className={stylex.props(styles.receiptPillIcon).className} />
+                  <Icon icon={IconBubble2} className={stylex.props(styles.receiptPillIcon).className} />
                   <span {...stylex.props(styles.receiptPillText)}>{t("decision.askedDone", { summary })}</span>
                 </div>
               </HoverCard>
@@ -360,18 +371,18 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
                   {...stylex.props(styles.receiptPill, styles.receiptPillLink)}
                   onClick={() => onOpenSettings(receipt.section!)}
                 >
-                  <Icon icon={receiptIcon(receipt.kind)} size={12} className={stylex.props(styles.receiptPillIcon).className} />
+                  <Icon icon={receiptIcon(receipt.kind)} className={stylex.props(styles.receiptPillIcon).className} />
                   <span>{label}</span>
-                  <Icon icon={IconChevronRightMedium} size={11} className={stylex.props(styles.receiptPillIcon, styles.receiptPillArrow).className} />
+                  <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.receiptPillIcon, styles.receiptPillArrow).className} />
                 </button>
               ) : receipt.preview ? (
                 <button key={receipt.key} type="button" {...stylex.props(styles.receiptPill, styles.receiptPillPreview)}>
-                  <Icon icon={receiptIcon(receipt.kind)} size={12} className={stylex.props(styles.receiptPillIcon).className} />
+                  <Icon icon={receiptIcon(receipt.kind)} className={stylex.props(styles.receiptPillIcon).className} />
                   <span>{label}</span>
                 </button>
               ) : (
                 <span key={receipt.key} {...stylex.props(styles.receiptPill)}>
-                  <Icon icon={receiptIcon(receipt.kind)} size={12} className={stylex.props(styles.receiptPillIcon).className} />
+                  <Icon icon={receiptIcon(receipt.kind)} className={stylex.props(styles.receiptPillIcon).className} />
                   <span>{label}</span>
                 </span>
               );
@@ -860,7 +871,6 @@ export function Conversation({
     if (!pendingAskCallId) return undefined;
     for (let i = items.length - 1; i >= 0; i--) {
       const item = items[i]!;
-      if (item.kind === "user") return undefined;
       if (item.kind !== "assistant") continue;
       if (item.entries.some((e) => e.parts.some((p) => p.type === "tool_call" && p.callId === pendingAskCallId))) {
         return item.id;
@@ -868,6 +878,12 @@ export function Conversation({
     }
     return undefined;
   }, [items, pendingAskCallId]);
+
+  // Kept while the ids stay the same: every dock event brings a new dock, and the rows below are built again with the set.
+  const askedKey = (view.draft.dock?.attention ?? [])
+    .flatMap((item) => (item.kind === "question" && item.payload.keepsWorking && !item.submitting ? [item.id] : []))
+    .join("\n");
+  const askedMeanwhile = useMemo<ReadonlySet<string>>(() => new Set(askedKey ? askedKey.split("\n") : []), [askedKey]);
 
   // Built per history change, not per streamed frame: the settled rows are the same elements across live tokens, so
   // React skips them and only the live turn renders again.
@@ -920,6 +936,8 @@ export function Conversation({
           </EntryBoundary>
         );
       }
+      const asksHere =
+        askedMeanwhile.size > 0 && item.entries.some((entry) => entry.parts.some((part) => part.type === "tool_call" && askedMeanwhile.has(part.callId)));
       return (
         <EntryBoundary key={item.id} fallback={renderFailedFallback} gap={gaps[idx]}>
           <AssistantTurnItem
@@ -934,10 +952,11 @@ export function Conversation({
             onQuickReply={onQuickReply}
             atWindowEdge={view.anchorHasNewer && item === items.at(-1)}
             pendingAskCallId={item.id === pendingAskTurnId ? pendingAskCallId : undefined}
+            askedMeanwhile={asksHere ? askedMeanwhile : undefined}
             answeredItems={answersByTurnId.get(item.id)}
             absorbedAnswerItems={absorbedAnswersByTurnId.get(item.id)}
             triggers={triggersByTurnId.get(item.id)}
-            onRevealDecision={item.id === pendingAskTurnId ? onRevealDecision : undefined}
+            onRevealDecision={asksHere || item.id === pendingAskTurnId ? onRevealDecision : undefined}
             client={client}
             onOpenSettings={onOpenSettings}
             itemId={item.id}
@@ -979,6 +998,7 @@ export function Conversation({
     latestAssistantId,
     pendingAskTurnId,
     pendingAskCallId,
+    askedMeanwhile,
     view.anchorHasNewer,
     view.draft.dock?.next,
     onQuickReply,

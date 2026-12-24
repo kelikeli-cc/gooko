@@ -20,7 +20,6 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
         label={text}
         title=""
         size="sm"
-        iconSize={13}
         xstyle={[styles.button, done && styles.done]}
         data-done={done || undefined}
         onClick={() => void copy(value)}

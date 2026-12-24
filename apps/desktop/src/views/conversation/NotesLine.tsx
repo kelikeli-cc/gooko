@@ -120,7 +120,7 @@ const styles = stylex.create({
     borderWidth: 0,
     borderRadius: radii.xs,
     backgroundColor: "transparent",
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: 400,
     lineHeight: 1,
     color: {
@@ -182,7 +182,7 @@ const styles = stylex.create({
     borderLeftWidth: 1,
     borderLeftStyle: "solid",
     borderLeftColor: colors.line,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 1.62,
     color: colors.muted,
   },

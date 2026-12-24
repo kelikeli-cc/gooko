@@ -135,10 +135,6 @@
   opacity: 0.38;
   pointer-events: none;
 }
-.gooko-prose [data-streamdown="code-block-copy-button"] svg {
-  width: 14px;
-  height: 14px;
-}
 .gooko-prose [data-streamdown="code-block"] > div:has(> [data-streamdown="code-block-actions"]) {
   position: absolute;
   top: 3px;
@@ -172,7 +168,7 @@
 .gooko-prose [data-streamdown="code-block-body"] pre {
   margin: 0;
   background: transparent !important;
-  font: 12.5px / 1.6 var(--mono);
+  font: 12px / 1.6 var(--mono);
   color: var(--ink);
 }
 .gooko-prose [data-streamdown="code-block-body"] code > span {
@@ -235,10 +231,6 @@
   background: color-mix(in srgb, var(--ink) 5%, var(--tray));
   color: var(--ink);
 }
-.gooko-prose [data-streamdown="mermaid-block-actions"] svg {
-  width: 14px;
-  height: 14px;
-}
 .gooko-prose [data-streamdown="mermaid-block"] > div:last-child {
   background: var(--card);
   border-top: 0.5px solid var(--line);
@@ -295,9 +287,9 @@
 .gooko-prose [data-streamdown="mermaid"] button:disabled {
   opacity: 0.35;
 }
-.gooko-prose [data-streamdown="mermaid"] button svg {
-  width: 13px;
-  height: 13px;
+.gooko-prose :is([data-streamdown="code-block-copy-button"], [data-streamdown="mermaid-block-actions"], [data-streamdown="mermaid"] button) svg {
+  width: 16px;
+  height: 16px;
 }
 .gooko-prose [data-streamdown="mermaid"] svg {
   max-width: 100%;
@@ -420,7 +412,7 @@
   box-shadow:
     inset 0 0 0 0.5px var(--line-strong),
     0 1px 0 var(--line);
-  font: 11.5px / 1.45 var(--mono);
+  font: 12px / 1.45 var(--mono);
   color: var(--ink);
   vertical-align: 0.05em;
 }
@@ -444,13 +436,13 @@
   color: var(--strong);
 }
 .gooko-prose h1 {
-  font-size: 17.5px;
+  font-size: 20px;
 }
 .gooko-prose h2 {
-  font-size: 15.5px;
+  font-size: 16px;
 }
 .gooko-prose :is(h3, h4) {
-  font-size: 14.5px;
+  font-size: 14px;
 }
 .gooko-prose :is(ul, ol) {
   padding-left: 1.45em;

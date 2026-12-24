@@ -58,9 +58,19 @@ function readRelease(helper: string): ServerRelease | undefined {
   return undefined;
 }
 
+/** The app around the server inside this one (a packaged build only). */
+const bundledHelper = (app: PackagedApp) =>
+  process.env.GOOKO_SERVER_HELPER_APP || (app.isPackaged ? path.join(process.resourcesPath, "..", "Helpers", HELPER_NAME) : "");
+
+/** The files of the server inside this app, its packages among them. */
+export function bundledServerTree(app: PackagedApp): string | undefined {
+  const helper = bundledHelper(app);
+  return helper ? helperParts(helper).server : undefined;
+}
+
 /** The server inside this app (a packaged build only), or none. */
 function bundledServer(app: PackagedApp): { helper: string; release: ServerRelease } | undefined {
-  const helper = process.env.GOOKO_SERVER_HELPER_APP || (app.isPackaged ? path.join(process.resourcesPath, "..", "Helpers", HELPER_NAME) : "");
+  const helper = bundledHelper(app);
   const release = helper ? readRelease(helper) : undefined;
   return release && fs.existsSync(helperParts(helper).node) ? { helper, release } : undefined;
 }

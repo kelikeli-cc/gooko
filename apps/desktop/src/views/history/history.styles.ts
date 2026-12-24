@@ -44,7 +44,7 @@ export const historyStyles = stylex.create({
   tabs: { flexShrink: 0, paddingInline: 12, borderBottomWidth: 1, borderBottomStyle: "solid", borderBottomColor: colors.line },
   // The hairline is the whole panel's (`tabs`), not only as long as the tabs.
   tabList: { marginBottom: -1, boxShadow: "none" },
-  note: { flexShrink: 0, margin: 0, paddingTop: 8, paddingInline: 14, fontSize: 11.5, color: colors.muted, fontVariantNumeric: "tabular-nums" },
+  note: { flexShrink: 0, margin: 0, paddingTop: 8, paddingInline: 14, fontSize: 12, color: colors.muted, fontVariantNumeric: "tabular-nums" },
   scroll: { flex: 1, minHeight: 0 },
   list: { display: "flex", flexDirection: "column", paddingBlock: 6, paddingInline: 6 },
   stale: { opacity: 0.6 },
@@ -68,7 +68,7 @@ export const historyStyles = stylex.create({
   },
   rowActive: { backgroundColor: { default: colors.select, ":hover": colors.select } },
   message: { flexDirection: "column", alignItems: "stretch", gap: 2 },
-  messageHead: { display: "flex", alignItems: "baseline", gap: 8, minWidth: 0, fontSize: 11.5, color: colors.muted },
+  messageHead: { display: "flex", alignItems: "baseline", gap: 8, minWidth: 0, fontSize: 12, color: colors.muted },
   who: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   time: { flexShrink: 0, fontVariantNumeric: "tabular-nums" },
   snippet: {
@@ -108,14 +108,14 @@ export const historyStyles = stylex.create({
     // Many marks in one list: their colors would be all one sees.
     filter: "grayscale(1)",
   },
-  tileMark: { display: "block", width: 15, height: 15 },
+  tileMark: { display: "block", width: 16, height: 16 },
   lines: { display: "flex", flex: 1, flexDirection: "column", gap: 1, minWidth: 0 },
   name: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 13, lineHeight: 1.45 },
   meta: {
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 1.45,
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",

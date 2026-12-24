@@ -151,7 +151,7 @@ export function AssistantsSettingsView({
           text={t("assistants.emptyHint")}
           xstyle={settingsStyles.empty}
           action={
-            <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={onAddAssistant}>
+            <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} />} onClick={onAddAssistant}>
               {t("assistants.add")}
             </Button>
           }

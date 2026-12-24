@@ -36,7 +36,7 @@ export function SettingsFold({ title, desc, defaultOpen = false, children }: { t
           >
             <Icon
               icon={IconChevronRightMedium}
-              size={14}
+              size={12}
               className={stylex.props(styles.chevron, open && styles.chevronOpen, !animated && styles.instant).className}
             />
             {title}

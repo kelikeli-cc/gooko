@@ -38,7 +38,7 @@ export function SignInFoot({
           onClick={onToggle}
         >
           {t("setup.signInMore")}
-          <Icon icon={IconChevronRightMedium} size={13} className={stylex.props(onboarding.devFoldChevron, open && onboarding.devFoldChevronOpen).className} />
+          <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(onboarding.devFoldChevron, open && onboarding.devFoldChevronOpen).className} />
         </button>
         <button type="button" disabled={leaving} {...stylex.props(onboarding.devFoldToggle, styles.toggle)} onClick={onLater}>
           {leaving && <Spinner size={12} />}

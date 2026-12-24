@@ -119,7 +119,7 @@ function AwayScene() {
           <span {...stylex.props(styles.fileRow)}>
             <span {...stylex.props(styles.found, styles.fadeIn, styles.at(1700))} />
             <span {...stylex.props(styles.fileArt)}>
-              <Icon icon={IconFileText} size={15} />
+              <Icon icon={IconFileText} />
             </span>
             <span {...stylex.props(styles.fileName)}>{t("onboarding.preview.awayFile")}</span>
           </span>
@@ -144,7 +144,7 @@ function AwayScene() {
             <span {...stylex.props(styles.attachmentName)}>
               {t("onboarding.preview.awayFile")}
               <span {...stylex.props(styles.mark, styles.quiet)}>
-                <Icon icon={IconFileText} size={15} />
+                <Icon icon={IconFileText} />
               </span>
             </span>
             <Points of={["onboarding.preview.point1", "onboarding.preview.point2", "onboarding.preview.point3"]} />
@@ -165,7 +165,7 @@ function AwayScene() {
 const FileRow = ({ icon, width }: { icon: IconComponent; width: number }) => (
   <span {...stylex.props(styles.fileRow)}>
     <span {...stylex.props(styles.fileArt)}>
-      <Icon icon={icon} size={15} />
+      <Icon icon={icon} />
     </span>
     <span {...stylex.props(styles.line, styles.wide(`${width}px`))} />
   </span>
@@ -180,7 +180,7 @@ function NightScene() {
         <span {...stylex.props(styles.cardHead)}>
           {t("onboarding.preview.nightTitle")}
           <span {...stylex.props(styles.when)}>
-            <Icon icon={IconClock} size={14} />
+            <Icon icon={IconClock} />
             {t("onboarding.preview.nightTime")}
           </span>
         </span>
@@ -257,7 +257,7 @@ function Mark({ at, failed }: { at: number; failed: boolean }) {
         <Spinner size={14} />
       </span>
       <span {...stylex.props(styles.marked, styles.done, failed && styles.failed, styles.at(at))}>
-        <Icon icon={failed ? IconCircleX : IconCheckCircle2} size={15} />
+        <Icon icon={failed ? IconCircleX : IconCheckCircle2} />
       </span>
     </span>
   );

@@ -86,7 +86,7 @@ export const CollapsibleUserBubble = memo(function CollapsibleUserBubble({ text,
         fromAssistant && styles.msgUserToggleFromAssistant,
       )}
     >
-      <Icon icon={IconChevronDownMedium} size={14} className={stylex.props(styles.msgUserToggleIcon, expanded && styles.msgUserToggleIconOpen).className} />
+      <Icon icon={IconChevronDownMedium} size={12} className={stylex.props(styles.msgUserToggleIcon, expanded && styles.msgUserToggleIconOpen).className} />
     </button>
   );
 

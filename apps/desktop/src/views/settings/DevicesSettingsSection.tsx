@@ -1,10 +1,10 @@
-// Settings → Computer & devices: this host (connection status, network access, keep awake, HTTP proxy), paired devices and
-// pairing a new one; server address, proxy scope, repairing or removing this Mac's server, remote URLs and
-// disconnecting live under Advanced.
+// Settings → Computer & devices: this host (connection status, network access, keep awake, HTTP proxy), paired devices
+// (which of them assistants may use) and pairing a new one, SSH servers; server address, proxy scope, repairing or
+// removing this Mac's server, remote URLs and disconnecting live under Advanced.
 
 import * as stylex from "@stylexjs/stylex";
-import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
@@ -21,15 +21,18 @@ import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { ago, shortDate } from "../../time.ts";
 import { HostSection } from "./HostSection.tsx";
+import { MachineAccessRow } from "./MachineAccessRow.tsx";
 import { ProxyScopeRow } from "./ProxySettingRow.tsx";
 import { PublicUrlsSection } from "./PublicUrlsSection.tsx";
 import { settingsKeys } from "./queries.ts";
 import { SettingsFold } from "./SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { CardSkeleton } from "./SettingsSkeletons.tsx";
+import { SshServersSection } from "./SshServersSection.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 import { proxyScopeVisible } from "./settingsRules.ts";
 import type { DeviceInfo, SettingsSnapshot } from "./types.ts";
+import { useMachines } from "./useMachines.ts";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
 export interface DevicesSettingsSectionProps {
@@ -41,6 +44,7 @@ export interface DevicesSettingsSectionProps {
 
 export function DevicesSettingsSection({ client, status, controller, loadError }: DevicesSettingsSectionProps) {
   const t = useT();
+  const queryClient = useQueryClient();
   const isLocal = useClient(client, () => client.isLocal);
   const connection = useClient(client, () => client.connection);
   const selfInfo = useClient(client, () => client.selfInfo);
@@ -49,6 +53,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
 
   const { snapshot, snapshotRef, loading, setError, applySnapshot, updateDevices } = controller;
   const devices = snapshot?.devices ?? [];
+  const machines = useMachines(client, status);
 
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [revokingBusy, setRevokingBusy] = useState(false);
@@ -86,12 +91,13 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
   useEffect(() => {
     if (onlineKey === lastOnlineKey.current) return;
     lastOnlineKey.current = onlineKey;
+    void queryClient.invalidateQueries({ queryKey: settingsKeys.machines });
     if (!snapshotRef.current) return;
     void client
       .request<SettingsSnapshot>("get_settings")
       .then((snap) => mountedRef.current && updateDevices(snap.devices))
       .catch(() => undefined);
-  }, [client, onlineKey, snapshotRef, updateDevices]);
+  }, [client, onlineKey, queryClient, snapshotRef, updateDevices]);
 
   const confirmDisconnect = async () => {
     try {
@@ -191,13 +197,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
         title={t("settings.devicesSection")}
         description={t("settings.devicesSectionSub")}
         action={
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={<Icon icon={IconQrCode} size={14} />}
-            disabled={status !== "connected"}
-            onClick={() => setPairDialogOpen(true)}
-          >
+          <Button size="sm" variant="secondary" icon={<Icon icon={IconQrCode} />} disabled={status !== "connected"} onClick={() => setPairDialogOpen(true)}>
             {t("devices.pairNew")}
           </Button>
         }
@@ -222,8 +222,9 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
               const editing = renamingId === device.id;
               const date = shortDate(device.createdAt);
               // Online, the badge says it; "last active" would be when it connected.
-              const meta =
+              const seen =
                 device.lastSeenAt && !isOnline ? t("settings.deviceMeta", { date, seen: ago(device.lastSeenAt) }) : t("settings.deviceCreatedOnly", { date });
+              const usable = !isSelf && machines?.some(({ id }) => id === device.id);
               if (editing) {
                 return (
                   <form
@@ -272,78 +273,85 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
                 );
               }
               return (
-                <div key={device.id} {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
-                  <span {...stylex.props(settingsStyles.rowMain)}>
-                    <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                      <Icon icon={deviceIcon} size={15} />
+                <Fragment key={device.id}>
+                  <div {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
+                    <span {...stylex.props(settingsStyles.rowMain)}>
+                      <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
+                        <Icon icon={deviceIcon} />
+                      </span>
+                      <span {...stylex.props(settingsStyles.label)}>
+                        <b {...stylex.props(settingsStyles.labelTitle)} title={device.name}>
+                          {friendlyDeviceName(device.name)}
+                          {isSelf && <StatusText dot={false}>{t("settings.deviceCurrent")}</StatusText>}
+                          {isOnline && <StatusText tone="ok">{t("settings.deviceOnline")}</StatusText>}
+                        </b>
+                        <small {...stylex.props(settingsStyles.labelDesc)}>{usable ? t("machines.usable", { device: seen }) : seen}</small>
+                      </span>
                     </span>
-                    <span {...stylex.props(settingsStyles.label)}>
-                      <b {...stylex.props(settingsStyles.labelTitle)} title={device.name}>
-                        {friendlyDeviceName(device.name)}
-                        {isSelf && <StatusText dot={false}>{t("settings.deviceCurrent")}</StatusText>}
-                        {isOnline && <StatusText tone="ok">{t("settings.deviceOnline")}</StatusText>}
-                      </b>
-                      <small {...stylex.props(settingsStyles.labelDesc)}>{meta}</small>
+                    <span {...stylex.props(settingsStyles.control)}>
+                      {!confirming && (
+                        <Tooltip content={t("devices.rename")}>
+                          <IconButton
+                            icon={IconPencil}
+                            size="sm"
+                            label={t("devices.rename")}
+                            title=""
+                            disabled={status !== "connected"}
+                            onClick={() => startRenameDevice(device)}
+                          />
+                        </Tooltip>
+                      )}
+                      {!isSelf &&
+                        (confirming ? (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={revokingBusy}
+                              onClick={() => setRevokingId(null)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Escape" && !revokingBusy) {
+                                  e.preventDefault();
+                                  setRevokingId(null);
+                                }
+                              }}
+                            >
+                              {t("common.cancel")}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              loading={revokingBusy}
+                              onClick={() => void revokeDevice(device)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Escape" && !revokingBusy) {
+                                  e.preventDefault();
+                                  setRevokingId(null);
+                                }
+                              }}
+                            >
+                              {t("settings.deviceRevokeConfirm")}
+                            </Button>
+                          </>
+                        ) : (
+                          <Button size="sm" variant="secondary" disabled={status !== "connected"} onClick={() => setRevokingId(device.id)}>
+                            {t("settings.deviceRevoke")}
+                          </Button>
+                        ))}
                     </span>
-                  </span>
-                  <span {...stylex.props(settingsStyles.control)}>
-                    {!confirming && (
-                      <Tooltip content={t("devices.rename")}>
-                        <IconButton
-                          icon={IconPencil}
-                          size="sm"
-                          label={t("devices.rename")}
-                          title=""
-                          disabled={status !== "connected"}
-                          onClick={() => startRenameDevice(device)}
-                        />
-                      </Tooltip>
-                    )}
-                    {!isSelf &&
-                      (confirming ? (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={revokingBusy}
-                            onClick={() => setRevokingId(null)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Escape" && !revokingBusy) {
-                                e.preventDefault();
-                                setRevokingId(null);
-                              }
-                            }}
-                          >
-                            {t("common.cancel")}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            loading={revokingBusy}
-                            onClick={() => void revokeDevice(device)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Escape" && !revokingBusy) {
-                                e.preventDefault();
-                                setRevokingId(null);
-                              }
-                            }}
-                          >
-                            {t("settings.deviceRevokeConfirm")}
-                          </Button>
-                        </>
-                      ) : (
-                        <Button size="sm" variant="secondary" disabled={status !== "connected"} onClick={() => setRevokingId(device.id)}>
-                          {t("settings.deviceRevoke")}
-                        </Button>
-                      ))}
-                  </span>
-                </div>
+                  </div>
+                  {isSelf && machines && <MachineAccessRow client={client} />}
+                </Fragment>
               );
             })}
           </section>
         )
       ) : (
         loadError
+      )}
+
+      {snapshot && owner && machines && (
+        <SshServersSection client={client} connected={status === "connected"} servers={machines.filter(({ kind }) => kind === "ssh")} />
       )}
 
       <SettingsFold
@@ -396,7 +404,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
               <b {...stylex.props(settingsStyles.labelTitle)}>{t("devices.disconnectTitle")}</b>
               <small {...stylex.props(settingsStyles.labelDesc)}>{t("devices.disconnectHint")}</small>
             </span>
-            <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowBoxLeft} size={14} />} onClick={() => setDisconnectOpen(true)}>
+            <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowBoxLeft} />} onClick={() => setDisconnectOpen(true)}>
               {t("devices.disconnectAction")}
             </Button>
           </div>

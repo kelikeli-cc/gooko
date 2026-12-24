@@ -133,28 +133,28 @@ export const McpServerCard = memo(function McpServerCard({
       : [
           {
             label: t("mcp.edit"),
-            icon: <Icon icon={IconPencil} size={14} />,
+            icon: <Icon icon={IconPencil} />,
             onSelect: () => onEdit(item),
           },
         ];
     if (item.enabled && (item.signIn === "out" || state === "sign-in")) {
       list.push({
         label: t("mcp.login"),
-        icon: <Icon icon={IconKey1} size={14} />,
+        icon: <Icon icon={IconKey1} />,
         onSelect: () => onStartLogin(item.name),
       });
     }
     if (item.signIn === "in") {
       list.push({
         label: t("mcp.logout"),
-        icon: <Icon icon={IconArrowBoxLeft} size={14} />,
+        icon: <Icon icon={IconArrowBoxLeft} />,
         onSelect: () => onLogout(item.name),
       });
     }
     if (!readOnly) {
       list.push({
         label: t("mcp.delete"),
-        icon: <Icon icon={IconTrashCan} size={14} />,
+        icon: <Icon icon={IconTrashCan} />,
         danger: true,
         divider: true,
         onSelect: () => onDelete(item),
@@ -181,7 +181,7 @@ export const McpServerCard = memo(function McpServerCard({
       controls={
         <>
           {state === "sign-in" && (
-            <Button size="sm" variant="secondary" icon={<Icon icon={IconKey1} size={13} />} onClick={() => onStartLogin(item.name)}>
+            <Button size="sm" variant="secondary" icon={<Icon icon={IconKey1} />} onClick={() => onStartLogin(item.name)}>
               {t("mcp.login")}
             </Button>
           )}
@@ -257,7 +257,7 @@ export const McpServerCard = memo(function McpServerCard({
               size="sm"
               aria-label={t("mcp.toolsSearch")}
               placeholder={t("mcp.toolsSearch")}
-              prefix={<Icon icon={IconMagnifyingGlass} size={13} />}
+              prefix={<Icon icon={IconMagnifyingGlass} />}
               value={toolSearch}
               clearable
               onClear={() => setToolSearch("")}
@@ -333,18 +333,18 @@ const styles = stylex.create({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
   },
   drawerValue: {
     minWidth: 0,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.ink,
     overflowWrap: "anywhere",
   },
   drawerError: {
     margin: 0,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: "17px",
     color: colors.muted,
     overflowWrap: "anywhere",
@@ -416,7 +416,7 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
   },
   toolDesc: {
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -424,7 +424,7 @@ const styles = stylex.create({
   },
   toolMode: {
     flexShrink: 0,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
   },
   toolsAll: {

@@ -107,9 +107,9 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
         : t("members.metaDevices", { count: member.devices });
 
   const menu = (member: MemberInfo): DropdownMenuItem[] => [
-    { label: t("members.pairDevice"), icon: <Icon icon={IconQrCode} size={14} />, onSelect: () => setInviting(member) },
-    { label: t("members.rename"), icon: <Icon icon={IconPencil} size={14} />, onSelect: () => startRename(member) },
-    { label: t("members.disable"), icon: <Icon icon={IconStop} size={14} />, danger: true, divider: true, onSelect: () => setDisabling(member) },
+    { label: t("members.pairDevice"), icon: <Icon icon={IconQrCode} />, onSelect: () => setInviting(member) },
+    { label: t("members.rename"), icon: <Icon icon={IconPencil} />, onSelect: () => startRename(member) },
+    { label: t("members.disable"), icon: <Icon icon={IconStop} />, danger: true, divider: true, onSelect: () => setDisabling(member) },
   ];
 
   const startRename = (member: MemberInfo) => {
@@ -159,7 +159,7 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
           <Button
             size="sm"
             variant="secondary"
-            icon={<Icon icon={IconPlusLarge} size={14} />}
+            icon={<Icon icon={IconPlusLarge} />}
             disabled={editing?.kind === "new"}
             onClick={() => {
               setEditing({ kind: "new" });
@@ -211,7 +211,7 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
                     <Button
                       size="sm"
                       variant="secondary"
-                      icon={<Icon icon={IconArrowRotateClockwise} size={14} />}
+                      icon={<Icon icon={IconArrowRotateClockwise} />}
                       onClick={() => void run({ op: "enable", id: member.id }).catch(fail)}
                     >
                       {t("members.enable")}
@@ -219,7 +219,7 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
                   ) : (
                     <>
                       {member.status === "invited" && (
-                        <Button size="sm" variant="secondary" icon={<Icon icon={IconQrCode} size={14} />} onClick={() => setInviting(member)}>
+                        <Button size="sm" variant="secondary" icon={<Icon icon={IconQrCode} />} onClick={() => setInviting(member)}>
                           {t("members.inviteLink")}
                         </Button>
                       )}

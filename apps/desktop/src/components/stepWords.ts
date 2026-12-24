@@ -72,13 +72,15 @@ export function stepText(t: T, verb: StepVerb, target: string | undefined, runni
   return raw.trim().replace(/[:：]$/, "");
 }
 
+const LISTS: ReadonlySet<StepVerb> = new Set(["read", "list", "search", "script"]);
+
 /**
  * A step's own target. Reads, listings, searches and scripts list what they acted on joined by "、" (the server's
  * label, src/shared/tool-step.ts): said with the reader's joiner. Names and commands stay as written.
  */
 export function listedTarget(t: T, label: ToolStepLabel): string {
   const raw = label.target ?? "";
-  return !label.ref && !label.quote && (label.group || label.verb === "script") ? raw.replaceAll("、", t("common.listJoin")) : raw;
+  return !label.ref && !label.quote && LISTS.has(label.verb) ? raw.replaceAll("、", t("common.listJoin")) : raw;
 }
 
 /** Names the client knows for the ids a tool was given, by kind. */

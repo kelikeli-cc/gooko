@@ -149,7 +149,7 @@ export function ProjectCopyFilesSection({ client, projectId, folder, patchProjec
             <span {...stylex.props(styles.previewMeta, settingsStyles.errorText)}>{copyPreviewError}</span>
           ) : copyPreview?.overLimit ? (
             <div {...stylex.props(projectSettingsStyles.warnBanner)} role="alert">
-              <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(projectSettingsStyles.warnBannerIcon).className} />
+              <Icon icon={IconExclamationTriangle} className={stylex.props(projectSettingsStyles.warnBannerIcon).className} />
               <span>{copyPreview.overLimit}</span>
             </div>
           ) : copyPreview && copyPreview.totalFiles > 0 ? (

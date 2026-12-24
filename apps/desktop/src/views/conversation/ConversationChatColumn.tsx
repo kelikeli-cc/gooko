@@ -255,8 +255,9 @@ export function ConversationChatColumn({
           const liveView = client.view(id);
           const liveInfo = client.conversations.find((c) => c.id === id);
           const stillRunning = liveView.state.streaming || Boolean(liveInfo?.running);
-          // If the turn already settled (or is waiting on a decision card), restore to composer draft instead of starting an unintended turn.
-          if (!stillRunning || dockDecisionOf(liveView.draft.dock)) {
+          // If the turn already settled (or stands still on a decision card), restore to composer draft instead of starting an unintended turn.
+          const decision = dockDecisionOf(liveView.draft.dock);
+          if (!stillRunning || (decision && !decision.keepsWorking)) {
             draftStore.putBack(id, cleared);
             return;
           }

@@ -272,7 +272,7 @@ const styles = stylex.create({
     width: "max-content",
     minWidth: "100%",
     fontFamily: typography.mono,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: "18px",
   },
   virtualTable: {

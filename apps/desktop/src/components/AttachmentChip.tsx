@@ -44,7 +44,7 @@ export function AttachmentChip({
   return (
     <div {...stylex.props(styles.chip)} data-status={status} title={error ? `${said}\n${error}` : said}>
       <span {...stylex.props(styles.mark, failed && styles.markFailed)} aria-hidden="true">
-        {status === "uploading" ? <Spinner size={12} /> : <FileMark name={name} mediaType={mediaType} size={14} />}
+        {status === "uploading" ? <Spinner size={12} /> : <FileMark name={name} mediaType={mediaType} size={16} />}
       </span>
       {/* The name is read out with the reason: several files can fail at once. */}
       <span role={failed ? "alert" : undefined} {...stylex.props(styles.text)}>
@@ -73,7 +73,7 @@ export function AttachmentChip({
         <IconButton
           icon={IconCrossMedium}
           size="sm"
-          iconSize={11}
+          iconSize={12}
           label={t("composer.removeAttachment", { name })}
           title=""
           disabled={disabled}
@@ -97,15 +97,15 @@ const styles = stylex.create({
     paddingLeft: 9,
     borderRadius: radii.sm,
     boxShadow: `inset 0 0 0 1px ${colors.line}`,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: "18px",
   },
   mark: {
     display: "grid",
     flexShrink: 0,
     placeItems: "center",
-    width: 14,
-    height: 14,
+    width: 16,
+    height: 16,
     color: colors.muted,
   },
   // The file did not come along: its mark and name step back, and the reason is what reads.

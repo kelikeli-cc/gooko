@@ -63,7 +63,7 @@ export function SegmentedControl<T extends string = string>({
     );
   const content = (o: SegmentOption<T>, on: boolean) => (
     <span {...stylex.props(styles.content, sm && styles.contentSm)}>
-      {o.icon != null && <span {...stylex.props(styles.icon, sm && styles.iconSm, on && styles.iconOn)}>{o.icon}</span>}
+      {o.icon != null && <span {...stylex.props(styles.icon, on && styles.iconOn)}>{o.icon}</span>}
       {(o.label != null || !o.icon) && <span dir="auto">{o.label ?? o.value}</span>}
       {o.count != null && o.count !== "" && (
         <span {...stylex.props(styles.count, sm && styles.countSm, on && styles.countOn)}>
@@ -244,7 +244,6 @@ const styles = stylex.create({
   content: { display: "inline-flex", flex: "none", alignItems: "center", gap: 6, minWidth: 0 },
   contentSm: { gap: 5 },
   icon: { display: "grid", placeItems: "center", width: 16, height: 16, overflow: "hidden", color: colors.muted },
-  iconSm: { width: 14, height: 14 },
   iconOn: { color: colors.ink },
   count: {
     display: "inline-grid",

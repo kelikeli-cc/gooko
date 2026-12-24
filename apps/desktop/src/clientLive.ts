@@ -18,6 +18,7 @@ export function dockDecisionOf(dock: Dock | undefined): PendingDecision | undefi
       questions: item.payload.questions,
       ...(item.submitting ? { submitting: true } : {}),
       ...(item.inTurn ? { inTurn: true } : {}),
+      ...(item.payload.keepsWorking ? { keepsWorking: true } : {}),
     };
   }
   return {

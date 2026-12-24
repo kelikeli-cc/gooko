@@ -50,82 +50,88 @@ export interface ScenarioOptions extends LabOptions {
   readonly without?: readonly ("live" | "requests" | "entries")[];
 }
 
+/** A whole Gooko to play on, and what was seen there so far. */
+export async function openStage(name: string, options: LabOptions = {}) {
+  const lab = await promptLab(name, { mcp: false, ...options });
+  const frames = new Map<string, ServerMessage[]>();
+  const plans = new Map<string, (WireReply | string | undefined)[]>();
+  const notes: Record<string, unknown> = {};
+  const normal = new Normalizer({ "<repo>": REPO, "<root>": lab.root, "<owner>": lab.owner });
+  const client: ClientContext = {
+    deviceId: "lab-device",
+    userId: lab.owner,
+    role: "owner",
+    deviceName: "Lab Mac",
+    isLocal: true,
+    platform: "macos",
+    remoteAddress: "127.0.0.1",
+    connectedAt: 0,
+    lastActiveAt: 0,
+  };
+  lab.api.reply = (request) => plans.get(request.conversation ?? "")?.shift();
+  let key = 0;
+  const until = async (ready: () => boolean, what: string, ms = 30_000) => {
+    for (const end = Date.now() + ms; !ready(); await new Promise((resolve) => setTimeout(resolve, 20)))
+      if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+  };
+  const watch = (conversation: string) => {
+    const known = frames.get(conversation);
+    if (known) return known;
+    const list: ServerMessage[] = [];
+    frames.set(conversation, list);
+    lab.host.watchConversation(conversation, (frame) => list.push(frame));
+    return list;
+  };
+  const seen = (conversation: string, type: string) =>
+    watch(conversation).filter((frame) => frame.t === "live" && (frame.event as { type?: string }).type === type).length;
+  const stage: Stage = {
+    ...lab,
+    client,
+    until,
+    watch,
+    seen,
+    session: async (title = "Lab session") => {
+      const id = lab.gooko.createSession({ userId: lab.owner, project: lab.project, title, origin: "owner" });
+      await until(() => lab.store.conversation(id)?.status === "ready", "the session's folder");
+      watch(id);
+      return id;
+    },
+    send: (conversation, command, as) => {
+      watch(conversation);
+      key += 1;
+      return lab.host.command(as ?? `parity-${key}`, conversation, command, client);
+    },
+    settles: async (conversation, action, times = 1, ms = 60_000) => {
+      const before = seen(conversation, "agent_settled");
+      await action();
+      await until(() => seen(conversation, "agent_settled") >= before + times && !lab.host.isBusy(conversation), `${conversation} to settle`, ms);
+    },
+    plan: (conversation, replies) => void plans.set(conversation, [...(plans.get(conversation) ?? []), ...replies]),
+    note: (what, value) => {
+      notes[what] = value;
+    },
+    system: (request) => (request ? systemOf(request, normal) : []),
+    requests: (conversation) => lab.api.requests.filter((request) => request.conversation === conversation),
+  };
+  return { stage, frames, notes, normal };
+}
+
 export function scenario(name: string, options: ScenarioOptions, play: (stage: Stage) => Promise<void>): void {
   test(`parity ${name}`, { timeout: options.timeout ?? 120_000 }, async () => {
-    const lab = await promptLab(name.replaceAll("/", "-"), { mcp: false, ...options });
-    const frames = new Map<string, ServerMessage[]>();
-    const plans = new Map<string, (WireReply | string | undefined)[]>();
-    const notes: Record<string, unknown> = {};
-    const normal = new Normalizer({ "<repo>": REPO, "<root>": lab.root, "<owner>": lab.owner });
-    const client: ClientContext = {
-      deviceId: "lab-device",
-      userId: lab.owner,
-      role: "owner",
-      deviceName: "Lab Mac",
-      isLocal: true,
-      platform: "macos",
-      remoteAddress: "127.0.0.1",
-      connectedAt: 0,
-      lastActiveAt: 0,
-    };
-    lab.api.reply = (request) => plans.get(request.conversation ?? "")?.shift();
-    let key = 0;
-    const until = async (ready: () => boolean, what: string, ms = 30_000) => {
-      for (const end = Date.now() + ms; !ready(); await new Promise((resolve) => setTimeout(resolve, 20)))
-        if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
-    };
-    const watch = (conversation: string) => {
-      const known = frames.get(conversation);
-      if (known) return known;
-      const list: ServerMessage[] = [];
-      frames.set(conversation, list);
-      lab.host.watchConversation(conversation, (frame) => list.push(frame));
-      return list;
-    };
-    const seen = (conversation: string, type: string) =>
-      watch(conversation).filter((frame) => frame.t === "live" && (frame.event as { type?: string }).type === type).length;
-    const stage: Stage = {
-      ...lab,
-      client,
-      until,
-      watch,
-      seen,
-      session: async (title = "Lab session") => {
-        const id = lab.gooko.createSession({ userId: lab.owner, project: lab.project, title, origin: "owner" });
-        await until(() => lab.store.conversation(id)?.status === "ready", "the session's folder");
-        watch(id);
-        return id;
-      },
-      send: (conversation, command, as) => {
-        watch(conversation);
-        key += 1;
-        return lab.host.command(as ?? `parity-${key}`, conversation, command, client);
-      },
-      settles: async (conversation, action, times = 1, ms = 60_000) => {
-        const before = seen(conversation, "agent_settled");
-        await action();
-        await until(() => seen(conversation, "agent_settled") >= before + times && !lab.host.isBusy(conversation), `${conversation} to settle`, ms);
-      },
-      plan: (conversation, replies) => void plans.set(conversation, [...(plans.get(conversation) ?? []), ...replies]),
-      note: (what, value) => {
-        notes[what] = value;
-      },
-      system: (request) => (request ? systemOf(request, normal) : []),
-      requests: (conversation) => lab.api.requests.filter((request) => request.conversation === conversation),
-    };
+    const { stage, frames, notes, normal } = await openStage(name.replaceAll("/", "-"), options);
     try {
       await play(stage);
-      await lab.quiet();
+      await stage.quiet();
       const without = new Set(options.without ?? []);
       const conversations = Object.fromEntries(
         [...frames].map(([id, list], i) => [
           // Conversations are named by kind and order: a session's id is random.
-          `${lab.store.conversation(id)?.kind ?? "gone"} ${i + 1}`,
+          `${stage.store.conversation(id)?.kind ?? "gone"} ${i + 1}`,
           {
             ...(without.has("entries")
               ? {}
               : {
-                  entries: lab.host
+                  entries: stage.host
                     .history(id, Number.MAX_SAFE_INTEGER, 200)
                     // One nobody sees is the engine's own bookkeeping, or shows in the requests.
                     .filter((entry) => entry.kind !== "hidden")
@@ -138,7 +144,7 @@ export function scenario(name: string, options: ScenarioOptions, play: (stage: S
       );
       judge(name, JSON.parse(JSON.stringify({ notes: normal.value(notes), conversations })));
     } finally {
-      await lab.close();
+      await stage.close();
     }
   });
 }

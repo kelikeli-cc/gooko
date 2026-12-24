@@ -61,13 +61,13 @@ export function ControlSetupCard({
     </Button>
   );
   const screenSharing = !isLocal && (
-    <Button size="sm" variant="secondary" icon={<Icon icon={IconSquareArrowTopRight} size={14} />} onClick={() => void client.openScreenSharing()}>
+    <Button size="sm" variant="secondary" icon={<Icon icon={IconSquareArrowTopRight} />} onClick={() => void client.openScreenSharing()}>
       {t("automation.screenSharing")}
     </Button>
   );
   const pane = (id: "accessibility" | "screenRecording", label: string) =>
     computer[id] !== true && (
-      <Button size="sm" variant="secondary" icon={<Icon icon={IconSquareArrowTopRight} size={14} />} onClick={() => void client.openSystemSettings(id)}>
+      <Button size="sm" variant="secondary" icon={<Icon icon={IconSquareArrowTopRight} />} onClick={() => void client.openSystemSettings(id)}>
         {label}
       </Button>
     );
@@ -140,7 +140,7 @@ export function ControlSetupCard({
         <Button
           size="sm"
           variant="secondary"
-          icon={<Icon icon={IconSquareArrowTopRight} size={14} />}
+          icon={<Icon icon={IconSquareArrowTopRight} />}
           onClick={() => window.open(CHROME_URL, "_blank", "noopener,noreferrer")}
         >
           {t("automation.setup.browserGet")}
@@ -166,7 +166,7 @@ export function ControlSetupCard({
               <span {...stylex.props(settingsStyles.rowMain)}>
                 <span {...stylex.props(styles.mark)} role="img" aria-label={t(done ? "automation.setup.done" : "automation.setup.todo")}>
                   {done ? (
-                    <Icon icon={IconCheckCircle2} size={16} />
+                    <Icon icon={IconCheckCircle2} />
                   ) : (id === "driver" && installing) || (id === "permissions" && granting) ? (
                     <Spinner size={14} />
                   ) : (

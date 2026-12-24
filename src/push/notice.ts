@@ -16,7 +16,7 @@ export interface NoticeSources {
   readonly home: Pick<GookoHome, "root">;
   readonly store: Pick<Store, "conversation">;
   /** Needed only for events that come from a turn (`NoticeWords.turn`). */
-  readonly host?: Pick<ConversationHost, "lastClient"> & Partial<Pick<ConversationHost, "runningActors">>;
+  readonly host?: Pick<ConversationHost, "lastClient"> & Partial<Pick<ConversationHost, "runningActors" | "lastTurnActor">>;
   /** The turns an agent marked time-sensitive (`mark_time_sensitive`). */
   readonly marks?: Pick<TimeSensitiveReplies, "has">;
 }
@@ -42,6 +42,13 @@ export interface NoticeWords {
   readonly turn?: NoticeTurn;
 }
 
+/** Who drove the turn that asked: the one running, or the last one, which may end before its card is told of. */
+function askingActors(host: NoticeSources["host"], id: string): readonly { readonly kind: string }[] {
+  const running = host?.runningActors?.(id) ?? [];
+  const last = host?.lastTurnActor?.(id);
+  return running.length > 0 || !last ? running : [last];
+}
+
 /**
  * The push event for something new in a person's conversation. A conversation without a row (or a background run's)
  * is told as a main or an assistant conversation by its id. The title is the caller's, else the row's, else the
@@ -54,7 +61,7 @@ export function pushEvent(sources: NoticeSources, userId: string, conversationId
   const senderId = kind === "assistant" ? (assistantSlugFromId(conversationId) ?? conversationId) : kind;
   const title = words.title || row?.title || (kind === "main" ? readIdentity(sources.home, userId).name : "Gooko");
   const { turn } = words;
-  const actors = turn === "running" ? (sources.host?.runningActors?.(conversationId) ?? []) : (turn?.actors ?? []);
+  const actors = turn === "running" ? askingActors(sources.host, conversationId) : (turn?.actors ?? []);
   const client = actors.some((actor) => actor.kind === "owner") ? sources.host?.lastClient(conversationId) : undefined;
   const marked = turn === "running" ? sources.marks?.has(conversationId) === true : turn?.marked === true;
   const timeSensitive = words.timeSensitive ?? (marked ? "judged" : undefined);

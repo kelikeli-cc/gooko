@@ -110,7 +110,7 @@ test("skip rules: only a completed run that changed something and closes with te
     assistant([say("In a.ts.")]),
   ] as unknown as Messages;
   assert.equal(skipReason({ ...base, messages: readOnly }), "changed nothing");
-  for (const tool of ["write", "bash", "codemode", "start_job", "run_with_secrets"]) {
+  for (const tool of ["write", "bash", "codemode", "start_job", "run_with_secrets", "machine_bash", "machine_edit", "machine_write", "machine_copy"]) {
     assert.ok(CHANGING_TOOLS.has(tool), tool);
     const run = [user("x"), assistant([call(tool)]), result(tool, "ok"), assistant([say("Done.")])] as unknown as Messages;
     assert.equal(skipReason({ ...base, messages: run }), undefined, tool);
