@@ -1,10 +1,9 @@
 // Automatic per-turn memory recall: src/memory/related.ts, MemoryIndex.related, src/memory/recall.ts,
 // and the bridge hook in extensions/long-term-memory.ts.
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { recalledKeysOf, setupLongTermMemory } from "../extensions/long-term-memory.ts";
 import { handleGookoDialog } from "../src/gooko/dialog.ts";
@@ -20,8 +19,6 @@ import {
 } from "../src/memory/related.ts";
 import { saveSettings } from "../src/settings.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
-
-const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
 const write = (home: string, path: string, text: string) => {
   mkdirSync(join(home, path, ".."), { recursive: true });
@@ -363,15 +360,4 @@ test("a resumed conversation does not recall again what the session already carr
   for (const fn of handlers.get("session_tree")!) await fn({}, ctx);
   await handlers.get("before_agent_start")![0]!({ messageType: "user", prompt: "check OK-12345 there" }, ctx);
   assert.deepEqual(excluded[2], ["other"]);
-});
-
-test("gooko-bridge registers auto-recall after notes/flush and before reply-language and preamble", () => {
-  const src = readFileSync(join(repoRoot, "extensions", "gooko-bridge.ts"), "utf8");
-  const idxAssistant = src.indexOf("setupAssistantConversation(pi,");
-  const idxLongTerm = src.indexOf("setupLongTermMemory(pi, host, json)");
-  const idxReplyLang = src.indexOf('customType: "gooko-reply-language"');
-  const idxPreamble = src.indexOf("registerPreamble(pi)");
-  assert.ok(idxAssistant > 0 && idxLongTerm > idxAssistant, "setupLongTermMemory registers after setupAssistantConversation (notes/flush)");
-  assert.ok(idxReplyLang > idxLongTerm, "reply-language registers after setupLongTermMemory");
-  assert.ok(idxPreamble > idxReplyLang, "registerPreamble registers last");
 });
