@@ -42,7 +42,7 @@ struct RootTabsView: View {
     }
 
     var body: some View {
-        // The red number: what the server says waits on the person.
+        // The red number: the tasks the server says are stopped on the person.
         let waiting = appState.board.counts.waiting
 
         TabView(selection: $tab) {

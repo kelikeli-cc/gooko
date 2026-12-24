@@ -601,7 +601,6 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
                     <TasksPage
                       client={client}
                       tasks={tasks}
-                      counts={taskCounts}
                       suggestions={suggestions}
                       assistants={assistants}
                       homeId={homeId}

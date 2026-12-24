@@ -272,7 +272,7 @@ export const Sidebar = memo(function Sidebar({
     ],
   );
 
-  // "For you": what waits on the person in the color of its dots, new replies in grey.
+  // "For you": what is stopped on the person in the color of its dots, new replies in grey.
   const onInbox = page.kind === "tasks";
   const inboxCounts = [
     taskCounts.waiting > 0 && t("nav.inboxWaiting", { count: taskCounts.waiting }),

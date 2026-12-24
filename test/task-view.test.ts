@@ -39,7 +39,7 @@ test("tasks come by where they stand, then the latest first: by when it was set 
   );
 });
 
-test("what waits on the person, stopped on them or their turn, is counted apart from new replies; nothing else is", () => {
+test("only what is stopped on the person is counted in color, apart from new replies; their turn is not", () => {
   const tasks = [
     task("blocked", "question"),
     task("blocked", "failed"),
@@ -51,7 +51,7 @@ test("what waits on the person, stopped on them or their turn, is counted apart 
     task("quiet", "idle"),
     task("done", "done"),
   ];
-  assert.deepEqual(taskCountsOf(tasks), { waiting: 4, news: 1 });
+  assert.deepEqual(taskCountsOf(tasks), { waiting: 2, news: 1 });
   assert.deepEqual(taskCountsOf([]), { waiting: 0, news: 0 });
 });
 

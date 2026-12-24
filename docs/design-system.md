@@ -95,7 +95,7 @@ What asks for the person, as a dot or a mark:
   but at the end of a row that starts with a picture, so that row can say both.
 - Dots take `colors.dot*` (`components/ui/Dot.tsx`), brighter than `warn`, which is for text. One size in rows
   (6 px, 7 pt on iOS), a larger one on a picture. The color never says it alone: the row, its label or its tooltip has the words.
-- A count is plain digits: in amber the number that waits on the person, muted the rest. The badges the system draws (the
+- A count is plain digits: in amber the number of tasks stopped on the person, muted the rest. The badges the system draws (the
   app icon, the iPhone's tab) keep the system's red.
 
 ## 4. Type and numbers

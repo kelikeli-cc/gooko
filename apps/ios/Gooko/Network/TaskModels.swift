@@ -44,8 +44,8 @@ public struct TaskRowText: Codable, Sendable, Equatable {
     public var until: Double? = nil
 }
 
-/// The numbers beside "For you" (src/protocol.ts `TaskCounts`): what waits on the person, and the replies they have not
-/// read.
+/// The numbers beside "For you" (src/protocol.ts `TaskCounts`): the tasks stopped on the person, and the replies
+/// they have not read.
 public struct TaskCounts: Codable, Sendable, Equatable {
     public var waiting = 0
     public var news = 0

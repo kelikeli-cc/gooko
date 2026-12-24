@@ -22,11 +22,11 @@ export const byPlace = (a: TaskFacts, b: TaskFacts): number =>
   RANK[a.attention] - RANK[b.attention] || momentOf(b) - momentOf(a) || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id);
 
 /**
- * The numbers beside "For you" (the sidebar, the inbox, the tab): `waiting` is the one in color. What waits on the
- * person is both what is stopped on them and what is their turn; to count only what is stopped, filter by `blocked` here.
+ * The numbers beside "For you" (the sidebar, the inbox, the tab): `waiting` is the one in color. Only what cannot go on
+ * without the person is counted there; their turn (`yours`: a to-do, a result to look at) is listed and marked, not counted.
  */
 export function taskCountsOf(tasks: readonly TaskFacts[]): TaskCounts {
-  return { waiting: tasks.filter(waitsOnPerson).length, news: tasks.filter((task) => task.attention === "news").length };
+  return { waiting: tasks.filter((task) => task.attention === "blocked").length, news: tasks.filter((task) => task.attention === "news").length };
 }
 
 /** Its reason, or what keeps a running one busy, or that a quiet one waits for its checks. */

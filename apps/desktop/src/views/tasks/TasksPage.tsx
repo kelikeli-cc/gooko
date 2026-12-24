@@ -18,7 +18,7 @@ import {
   IconTextEdit,
 } from "@/icons/central";
 import { colors, motion, radii } from "@/theme/tokens.stylex";
-import type { SuggestionInfo, TaskCounts, TaskInfo } from "../../../../../src/protocol.ts";
+import type { SuggestionInfo, TaskInfo } from "../../../../../src/protocol.ts";
 import type { AssistantInfo, GookoClient } from "../../client.ts";
 import { modalIsOpen } from "../../components/focusTrap.ts";
 import { useT } from "../../i18n.ts";
@@ -57,7 +57,6 @@ const ZONE_HEADING = { waiting: "tasks.section.waiting", news: "tasks.section.ne
 export function TasksPage({
   client,
   tasks,
-  counts,
   suggestions,
   assistants,
   homeId,
@@ -66,7 +65,6 @@ export function TasksPage({
 }: {
   readonly client: GookoClient;
   readonly tasks: readonly TaskInfo[];
-  readonly counts: TaskCounts;
   /** What waits to be started: what the person asked to note, and what scheduled tasks and assistants noticed. */
   readonly suggestions: readonly SuggestionInfo[];
   readonly assistants: readonly AssistantInfo[];
@@ -109,7 +107,7 @@ export function TasksPage({
   });
   const done = useMemo(() => doneGroups(history.data?.pages.flatMap((page) => tasksFromOlderServer(page.tasks)) ?? [], tasks), [history.data, tasks]);
   // "For you" counts its rows, not the suggestions.
-  const forYou = counts.waiting + counts.news;
+  const forYou = waitingSections(tasks).reduce((sum, section) => sum + section.tasks.length, 0);
   // The project (or assistant) a row is filed under is said only when not all of them are in one.
   const manyScopes = useMemo(
     () => new Set(tasks.map((task) => (task.project && projectTitle.has(task.project) ? `p:${task.project}` : `l:${task.list}`))).size > 1,

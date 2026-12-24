@@ -873,7 +873,7 @@ export interface TaskRowText {
   readonly until?: number;
 }
 
-/** How many tasks wait on their person, and how many have a reply they have not read: the numbers beside "For you". */
+/** How many tasks are stopped on their person (`blocked`), and how many have a reply they have not read: the numbers beside "For you". */
 export interface TaskCounts {
   readonly waiting: number;
   readonly news: number;
