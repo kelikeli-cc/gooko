@@ -406,4 +406,5 @@ export interface MessageParams {
   "machines.checkTitle": { readonly name: string | number };
   "machines.removeTitle": { readonly name: string | number };
   "machines.addressHintRemote": { readonly host: string | number };
+  "machines.usable": { readonly device: string | number };
 }

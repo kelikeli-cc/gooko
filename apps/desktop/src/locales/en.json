@@ -2011,13 +2011,9 @@
   "mcp.fixForm": "Edit",
   "mcp.toolsAllOn": "Turn all on",
   "mcp.toolsAllOff": "Turn all off",
-  "machines.title": "Other computers your assistants can use",
-  "machines.desc": "Only your own assistants can use them",
-  "machines.add": "Add SSH server",
+  "machines.add": "Add server",
   "machines.here": "Let your assistants use this computer",
   "machines.hereHint": "While Gooko is open, they can run commands and change files here as you, without asking each time",
-  "machines.offline": "Offline until it is awake with Gooko open",
-  "machines.empty": "To add your own computer, open Settings → Computer & devices in Gooko there and turn on “Let your assistants use this computer”",
   "machines.check": "Test connection",
   "machines.address": "Address",
   "machines.addressHint": "An address, user@host, or a name from this computer’s SSH configuration. Gooko signs in with this computer’s SSH keys, not a password.",
@@ -2033,5 +2029,8 @@
   "machines.works": "Connected. Your assistants can use it.",
   "machines.removeTitle": "Remove {name}?",
   "machines.removeHint": "Your assistants can no longer use it. Nothing on it is deleted.",
-  "machines.addressHintRemote": "An address, user@host, or a name from the SSH configuration on {host}. Gooko signs in with the SSH keys of {host}, not a password."
+  "machines.addressHintRemote": "An address, user@host, or a name from the SSH configuration on {host}. Gooko signs in with the SSH keys of {host}, not a password.",
+  "machines.ssh": "SSH servers",
+  "machines.sshDesc": "Your assistants can sign in to them to run commands and change files",
+  "machines.usable": "{device}, your assistants can use it"
 }

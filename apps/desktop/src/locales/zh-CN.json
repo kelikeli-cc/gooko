@@ -2011,13 +2011,9 @@
   "mcp.fixForm": "修改",
   "mcp.toolsAllOn": "全部打开",
   "mcp.toolsAllOff": "全部关闭",
-  "machines.title": "助手可以使用的其他电脑",
-  "machines.desc": "只有你自己的助手能用",
-  "machines.add": "添加 SSH 服务器",
+  "machines.add": "添加服务器",
   "machines.here": "允许助手使用这台电脑",
   "machines.hereHint": "Gooko 打开时，助手能以你的身份在这里运行命令、修改文件，不会逐次询问",
-  "machines.offline": "离线，需要开机并打开 Gooko",
-  "machines.empty": "要添加自己的电脑，在那台电脑的 Gooko 里打开「设置 → 电脑与设备」，开启「允许助手使用这台电脑」",
   "machines.check": "测试连接",
   "machines.address": "地址",
   "machines.addressHint": "可以写地址、user@host，或这台电脑 SSH 配置里的名字。Gooko 用这台电脑的 SSH 密钥登录，不用密码。",
@@ -2033,5 +2029,8 @@
   "machines.works": "已连接，助手可以使用它",
   "machines.removeTitle": "移除 {name}？",
   "machines.removeHint": "助手不能再使用它，那台服务器上的内容不会删除",
-  "machines.addressHintRemote": "可以写地址、user@host，或 {host} 的 SSH 配置里的名字。Gooko 用 {host} 的 SSH 密钥登录，不用密码。"
+  "machines.addressHintRemote": "可以写地址、user@host，或 {host} 的 SSH 配置里的名字。Gooko 用 {host} 的 SSH 密钥登录，不用密码。",
+  "machines.ssh": "SSH 服务器",
+  "machines.sshDesc": "助手可以登录这些服务器，运行命令、修改文件",
+  "machines.usable": "{device}，助手可以使用"
 }
