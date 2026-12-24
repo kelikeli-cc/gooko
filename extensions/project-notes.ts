@@ -2,9 +2,7 @@
 
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import type { HostCall } from "./host.ts";
-
-type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
+import type { HostCall, JsonWrap } from "./host.ts";
 
 const NOTE_PROJECT_DESCRIPTION =
   "Append one durable project note (single line, <= 300 chars) to the project's memory/notes.md. " +

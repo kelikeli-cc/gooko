@@ -4,10 +4,8 @@
 import { existsSync, realpathSync } from "node:fs";
 import { defineTool, type ExtensionAPI, loadSkillsFromDir, type NormalizedBuildSystemPromptOptions } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import type { HostCall } from "./host.ts";
+import type { HostCall, JsonWrap } from "./host.ts";
 import { createNoteProjectTool } from "./project-notes.ts";
-
-type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
 
 const safeReal = (p: string) => {
   try {

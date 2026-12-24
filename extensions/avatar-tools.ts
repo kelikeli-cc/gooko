@@ -3,9 +3,7 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { THIS_MACHINE } from "../src/shared/machine.ts";
-import type { HostCall } from "./host.ts";
-
-type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
+import type { HostCall, JsonWrap } from "./host.ts";
 
 /** `isMain`: the person's own Gooko, which may also change its person's assistants' avatars. */
 export function createAvatarTools(host: HostCall, json: JsonWrap, isMain: boolean) {

@@ -1,4 +1,4 @@
-// Everything a conversation's Pi may ask the server for through the bridge (`gooko:<method>`): who may ask, which
+// Everything a conversation's Pi may ask the server for through the bridge (`host`, extensions/host.ts): who may ask, which
 // part of the server answers, and the tool that asks. The server refuses by this table (src/gooko/dialog.ts), the
 // bridge registers tools that agree with it (test/bridge-methods.test.ts), and a subagent gets what its type allows
 // (extensions/subagent/tools.ts). A new bridge tool is one line here plus its handler.

@@ -1,7 +1,7 @@
-// Command input preparation, one-way Pi prompt rendering, and SQLite-backed queue recovery.
+// Command input preparation, and one-way prompt rendering.
 // Plain-text owner chat carries zero markers; inputs with files or a quote and non-chat inputs use `<!--gooko:cmd <key>-->`.
 
-import type { Disposition } from "./agent/channel.ts";
+import type { Accepted } from "./agent/process.ts";
 import type { CommandActor } from "./conversation-fit.ts";
 import { formatFilesForPiPrompt } from "./files/user-entry.ts";
 import {
@@ -144,7 +144,7 @@ export function prepareCommandInput(
 }
 
 /** Maps Pi's raw `disposition` + command type into the wire ack disposition (`started` | `queued` | `steered`). */
-export function ackDispositionOf(disposition: Disposition | undefined, commandType: Command["type"]): "started" | "queued" | "steered" | undefined {
+export function ackDispositionOf(disposition: Accepted | undefined, commandType: Command["type"]): "started" | "queued" | "steered" | undefined {
   if (disposition === "started") return "started";
   if (disposition === "queued") return commandType === "steer" ? "steered" : "queued";
   return undefined;

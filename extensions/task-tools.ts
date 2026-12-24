@@ -3,9 +3,7 @@
 // person set it aside.
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import type { HostCall } from "./host.ts";
-
-type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
+import type { HostCall, JsonWrap } from "./host.ts";
 
 const STATES =
   "`attention` and `reason` are worked out by the server and cannot be set; the first that holds wins. blocked: question (a question waits on your person), failed (its last turn or its setup failed). parked: your person set it aside until `park_until` (`park_note`: why). yours: todo (something for them to look at or do; a session's `wrap_up` todo becomes one when its turn ends), ready (finished, for them to mark done), woke (their park's time came). Both blocked and yours are shown to them as waiting on them. running (`activity` says what keeps it busy). news: reply (a reply they have not read). quiet: idle (`activity` checks: its pull request's checks still run; `waiting_on`: who or what the work waits on). done (`done_by` server: finished by itself, its pull request merged or nothing moving on it for a week). `marked_by` says who wrote a waiting, ready or needs-you mark: an assistant, the task's session (your person talks to a session directly too; it says when their own message started that turn, and the session's digest shows what they said), or the server (what a follow-up found, a week without news).";

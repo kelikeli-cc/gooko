@@ -4,9 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { defineTool, type ExtensionAPI, type ExtensionContext, type ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { MAX_WAIT_SECONDS, type WaitOutcome } from "../src/jobs/wait.ts";
-import type { HostCall } from "./host.ts";
-
-type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
+import type { HostCall, JsonWrap } from "./host.ts";
 
 const JOB_LOG = /(?:^|\/)jobs\/[^/]+\/job_[0-9a-f]+\.log$/;
 const LOOK_MS = 200;

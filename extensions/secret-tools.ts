@@ -1,9 +1,7 @@
 // Pi bridge tools for out-of-band secret requests and controlled single-command env injection.
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import type { HostCall } from "./host.ts";
-
-type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
+import type { HostCall, JsonWrap } from "./host.ts";
 
 export function createSecretTools(host: HostCall, json: JsonWrap) {
   return [

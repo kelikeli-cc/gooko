@@ -46,7 +46,7 @@ export interface HostHooks {
   closing?(id: string): Promise<unknown> | undefined;
   /** A message the conversation's person typed themselves on one of their devices was admitted. */
   ownMessage?(row: ConversationRow, message: string): void;
-  /** A request from the bridge extension (`gooko:<method>`); the answer goes back as JSON. */
+  /** What one of Gooko's extensions asks the server (`host`, extensions/host.ts). */
   dialog?(row: ConversationRow, method: string, payload: unknown): Promise<unknown>;
   /**
    * A run of the conversation settled and everything it stored was projected. `fromSeq`: the projection's last seq when

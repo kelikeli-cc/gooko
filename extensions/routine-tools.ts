@@ -1,9 +1,7 @@
 // Pi bridge tools for routines: managing them from Gooko's conversations, reading their runs, and a run's notify_owner.
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import type { HostCall } from "./host.ts";
-
-type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
+import type { HostCall, JsonWrap } from "./host.ts";
 
 /** When an agent may make a notification time-sensitive on its own judgment. */
 export const TIME_SENSITIVE_RULE =

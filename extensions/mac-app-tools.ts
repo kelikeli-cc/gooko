@@ -1,9 +1,7 @@
 // Pi bridge tools for the Reminders, Calendar and Shortcuts apps of the Mac Gooko runs on (src/mac-apps/dialog.ts answers).
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import type { HostCall } from "./host.ts";
-
-type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
+import type { HostCall, JsonWrap } from "./host.ts";
 
 const DATES = "Dates: `YYYY-MM-DD` for a day, `YYYY-MM-DDTHH:mm` for a time on your person's clock.";
 const ASKS = "The app asks your person on a card before it happens, so do not ask them first; `done: false` means it did not happen.";

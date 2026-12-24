@@ -27,8 +27,8 @@ export interface Arm {
   /** Text added after Gooko's appended system prompt. */
   readonly appendSystemPrompt?: string;
   /**
-   * Canned answers to the bridge's requests to the server (`gooko:<method>` dialogs), by method. A method not named
-   * here is cancelled, as the spikes do: the bridge then goes on as if the server had not answered.
+   * Canned answers to the bridge's requests to the server, by method. A method not named here gets none: the bridge then
+   * goes on as if the server had not answered.
    */
   readonly host?: Readonly<Record<string, unknown>>;
 }

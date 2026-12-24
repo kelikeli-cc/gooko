@@ -2,9 +2,7 @@
 // another person on this server (D15, only when there is one).
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import type { HostCall } from "./host.ts";
-
-type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
+import type { HostCall, JsonWrap } from "./host.ts";
 
 /** Another person on this server and the name of their Gooko. */
 interface Member {

@@ -3,9 +3,7 @@
 // relaunch with it after their turn (no new conversation needed).
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import type { HostCall } from "./host.ts";
-
-type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
+import type { HostCall, JsonWrap } from "./host.ts";
 
 // What `{ secret, prefix }` means is said once, in save_mcp_server's description: this schema is repeated for every
 // header, env value and client secret.

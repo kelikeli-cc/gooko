@@ -6,8 +6,7 @@
 import { defineTool, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { WRAP_UP_MAX_COLUMNS, WRAP_UP_TOOL, wrapUpCheck } from "../src/shared/wrap-up.ts";
-
-type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
+import type { JsonWrap } from "./host.ts";
 
 type Entry = { readonly type?: string; readonly parentId?: string | null; readonly message?: { readonly role?: string; readonly content?: unknown } };
 

@@ -23,3 +23,6 @@ export const host: HostCall = async <T>(method: string, payload: unknown, signal
   (await channel?.ask(method, payload ?? null, signal)) as T | undefined;
 
 export const logToHost = (line: string): void => channel?.log(line);
+
+/** An answer of the server as a tool's result (`json` in gooko-bridge.ts). */
+export type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
