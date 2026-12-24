@@ -48,18 +48,9 @@ function withoutImages(message: Message): Message {
   return { ...message, content: replaced.filter((part, index) => part !== NO_IMAGES || replaced[index - 1] !== NO_IMAGES) } as Message;
 }
 
-function withoutTools(message: Message, hidden: ReadonlySet<string>): Message {
-  if (message.role !== "system" || (!message.toolsAdded && !message.toolsRemoved)) return message;
-  const { toolsAdded = [], toolsRemoved = [], ...rest } = message;
-  const added = toolsAdded.filter((tool) => !hidden.has(tool.name));
-  const removed = toolsRemoved.filter((tool) => !hidden.has(tool.name));
-  return { ...rest, ...(added.length > 0 ? { toolsAdded: added } : {}), ...(removed.length > 0 ? { toolsRemoved: removed } : {}) };
-}
-
-/** The conversation as it is sent: pictures only where the settings allow them, tools a script reaches left unsaid. */
-export function sentMessages(messages: readonly Message[], settings: SettingsManager, hidden: ReadonlySet<string>): Message[] {
-  const shown = hidden.size > 0 ? messages.map((message) => withoutTools(message, hidden)) : [...messages];
-  return settings.getBlockImages() ? shown.map(withoutImages) : shown;
+/** The conversation as it is sent: pictures only where the settings allow them. */
+export function sentMessages(messages: readonly Message[], settings: SettingsManager): Message[] {
+  return settings.getBlockImages() ? messages.map(withoutImages) : [...messages];
 }
 
 /** `messages` with a system prompt that an extension wrote whole for this run, in place of all they say of it. */

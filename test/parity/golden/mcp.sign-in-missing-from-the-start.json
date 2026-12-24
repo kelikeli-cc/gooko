@@ -41,7 +41,7 @@
           "callId": "<id 3>",
           "toolName": "mcp__labauth__echo",
           "isError": true,
-          "output": "Tool mcp__labauth__echo not found"
+          "output": "Tool mcp__labauth__echo is not available"
         },
         {
           "id": "<id 5>",
@@ -157,7 +157,7 @@
               "effort": "low"
             }
           },
-          "system": "f8dc57869b59",
+          "system": "4eb90a6c749f",
           "tools": [
             "read",
             "bash",
@@ -241,7 +241,7 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 3>",
-                  "content": "Tool mcp__labauth__echo not found",
+                  "content": "Tool mcp__labauth__echo is not available",
                   "is_error": true
                 }
               ]
@@ -418,7 +418,7 @@
           "callId": "<id 22>",
           "toolName": "mcp__labauth__echo",
           "isError": true,
-          "output": "Tool mcp__labauth__echo not found"
+          "output": "Tool mcp__labauth__echo is not available"
         },
         {
           "id": "<id 24>",
@@ -532,7 +532,7 @@
               "effort": "low"
             }
           },
-          "system": "471834278362",
+          "system": "9b61405c15d3",
           "tools": [
             "read",
             "bash",
@@ -718,7 +718,7 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 22>",
-                  "content": "Tool mcp__labauth__echo not found",
+                  "content": "Tool mcp__labauth__echo is not available",
                   "is_error": true
                 }
               ]
@@ -768,7 +768,7 @@
                     "type": "tool_definition",
                     "definition": {
                       "name": "mcp__labauth__echo",
-                      "description": "LAB-ODD echo: Says the query back.\n\nCodemode: `tools.mcp__labauth__echo(args)` resolves to `{ content, structuredContent?, isError? }`.",
+                      "description": "LAB-ODD echo: Says the query back.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",
@@ -788,7 +788,7 @@
                     "type": "tool_definition",
                     "definition": {
                       "name": "mcp__labauth__fails",
-                      "description": "LAB-ODD fails: Answers with an error.\n\nCodemode: `tools.mcp__labauth__fails(args)` resolves to `{ content, structuredContent?, isError? }`.",
+                      "description": "LAB-ODD fails: Answers with an error.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",
@@ -808,7 +808,7 @@
                     "type": "tool_definition",
                     "definition": {
                       "name": "mcp__labauth__refuses",
-                      "description": "LAB-ODD refuses: Is refused by the protocol.\n\nCodemode: `tools.mcp__labauth__refuses(args)` resolves to `{ content, structuredContent?, isError? }`.",
+                      "description": "LAB-ODD refuses: Is refused by the protocol.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",
@@ -828,7 +828,7 @@
                     "type": "tool_definition",
                     "definition": {
                       "name": "mcp__labauth__image",
-                      "description": "LAB-ODD image: Sends one pixel.\n\nCodemode: `tools.mcp__labauth__image(args)` resolves to `{ content, structuredContent?, isError? }`.",
+                      "description": "LAB-ODD image: Sends one pixel.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",
@@ -848,7 +848,7 @@
                     "type": "tool_definition",
                     "definition": {
                       "name": "mcp__labauth__structured",
-                      "description": "LAB-ODD structured: Sends structured content.\n\nCodemode: `tools.mcp__labauth__structured(args)` resolves to `{ content, structuredContent?, isError? }`.",
+                      "description": "LAB-ODD structured: Sends structured content.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",
@@ -868,7 +868,7 @@
                     "type": "tool_definition",
                     "definition": {
                       "name": "mcp__labauth__proxy_env",
-                      "description": "LAB-ODD proxy_env: Shows which proxy variables the server has.\n\nCodemode: `tools.mcp__labauth__proxy_env(args)` resolves to `{ content, structuredContent?, isError? }`.",
+                      "description": "LAB-ODD proxy_env: Shows which proxy variables the server has.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",
@@ -888,7 +888,7 @@
                     "type": "tool_definition",
                     "definition": {
                       "name": "mcp__labauth__crash",
-                      "description": "LAB-ODD crash: Ends the server before it answers.\n\nCodemode: `tools.mcp__labauth__crash(args)` resolves to `{ content, structuredContent?, isError? }`.",
+                      "description": "LAB-ODD crash: Ends the server before it answers.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",

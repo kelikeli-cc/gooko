@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { type AssistantMessage, createAssistantMessageEventStream, type Message, type Model } from "@earendil-works/pi-ai";
 import { createAgentSessionServices, type ExtensionAPI, type SettingsManager as Settings, SettingsManager } from "@earendil-works/pi-coding-agent";
 import type { AgentEvent, Disposition } from "../../src/agent/channel.ts";
+import { durableTools } from "../../src/agent/durable-tools.ts";
 import { type PromptOptionsIn, Session } from "../../src/agent/session.ts";
 import { scratch } from "../temp.ts";
 
@@ -67,6 +68,7 @@ export async function agentLab(options: {
       noContextFiles: true,
       disabledBuiltinExtensions: ["mcp"],
       extensionFactories: [
+        durableTools,
         (pi) => {
           pi.registerProvider("acme", {
             baseUrl: "http://127.0.0.1:9",
@@ -131,6 +133,7 @@ export async function agentLab(options: {
     id: crypto.randomUUID(),
     services,
     tools: {},
+    goesOn: options.after !== undefined,
     emit: (event) => events.push(event),
     onProblem: (error) => console.error(error),
     skillsByHand: (loaded) => loaded,
@@ -142,6 +145,7 @@ export async function agentLab(options: {
 
   return {
     file,
+    cwd,
     session,
     services,
     events,

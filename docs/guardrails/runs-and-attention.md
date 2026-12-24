@@ -118,8 +118,11 @@ and teardown code in `src/gooko.ts`.
   else happens, by archiving, and when the turn is given up (`MAX_RESUMES`, counted before each try). A drain leaves it:
   the next server, or the end of the hold, goes on with it. So an agent that is ending never says `agent_settled`
   (`Session.close`). A turn of which nothing was stored is lost, not resumed: the agent would take up the one before it.
-  No call is run again (`endLeftover` in `src/agent/cut-off.ts`). A command can outlive an agent that was killed: it is
-  left alone, and the model is told that it may still run (`goOnNote`).
+  No call is run again (`endLeftover` in `src/agent/cut-off.ts`): a turn cut off inside a script is left as it is when
+  its agent opens with `goesOn`, and `go_on` has Durable go on with that script after the calls it had finished
+  (`leftWithScript`). So such an agent stores nothing between the script's call and its result (`Session.#left`).
+  A command can outlive an agent that was killed: it is left alone, and the model is told that it may still run
+  (`goOnNote`, `ToolCalls.explain`).
   A turn cut off while its card waits is over, not lost: its question is parked and the turn rests.
 - **I18 What waits is stored where it will go.** A person's waiting messages are in the conversation's own store
   (`WaitingDoc` in `src/agent/message-queue.ts`), with what the server shows of each (`shown`, opaque to the agent).

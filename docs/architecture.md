@@ -94,16 +94,18 @@ of asking a model.
   until the owner chose to go directly.
 - **Drain**: a restart waits for running turns to settle (closing the agent's stdin would abort them), bounded in time.
 - **Crashes**: a turn whose agent or server died goes on by itself with a new agent (`src/conversation-resume.ts`).
-  Nothing is run again: the model is told that it was cut off and looks first. After three new agents in one turn it is
-  given up, and its person told. A turn that was stopped or that is a routine's run does not go on; one that asked its
-  person something goes on with the answer. Messages still waiting are in the conversation's store: they are sent by the
-  turn that goes on, and come back as unsent when none does. An agent whose server died stops its work, stores what
-  it had and ends; it holds a lock beside its store (`src/agent/lock.ts`), so the next server's agent for the same
-  conversation waits for it instead of writing beside it.
-- **The agent** (`src/agent/`): `session.ts` drives a conversation. `pi-durable` stores it and makes the requests;
-  retries, compaction, when a waiting message is sent and which tools are declared stay Gooko's, after the rules of Pi's
-  own `AgentSession`, which the extensions were written against. A conversation from before this (a Pi JSONL file) is
-  copied into a store the first time it goes on, and the file is kept (`src/agent/import.ts`).
+  Nothing is run again: the model is told that it was cut off and looks first. Only a script (`codemode`) goes on where
+  it was: the calls it had finished keep their results, and one that was running fails in it as cut off. After three new
+  agents in one turn it is given up, and its person told. A turn that was stopped or that is a routine's run does not go
+  on; one that asked its person something goes on with the answer. Messages still waiting are in the conversation's
+  store: they are sent by the turn that goes on, and come back as unsent when none does. An agent whose server died
+  stops its work, stores what it had and ends; it holds a lock beside its store (`src/agent/lock.ts`), so the next
+  server's agent for the same conversation waits for it instead of writing beside it.
+- **The agent** (`src/agent/`): `session.ts` drives a conversation. `pi-durable` stores it, makes the requests, asks
+  again after a failed one and runs the tools, also the calls that tools and scripts make; compaction, when a waiting
+  message is sent and which tools are declared stay Gooko's, after the rules of Pi's own `AgentSession`, which the
+  extensions were written against. A conversation from before this (a Pi JSONL file) is copied into a store the first
+  time it goes on, and the file is kept (`src/agent/import.ts`).
 - **Prompt layers**: Pi's default system prompt is kept; Gooko appends its base layer (`src/prompt.ts`), the person's
   `USER.md`, the assistant's `SOUL.md`/`AGENTS.md`, and per-conversation context. The date is not in the system
   prompt; it rides on the first message of the day.

@@ -127,7 +127,7 @@
               "effort": "low"
             }
           },
-          "system": "412369651e5d",
+          "system": "39c734daf7e3",
           "tools": [
             "read",
             "bash",
@@ -271,7 +271,7 @@
                     "type": "tool_definition",
                     "definition": {
                       "name": "mcp__labdeferred__echo",
-                      "description": "LAB-ODD echo: Says the query back.\n\nCodemode: `tools.mcp__labdeferred__echo(args)` resolves to `{ content, structuredContent?, isError? }`.",
+                      "description": "LAB-ODD echo: Says the query back.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",

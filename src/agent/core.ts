@@ -2,7 +2,7 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { AssistantMessage, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { AgentSessionServices, ExtensionRunner, Skill } from "@earendil-works/pi-coding-agent";
-import type { Conversation, EntryDraft, HarnessSettings, Tx } from "@earendil-works/pi-durable";
+import { AgentDoc, type Conversation, type EntryDraft, type HarnessSettings, type Tx } from "@earendil-works/pi-durable";
 import type { AgentEvent } from "./channel.ts";
 import { type AgentMessage, entryDraft, type NewEntry, type Transcript } from "./transcript.ts";
 
@@ -101,6 +101,13 @@ export class Core {
     const model = { provider: this.model.provider, modelId: this.model.id };
     const { thinkingLevel } = this;
     this.#writing = this.#writing.then(() => this.root.configure({ model, thinkingLevel }, ctx)).catch(this.onProblem);
+  }
+
+  /** The tools a search loaded are these from now on. */
+  keepLoaded(names: readonly string[]): void {
+    this.commit(async (tx) => {
+      (await tx.doc(AgentDoc, this.root.id)).modelTools = { add: [...names] };
+    }).catch(this.onProblem);
   }
 
   lastMessage<R extends AgentMessage["role"]>(role: R) {

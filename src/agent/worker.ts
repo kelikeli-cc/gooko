@@ -2,20 +2,14 @@
 // stdout; what the two say is in channel.ts.
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import {
-  type AgentSessionServices,
-  createAgentSessionServices,
-  createCodemodeExtension,
-  createMcpExtension,
-  createToolSearchExtension,
-  SettingsManager,
-} from "@earendil-works/pi-coding-agent";
+import { type AgentSessionServices, createAgentSessionServices, createMcpExtension, SettingsManager } from "@earendil-works/pi-coding-agent";
 import gooko from "../../extensions/gooko-bridge.ts";
 import { connectHost } from "../../extensions/host.ts";
 import { skillDirs, skillsByHand } from "../../extensions/skill-precedence.ts";
 import { jsonLines } from "../jsonl.ts";
 import type { AgentCommand, AgentOptions, AnswerOf, CommandOf, CommandType, FromAgent, ToAgent } from "./channel.ts";
 import { messageOf } from "./core.ts";
+import { durableTools } from "./durable-tools.ts";
 import { dropStore, storeOf } from "./import.ts";
 import { holdAlone } from "./lock.ts";
 import { Session } from "./session.ts";
@@ -83,8 +77,7 @@ async function services(options: AgentOptions, cwd: string): Promise<AgentSessio
       ...(options.appendSystemPrompt ? { appendSystemPrompt: [options.appendSystemPrompt] } : {}),
       extensionFactories: [
         { name: "gooko", factory: gooko },
-        { name: "codemode", factory: createCodemodeExtension(), ...builtin },
-        { name: "tool-search", factory: createToolSearchExtension(), ...builtin },
+        { name: "durable-tools", factory: durableTools, ...builtin },
         { name: "mcp", factory: createMcpExtension(), ...builtin },
       ],
       // Gooko's own has its say first: the system prompt ends with what the others add.
@@ -122,6 +115,7 @@ async function main(): Promise<void> {
     id,
     services: parts,
     tools: options,
+    goesOn: options.goesOn,
     emit: send,
     onProblem: (error) => console.error(error),
     skillsByHand: (loaded) => skillsByHand(loaded, skillDirs(cwd)),

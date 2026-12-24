@@ -9,6 +9,7 @@ import { personalMcp, writeEffectiveMcp } from "../../src/mcp/layers.ts";
 import type { McpExposure } from "../../src/protocol.ts";
 import { LabMcpHttp } from "../fixtures/lab-mcp-http.ts";
 import { addedTools, toolNames, type WireRequest } from "../fixtures/mock-anthropic.ts";
+import { runs, started, waitingCall } from "./control.ts";
 import { type Stage, scenario } from "./parity.ts";
 
 const LAB_ODD = fileURLToPath(new URL("../fixtures/lab-mcp-odd.ts", import.meta.url));
@@ -105,6 +106,26 @@ scenario("mcp/codemode", {}, async (lab) => {
     { text: "Ran." },
   ]);
   await say(lab, lab.main, "write scripts");
+  await say(lab, lab.main, "the turn after");
+});
+
+scenario("mcp/killed-in-a-script", {}, async (lab) => {
+  servers(lab, oddServer("labscript", "codemode"));
+  const held = waitingCall("held").input.command;
+  const steps = [
+    'const first = await tools.mcp__labscript__echo({ query: "before" });',
+    `const held = await tools.bash({ command: ${JSON.stringify(held)} }).catch((error) => error.message);`,
+    'const last = await tools.mcp__labscript__echo({ query: "after" });',
+    "return [first.content[0].text, held, last.content[0].text]",
+  ];
+  lab.plan(lab.main, [{ calls: [script(steps.join("\n"))] }, { text: "All three." }]);
+  await lab.settles(lab.main, async () => {
+    await lab.send(lab.main, { type: "prompt", message: "a long script" });
+    await started(lab, lab.main, "held");
+    lab.host.kill(lab.main);
+  });
+  assert.equal(runs(lab, lab.main, "held"), 1);
+  assert.equal(lab.requests(lab.main).length, 2, "the model hears of it when the script is over");
   await say(lab, lab.main, "the turn after");
 });
 

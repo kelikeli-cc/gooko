@@ -1,0 +1,302 @@
+{
+  "notes": {},
+  "conversations": {
+    "main 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "a long script"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "codemode",
+              "args": {
+                "code": "const first = await tools.mcp__labscript__echo({ query: \"before\" });\nconst held = await tools.bash({ command: \"echo x >> held.ran; echo $$ > held.pid; until [ -f held.go ]; do sleep 0.05; done; echo held finished\" }).catch((error) => error.message);\nconst last = await tools.mcp__labscript__echo({ query: \"after\" });\nreturn [first.content[0].text, held, last.content[0].text]"
+              },
+              "step": {
+                "verb": "script",
+                "target": "Labscript · echo、bash",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "codemode",
+          "isError": false,
+          "output": "Script completed\nWall time <duration>\nOutput:\n\n[\"echo labscript: before\",\"Cut off: the process ended while this ran. It is not known how far it came. Something it started may still run.\",\"echo labscript: after\"]",
+          "nestedCalls": {
+            "complete": true,
+            "calls": [
+              {
+                "id": "<id 5>",
+                "name": "mcp__labscript__echo",
+                "summary": "{\"query\":\"before\"}",
+                "status": "ok"
+              },
+              {
+                "id": "<id 6>",
+                "name": "bash",
+                "summary": "{\"command\":\"echo x >> held.ran; echo $$ > held.pid; until [ -f held.go ]; do sleep 0.05; done; echo held finished\"}",
+                "status": "error",
+                "error": "Cut off: the process ended while this ran. It is not known how far it came. Something it started may still run."
+              },
+              {
+                "id": "<id 7>",
+                "name": "mcp__labscript__echo",
+                "summary": "{\"query\":\"after\"}",
+                "status": "ok"
+              }
+            ]
+          }
+        },
+        {
+          "id": "<id 8>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "All three."
+            }
+          ]
+        },
+        {
+          "id": "<id 9>",
+          "kind": "user",
+          "text": "the turn after"
+        },
+        {
+          "id": "<id 10>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: the turn after"
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"codemode\",\"args\":{\"code\":\"const first = await tools.mcp__labscript__echo({ query: \\\"before\\\" });\\nconst held = await tools.bash({ command: \\\"echo x >> held.ran; echo $$ > held.pid; until [ -f held.go ]; do sleep 0.05; done; echo held finished\\\" }).catch((error) => error.message);\\nconst last = await tools.mcp__labscript__echo({ query: \\\"after\\\" });\\nreturn [first.content[0].text, held, last.content[0].text]\"},\"step\":{\"verb\":\"script\",\"target\":\"Labscript · echo、bash\",\"activity\":\"generic\"}}",
+          "state {\"running\":false,\"streaming\":true}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"codemode\",\"args\":{\"code\":\"const first = await tools.mcp__labscript__echo({ query: \\\"before\\\" });\\nconst held = await tools.bash({ command: \\\"echo x >> held.ran; echo $$ > held.pid; until [ -f held.go ]; do sleep 0.05; done; echo held finished\\\" }).catch((error) => error.message);\\nconst last = await tools.mcp__labscript__echo({ query: \\\"after\\\" });\\nreturn [first.content[0].text, held, last.content[0].text]\"},\"step\":{\"verb\":\"script\",\"target\":\"Labscript · echo、bash\",\"activity\":\"generic\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: All three.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: the turn after",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 11>\",\"text\":\"a long script\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 12>\",\"text\":\"the turn after\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      },
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "a73e5c8bc11e",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_update",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "subagent",
+            "create_session",
+            "list_sessions",
+            "get_session_digest",
+            "send_to_session",
+            "stop_session",
+            "get_project",
+            "note_project",
+            "mark_time_sensitive",
+            "save_project",
+            "save_skill",
+            "delete_skill",
+            "get_assistant_digest",
+            "send_to_assistant",
+            "list_schedules",
+            "save_schedule",
+            "delete_schedule",
+            "run_schedule",
+            "routine_runs",
+            "routine_run",
+            "list_tasks",
+            "update_task",
+            "close_task",
+            "suggest_task",
+            "dismiss_suggestion",
+            "list_mcp_servers",
+            "save_mcp_server",
+            "set_assistant_avatar",
+            "save_user_context",
+            "save_assistant",
+            "set_identity",
+            "recall_history",
+            "read_history",
+            "codemode",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "1h"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "a long script"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 3>",
+                  "name": "codemode",
+                  "input": {
+                    "code": "const first = await tools.mcp__labscript__echo({ query: \"before\" });\nconst held = await tools.bash({ command: \"echo x >> held.ran; echo $$ > held.pid; until [ -f held.go ]; do sleep 0.05; done; echo held finished\" }).catch((error) => error.message);\nconst last = await tools.mcp__labscript__echo({ query: \"after\" });\nreturn [first.content[0].text, held, last.content[0].text]"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 3>",
+                  "content": "Script completed\nWall time <duration>\nOutput:\n\n[\"echo labscript: before\",\"Cut off: the process ended while this ran. It is not known how far it came. Something it started may still run.\",\"echo labscript: after\"]",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "All three."
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "the turn after"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "content": [
+                "Updated system prompt section \"codemode\":\n\n<codemode>\nIn scripts, the tools you are offered resolve to text, except: `tools.read()` to `string | { data: string; mimeType: string; note: string; type: \"image\"; }`; `tools.bash()` to `{ output, truncated, full_output_path?, full_output_error?, exit_code, wall_time_seconds }`.\nNamespaces of tools scripts can call; a namespace is not a tool, api(\"<namespace>\") shows its tools:\n- mcp__labscript: LAB-MCP-DESC labscript\nTools of MCP servers resolve to `{ content, structuredContent?, isError? }`; `api(\"<tool>\")` shows the whole type.\n</codemode>"
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -111,7 +111,7 @@
           "callId": "<id 11>",
           "toolName": "mcp__labdeferred__echo",
           "isError": true,
-          "output": "Tool mcp__labdeferred__echo not found"
+          "output": "Tool mcp__labdeferred__echo is not available"
         },
         {
           "id": "<id 13>",
@@ -183,8 +183,8 @@
           "kind": "tool_result",
           "callId": "<id 19>",
           "toolName": "mcp__labdeferred__echo",
-          "isError": true,
-          "output": "Tool mcp__labdeferred__echo not found"
+          "isError": false,
+          "output": "echo labdeferred: later"
         },
         {
           "id": "<id 21>",
@@ -229,7 +229,7 @@
           "callId": "<id 24>",
           "toolName": "tool_search",
           "isError": false,
-          "output": "Loaded 1 tool. They are available from your next call:\n- mcp__labdeferred__echo: LAB-ODD echo: Says the query back."
+          "output": "Loaded 1 tool. They are available from your next call:\n- mcp__labdeferred__fails: LAB-ODD fails: Answers with an error."
         },
         {
           "id": "<id 26>",
@@ -616,7 +616,7 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 11>",
-                  "content": "Tool mcp__labdeferred__echo not found",
+                  "content": "Tool mcp__labdeferred__echo is not available",
                   "is_error": true
                 }
               ]
@@ -660,6 +660,31 @@
                   "tool_use_id": "<id 14>",
                   "content": "(no output)",
                   "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "content": [
+                {
+                  "type": "tool_addition",
+                  "tool": {
+                    "type": "tool_definition",
+                    "definition": {
+                      "name": "mcp__labdeferred__echo",
+                      "description": "LAB-ODD echo: Says the query back.",
+                      "eager_input_streaming": true,
+                      "input_schema": {
+                        "type": "object",
+                        "properties": {
+                          "query": {
+                            "type": "string"
+                          }
+                        },
+                        "required": []
+                      }
+                    }
+                  }
                 }
               ]
             },
@@ -736,8 +761,8 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 19>",
-                  "content": "Tool mcp__labdeferred__echo not found",
-                  "is_error": true
+                  "content": "echo labdeferred: later",
+                  "is_error": false
                 }
               ]
             },
@@ -815,7 +840,7 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 24>",
-                  "content": "Loaded 1 tool. They are available from your next call:\n- mcp__labdeferred__echo: LAB-ODD echo: Says the query back.",
+                  "content": "Loaded 1 tool. They are available from your next call:\n- mcp__labdeferred__fails: LAB-ODD fails: Answers with an error.",
                   "is_error": false
                 }
               ]
@@ -828,8 +853,8 @@
                   "tool": {
                     "type": "tool_definition",
                     "definition": {
-                      "name": "mcp__labdeferred__echo",
-                      "description": "LAB-ODD echo: Says the query back.",
+                      "name": "mcp__labdeferred__fails",
+                      "description": "LAB-ODD fails: Answers with an error.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",

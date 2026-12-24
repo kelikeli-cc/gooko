@@ -1,6 +1,7 @@
 // A conversation's file, opened: what it has is read once, and each entry stored from then on is told in order.
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
-import { type CommitChange, type Conversation, Harness, type HarnessOptions } from "@earendil-works/pi-durable";
+import { AgentDoc, type CommitChange, type Conversation, Harness, type HarnessOptions } from "@earendil-works/pi-durable";
+import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { ctx } from "./core.ts";
 import { sessionDraft, Transcript } from "./transcript.ts";
@@ -16,11 +17,13 @@ export interface OpenedStore {
   readonly harness: Harness;
   readonly root: Conversation;
   readonly transcript: Transcript;
+  /** The tools a search loaded; undefined in a conversation from before Durable kept them. */
+  readonly loaded: readonly string[] | undefined;
 }
 
 export async function openStore({ file, cwd, id, ...options }: StoreOptions): Promise<OpenedStore> {
   const transcript = new Transcript(file);
-  const harness = await Harness.open(await openNodeSqliteStorage(file), options, ctx);
+  const harness = await Harness.open(await openNodeSqliteStorage(file), { ...options, env: () => new NodeExecutionEnv({ cwd }) }, ctx);
   const root = await harness.root(ctx);
   if ((await root.entries({ order: "ascending" }, 1, undefined, ctx)).items.length === 0) {
     const header = { version: 3, id, timestamp: new Date().toISOString(), cwd };
@@ -32,7 +35,8 @@ export async function openStore({ file, cwd, id, ...options }: StoreOptions): Pr
     for (const record of page.items) transcript.add(record);
     cursor = page.next;
   } while (cursor !== undefined);
-  return { harness, root, transcript };
+  const tools = (await harness.snapshot(AgentDoc, root.id, ctx))?.modelTools;
+  return { harness, root, transcript, loaded: tools && "add" in tools ? tools.add : undefined };
 }
 
 export interface StoreObserver {
