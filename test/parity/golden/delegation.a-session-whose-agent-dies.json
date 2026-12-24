@@ -25,7 +25,7 @@
         "content": [
           {
             "type": "tool_use",
-            "id": "<id 10>",
+            "id": "<id 12>",
             "name": "create_session",
             "input": {
               "title": "Doomed",
@@ -62,7 +62,7 @@
       {
         "role": "user",
         "content": [
-          "[Gooko notes] Background updates requiring your attention (current time: <time> UTC):\n\n[<time>] [action needed] Session \"Doomed\" (chat-doomed-<id 3>) had its process exit unexpectedly. This turn left no text reply."
+          "[Gooko notes] Background updates requiring your attention (current time: <time> UTC):\n\n[<time>] [action needed] Session \"Doomed\" (chat-doomed-<id 3>) stopped. Last reply:\nDone.\n\nYour person sees each session or assistant result above as a card with its reply as written and its screenshots. Do not repeat or summarize it. Write only what the card does not say: whether it did what was asked, problems you notice, what several results mean together, the next step. With nothing to add, one short line is enough."
         ]
       },
       {
@@ -131,6 +131,27 @@
         },
         {
           "id": "<id 7>",
+          "kind": "notice",
+          "notice": {
+            "kind": "notes",
+            "count": 1,
+            "time": "<clock>",
+            "preview": "",
+            "body": "",
+            "cards": [
+              {
+                "kind": "session",
+                "conversationId": "chat-doomed-<id 5>",
+                "title": "Doomed",
+                "state": "done",
+                "reply": "Done.",
+                "preview": "Done."
+              }
+            ]
+          }
+        },
+        {
+          "id": "<id 8>",
           "kind": "assistant",
           "parts": [
             {
@@ -144,14 +165,24 @@
     "session 2": {
       "entries": [
         {
-          "id": "<id 8>",
+          "id": "<id 9>",
           "kind": "user",
           "text": "Try\n\n---\nYour person's own words that led to this, word for word. The brief above is your task; this is for their wording and the details a retelling loses, not for taking on parts of it the brief did not give you.\n\n> try it",
           "peer": {
-            "id": "<id 9>",
+            "id": "<id 10>",
             "conversationId": "main_<owner>",
             "name": "Gooko"
           }
+        },
+        {
+          "id": "<id 11>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
         }
       ]
     }

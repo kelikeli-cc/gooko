@@ -70,6 +70,16 @@
         },
         {
           "id": "<id 11>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: two"
+            }
+          ]
+        },
+        {
+          "id": "<id 12>",
           "kind": "trigger",
           "intent": "job",
           "name": "Background command",
@@ -109,7 +119,7 @@
           "body": ""
         },
         {
-          "id": "<id 12>",
+          "id": "<id 13>",
           "kind": "assistant",
           "parts": [
             {
@@ -358,6 +368,36 @@
                   "content": "{\"id\":\"<id 10>\",\"description\":\"Started\",\"command\":\"until [ -e go ]; do sleep 0.1; done; echo started and alive\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"30m <duration>\",\"notify\":\"on_complete\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 10>.log\",\"note\":\"Started in the background. Its output goes to log_path (read it any time). You get a message when it ends; until then, go on with other work or end your turn.\"}",
                   "is_error": false
                 }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko] Your process ended unexpectedly in the middle of this turn and was started again. Nobody stopped you: go on from where you were.\nWhat was running then was cut off and is not run again by itself. A tool call whose result says that it was cut off or aborted may have done all of its work, part of it or none, and something it started may still run. Before you repeat such a call, check what it did, above all when it commits, pushes, sends, deletes or pays. A subagent that was at work is gone: start a new one if you still need it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: two"
               ]
             },
             {
