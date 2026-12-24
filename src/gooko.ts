@@ -55,7 +55,7 @@ import {
 } from "./gooko/helpers.ts";
 import { identityAvatar } from "./gooko/identity.ts";
 import { buildLaunch } from "./gooko/launch.ts";
-import { ensurePersonGooko } from "./gooko/person.ts";
+import { ensureEveryonesGooko } from "./gooko/person.ts";
 import { handleGookoRequest } from "./gooko/requests.ts";
 import { settleAfterRestart } from "./gooko/restart.ts";
 import { settingsSnapshot } from "./gooko/settings-requests.ts";
@@ -328,9 +328,8 @@ export class Gooko {
     loadPrSummaries(store, this.#prCache);
     this.#maxRunningSessions = options.maxRunningSessions ?? 3;
     // Everyone's own Gooko (src/gooko/person.ts), on the model the settings give it.
-    const people = store.accounts.listUsers().filter((u) => u.status !== "disabled");
-    for (const user of people) ensurePersonGooko(home, store, host, user.id);
-    const mains = people.map((u) => mainOf(u.id));
+    const people = ensureEveryonesGooko(home, store, host);
+    const mains = people.map(mainOf);
     // Who else uses this Gooko is part of every launch (send_to_member, <privacy>): renew the processes when it changes.
     const activePeople = () =>
       store.accounts
@@ -348,9 +347,9 @@ export class Gooko {
       const settings = settingsFor(home, userId);
       return { ...assistantDefaults(settings), main: settings.mainModel ?? assistantDefaults(settings).model };
     };
-    for (const user of people) {
-      const id = mainOf(user.id);
-      const assistantDefault = defaultsOf(user.id);
+    for (const userId of people) {
+      const id = mainOf(userId);
+      const assistantDefault = defaultsOf(userId);
       const desiredMainModel = assistantDefault.main;
       const row = store.conversation(id);
       if (row && row.model !== desiredMainModel) store.setModel(id, desiredMainModel, row.thinking ?? assistantDefault.thinking ?? null);

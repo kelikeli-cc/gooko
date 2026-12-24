@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { GookoRequestContext } from "../src/gooko/requests.ts";
 import { readRawMcpFile, saveMcpServer } from "../src/mcp/config.ts";
-import { effectiveMcp, personalMcp, sharedMcp, writeEffectiveMcp } from "../src/mcp/layers.ts";
+import { effectiveMcp, personalMcp, settleSharedOff, sharedMcp, writeEffectiveMcp } from "../src/mcp/layers.ts";
 import { handleMcpRequest } from "../src/mcp/requests.ts";
 import { personPiDir } from "../src/people.ts";
 import { type ClientContext, MCP_VALUE_KEPT, type McpServerConfig } from "../src/protocol.ts";
@@ -85,7 +85,17 @@ test("a member is told a shared server has a key, never the key, its URL's query
   const s = setup();
   saveMcpServer(sharedMcp(s.home), { name: "team", transport: "http", url: `https://team.example/mcp?key=${KEY}`, headers: { "X-Team": KEY } });
   saveMcpServer(sharedMcp(s.home), { name: "cli", transport: "stdio", command: "team-mcp", args: ["--token", KEY], env: { REGION: KEY } });
+  // No rule knows every way an argument can hold one: a member is shown none.
+  saveMcpServer(sharedMcp(s.home), {
+    name: "remote",
+    transport: "stdio",
+    command: "npx",
+    args: ["mcp-remote", `https://me:${KEY}@team.example/mcp?key=${KEY}`, "--header", `Authorization: Bearer ${KEY}`, "-H", `X-Team:${KEY}`, KEY],
+  });
   assert.doesNotMatch(JSON.stringify(await s.list(s.member)), new RegExp(KEY));
+  // The owner's card masks what it knows, the last one it cannot.
+  const remote = (await s.list(s.owner)).find((x) => x.name === "remote")!;
+  assert.equal(remote.summary, `npx mcp-remote https://team.example/mcp?… --header Authorization: … -H X-Team: … ${KEY}`);
   // The owner edits the URL, so it comes whole; what is shown of it does not.
   const team = (await s.list(s.owner)).find((x) => x.name === "team")!;
   assert.match(team.url!, new RegExp(KEY));
@@ -113,8 +123,23 @@ test("the owner turning a shared server off, then editing it, leaves it on for e
   assert.equal(readRawMcpFile(effectiveMcp(s.home, s.bob)).mcpServers?.wiki?.enabled, true);
   // One imported while off in its old place can be turned on.
   await s.owner("import_mcp", { layer: "shared", text: JSON.stringify({ mcpServers: { old: { url: "https://old.example/mcp", enabled: false } } }) });
+  // Off for the caller alone, also after a restart.
+  settleSharedOff(s.home, [TEST_USER, s.bob]);
+  assert.equal((await s.list(s.member)).find((x) => x.name === "old")?.enabled, true);
+  assert.equal((await s.list(s.owner)).find((x) => x.name === "old")?.enabled, false);
   await s.owner("toggle_mcp", { name: "old", layer: "shared", enabled: true });
   assert.equal((await s.list(s.owner)).find((x) => x.name === "old")?.enabled, true);
+});
+
+test("a shared server that was off for everyone in its own file stays off after an update, and each person can turn it on", async () => {
+  const s = setup();
+  saveMcpServer(sharedMcp(s.home), { name: "wiki", transport: "http", url: "https://wiki.example/mcp", enabled: false });
+  settleSharedOff(s.home, [TEST_USER, s.bob]);
+  const enabled = async (who: typeof s.owner) => (await s.list(who))[0]?.enabled;
+  assert.deepEqual([await enabled(s.owner), await enabled(s.member)], [false, false]);
+  await s.member("toggle_mcp", { name: "wiki", layer: "shared", enabled: true });
+  settleSharedOff(s.home, [TEST_USER, s.bob]);
+  assert.deepEqual([await enabled(s.owner), await enabled(s.member)], [false, true]);
 });
 
 test("an edit in the app keeps what its form has no field for", async () => {

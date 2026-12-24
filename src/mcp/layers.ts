@@ -41,6 +41,22 @@ export function writeEffectiveMcp(home: Pick<GookoHome, "root">, userId: string)
   writeRawMcpFile(effectiveMcp(home, userId), { ...own, mcpServers: { ...Object.fromEntries(shared), ...Object.fromEntries(ownServers) } });
 }
 
+/**
+ * A shared server whose own file says `enabled: false` was off for everyone (up to 0.3.6, or written so by hand): it is
+ * turned off for each of these people, and the file says nothing of it any more. At start, before their files are made.
+ */
+export function settleSharedOff(home: Pick<GookoHome, "root">, userIds: readonly string[]): void {
+  const file = readRawMcpFile(sharedMcp(home));
+  const servers = Object.entries(file.mcpServers ?? {});
+  const names = servers.flatMap(([name, entry]) => (entry.enabled === false ? [name] : []));
+  if (names.length === 0) return;
+  for (const userId of userIds) {
+    const { sharedMcpOff } = loadPersonSettings(home, userId);
+    savePersonSettings(home, userId, { sharedMcpOff: [...new Set([...sharedMcpOff, ...names])] });
+  }
+  writeRawMcpFile(sharedMcp(home), { ...file, mcpServers: Object.fromEntries(servers.map(([name, entry]) => [name, { ...entry, enabled: true }])) });
+}
+
 /** Both layers as the person sees them: shared ones marked (on or off for them), their own; sign-ins are theirs. */
 export function listLayeredMcp(home: Pick<GookoHome, "root">, userId: string, scopes: Readonly<Record<string, McpRoleScope>>): McpServerConfig[] {
   const off = new Set(loadPersonSettings(home, userId).sharedMcpOff);

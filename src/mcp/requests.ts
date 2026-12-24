@@ -186,7 +186,13 @@ export async function handleMcpRequest(
       try {
         if (ids?.length) imported = importDiscoveredMcpServers(source, ownProjects(), client.role === "owner", ids, client.userId, ctx.secrets);
         else if (text) imported = importPastedMcpServers(source, text, client.userId, ctx.secrets);
-        if (layer === "shared") for (const server of imported) turnSharedOn(server.name, server.enabled);
+        if (layer === "shared") {
+          for (const server of imported) {
+            turnSharedOn(server.name, server.enabled);
+            // Off for the caller alone: left in the file, it would be off for everyone from the next start (`settleSharedOff`).
+            if (!server.enabled) toggleMcpServer(source, server.name, true);
+          }
+        }
       } finally {
         // What was saved before a server failed is saved: Pi's files follow it either way.
         rewrite(peopleOf(layer));

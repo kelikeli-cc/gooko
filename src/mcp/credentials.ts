@@ -33,14 +33,27 @@ export const credentialKeys = (field: "headers" | "env", record: Readonly<Record
     .filter(([key, value]) => isCredential(field, key, value))
     .map(([key]) => key);
 
-/** Arguments as they may be shown: a value after a credential-named flag, or one that looks like a key, masked. */
+const HEADER_FLAG = /^(?:-H|--headers?)$/;
+const HEADER = /^([A-Za-z0-9-]+):\s*\S/;
+
+/** One argument, or what follows its `=`: a URL without its user and query, a header without its value, no key. */
+function maskedValue(value: string, header: boolean): string {
+  if (value.includes("://") && URL.canParse(value)) return endpoint(value)!;
+  const name = HEADER.exec(value)?.[1];
+  if (name && (header || SENSITIVE_KEY.test(name))) return `${name}: ${MASK}`;
+  return header || AUTH_SCHEME.test(value) || SECRET_LIKE.some((pattern) => pattern.test(value)) ? MASK : value;
+}
+
+/**
+ * Arguments as the person who may edit them is shown them on a card: what is known to hold a credential is masked. An
+ * argument can hold one in ways nothing here knows, so anyone else is shown none (`forClient`).
+ */
 function maskedArgs(args: readonly string[]): string[] {
   return args.map((arg, i) => {
-    const assigned = /^(-{0,2}[A-Za-z0-9_-]+)=(.+)$/.exec(arg);
-    if (assigned && SENSITIVE_KEY.test(assigned[1]!)) return `${assigned[1]}=${MASK}`;
-    const previous = args[i - 1];
-    if (previous?.startsWith("-") && !previous.includes("=") && !arg.startsWith("-") && SENSITIVE_KEY.test(previous)) return MASK;
-    return SECRET_LIKE.some((pattern) => pattern.test(arg)) ? MASK : arg;
+    const assigned = /^(-{0,2}[A-Za-z0-9_-]+)=(.+)$/s.exec(arg);
+    if (assigned) return `${assigned[1]}=${SENSITIVE_KEY.test(assigned[1]!) ? MASK : maskedValue(assigned[2]!, HEADER_FLAG.test(assigned[1]!))}`;
+    const flag = arg.startsWith("-") ? "" : (args[i - 1] ?? "");
+    return flag.startsWith("-") && !flag.includes("=") && SENSITIVE_KEY.test(flag) ? MASK : maskedValue(arg, HEADER_FLAG.test(flag));
   });
 }
 
@@ -133,7 +146,7 @@ function signInOf(server: McpServerConfig): McpSignIn {
 
 /**
  * A server as its settings page gets it: no credential, only that there is one. `editable`: the person may change it;
- * otherwise (a shared server, for a member) none of its values, and its URL and arguments as they may be shown.
+ * otherwise (a shared server, for a member) none of its values or arguments, and its URL as it may be shown.
  */
 export function forClient(server: McpServerConfig, editable: boolean): McpServerConfig {
   const shown = (field: "headers" | "env") => {
@@ -145,13 +158,15 @@ export function forClient(server: McpServerConfig, editable: boolean): McpServer
   };
   const secret = server.oauth?.clientSecret;
   const secretNames = [...Object.values(server.headers ?? {}), ...Object.values(server.env ?? {}), secret].flatMap((value) => secretOf(value) ?? []);
+  const { args, ...rest } = server;
   return {
-    ...server,
+    ...rest,
+    ...(editable && args ? { args } : {}),
     ...shown("headers"),
     ...shown("env"),
-    ...(editable ? {} : { ...(server.url ? { url: endpoint(server.url) } : {}), ...(server.args ? { args: maskedArgs(server.args) } : {}) }),
+    ...(!editable && server.url ? { url: endpoint(server.url) } : {}),
     ...(secret && (!editable || isCredential("oauth", "clientSecret", secret)) ? { oauth: { ...server.oauth, clientSecret: MCP_VALUE_KEPT } } : {}),
-    summary: serverSummary(server),
+    summary: serverSummary(editable ? server : rest),
     signIn: signInOf(server),
     ...(editable && secretNames.length > 0 ? { secretNames: [...new Set(secretNames)] } : {}),
   };

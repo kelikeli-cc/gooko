@@ -195,7 +195,7 @@ export function awaitsSignIn(server: Pick<McpServerConfig, "enabled" | "transpor
 export const endpoint = (url: string | undefined) => {
   if (!url || !URL.canParse(url)) return url ? "(invalid URL)" : undefined;
   const u = new URL(url);
-  return `${u.origin}${u.pathname}${u.search ? "?…" : ""}`;
+  return `${u.protocol}//${u.host}${u.pathname}${u.search ? "?…" : ""}`;
 };
 
 /** One that signs in (`signsIn`) and has not: whether it needs to shows only when it is asked (`pi mcp list` reports `needs-auth`). */
