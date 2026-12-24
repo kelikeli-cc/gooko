@@ -11,11 +11,12 @@ import type { GookoHome } from "../home.ts";
 import { jsonLines } from "../jsonl.ts";
 import { PI_CLI_ENTRY } from "../pi-cli.ts";
 import type { McpProbeServer } from "../protocol.ts";
+import { safeSlice } from "../shared/message-format.ts";
 import { hasOwnAuthorization } from "./agent.ts";
 import { normalizeExposure, type RawMcpFile, readRawMcpFile, VALID_SERVER_NAME } from "./config.ts";
 import type { LoginOutput } from "./login-worker.ts";
 import { signInStore } from "./oauth-store.ts";
-import { problemOf } from "./problems.ts";
+import { problemOf, unreadValueText } from "./problems.ts";
 
 /** Parses the JSON output of `pi mcp list --json` (`tools` is `string[]`; per-tool overrides live in `toolExposure`). */
 /** `configured`: the servers as Pi reads them. One with a key of its own that is refused needs another key, not a sign-in. */
@@ -180,8 +181,11 @@ function forwardLoopbackCallback(port: number, path: string): Promise<void> {
 const LOGIN_WORKER = fileURLToPath(new URL("./login-worker.ts", import.meta.url));
 /** A little over the worker's own limit: it says itself that nobody finished in time. */
 const LOGIN_LIMIT_MS = 260_000;
-/** What a cancelled worker has to save a refresh the server already answered. */
-const STOP_GRACE_MS = 3_000;
+/**
+ * What a cancelled worker has to save a refresh under way: the old refresh token may be spent already. Longer than Pi
+ * gives a request to the authorization server (15 s). The worker stops listening at once; neither the person nor a shutdown waits for it.
+ */
+const STOP_GRACE_MS = 20_000;
 
 interface ActiveLogin {
   readonly id: string;
@@ -218,12 +222,17 @@ const terminal = (session: ActiveLogin) => session.state === "done" || session.s
 
 /** What a sign-in that did not work says: the server's or Pi's own words after what went wrong. */
 function failureText(output: Extract<LoginOutput, { t: "unsupported" | "timeout" | "failed" }>): LocalText {
-  if (output.t === "unsupported") return { en: "This integration doesn’t use this kind of sign-in", zh: "这个集成不使用这种登录方式" };
+  if (output.t === "unsupported") return { en: "This integration doesn’t use browser sign-in", zh: "这个集成不使用浏览器登录" };
   if (output.t === "timeout") return { en: "Sign-in wasn’t finished in time. Start it again.", zh: "登录超时，请重新发起登录" };
-  const message = output.message.slice(0, 300);
-  if (output.step === "connect") return { en: `Couldn’t connect: ${message}`, zh: `连接失败：${message}` };
-  if (output.step === "reconnect") return { en: `Signed in, but couldn’t connect: ${message}`, zh: `已登录，但连接失败：${message}` };
-  return { en: `Sign-in failed: ${message}`, zh: `登录失败：${message}` };
+  let { step, message } = output;
+  if (typeof message === "string") {
+    const cut = safeSlice(message, 0, 300);
+    message = unreadValueText(message) ?? { en: cut, zh: cut };
+  }
+  const { en, zh } = message;
+  if (step === "connect") return { en: `Couldn’t connect: ${en}`, zh: `连接失败：${zh}` };
+  if (step === "reconnect") return { en: `Signed in, but couldn’t connect: ${en}`, zh: `已登录，但连接失败：${zh}` };
+  return { en: `Sign-in failed: ${en}`, zh: `登录失败：${zh}` };
 }
 
 /** The people's sign-ins to their MCP servers, each in a worker process, so both local and remote Desktop users can complete one. */
@@ -323,9 +332,14 @@ export class McpLoginManager {
         heard();
       }),
     );
-    child.on("close", (code) =>
-      this.#settle(session, "error", { en: `Sign-in stopped unexpectedly (${code ?? "interrupted"})`, zh: `登录意外中断（${code ?? "已中断"}）` }),
-    );
+    child.on("close", (code, signal) => {
+      if (terminal(session)) return;
+      console.error(`the sign-in to ${server} stopped by itself: ${signal ?? `exit code ${code}`}`);
+      this.#settle(session, "error", {
+        en: `Sign-in stopped unexpectedly${code === null ? "" : ` (${code})`}. Sign in again.`,
+        zh: `登录意外中断${code === null ? "" : `（${code}）`}，请重新登录`,
+      });
+    });
     child.on("error", (error) => this.#settle(session, "error", error.message));
 
     await Promise.race([spoke, over, sleep(8_000, undefined, { ref: false })]);

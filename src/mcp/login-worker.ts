@@ -16,6 +16,7 @@ import {
   startMcpSignIn,
   waitForLoopbackSignIn,
 } from "@earendil-works/pi-mcp/oauth";
+import { ClientError, type LocalText } from "../client-errors.ts";
 import { piVersion } from "../pi-cli.ts";
 import { hasOwnAuthorization } from "./agent.ts";
 import { readRawMcpFile } from "./config.ts";
@@ -31,7 +32,7 @@ export type LoginOutput =
   | { readonly t: "unsupported" }
   | { readonly t: "timeout" }
   /** `connect`: before the sign-in; `reconnect`: signed in, and it still did not connect. */
-  | { readonly t: "failed"; readonly step: "connect" | "sign-in" | "reconnect"; readonly message: string };
+  | { readonly t: "failed"; readonly step: "connect" | "sign-in" | "reconnect"; readonly message: LocalText | string };
 
 const LIMIT_MS = 240_000;
 /** Between attempts at a server that is down or cannot be reached for a moment, as Pi waits. */
@@ -60,7 +61,9 @@ const signal = AbortSignal.any([cancelled.signal, timeout]);
 async function login(place: { readonly piDir: string }, name: string): Promise<LoginOutput> {
   const checked = validateMcpServerConfig(name, readRawMcpFile(place).mcpServers?.[name], {
     checkMetadataDocumentCallback: (callback) =>
-      callback === undefined || CLIENT.clientMetadataDocuments.listsRedirectUrl(callback) ? undefined : "its callbackUrl does not go with cimd",
+      callback === undefined || CLIENT.clientMetadataDocuments.listsRedirectUrl(callback)
+        ? undefined
+        : 'oauth.clientRegistration "cimd" requires oauth.callbackUrl on localhost or 127.0.0.1 with path /callback',
   });
   if (checked.kind === "invalid") return { t: "failed", step: "connect", message: checked.error };
   // One with a key of its own, or a model provider's, has nothing to sign in to here.
@@ -111,6 +114,8 @@ async function login(place: { readonly piDir: string }, name: string): Promise<L
     if (await connects()) return { t: "done", signedIn: Boolean((await store.load())?.tokens) };
     step = "sign-in";
     const options = { ...CLIENT, serverUrl, store, settings: settings() };
+    // Cancelled meanwhile: a newer sign-in may need the port.
+    signal.throwIfAborted();
     const { callback, redirectUrl } = await listenForLoopbackSignIn({
       ...options,
       renderPage: (page) =>
@@ -130,9 +135,10 @@ async function login(place: { readonly piDir: string }, name: string): Promise<L
     }
     step = "reconnect";
     if (await connects()) return { t: "done", signedIn: true };
-    return { t: "failed", step, message: "the server still asks for a sign-in" };
+    return { t: "failed", step, message: { en: "the server still asks for a sign-in", zh: "对方服务仍要求登录" } };
   } catch (error) {
     if (timeout.aborted) return { t: "timeout" };
+    if (error instanceof ClientError) return { t: "failed", step, message: error.text };
     return { t: "failed", step, message: error instanceof Error ? error.message : String(error) };
   }
 }

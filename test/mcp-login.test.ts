@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
+import { syncBuiltinESMExports } from "node:module";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { McpRefreshLockBusyError } from "@earendil-works/pi-mcp/oauth";
 import type { GookoHome } from "../src/home.ts";
+import { secretCommand } from "../src/mcp/agent.ts";
 import { configValue } from "../src/mcp/config-value.ts";
 import { signInStore } from "../src/mcp/oauth-store.ts";
 import { McpLoginManager, probeMcpServers } from "../src/mcp/runtime.ts";
@@ -213,7 +216,7 @@ test("a sign-in cancelled while its stored one is refreshed keeps the new tokens
   assert.equal((await ended(first.loginId)).state, "done");
 
   server.expire();
-  server.seen.tokenDelayMs = 700;
+  server.seen.tokenDelayMs = 3_500;
   const starting = start("linear");
   await within(
     (async () => {
@@ -230,6 +233,22 @@ test("a sign-in cancelled while its stored one is refreshed keeps the new tokens
   assert.equal(manager.status(home.piDir, second.loginId).authUrl, undefined);
 });
 
+test("a sign-in started again listens on the port its server is registered with", async (t) => {
+  const server = await lockedServer(t);
+  const spare = createServer();
+  await new Promise<void>((resolve) => spare.listen(0, "127.0.0.1", resolve));
+  const { port } = spare.address() as AddressInfo;
+  await new Promise((resolve) => spare.close(resolve));
+  const { start, ended } = personWith(t, "mcp-login-port", { slack: { url: server.url, oauth: { callbackPort: port } } });
+  assert.equal((await start("slack")).state, "waiting");
+  const again = await start("slack");
+  assert.equal(again.state, "waiting", again.message);
+  const redirect = await agreed(again.authUrl);
+  assert.equal(new URL(redirect).port, String(port));
+  await fetch(redirect);
+  assert.equal((await ended(again.loginId)).state, "done");
+});
+
 test("a server that connects without a sign-in, one that signs in another way and one that is down each say so", async (t) => {
   const server = await lockedServer(t, { open: true });
   const { signedIn, start, ended } = personWith(t, "mcp-login-none", {
@@ -239,7 +258,7 @@ test("a server that connects without a sign-in, one that signs in another way an
   });
   const result = async (name: string) => ended((await start(name)).loginId);
   assert.deepEqual(await result("open"), { state: "error", message: "This integration doesn’t require signing in" });
-  assert.deepEqual(await result("keyed"), { state: "error", message: "This integration doesn’t use this kind of sign-in" });
+  assert.deepEqual(await result("keyed"), { state: "error", message: "This integration doesn’t use browser sign-in" });
   const down = await result("down");
   assert.equal(down.state, "error");
   assert.match(down.message, /^Couldn’t connect: /);
@@ -249,9 +268,10 @@ test("a server that connects without a sign-in, one that signs in another way an
 test("a client of one's own signs in with the secret and the callback address mcp.json names", async (t) => {
   const server = await lockedServer(t, { clientSecret: "from-the-vault" });
   const oauth = { clientId: "own", clientSecret: "!printf from-the-vault", callbackUrl: "http://localhost/oauth/back" };
-  const { start, ended } = personWith(t, "mcp-login-own-client", {
+  const { home, manager, start, ended } = personWith(t, "mcp-login-own-client", {
     own: { url: server.url, oauth },
     broken: { url: server.url, oauth: { ...oauth, clientSecret: "!exit 1" } },
+    gone: { url: server.url, oauth: { ...oauth, clientSecret: secretCommand("alice", { secret: "DOCS_SECRET" }) } },
   });
   const started = await start("own");
   assert.equal(new URL(started.authUrl!).searchParams.get("client_id"), "own");
@@ -262,7 +282,12 @@ test("a client of one's own signs in with the secret and the callback address mc
   assert.equal(server.seen.registered, 0);
 
   const broken = await ended((await start("broken")).loginId);
-  assert.match(broken.message, /^Sign-in failed: .*oauth\.clientSecret from shell command: exit 1$/);
+  assert.match(broken.message, /^Sign-in failed: .*oauth\.clientSecret/);
+  assert.doesNotMatch(broken.message, /exit 1/, "the command stays on the server");
+  // Everyone an integration is shared with reads this: which secret, not whose.
+  const gone = await ended((await manager.start(home, "gone", { ...env, GOOKO_HOME: home.root })).loginId);
+  assert.match(gone.message, /DOCS_SECRET/);
+  assert.doesNotMatch(gone.message, /alice|secret-get/);
 });
 
 test("the sign-in's requests go through Gooko's proxy", async (t) => {
@@ -313,6 +338,102 @@ test("a sign-in is saved beside the others: it waits for Pi's lock, takes one le
   assert.deepEqual(Object.keys(read()).sort(), [`mcp__one|${url}`, "other"]);
   assert.equal(await signInStore(home, "one", url).remove(), true);
   assert.deepEqual(Object.keys(read()), ["other"]);
+});
+
+type FsCall = (path: string, ...rest: unknown[]) => unknown;
+
+/** `node:fs` with `method` as `replace` makes it, for the modules under test too. */
+function patchFs(t: TestContext, method: "writeFileSync" | "statSync", replace: (original: FsCall) => FsCall): () => void {
+  const mocked = t.mock.method(fs, method, replace(fs[method] as FsCall) as never);
+  syncBuiltinESMExports();
+  const restore = () => {
+    mocked.mock.restore();
+    syncBuiltinESMExports();
+  };
+  t.after(restore);
+  return restore;
+}
+
+test("a sign-in another process stores just as the file is made is not wiped", async (t) => {
+  const { home } = personWith(t, "mcp-login-first", {});
+  const file = join(home.piDir, "mcp-auth.json");
+  let raced = false;
+  patchFs(t, "writeFileSync", (write) => (path, ...rest) => {
+    if (path === file && !raced) {
+      raced = true;
+      write(file, JSON.stringify({ other: { serverUrl: "https://other.example.com" } }));
+    }
+    return write(path, ...rest);
+  });
+  const url = "https://mcp.example.com/mcp";
+  await signInStore(home, "one", url).save({ serverUrl: url });
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(file, "utf8"))).sort(), [`mcp__one|${url}`, "other"]);
+});
+
+test("two processes never hold the lock of the sign-ins at once", async (t) => {
+  const { home } = personWith(t, "mcp-login-locks", {});
+  const url = "https://mcp.example.com/mcp";
+  const store = signInStore(home, "one", url);
+  await store.save({ serverUrl: url });
+  const file = join(home.piDir, "mcp-auth.json");
+  // Beside the file itself, as Pi has it: the temporary folder is a link on a Mac.
+  const lock = `${realpathSync(file)}.lock`;
+  const old = new Date(Date.now() - 11_000);
+
+  // One left behind: another waiter takes it over between this one's look and its own try.
+  mkdirSync(lock);
+  utimesSync(lock, old, old);
+  let looks = 0;
+  const restore = patchFs(t, "statSync", (stat) => (path, ...rest) => {
+    const seen = stat(path, ...rest);
+    if (path === lock && looks++ === 0) {
+      rmdirSync(lock);
+      mkdirSync(lock);
+    }
+    return seen;
+  });
+  let saved = false;
+  const saving = (async () => {
+    await store.save({ serverUrl: url, oauthState: "late" });
+    saved = true;
+  })();
+  await new Promise((r) => setTimeout(r, 200));
+  assert.ok(looks > 1);
+  assert.equal(saved, false, "the other one holds it");
+  assert.ok(existsSync(lock));
+  restore();
+  rmdirSync(lock);
+  await within(saving, 2_000, "the lock let go");
+  assert.deepEqual(
+    readdirSync(home.piDir).filter((name) => name.includes(".lock")),
+    [],
+  );
+
+  // This one stood still for so long that another took its lock over: that one's stays.
+  let refreshLock = "";
+  await store.withRefreshLock(async () => {
+    refreshLock = join(home.piDir, readdirSync(home.piDir).find((name) => name.endsWith(".lock"))!);
+    rmdirSync(refreshLock);
+    await new Promise((r) => setTimeout(r, 5));
+    mkdirSync(refreshLock);
+  });
+  assert.ok(existsSync(refreshLock));
+});
+
+test("sign-ins that stay locked fail the sign-in, not only its refresh", async (t) => {
+  const { home } = personWith(t, "mcp-login-busy", {});
+  const url = "https://mcp.example.com/mcp";
+  const store = signInStore(home, "one", url);
+  await store.save({ serverUrl: url });
+  const lock = join(home.piDir, "mcp-auth.json.lock");
+  mkdirSync(lock);
+  const later = new Date(Date.now() + 60_000);
+  utimesSync(lock, later, later);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const loading = (async () => store.load())();
+  t.mock.timers.tick(16_000);
+  // Pi takes its own busy error for a refresh somebody else is making, and sends the person to the browser.
+  await assert.rejects(loading, (error: unknown) => !(error instanceof McpRefreshLockBusyError));
 });
 
 test("a header or client secret reads as Pi reads it", () => {
