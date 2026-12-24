@@ -17,6 +17,7 @@ import {
   type MessageQuote,
   type QueuedMessage,
   type SetupProgress,
+  useClient,
   useConversationView,
 } from "../../client.ts";
 import { dockDecisionOf, dockMcpSignInsOf, dockRoutineSecretsOf, dockSecretOf } from "../../clientLive.ts";
@@ -28,6 +29,7 @@ import { isRenderableInlineImageMime, isVideoMime, type UploadOptions } from "..
 import { useT } from "../../i18n.ts";
 import type { ModelChoices } from "../../models.ts";
 import { isRunConversation } from "../../navigation.ts";
+import { takesQuotes } from "../../olderServer.ts";
 import { useIsDark } from "../../theme.ts";
 import { Composer, type ComposerHandle, type SendHow } from "../Composer.tsx";
 import { Conversation, type ConversationHandle } from "../Conversation.tsx";
@@ -607,8 +609,9 @@ export function ConversationChatColumn({
     },
   });
 
+  const serverTakesQuotes = useClient(client, () => takesQuotes(client.hostInfo));
   // Not while a queued message is edited: what it replies to stays as it was sent.
-  const canQuote = !readOnly && !connectFirst && !editingQueueItem && info?.setup !== "preparing" && info?.setup !== "failed";
+  const canQuote = serverTakesQuotes && !readOnly && !connectFirst && !editingQueueItem && info?.setup !== "preparing" && info?.setup !== "failed";
   const quoteActions = useMemo<QuoteActions>(
     () => ({ ...(canQuote ? { quote: (quote) => composerRef.current?.quote(quote) } : {}), ...(onJumpTo ? { jumpTo: onJumpTo } : {}) }),
     [canQuote, onJumpTo],

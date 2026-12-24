@@ -149,6 +149,7 @@ public final class AppState {
     public func bootstrap() {
         guard !started else { return }
         started = true
+        discardExports()
 
         // `connection.events` is created eagerly in `GookoConnection.init()`, eliminating startup drops.
         let stream = connection.events
@@ -346,6 +347,7 @@ public final class AppState {
         let fCache = fileCache
         Task.detached(priority: .utility) { await fCache.clearAll() }
         AvatarImages.shared.clearAll()
+        discardExports()
         PinnedHTTPSClient.resetSessions()
         draftStore.clearAll()
         connectionStatus = .unpaired

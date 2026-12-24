@@ -55,6 +55,16 @@ struct ShareInboxTests {
         #expect(FileManager.default.fileExists(atPath: source.path))
     }
 
+    @Test func aFileThatArrivesAfterTheShareWasDismissedLeavesNothingBehind() throws {
+        defer { inbox.clear() }
+        let parcel = try inbox.newParcel()
+        parcel.discard()
+        #expect(throws: CancellationError.self) { try parcel.place(Data("late".utf8), named: "a.mov", at: 0) }
+        let left = try FileManager.default.contentsOfDirectory(
+            atPath: inbox.root.appending(path: "unfinished").path)
+        #expect(left.isEmpty)
+    }
+
     @Test func oneStillBeingWrittenIsNotTakenAndOldOnesAreDeleted() throws {
         defer { inbox.clear() }
         _ = try inbox.newParcel()

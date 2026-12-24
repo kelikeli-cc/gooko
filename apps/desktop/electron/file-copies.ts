@@ -14,6 +14,7 @@ import type { FileFetch } from "./file-proxy.ts";
 import type { FileProgress } from "./ipc-contract.ts";
 import { say } from "./main-text.ts";
 
+const copiesDir = () => path.join(os.tmpdir(), "gooko-preview");
 /** One copy, and all that are kept, at most: the temporary folder is on the person's disk. */
 const MAX_COPIES_BYTES = 2 * 1024 ** 3;
 const MAX_COPIES = 50;
@@ -98,7 +99,7 @@ export function createFileCopies({ fetchFile, chooseTarget, markDownloaded, onDo
           await response.body?.cancel().catch(() => undefined);
           return undefined;
         }
-        const dir = path.join(os.tmpdir(), "gooko-preview");
+        const dir = copiesDir();
         await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
         await pruneCopies(dir, size ?? 0);
         const file = path.join(dir, `${Date.now().toString(36)}-${safeName}`);
@@ -126,6 +127,12 @@ export function createFileCopies({ fetchFile, chooseTarget, markDownloaded, onDo
         onDownloaded(file);
         return path.basename(file);
       });
+    },
+
+    /** This computer is no longer paired: what it was reading stops, and no copy of that server's files stays. */
+    clear(): void {
+      for (const controller of jobs.values()) controller.abort();
+      fs.rmSync(copiesDir(), { recursive: true, force: true });
     },
 
     stop(job: unknown): void {

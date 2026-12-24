@@ -6,10 +6,13 @@
 // wake-up's line, a pull request's tone and the tasks' rows): raising that number takes out what it covered here. An
 // assistant's `tint` is also missing before 0.3.6, but its chat then gets a color from its id (theme/chatColors.ts).
 
-import type { ConversationInfo, ProjectedEntry, ServerMessage, TaskCounts, TaskInfo } from "../../../src/protocol.ts";
+import type { ConversationInfo, HostInfo, ProjectedEntry, ServerMessage, TaskCounts, TaskInfo } from "../../../src/protocol.ts";
 import { prBadgeOf } from "../../../src/shared/pr-tone.ts";
 import { systemTriggerOf } from "../../../src/shared/system-trigger.ts";
 import { byPlace, taskCountsOf, taskView } from "../../../src/shared/task-view.ts";
+
+/** Whether the server keeps what a message replies to: one before protocol 17 drops it without a word, so none is offered. */
+export const takesQuotes = (host: HostInfo | undefined): boolean => !host || (host.protocol ?? 0) >= 17;
 
 /** The entry with a wake-up's line. */
 const readableEntry = (entry: ProjectedEntry): ProjectedEntry =>

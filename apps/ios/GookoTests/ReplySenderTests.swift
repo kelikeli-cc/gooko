@@ -5,11 +5,11 @@ import Testing
 
 struct ReplySenderTests {
     private static let url = "wss://192.168.1.10:4801"
-    private static let welcome = #"{"t":"welcome","conversations":[],"projects":[]}"#
+    private static let welcome = #"{"t":"welcome","conversations":[],"projects":[],"badge":2}"#
     private let pairing = StoredPairing(urls: [url], fp: "fp", token: "token", deviceId: "phone", lastGoodURL: url)
 
-    private func send(answers: [String]) async -> (ReplySender.Outcome, [[String: Any]]) {
-        let dialer = MockDialer(behaviors: [Self.url: .succeedAfter(.zero, incoming: [Self.welcome] + answers)])
+    private func send(answers: [String], welcome: String = welcome) async -> (ReplySender.Outcome, [[String: Any]]) {
+        let dialer = MockDialer(behaviors: [Self.url: .succeedAfter(.zero, incoming: [welcome] + answers)])
         let sender = ReplySender(
             connection: GookoConnection(dialer: dialer), askAgainAfter: .milliseconds(50),
             giveUpAfter: .milliseconds(400))
@@ -22,12 +22,21 @@ struct ReplySenderTests {
 
     @Test func aReplyReadsTheConversationThenSendsTheMessage() async {
         let (outcome, sent) = await send(answers: [#"{"t":"ack","key":"k1","status":"accepted"}"#])
-        #expect(outcome == .sent(badge: 0))
+        // The server's own count, which leaves out the conversation said to be on screen.
+        #expect(outcome == .sent(badge: 2))
+        #expect(sent.first?["conversationId"] as? String == "main_a")
         #expect(sent.prefix(3).map { $0["t"] as? String } == ["hello", "request", "command"])
         // The server takes a read only from a device someone is at.
         #expect(sent.first?["state"] as? String == "focused")
         #expect(sent.dropFirst().first?["method"] as? String == "mark_read")
         #expect(sent.dropFirst(2).first?["conversation"] as? String == "main_a")
+    }
+
+    @Test func aServerThatSaysNoCountLeavesTheIconAsItIs() async {
+        let (outcome, _) = await send(
+            answers: [#"{"t":"ack","key":"k1","status":"accepted"}"#],
+            welcome: #"{"t":"welcome","conversations":[],"projects":[]}"#)
+        #expect(outcome == .sent(badge: nil))
     }
 
     @Test func withoutAnAnswerItAsksAgainUnderTheSameKeyThenSaysNotSent() async {

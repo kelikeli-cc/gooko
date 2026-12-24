@@ -144,6 +144,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     return fileCache;
   }
   const fetchFile = createFileFetch(() => connection?.getHttpTarget(), getFileCache);
+  const fileCopies = createDesktopFileCopies(app, dialog, () => win, fetchFile);
   let stopNetworkWatcher: (() => void) | undefined;
   const conversationEpochs = new Map<string, number>();
   function getHistoryCache(): HistoryCache {
@@ -255,6 +256,9 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       historyCache?.clearAll();
     } catch {}
     fileCache?.clearAll();
+    try {
+      fileCopies.clear();
+    } catch {}
     destroyPinnedAgents();
   }
 
@@ -587,7 +591,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     isLoopbackHost,
     thirdPartyNotices: () => (app.isPackaged ? path.join(process.resourcesPath, "THIRD_PARTY_NOTICES.txt") : undefined),
     getWindow: () => win ?? undefined,
-    copies: createDesktopFileCopies(app, dialog, () => win, fetchFile),
+    copies: fileCopies,
     macAppIcons: () => macAppIcons(app),
   });
   const { net: updateNet, takeHostProxy } = createUpdateNet({ app, session });

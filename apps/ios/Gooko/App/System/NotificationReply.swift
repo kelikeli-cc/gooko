@@ -30,8 +30,8 @@ enum NotificationReply {
 
         switch await sending.value {
         case .sent(let badge):
-            // In front, the app keeps its own count.
-            if UIApplication.shared.applicationState != .active {
+            // In front, the app shows what its own connection is told.
+            if let badge, UIApplication.shared.applicationState != .active {
                 try? await UNUserNotificationCenter.current().setBadgeCount(badge)
             }
             if let assistant = SharedAssistants.load()?.assistants.first(where: { $0.id == conversationId }) {

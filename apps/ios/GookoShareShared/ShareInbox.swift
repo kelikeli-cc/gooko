@@ -48,6 +48,8 @@ struct ShareInbox: Sendable {
         }
 
         private func slot(_ index: Int, _ name: String) throws -> URL {
+            // Discarded meanwhile: a large file can still arrive after the share was dismissed.
+            guard FileManager.default.fileExists(atPath: folder.path) else { throw CancellationError() }
             let folder = folder.appending(path: "files/\(index)", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             return folder.appending(path: SafeFileName.of(name))

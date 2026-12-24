@@ -89,8 +89,8 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
   `welcome` and with `badge`, less the conversation a device has on screen. An app shows the last number it was told and
   never counts itself.
 - **I15 A reply from a notification is a person at the phone.** The iOS app sends it over a socket of its own
-  (`apps/ios/Gooko/Network/ReplySender.swift`) that says `focused` with no conversation, so its `mark_read` counts
-  (I12). It repeats the message under one key until the server answers, never under a new one.
+  (`apps/ios/Gooko/Network/ReplySender.swift`) that says `focused` on that conversation, so its `mark_read` counts
+  (I12) and the `welcome` counts the icon without it (I14). It repeats the message under one key until the server answers, never under a new one.
 
 ## Before you change it
 

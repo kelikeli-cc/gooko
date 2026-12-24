@@ -1,12 +1,12 @@
 import Foundation
 
 /// Sends one message over a connection of its own, for a reply written on a notification: the app's connection may not
-/// be there, or be asleep. It says `focused` with no conversation, as someone is at the phone; the server takes a read
-/// only from a device someone is at (src/push/reads.ts).
+/// be there, or be asleep. It says `focused` on that conversation, as someone is at the phone reading it: the server takes
+/// a read only from a device someone is at (src/push/reads.ts), and leaves the conversation out of the count it answers.
 struct ReplySender: Sendable {
     enum Outcome: Sendable, Equatable {
-        /// `badge`: the app icon's count, with this conversation read.
-        case sent(badge: Int)
+        /// `badge`: the app icon's count without this conversation, as the server said; nil from one that does not say.
+        case sent(badge: Int?)
         case notSent
     }
 
@@ -30,7 +30,7 @@ struct ReplySender: Sendable {
                 }
                 return .notSent
             }
-            await connection.start(with: pairing)
+            await connection.start(with: pairing, at: conversationId)
             let first = await group.next() ?? .notSent
             group.cancelAll()
             return first
@@ -40,15 +40,11 @@ struct ReplySender: Sendable {
     }
 
     private func answer(to message: ClientMessage, key: String, about conversationId: String) async -> Outcome {
-        var badge = 0
+        var badge: Int?
         for await event in connection.events {
             switch event {
             case .message(.welcome(let welcome)):
-                // The server's count, less this conversation: it counts chats with something unread, never a session.
-                let counted = welcome.conversations.contains {
-                    $0.id == conversationId && $0.kind != "session" && $0.unread
-                }
-                badge = max(0, (welcome.badge ?? 0) - (counted ? 1 : 0))
+                badge = welcome.badge
                 // The read first: it is about what was there before the reply.
                 _ = await connection.send(
                     .request(

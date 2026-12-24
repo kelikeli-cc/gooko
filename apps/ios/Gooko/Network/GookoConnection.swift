@@ -544,8 +544,13 @@ public actor GookoConnection {
         return HTTPSMediaTarget(baseURL: baseURL, fingerprint: pairing.fp, token: pairing.token)
     }
 
-    public func start(with pairing: StoredPairing) {
+    /// The conversation someone is at without subscribing to it (`start(with:at:)`).
+    private var conversationAt: String?
+
+    /// `conversation`: what someone is looking at, when nothing is subscribed to (a reply on a notification).
+    public func start(with pairing: StoredPairing, at conversation: String? = nil) {
         self.pairing = pairing
+        self.conversationAt = conversation
         self.retryIndex = 0
         startPathMonitorIfNeeded()
         restartLoop()
@@ -721,7 +726,7 @@ public actor GookoConnection {
                 // Send `hello` ONLY on the single winning socket, piggybacking active subscription (-1 RTT) and presence state.
                 let initialSub = await initialSubscribeProvider?()
                 let helloState = isBackgrounded ? "away" : "focused"
-                let helloConvId = isBackgrounded ? nil : initialSub?.conversation
+                let helloConvId = isBackgrounded ? nil : initialSub?.conversation ?? conversationAt
                 let helloText = try encodeClientMessage(
                     .hello(
                         token: currentPairing.token, platform: .ios, subscribe: initialSub, state: helloState,

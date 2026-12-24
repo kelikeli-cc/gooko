@@ -42,7 +42,7 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
 - **I3 Upload quotas** (`src/files/http.ts`): `MAX_CONCURRENT_HTTP_UPLOADS = 64`,
   `MAX_CONCURRENT_UPLOADS_PER_USER = 16`, `MAX_USER_STAGED_BYTES` (`MAX_MESSAGE_FILES` of `MAX_UPLOAD_BYTES`) and `MAX_USER_STAGED_REFS = 5_000` per person,
   `UPLOAD_IDLE_TIMEOUT_MS = 60_000`. A whole request may take an hour (`REQUEST_TIMEOUT_MS` in `src/server-listen.ts`,
-  the same on iOS): Node's own 5 minutes cut a large file off on a slow uplink. An app stops the upload of a file taken
+  6 on iOS, whose requests end after a minute without progress): Node's own 5 minutes cut a large file off on a slow uplink. An app stops the upload of a file taken
   out of the composer, and the server drops what came of it.
 - **I4 `/v1/fs` cannot follow a symlink out or block on a FIFO.** Order: `resolveAllowedFsPath`, then `mayReadPath` on
   the real path, then open with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK` (a symlink swapped in fails with `ELOOP`; a FIFO
@@ -73,7 +73,7 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
   app comes from the table in `apps/desktop/electron/file-apps.ts` and must read that kind of file, so a script reaches
   an editor and never Terminal. Do not add a terminal or a script runner to that table. On iOS, `FileCache`
   keeps `maxDiskBytes` 100 MiB on disk (a file used in the last two hours stays: it may be open) and 40 MiB in memory, and opens a file through a hard link at
-  `open/<id>/<sanitizedDisplayName>`. It decodes a tall picture by its width, never past 16,384 pixels long or 16
+  `open/<id>/<sanitizedDisplayName>`. It decodes a tall picture by its width, never past 16,384 pixels long or 12
   million in all (`decodedLongSide`), and for a small box only its top square (`topOnly`).
 - **I9 A large file never goes through memory whole.** The main process streams a copy or a download to a `.part` file
   and renames it when complete; the window passes addresses, never bytes. Copies stop at `MAX_COPIES_BYTES` 2 GiB, each

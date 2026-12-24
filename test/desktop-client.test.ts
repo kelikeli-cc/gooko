@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ConnectionStatus, ConversationInfo } from "../apps/desktop/src/client.ts";
-import type { ClientMessage, ProjectedEntry, ServerMessage } from "../src/protocol.ts";
+import { takesQuotes } from "../apps/desktop/src/olderServer.ts";
+import type { ClientMessage, HostInfo, ProjectedEntry, ServerMessage } from "../src/protocol.ts";
 
 test("entry_updated replaces in place, tracks mediaRev across reconnects, and clears views on unpair", async (ctx) => {
   const subscribes: ClientMessage[] = [];
@@ -480,4 +481,13 @@ test("whether the server is this computer's own is what the main process says, k
   assert.equal(client.isLocal, true);
   bridge.onStatus("connected", false);
   assert.equal(client.isLocal, false);
+});
+
+test("a quote is offered only to a server that keeps it: an older one would drop it from the message without a word", () => {
+  const host = (protocol: number | undefined) => ({ protocol }) as HostInfo;
+  assert.deepEqual(
+    [17, 16, undefined].map((protocol) => takesQuotes(host(protocol))),
+    [true, false, false],
+  );
+  assert.equal(takesQuotes(undefined), true, "not connected yet: what is written now goes to a server that is not known");
 });

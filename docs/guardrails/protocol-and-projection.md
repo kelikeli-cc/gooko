@@ -53,7 +53,7 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   streaming draft. The desktop cache's `replaceEntries` updates existing rows and `media_rev` only; it does not
   change `ranges` and does nothing for another epoch.
 - **I6 Cache version and self-healing.** Desktop: `CACHE_SCHEMA_VERSION = 5`, `DEFAULT_MAX_BYTES` 100 MiB,
-  `KEEP_ACTIVE_TAIL = 200`, file mode `0600`. iOS: `cacheSchemaVersion = 5`, `defaultMaxBytes` 50 MiB. A cache whose
+  `KEEP_ACTIVE_TAIL = 200`, file mode `0600`. iOS: `cacheSchemaVersion = 6`, `defaultMaxBytes` 50 MiB. A cache whose
   `user_version` differs is deleted and recreated, not converted. The desktop also rebuilds on `SQLITE_CORRUPT` (11)
   and `SQLITE_NOTADB` (26). The desktop's `bindDevice` clears everything when the device, the protocol suffix
   (`/p<version>`) or the history generation changes.
@@ -75,7 +75,9 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   app cannot read raises `MIN_CLIENT_PROTOCOL` with `PROTOCOL_VERSION`. The desktop app following a server
   of the window fills in what it cannot draw without (`apps/desktop/src/olderServer.ts`: a wake-up without its `line`,
   tasks without their `row`, a pull request without its `tone`) and translates nothing else, and nothing at all for a
-  server below the window; iOS shows a tool call whose `step` it cannot read by its name, and
+  server below the window; it offers no quote to one before protocol 17, which would drop it (`takesQuotes`, on iOS
+  `hostTakesQuotes`). iOS fills in nothing: until the server is updated it shows no number beside "For you", tasks in the
+  order they come and a pull request without its color. It shows a tool call whose `step` it cannot read by its name, and
   drops a frame it cannot decode.
 - **I9 A string cut for the wire is still text.** Cut what goes to the apps with `safeSlice`
   (`src/shared/message-format.ts`) or `cutUriSafe`, never a plain `slice`: they keep UTF-16 pairs whole. JSON carries

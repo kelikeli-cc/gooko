@@ -130,3 +130,24 @@ test("kept copies do not fill the disk: the oldest go once they pass the limit",
   assert.equal(left.length, 2);
   assert.ok(left.includes("new.mov") && !left.includes("old.mov"));
 });
+
+test("unpairing leaves no copy of the server's files, not even one still being written", async () => {
+  const run = copies(() => body(1).response());
+  const kept = await run.copy(file, () => true, ignore);
+  assert.ok(fs.existsSync(kept?.file ?? ""));
+  let started = () => {};
+  const writing = new Promise<void>((resolve) => (started = resolve));
+  const slow = copies(() => {
+    const first = new ReadableStream<Uint8Array>({ start: (controller) => controller.enqueue(new Uint8Array(KB)) });
+    return new Response(first, { headers: { "content-type": "video/quicktime" } });
+  });
+  const cut = slow.copy(
+    file,
+    () => true,
+    () => started(),
+  );
+  await writing;
+  slow.clear();
+  assert.equal(await cut, undefined);
+  assert.deepEqual(listed(copiesDir()), []);
+});

@@ -20,6 +20,7 @@ enum ShareLoader {
         var files = 0
         var unreadable = 0
         for provider in items.flatMap({ $0.attachments ?? [] }) {
+            if Task.isCancelled { break }
             // A file says its own type beside being a file URL, so a shared .txt is a file and a selection is text.
             if !provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
                 if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
