@@ -561,7 +561,7 @@ test("a session for work that is not code: the assistant's memory to read, a res
   const own = await buildLaunch(ctx, store.conversation("own-scratch")!);
   assert.match(own.appendSystemPrompt, /^You are running inside Gooko as a task session: your person opened it/);
   assert.match(own.appendSystemPrompt, /<gooko-memory>\nFiles in Gooko's memory\//);
-  assert.doesNotMatch(own.appendSystemPrompt, /opened this session/);
+  assert.doesNotMatch(own.appendSystemPrompt, /opened this session|your report, to/);
   assert.match(
     own.appendSystemPrompt,
     /<gooko-assistants>\n[^\n]*\n- main \(Gooko\)[^\n]*\n(?:- [^\n]*\n)*- [^\n]*\(Biscuit\)/,
@@ -582,6 +582,23 @@ test("a session for work that is not code: the assistant's memory to read, a res
   });
   const worktree = await buildLaunch(ctx, store.conversation("own-worktree")!);
   assert.match(worktree.appendSystemPrompt, /commit it on gooko\/fix-login before you report, unless your person said not to commit/);
+  watch.stop();
+  store.close();
+});
+
+test("a session on a project: one an assistant opened reports to it, one its person opened does not, and it has no memory/ to write to", async () => {
+  const { home, store, biscuit, watch } = setup("task-launch-code");
+  const project = await saveProject(home, { userId: TEST_USER, title: "app", folders: [home.root] });
+  const ctx = { home, store, activeRunSchedule: () => undefined, sessionPort: () => undefined };
+  const prompt = async (id: string, by: { readonly origin: "gooko" | "owner"; readonly ownerConversation: string }) => {
+    store.upsertConversation({ id, kind: "session", cwd: home.root, title: "Fix login", userId: TEST_USER, project, ...by });
+    return (await buildLaunch(ctx, store.conversation(id)!)).appendSystemPrompt;
+  };
+  const handed = await prompt("handed", { origin: "gooko", ownerConversation: biscuit.id });
+  const own = await prompt("own", { origin: "owner", ownerConversation: TEST_MAIN });
+  assert.match(handed, /your report, to Biscuit/);
+  assert.doesNotMatch(own, /your report, to/);
+  for (const text of [handed, own]) assert.doesNotMatch(text, /your own memory\/|notes in memory\//);
   watch.stop();
   store.close();
 });

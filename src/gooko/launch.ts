@@ -11,7 +11,7 @@ import { mcpSetup } from "../mcp.ts";
 import { isMainId, personDataDir, personDir, personGookoDir, personHome } from "../people.ts";
 import { projectResources } from "../project.ts";
 import { loadProjects, PORT_SPAN, type Project, projectNotesMeta, sessionEnv, toolPath } from "../projects.ts";
-import { BASE_RULES, RUN_BASE_RULES } from "../prompt.ts";
+import { BASE_RULES, RUN_BASE_RULES, SESSION_BASE_RULES } from "../prompt.ts";
 import type { AssistantInfo, ScheduleInfo } from "../protocol.ts";
 import { replyLanguageOf } from "../reply-language.ts";
 import { heldNotesPath, pruneHeldNotes, takeHeldNotes } from "../routines/held.ts";
@@ -24,7 +24,7 @@ import { THIS_MACHINE } from "../shared/machine.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { evidenceDir, GOOKO_SKILLS, projectSkillsDir, skillDirs, withAutomation } from "../tools.ts";
 import { otherGookos, otherPeople } from "./dialog-access.ts";
-import { ASSISTANT_DELEGATION_RULES, isAutomationAllowed, MAIN, readTrimmed } from "./helpers.ts";
+import { ASSISTANT_DELEGATION_RULES, isAutomationAllowed, MAIN, REPORTED_CHARS, readTrimmed } from "./helpers.ts";
 import { readIdentity, soulForPrompt } from "./identity.ts";
 
 /** The person's other assistants for `<gooko-assistants>`; `mainName` lists their Gooko too (left out in Gooko itself). */
@@ -483,8 +483,13 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     // Only on a branch of its own: in the project folder itself a commit could take in the person's changes.
     row.branch ? `When a change is done and checked, commit it on ${row.branch} before you report, unless your person said not to commit.` : undefined,
     taskSession
-      ? "When you stop, lead with the result in a sentence that reads without this conversation, then what is left or needs your person."
-      : "Check visible changes in the running app (device-testing skill) and keep screenshots in $GOOKO_EVIDENCE_DIR. When you stop, end with a short summary: what changed, how you verified it (with the evidence files), and what is left or needs your person.",
+      ? undefined
+      : "While you work, run the checks for what you changed; run the full suite once, when you are done, and after a failure only what failed. Where the repository says how it is checked, do that instead. Check visible changes in the running app (device-testing skill) and keep screenshots in $GOOKO_EVIDENCE_DIR.",
+    opener
+      ? `When you stop, your last message is your report, to ${opener} and to your person, who can open this session but may not. ${opener} gets its first ${REPORTED_CHARS} characters and nothing you wrote before, so lead with the result in a sentence that reads without this conversation. Then say what is not done, how you checked it and what you could not check, where it is (commit, pull request, files), what you decided yourself, and what only your person can decide. When your person writes here themselves, answer them.`
+      : taskSession
+        ? "When you stop, lead with the result in a sentence that reads without this conversation, then what is left or needs your person."
+        : "When you stop, end with a short summary: what changed, how you verified it (with the evidence files), and what is left or needs your person.",
   ]
     .filter(Boolean)
     .join(" ");
@@ -493,7 +498,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     agent: { skills: [...resources.skills, ...skillDirs(ctx.home, gookoDir, project?.id)], prompts: resources.prompts, ...mcp },
     appendSystemPrompt: [
       brief,
-      BASE_RULES,
+      SESSION_BASE_RULES[taskSession ? "task" : "code"],
       ownerPromptBlock(ctx.home, row.userId),
       assistantsForSession(ctx.home, row.userId),
       taskSession
