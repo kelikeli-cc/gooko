@@ -138,6 +138,7 @@ export function ModelLoginSteps({ flow, action }: { flow: ModelLoginFlow; action
         </div>
       )}
       {step === "done" && login?.warning && <small {...stylex.props(styles.note)}>{t("modelAuth.refreshFailed", { reason: login.warning })}</small>}
+      {step === "done" && login?.turnedOn !== undefined && <small {...stylex.props(styles.note)}>{t("modelAuth.turnedOn", { count: login.turnedOn })}</small>}
       {step === "device" && deviceCode && (
         <TextField
           size="lg"

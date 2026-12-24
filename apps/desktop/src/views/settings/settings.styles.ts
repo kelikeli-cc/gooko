@@ -294,6 +294,21 @@ export const settingsStyles = stylex.create({
     minHeight: 56,
     boxShadow: `inset 0 0.5px 0 ${colors.line}`,
   },
+  moreModels: {
+    display: "block",
+    width: "100%",
+    minHeight: 40,
+    paddingInline: 16,
+    borderWidth: 0,
+    backgroundColor: { default: "transparent", ":hover": colors.hover },
+    boxShadow: `inset 0 0.5px 0 ${colors.line}`,
+    fontSize: 12,
+    textAlign: "start",
+    color: { default: colors.muted, ":hover": colors.ink },
+  },
+  headSearch: {
+    width: 220,
+  },
   empty: {
     marginTop: 12,
   },

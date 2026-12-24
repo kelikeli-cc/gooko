@@ -123,12 +123,6 @@ const shapeStyles = stylex.create({
   below: {
     marginTop: 12,
   },
-  catalogBar: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
 });
 
 /** A multi-line text field (minRows 5) with its hint line under it. */
@@ -193,10 +187,6 @@ export function ModelDefaultsSkeleton({ label, rows = 2 }: { readonly label: str
 export function ModelCatalogSkeleton({ label }: { readonly label: string }) {
   return (
     <Loading label={label}>
-      <div {...stylex.props(shapeStyles.catalogBar, shapeStyles.below)}>
-        <Skeleton width={220} height={28} radius={7} />
-        <Skeleton width={200} height={28} radius={7} />
-      </div>
       <CardSkeleton rows={2} variant="list" label={label} bare />
     </Loading>
   );

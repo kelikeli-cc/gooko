@@ -8,7 +8,7 @@ import { linkPreviewsOn } from "../apps/desktop/src/linkPreviews.ts";
 import { isDefaultScopes, mcpAdvancedOpen, mcpFix, mcpGroups, mcpState } from "../apps/desktop/src/views/mcp/presets.ts";
 import { kvRecordOf, kvRowsOf, openForFix } from "../apps/desktop/src/views/mcp/values.ts";
 import { MAX_NOTIFY_LIMIT, notifyLimitParam } from "../apps/desktop/src/views/routines/notifyLimit.ts";
-import { providerOpen, toggledProvider } from "../apps/desktop/src/views/settings/modelGroups.ts";
+import { modelsOn, providerOpen, shownModels, switchedModels, toggledProvider } from "../apps/desktop/src/views/settings/modelGroups.ts";
 import {
   checkTone,
   hasOtherPeople,
@@ -145,6 +145,30 @@ test("models shown in pickers: every provider starts folded; a search opens them
   const opened = toggledProvider(none, "anthropic");
   assert.equal(providerOpen(opened, "anthropic", ""), true);
   assert.equal(providerOpen(toggledProvider(opened, "anthropic"), "anthropic", ""), false);
+});
+
+test("models that are on are counted among those there are, also when the list names a provider signed out of", () => {
+  const all = ["openai/a", "openai/b", "anthropic/c"];
+  const list = { models: ["openai/a", "gone/x", "gone/y"], model: "anthropic/c" };
+  assert.deepEqual([...modelsOn(list, all)], ["openai/a", "anthropic/c"]);
+  assert.equal(modelsOn({ models: [], model: "anthropic/c" }, all).size, 3);
+  // Switching one keeps what the signed-out provider had on, for when it is back.
+  assert.deepEqual(switchedModels(list, all, "openai/a"), ["gone/x", "gone/y", "anthropic/c"]);
+  assert.deepEqual(switchedModels(list, all, "openai/b"), []);
+  assert.deepEqual(switchedModels({ models: [], model: "anthropic/c" }, all, "openai/b"), ["openai/a", "anthropic/c"]);
+});
+
+test("a provider's models that are off are one click away, and one just switched off stays to be switched back", () => {
+  const show = (on: string[], before: [string, boolean][] = [], unfolded = false) => {
+    const { shown, more } = shownModels(["a", "b", "c"], { refOf: (m) => m, on: new Set(on), before: new Map(before), unfolded });
+    return `${shown.join("")}+${more}`;
+  };
+  assert.equal(show(["b"]), "b+2");
+  assert.equal(show(["b"], [], true), "abc+0");
+  assert.equal(show([], [["b", true]]), "b+2");
+  // None on: all are shown, and stay while the first is turned on.
+  assert.equal(show([]), "abc+0");
+  assert.equal(show(["b"], [["b", false]]), "abc+0");
 });
 
 test("integrations: Advanced opens only off the defaults; alone, one list with no shared/personal headings", () => {

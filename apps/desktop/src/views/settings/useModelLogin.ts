@@ -38,7 +38,7 @@ export interface ModelLoginFlow {
 /** `first`: the provider and way already picked where this opened; its sign-in starts right away. */
 export function useModelLogin(
   client: GookoClient,
-  onSignedIn: () => void,
+  onSignedIn: (provider: string) => void,
   first?: { readonly provider: ModelProvider; readonly method: LoginMethod },
 ): ModelLoginFlow {
   const { isLocal: onHost, host } = useHostPlace(client);
@@ -55,17 +55,17 @@ export function useModelLogin(
   const toldRef = useRef(new Set<string>());
   const signedInRef = useRef(onSignedIn);
   signedInRef.current = onSignedIn;
-  const tell = (loginId: string) => {
+  const tell = ({ loginId, provider: signedInTo }: ModelLoginView) => {
     if (toldRef.current.has(loginId)) return;
     toldRef.current.add(loginId);
-    signedInRef.current();
+    signedInRef.current(signedInTo);
   };
   const cancel = (view: ModelLoginView | undefined) => {
     if (!view || loginEnded(view.state)) return;
     void client
       .request<ModelLoginView>("model_auth", { action: "cancel", loginId: view.loginId })
       // Too late to stop it: the sign-in is saved, so the caller hears of it.
-      .then((ended) => ended.state === "done" && tell(ended.loginId))
+      .then((ended) => ended.state === "done" && tell(ended))
       .catch(() => undefined);
   };
   // The view goes (Back, close, another page): the login ends on the server too, and one already saved is told at once,
@@ -73,7 +73,7 @@ export function useModelLogin(
   const leave = () => {
     closedRef.current = true;
     cancel(loginRef.current);
-    if (loginRef.current?.state === "done") tell(loginRef.current.loginId);
+    if (loginRef.current?.state === "done") tell(loginRef.current);
   };
   // Set again on mount, as StrictMode runs the cleanup once in development.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on unmount only
@@ -158,7 +158,7 @@ export function useModelLogin(
   const settled = login?.state === "done" && !login.refreshing;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per finished login, with its models fetched
   useEffect(() => {
-    if (settled) tell(login.loginId);
+    if (settled) tell(login);
   }, [settled]);
 
   const submit = async (event?: FormEvent, value = answer) => {
@@ -173,7 +173,7 @@ export function useModelLogin(
       const next = await client.request<ModelLoginView>("model_auth", { action: "answer", loginId: login.loginId, promptId: prompt.id, value });
       if (closedRef.current || attempt !== startRef.current) {
         // Back came too late to stop it: the sign-in is saved, so the caller still hears of it.
-        if (next.state === "done") tell(next.loginId);
+        if (next.state === "done") tell(next);
         return;
       }
       setLogin(next);
