@@ -14,14 +14,14 @@ import { IconArrowDownWall, IconArrowRotateClockwise, IconMagnifyingGlass, IconP
 import { type GookoClient, type McpExposure, type McpProbeServer, type McpRoleScope, type McpServerConfig, useClient } from "../client.ts";
 import { type Translate, useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
+import { McpAddDialog } from "./mcp/McpAddDialog.tsx";
 import { McpDiscoverDialog } from "./mcp/McpDiscoverDialog.tsx";
 import { McpEditorDialog } from "./mcp/McpEditorDialog.tsx";
 import { type LoginSession, McpLoginDialog } from "./mcp/McpLoginDialog.tsx";
-import { McpPresetGrid } from "./mcp/McpPresetGrid.tsx";
 import { McpServerCard } from "./mcp/McpServerCard.tsx";
 import { mcpStyles } from "./mcp/mcp.styles.ts";
-import { mcpGroups, type RemotePreset } from "./mcp/presets.ts";
-import { MacAppsSection } from "./settings/MacAppsSection.tsx";
+import { type McpFix, mcpGroups, type RemotePreset } from "./mcp/presets.ts";
+import { MAC_APPS, MacAppsSection } from "./settings/MacAppsSection.tsx";
 import { errorText } from "./settings/queries.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
 import { CardSkeleton } from "./settings/SettingsSkeletons.tsx";
@@ -48,7 +48,9 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
   const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState("");
 
-  const [editorState, setEditorState] = useState<{ open: true; editing?: McpServerConfig; preset?: RemotePreset }>();
+  const [editorState, setEditorState] = useState<{ editing?: McpServerConfig; fix?: McpFix }>();
+  /** The text its box opens with. */
+  const [adding, setAdding] = useState<string>();
   const [discoverOpen, setDiscoverOpen] = useState(false);
   const [loginSession, setLoginSession] = useState<LoginSession>();
   const [deleting, setDeleting] = useState<McpServerConfig>();
@@ -126,7 +128,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
     };
   }, [fetchServers, runProbe, attempt]);
 
-  const handleEdit = useCallback((item: McpServerConfig) => setEditorState({ open: true, editing: item }), []);
+  const handleEdit = useCallback((item: McpServerConfig, fix?: McpFix) => setEditorState({ editing: item, fix }), []);
   const handleDelete = useCallback((item: McpServerConfig) => setDeleting(item), []);
 
   const handleToggleEnabled = useCallback(
@@ -226,6 +228,16 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
     [client, fetchServers, runProbe],
   );
 
+  const handleRetry = useCallback(() => void runProbe(false), [runProbe]);
+
+  const handleConnected = (preset: RemotePreset) => {
+    setAdding(undefined);
+    setQuery("");
+    // Asked beside the sign-in: left before the end, its row says that it is still to do.
+    void fetchServers().then(() => runProbe(true));
+    if (preset.signsIn) void handleStartLogin(preset.name);
+  };
+
   const handleSignedIn = useCallback(() => {
     void fetchServers().then(() => runProbe(true));
   }, [fetchServers, runProbe]);
@@ -246,6 +258,11 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
     if (!q) return servers;
     return servers.filter((s) => [s.name, s.description, s.summary ?? ""].some((text) => text.toLowerCase().includes(q)));
   }, [servers, query]);
+
+  const macApps = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return owner ? MAC_APPS.filter((id) => [id, t(`macApps.${id}`)].some((text) => text.toLowerCase().includes(q))) : [];
+  }, [owner, query, t]);
 
   const hasServers = Boolean(servers && servers.length > 0);
 
@@ -269,7 +286,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
               <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowDownWall} size={14} />} onClick={() => setDiscoverOpen(true)}>
                 {t("mcp.discover")}
               </Button>
-              <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setEditorState({ open: true })}>
+              <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setAdding("")}>
                 {t("mcp.add")}
               </Button>
             </>
@@ -324,14 +341,26 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
               <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowDownWall} size={14} />} onClick={() => setDiscoverOpen(true)}>
                 {t("mcp.discover")}
               </Button>
-              <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setEditorState({ open: true })}>
+              <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setAdding("")}>
                 {t("mcp.add")}
               </Button>
             </span>
           }
         />
       ) : filtered.length === 0 ? (
-        <EmptyState bare icon={IconPlugin1} title={t("mcp.noMatch", { query })} xstyle={settingsStyles.empty} />
+        macApps.length === 0 && (
+          <EmptyState
+            bare
+            icon={IconPlugin1}
+            title={t("mcp.noMatch", { query: query.trim() })}
+            xstyle={settingsStyles.empty}
+            action={
+              <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setAdding(query.trim())}>
+                {t("mcp.add")}
+              </Button>
+            }
+          />
+        )
       ) : (
         mcpGroups(filtered, hasOthers).map((group, index) => (
           <section key={group.key} aria-label={group.key === "all" ? t("settings.mcp") : t(group.key === "shared" ? "mcp.layerShared" : "mcp.layerPersonal")}>
@@ -352,6 +381,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
                   divided={index > 0}
                   readOnly={item.layer === "shared" && !owner}
                   onEdit={handleEdit}
+                  onRetry={handleRetry}
                   onDelete={handleDelete}
                   onToggleEnabled={handleToggleEnabled}
                   onChangeScopes={handleChangeScopes}
@@ -365,25 +395,38 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
         ))
       )}
 
-      {owner && <MacAppsSection client={client} />}
+      {owner && <MacAppsSection client={client} only={macApps} />}
 
-      {servers && <McpPresetGrid servers={servers} onPick={(preset) => setEditorState({ open: true, preset })} />}
+      {adding !== undefined && servers && (
+        <McpAddDialog
+          client={client}
+          servers={servers}
+          initialText={adding}
+          onClose={() => setAdding(undefined)}
+          onManual={() => {
+            setAdding(undefined);
+            setEditorState({});
+          }}
+          onConnected={handleConnected}
+          onImported={() => {
+            setAdding(undefined);
+            setQuery("");
+            void fetchServers().then(() => runProbe(true));
+          }}
+        />
+      )}
 
       {editorState && (
         <McpEditorDialog
           client={client}
           editing={editorState.editing}
-          preset={editorState.preset}
+          fix={editorState.fix}
           onClose={() => setEditorState(undefined)}
           onSaved={(enabled) => {
             setEditorState(undefined);
             void fetchServers().then(() => {
               if (enabled) void runProbe(true);
             });
-          }}
-          onImported={() => {
-            setEditorState(undefined);
-            void fetchServers().then(() => runProbe(true));
           }}
         />
       )}

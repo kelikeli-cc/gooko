@@ -1305,12 +1305,7 @@
   "mcp.noMatch": "No integrations match “{query}”",
   "mcp.empty": "No integrations yet",
   "mcp.emptyHint": "Add remote services like Jira, Linear, or Notion, or paste an existing config",
-  "mcp.addMode": "Method",
-  "mcp.modePaste": "Paste config",
-  "mcp.modeForm": "Manual",
-  "mcp.pasteLabel": "Paste JSON config",
-  "mcp.pastePlaceholder": "An mcpServers object, as in Claude Code, Claude Desktop, or Cursor:\n{\n  \"mcpServers\": {\n    \"linear\": { \"url\": \"https://mcp.linear.app/mcp\" }\n  }\n}",
-  "mcp.parseBtn": "Parse again",
+  "mcp.modeForm": "Set up manually",
   "mcp.invalidImportJson": "Couldn’t parse JSON. Check brackets and commas, then try again.",
   "mcp.importAction": "Import {count}",
   "mcp.name": "Name",
@@ -2007,5 +2002,13 @@
   "macApps.needsMac": "Gooko has to run on a Mac to use them, and {host} isn’t one",
   "macApps.needsApp": "Update Gooko.app on this computer to use them",
   "macApps.needsAppRemote": "Update Gooko.app on {host} to use them",
-  "macApps.scopeOf": "{app} allowed in"
+  "macApps.scopeOf": "{app} allowed in",
+  "mcp.addBox": "Search services, or paste a URL, command, or JSON config",
+  "mcp.addNoMatch": "No service matches “{query}”. Paste its URL or config, or set it up manually.",
+  "mcp.added": "Added",
+  "mcp.sameAddress": "“{name}” already connects to this address",
+  "mcp.invalidImportCommand": "Couldn’t read this command. Paste a single command, or set it up manually.",
+  "mcp.fixKey": "Replace key",
+  "mcp.fixAddress": "Change URL",
+  "mcp.fixForm": "Edit"
 }

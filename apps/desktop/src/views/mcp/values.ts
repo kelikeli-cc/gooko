@@ -1,6 +1,7 @@
 // The values of an integration's headers and environment variables, as its form holds them.
 import { MCP_VALUE_KEPT } from "../../../../../src/protocol.ts";
 import { secretReference } from "../../../../../src/shared/secret-reference.ts";
+import type { McpFix } from "./presets.ts";
 
 export interface KvRow {
   readonly id: number;
@@ -21,6 +22,21 @@ export const kvRowsOf = (record: Readonly<Record<string, string>> | undefined): 
   Object.entries(record ?? {}).map(([key, value]) =>
     savedValue(value) ? { id: nextId++, key, value: "", saved: value } : { id: nextId++, key, value, plain: true },
   );
+
+/** The row a problem is about, opened for its new value: the one with the key that was refused, or that reads the secret `name`. */
+export function openForFix(rows: readonly KvRow[], fix: McpFix | undefined): { readonly rows: readonly KvRow[]; readonly focus?: number } {
+  const saved = (row: KvRow) => (row.saved === undefined ? undefined : savedValue(row.saved));
+  const target = rows.find((row) => {
+    if (fix?.field === "key") return row.key.toLowerCase() === "authorization";
+    const value = fix?.field === "secret" ? saved(row) : undefined;
+    return value?.kind === "secret" && fix?.field === "secret" && value.name === fix.name;
+  });
+  if (!target) return { rows };
+  // A command is the person's own, to edit and not to retype (McpValueRows.tsx).
+  const opened: KvRow =
+    target.saved === undefined ? target : { ...target, replacing: true, ...(saved(target)?.kind === "command" ? { value: target.saved, plain: true } : {}) };
+  return { rows: rows.map((row) => (row === target ? opened : row)), focus: target.id };
+}
 
 /** The rows as they are saved, or undefined when one has a value and no name. */
 export function kvRecordOf(rows: readonly KvRow[]): Record<string, string> | undefined {

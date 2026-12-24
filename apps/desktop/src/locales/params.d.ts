@@ -401,4 +401,6 @@ export interface MessageParams {
   "macApps.needsMac": { readonly host: string | number };
   "macApps.needsAppRemote": { readonly host: string | number };
   "macApps.scopeOf": { readonly app: string | number };
+  "mcp.addNoMatch": { readonly query: string | number };
+  "mcp.sameAddress": { readonly name: string | number };
 }
