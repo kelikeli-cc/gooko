@@ -583,7 +583,6 @@ const LIVE_KINDS: { readonly [K in LiveEvent["type"]]: true } = {
   tool_execution_end: true,
   compaction_start: true,
   compaction_end: true,
-  gooko_interrupted: true,
   gooko_dock: true,
 };
 
@@ -611,7 +610,7 @@ const liveSamples: readonly LiveEvent[] = [
   { type: "compaction_start", reason: "threshold" },
   { type: "compaction_end", reason: "threshold", aborted: false },
   { type: "compaction_end", reason: "manual", aborted: false, errorMessage: "The summary could not be written" },
-  { type: "gooko_interrupted", messages: ["and then deploy it"] },
+  { type: "compaction_end", reason: "threshold", aborted: true },
   { type: "agent_settled" },
 ];
 
@@ -814,7 +813,17 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
           notices: [],
         },
       },
-      interrupted: ["k9"],
+      unsent: [
+        {
+          id: "k9",
+          mode: "follow_up",
+          text: "and then deploy it",
+          files: [{ id: "f".repeat(64), name: "plan.pdf", mediaType: "application/pdf", size: 2048 }],
+          quote: { text: "All green.", seq: 3 },
+          createdAt: 1_765_000_000_000,
+        },
+      ],
+      interrupted: [],
       mediaRev: 2,
       delta: true,
       baseSeq: 0,
@@ -869,6 +878,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
           ],
         },
       },
+      unsent: [],
       interrupted: [],
     },
   },
@@ -900,6 +910,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
         updatedAt: 1_765_000_000_000,
         userId: "u1",
       },
+      unsent: [],
       interrupted: [],
     },
   },
@@ -958,6 +969,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
           notices: [],
         },
       },
+      unsent: [],
       interrupted: [],
     },
   },
@@ -972,6 +984,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
       total: 0,
       state: { running: false, streaming: false },
       draft: { parts: [] },
+      unsent: [],
       interrupted: [],
     },
   },

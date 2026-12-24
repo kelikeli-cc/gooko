@@ -19,7 +19,7 @@ public final class ConversationViewModel {
     public private(set) var draftSegments: [TurnSegment] = []
     public private(set) var state: ConversationState = .idle
     public private(set) var total = 0
-    public private(set) var interrupted: [String] = []
+    public private(set) var unsent: [QueuedMessage] = []
     public private(set) var compactionError: String?
     public private(set) var loadingHistory = false
     public private(set) var pendingDecisions: PendingDecisionBatch?
@@ -112,12 +112,12 @@ public final class ConversationViewModel {
             rawState.total = payload.total
             rawState.state = payload.state
             rawState.draft = payload.draft
-            rawState.interrupted = payload.interrupted
+            rawState.unsent = payload.unsent ?? []
             epoch = payload.epoch
             mediaRev = payload.mediaRev
             total = payload.total
             state = payload.state
-            interrupted = payload.interrupted
+            unsent = payload.unsent ?? []
             applyDock(payload.draft.dock)
             snapshotTick &+= 1
             return
@@ -150,14 +150,14 @@ public final class ConversationViewModel {
             rawState.total = payload.total
             rawState.state = payload.state
             rawState.draft = payload.draft
-            rawState.interrupted = payload.interrupted
+            rawState.unsent = payload.unsent ?? []
             rawState.loadingHistory = false
             loaded = true
             epoch = payload.epoch
             mediaRev = payload.mediaRev
             total = payload.total
             state = payload.state
-            interrupted = payload.interrupted
+            unsent = payload.unsent ?? []
             applyDock(payload.draft.dock)
             loadingHistory = false
             for entry in payload.entries {
@@ -176,7 +176,7 @@ public final class ConversationViewModel {
         if loaded, !isFromCache, epoch == payload.epoch, mediaRev == payload.mediaRev,
             latestSeq == payload.entries.last?.seq,
             rawState.entries.count == payload.entries.count, rawState.entries.first?.seq == payload.entries.first?.seq,
-            state == payload.state, rawState.draft == payload.draft, interrupted == payload.interrupted
+            state == payload.state, rawState.draft == payload.draft, unsent == payload.unsent ?? []
         {
             rawState.total = payload.total
             total = payload.total
@@ -223,7 +223,7 @@ public final class ConversationViewModel {
         mediaRev = nextState.mediaRev
         total = nextState.total
         state = nextState.state
-        interrupted = nextState.interrupted
+        unsent = nextState.unsent
         applyDock(nextState.draft.dock)
         loadingHistory = nextState.loadingHistory
         earliestSeq = nextState.entries.first?.seq
@@ -255,7 +255,7 @@ public final class ConversationViewModel {
         let anchorDraft: LiveDraft = payload.hasNewer ? rawState.draft.withoutRun : rawState.draft
         rawState = ConversationViewState(
             loaded: true, epoch: payload.epoch, entries: payload.entries, total: payload.total,
-            state: rawState.state, draft: anchorDraft, interrupted: rawState.interrupted, loadingHistory: false)
+            state: rawState.state, draft: anchorDraft, unsent: rawState.unsent, loadingHistory: false)
         if payload.hasNewer && !draftSegments.isEmpty { draftSegments = [] }
         rebuildAllDisplayItems()
         snapshotTick &+= 1
@@ -290,7 +290,7 @@ public final class ConversationViewModel {
         let anchorDraft: LiveDraft = payload.hasNewer ? rawState.draft.withoutRun : rawState.draft
         rawState = ConversationViewState(
             loaded: true, epoch: payload.epoch, entries: payload.entries, total: payload.total,
-            state: rawState.state, draft: anchorDraft, interrupted: rawState.interrupted, loadingHistory: false)
+            state: rawState.state, draft: anchorDraft, unsent: rawState.unsent, loadingHistory: false)
         toolResults = parsed.toolResults
         displayItems = parsed.items
         loaded = true
@@ -388,7 +388,7 @@ public final class ConversationViewModel {
             total: max(slice.total, entries.last?.seq ?? entries.count),
             state: .idle,
             draft: .empty,
-            interrupted: [],
+            unsent: [],
             loadingHistory: false
         )
         loaded = true
@@ -397,7 +397,7 @@ public final class ConversationViewModel {
         isFromCache = true
         total = rawState.total
         state = .idle
-        interrupted = []
+        unsent = []
         loadingHistory = false
         earliestSeq = rawState.entries.first?.seq
         latestSeq = rawState.entries.last?.seq
@@ -545,9 +545,6 @@ public final class ConversationViewModel {
                 scrollTrigger &+= 1
             }
         }
-        if changes.interruptedChanged {
-            interrupted = rawState.interrupted
-        }
         if changes.dockChanged {
             applyDock(rawState.draft.dock)
         }
@@ -624,7 +621,7 @@ public final class ConversationViewModel {
 
         if mutationGeneration == gen {
             mutationGeneration &+= 1
-            // Only replace entries + loadingHistory so concurrent live `state`/`draft`/`interrupted` updates
+            // Only replace entries + loadingHistory so concurrent live `state`/`draft`/`unsent` updates
             // that arrived during off-main parsing are never overwritten by a stale snapshot.
             rawState.entries = nextState.entries
             rawState.loadingHistory = false
@@ -647,9 +644,9 @@ public final class ConversationViewModel {
         loadingHistory = loading
     }
 
-    public func clearInterrupted() {
-        rawState.interrupted = []
-        interrupted = []
+    public func dropUnsent(_ keys: [String]) {
+        rawState.unsent.removeAll { keys.contains($0.id) }
+        unsent = rawState.unsent
     }
 
     private func refreshTrailingAssistantTurn() {
@@ -675,7 +672,7 @@ public final class ConversationViewModel {
         mediaRev = rawState.mediaRev
         total = rawState.total
         state = rawState.state
-        interrupted = rawState.interrupted
+        unsent = rawState.unsent
         applyDock(rawState.draft.dock)
         loadingHistory = rawState.loadingHistory
         earliestSeq = rawState.entries.first?.seq

@@ -44,6 +44,7 @@ import { homeIdOf } from "./navigation.ts";
 import { syncNotificationAvatars } from "./notificationAvatars.ts";
 import { serverCompat } from "./protocolCompat.ts";
 import { queryClient } from "./queryClient.ts";
+import { stopConversation } from "./takeBack.ts";
 import { ConversationPage, clearLostSends } from "./views/ConversationPage.tsx";
 import { clearExpandStore } from "./views/conversation/expandState.tsx";
 import { clearScrollMemory } from "./views/conversation/scrollMemory.ts";
@@ -354,9 +355,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
       });
       return;
     }
-    void client.command(id, { type: "abort" }).then((result) => {
-      if (result.status === "failed" || result.status === "unknown") client.showError(result.error);
-    });
+    void stopConversation(client, id);
   }, []);
   const taskActions = useTaskActions(client);
   // "New task": the one dialog a task starts from (⌘N, the sidebar's first row, a project's "+", selected text, ⌘K).

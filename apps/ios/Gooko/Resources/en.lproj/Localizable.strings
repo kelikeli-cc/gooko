@@ -334,6 +334,7 @@
 "chat.switcher.draft" = "Draft";
 "chat.switcher.forYou.one" = "%lld waiting on you";
 "chat.switcher.forYou.other" = "%lld waiting on you";
+"chat.unsentRestore" = "Move to input";
 "chat.undeliveredSteer" = "Message wasn’t delivered";
 "chat.selectText" = "Select text";
 "chat.quote" = "Quote";
@@ -403,7 +404,7 @@
 "queue.editItemA11y" = "Edit queued message";
 "queue.previewImageA11y" = "Preview %@";
 "queue.notice.alreadySent" = "Queued message already sent";
-"queue.notice.sentKeptDraft" = "Queued message already sent. Your edits were kept.";
+"queue.notice.sentKeptDraft" = "That message is no longer queued. Your edits were kept.";
 
 /* Chat Media Viewer */
 "media.copyImage" = "Copy image";

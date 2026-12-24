@@ -28,6 +28,7 @@ test("entry_updated replaces in place, tracks mediaRev across reconnects, and cl
     total: 1,
     state: { running: true, streaming: true },
     draft: { parts: [{ type: "text", text: "still streaming" }] },
+    unsent: [],
     interrupted: [],
   });
   assert.equal(client.view("s1").mediaRev, 2);
@@ -165,7 +166,7 @@ test("a finished task that is open keeps what it is and stays followed once its 
     if (message.t === "subscribe") subscribes.push(message.conversation);
   });
   const listed = { id: "s1", kind: "session", title: "Fix the export", project: "web", setup: "ready", running: false } as ConversationInfo;
-  const snapshot = { t: "snapshot", conversation: "s1", epoch: 1, seq: 0, total: 0, entries: [], draft: { parts: [] }, interrupted: [] } as const;
+  const snapshot = { t: "snapshot", conversation: "s1", epoch: 1, seq: 0, total: 0, entries: [], draft: { parts: [] }, unsent: [], interrupted: [] } as const;
   bridge.onStatus("connected");
   bridge.onMessage({ t: "conversations", conversations: [listed] });
   const stop = client.subscribe("s1");
@@ -291,6 +292,7 @@ function snapshot(entries: readonly ProjectedEntry[], options: { delta?: number;
     entries: [...entries],
     state: { running: true, streaming: false },
     draft: { parts: [] },
+    unsent: [],
     interrupted: [],
     ...(options.delta !== undefined ? { delta: true, baseSeq: options.delta } : {}),
   };

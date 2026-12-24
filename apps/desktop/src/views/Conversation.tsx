@@ -45,7 +45,7 @@ import { flattenFoldedTimeline, foldTurnSegments } from "../turnFolding.ts";
 import { AnchorKeeper } from "./conversation/anchorKeeper.ts";
 import { CompactionItem } from "./conversation/CompactionItem.tsx";
 import { ConversationScrollChrome, type ScrollChromeHandle } from "./conversation/ConversationScrollChrome.tsx";
-import { CompactionStatus, InterruptedStatus, TurnStatus } from "./conversation/ConversationStatuses.tsx";
+import { CompactionStatus, TurnStatus, UnsentStatus } from "./conversation/ConversationStatuses.tsx";
 import { conversationStyles as styles } from "./conversation/conversation.styles.ts";
 import { linkTurnDecisions } from "./conversation/decisionTimeline.ts";
 import { EntryBoundary, Gap } from "./conversation/EntryBoundary.tsx";
@@ -471,7 +471,7 @@ export function Conversation({
   onRevealDecision,
   onOpenSettings,
   onSelectConversation,
-  onRestoreInterrupted,
+  onRestoreUnsent,
 }: {
   conversationRef?: RefObject<ConversationHandle | null>;
   id: string;
@@ -496,7 +496,7 @@ export function Conversation({
   onRevealDecision?: () => void;
   onOpenSettings?: (section: SettingsSection) => void;
   onSelectConversation?: (id: string) => void;
-  onRestoreInterrupted?: (text: string) => void;
+  onRestoreUnsent?: () => void;
 }) {
   const t = useT();
   // Gooko and long-term assistants compact on their own (docs/memory.md): out of sight unless someone waits on it.
@@ -553,7 +553,7 @@ export function Conversation({
   const pendingJumpKey = jumpSeq && jumpSeq > 0 ? `${id}:${jumpSeq}:${jumpNonce ?? 0}` : undefined;
   const isJumpPending = Boolean(pendingJumpKey && handledJumpRef.current !== pendingJumpKey);
   const draftToolsCount = view.draft.parts.reduce((n, part) => n + (part.type === "tool_call" ? 1 : 0), 0);
-  const interruptedCount = view.interrupted.length;
+  const unsentCount = view.unsent.length;
   const lastCompactionErrorIdRef = useRef(view.compactionError?.id ?? 0);
   useEffect(() => {
     const err = view.compactionError;
@@ -634,7 +634,7 @@ export function Conversation({
     const el = box.current;
     if (!el || !view.loaded) return;
     if (pinned.current && !scrollingDown.current) el.scrollTop = el.scrollHeight;
-  }, [draftToolsCount, interruptedCount, view.state.streaming, view.state.compacting, view.loaded, view.anchorHasNewer, lastSeq]);
+  }, [draftToolsCount, unsentCount, view.state.streaming, view.state.compacting, view.loaded, view.anchorHasNewer, lastSeq]);
 
   // Show older history before the reader reaches the top: within 1.5 viewports of it, again after each step until
   // they are not (skip while an anchor jump is still pending so prepending doesn't interrupt jump scrolling).
@@ -1138,7 +1138,7 @@ export function Conversation({
           <div ref={contentRef} {...stylex.props(styles.messagesContent)}>
             <ConversationExpandProvider key={id} conversationId={id}>
               <ImageGalleryProvider key={id} client={client} catalog={galleryCatalog}>
-                {!hasMessages && !sending?.length && !hasLiveDraft && !isCompacting && view.interrupted.length === 0 && empty && (
+                {!hasMessages && !sending?.length && !hasLiveDraft && !isCompacting && view.unsent.length === 0 && empty && (
                   <div {...stylex.props(styles.chatEmptyState)}>
                     {typeof empty === "string" ? <EmptyState bare tall icon={IconBubble2} title={empty} /> : empty}
                   </div>
@@ -1150,12 +1150,17 @@ export function Conversation({
                 )}
                 {/* After the rows, so they have committed when it puts the reader's place back. */}
                 <AnchorKeeper liveTurnId={liveTurnId} firstSeq={shownFirstSeq} firstRowId={visibleItems[0]?.id} box={box} pinned={pinned} />
-                {!view.anchorHasNewer && view.interrupted.length > 0 && (
-                  <InterruptedStatus
-                    messages={view.interrupted}
+                {!view.anchorHasNewer && view.unsent.length > 0 && (
+                  <UnsentStatus
+                    messages={view.unsent}
                     gap={tailGap("line")}
-                    onRestore={onRestoreInterrupted}
-                    onDismiss={() => client.dismissInterrupted(id)}
+                    onRestore={onRestoreUnsent}
+                    onDismiss={() =>
+                      client.dismissUnsent(
+                        id,
+                        view.unsent.map((message) => message.id),
+                      )
+                    }
                   />
                 )}
                 {!view.anchorHasNewer &&

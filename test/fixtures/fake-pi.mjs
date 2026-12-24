@@ -1,8 +1,11 @@
 // A scripted stand-in for `pi --mode rpc` (test/host-runtime.test.ts): the JSONL protocol, no model. The prompt text
 // says what the run does: "hold" keeps it running until abort, "crash" exits mid-run, "hang" keeps it running and never answers Stop,
+// "linger" keeps it running and ends 400 ms after Stop, as with a tool slow to let go ("linger forever": never),
+// "die on stop" keeps it running and exits when Stop asks for the queue,
 // "compact" is followed by a compaction like the long-term memory's (Pi refuses prompts until it ends; "compact forever":
 // one that ends only when aborted), "refuse" is refused (as a missing API key would be), "at once" has the answer to
-// the prompt and the whole run leave in one write, as a run that ends at once is read.
+// the prompt and the whole run leave in one write, as a run that ends at once is read. A "slow to queue" sent mid-run is
+// in the queue at once and answered 300 ms later.
 import { readFileSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 
@@ -12,6 +15,8 @@ const models = process.env.FAKE_PI_MODELS_FILE ? JSON.parse(readFileSync(process
 const entries = [];
 let streaming = false;
 let hung = false;
+let linger = 0;
+let dies = false;
 let compacting = false;
 let compactionTimer;
 const endCompaction = (aborted) => {
@@ -55,7 +60,12 @@ const run = (message) => {
     hung = true;
     return;
   }
-  if (message.includes("hold")) return;
+  if (message.includes("linger")) {
+    linger = message.includes("forever") ? Infinity : 400;
+    return;
+  }
+  if (message.includes("die on stop")) dies = true;
+  if (message.includes("hold") || dies) return;
   entry("assistant", `echo ${message}`);
   settle();
   if (message.includes("compact")) {
@@ -111,9 +121,11 @@ function handle(command) {
       }
       queue[command.streamingBehavior === "steer" ? "steering" : "followUp"].push(command.message);
       write({ type: "queue_update", steering: [...queue.steering], followUp: [...queue.followUp] });
+      if (command.message.includes("slow to queue")) return setTimeout(() => reply({ disposition: "queued" }), 300);
       return reply({ disposition: "queued" });
     }
     case "clear_queue": {
+      if (dies) process.exit(1);
       const data = { steering: [...queue.steering], followUp: [...queue.followUp] };
       queue.steering.length = 0;
       queue.followUp.length = 0;
@@ -123,6 +135,12 @@ function handle(command) {
     case "abort":
       // Pi's abort ends a compaction too.
       if (compacting) endCompaction(true);
+      if (streaming && linger === Infinity) return;
+      if (streaming && linger)
+        return setTimeout(() => {
+          if (streaming) settle(true);
+          reply();
+        }, linger);
       if (streaming) settle(true);
       return reply();
     case "get_available_models":

@@ -416,6 +416,8 @@ export async function executeQueueMutation(input: {
   readonly unmarkedOwnerChatsDelta: number;
   readonly startedItems: TrackedQueuedItem[];
   readonly removed?: QueuedMessage[];
+  /** The person's own that a Stop kept from going back to Pi: the caller gives them back (src/conversation-stop.ts). */
+  readonly stopped?: readonly TrackedQueuedItem[];
 }> {
   const { home, store, pi, conversationId, trackedItems, mutation, personOnly, recover } = input;
   const isUnmarkedOwnerChat = (item: TrackedQueuedItem) =>
@@ -470,12 +472,15 @@ export async function executeQueueMutation(input: {
   const ordered = [...outcome.nextItems.filter((i) => i.mode === "steer"), ...outcome.nextItems.filter((i) => i.mode === "follow_up")];
   const surviving: TrackedQueuedItem[] = [];
   const startedItems: TrackedQueuedItem[] = [];
+  let stopped: readonly TrackedQueuedItem[] | undefined;
   for (const [index, sent] of ordered.entries()) {
     let item = sent;
     if (input.stopped?.()) {
       const dropped = ordered.slice(index);
       droppedItems.push(...dropped);
-      store.cancelQueued(conversationId, dropped.map(cancelTextOf), dropped.map((i) => i.commandKey).filter(Boolean));
+      stopped = dropped.filter((i) => i.fromPerson);
+      const others = dropped.filter((i) => !i.fromPerson);
+      if (others.length > 0) store.cancelQueued(conversationId, others.map(cancelTextOf), others.map((i) => i.commandKey).filter(Boolean));
       break;
     }
     const images = loadPiImagesForFiles(home, item.files ?? []);
@@ -506,6 +511,7 @@ export async function executeQueueMutation(input: {
     droppedKeys: droppedItems.map((i) => i.commandKey).filter(Boolean),
     unmarkedOwnerChatsDelta: surviving.filter(isUnmarkedOwnerChat).length - reconciled.filter(isUnmarkedOwnerChat).length,
     startedItems,
+    ...(stopped ? { stopped } : {}),
     ...(mutation.action === "clear_all" ? { removed: toPublicQueue(outcome.removedItems) } : {}),
   };
 }

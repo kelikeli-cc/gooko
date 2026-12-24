@@ -5,7 +5,7 @@ import { REFUSALS, refusalError } from "./command-refusals.ts";
 import type { CommandActor } from "./conversation-fit.ts";
 import { Handoff } from "./conversation-handoff.ts";
 import type { TrackedQueuedItem } from "./conversation-queue.ts";
-import { cancelTextOf, fitPendingNotes, type QueueMutation, reconcileQueueWithPi, settleQueuedInFlight, toPublicQueue } from "./conversation-queue.ts";
+import { fitPendingNotes, type QueueMutation, reconcileQueueWithPi, settleQueuedInFlight, toPublicQueue } from "./conversation-queue.ts";
 import {
   activeRunOf,
   awaitsItsMessage,
@@ -37,6 +37,7 @@ import type {
   HistoryAroundResponse,
   LiveDraft,
   ProjectedEntry,
+  QueuedMessage,
   RetryStatus,
   ServerMessage,
 } from "./protocol.ts";
@@ -95,11 +96,15 @@ export interface Runtime {
   stopEpoch: number;
   /** Commands this child queued (disposition "queued") in the current run: what a Stop's clear_queue can have dropped. */
   queuedKeys: string[];
+  /** A Stop on its way: over once the turn is, or its child was ended. What is sent meanwhile waits for it. */
+  stopping?: Promise<unknown>;
   /** Authoritative structured queue items reconciled with Pi's `queue_update` events. */
   queuedItems: TrackedQueuedItem[];
   /** Messages taken here that Pi does not have yet, shown waiting on every device. */
   readonly handoff: Handoff;
   inFlightPrompt?: TrackedQueuedItem;
+  /** The command being handed to Pi, until Pi answers: its own hand-off says what became of it. */
+  handing?: string;
   /** Temporary `starting` run owned by `inFlightPrompt` (set on idle handoff or when a prior run settles mid-RPC). */
   inFlightPromptRunId?: string;
   /** Active run id at the instant `inFlightPrompt` was sent to Pi (scopes mid-RPC settle handoff & queued binding). */
@@ -185,6 +190,7 @@ export function clearRuntimeForExit(runtime: Runtime): boolean {
     retry: undefined,
     compactionReason: undefined,
     inFlightPrompt: undefined,
+    handing: undefined,
     inFlightPromptRunId: undefined,
     inFlightPromptSentDuringRunId: undefined,
     inFlightSentAgainst: undefined,
@@ -267,7 +273,7 @@ export function buildSnapshotMessage(
   store: Store,
   state: ConversationState,
   draft: LiveDraft,
-  interrupted: readonly string[],
+  unsent: readonly QueuedMessage[],
   say: SnapshotWords,
   since?: { readonly seq: number; readonly entryId: string; readonly mediaRev?: number },
 ): ServerMessage {
@@ -276,7 +282,7 @@ export function buildSnapshotMessage(
   const row = store.conversation(id);
   const listed = !row || (row.kind !== "run" && row.status !== "archived");
   const info = listed ? {} : { info: say.info(row) };
-  const base = { t: "snapshot" as const, conversation: id, epoch: runtime.epoch, seq: runtime.seq, total, state, draft, interrupted, ...info };
+  const base = { t: "snapshot" as const, conversation: id, epoch: runtime.epoch, seq: runtime.seq, total, state, draft, unsent, interrupted: [], ...info };
   const mediaRevMatches = (since?.mediaRev ?? 0) === initialMediaRev;
   if (since && mediaRevMatches && Number.isSafeInteger(since.seq) && since.seq > 0 && since.entryId && store.entryIdAt(id, since.seq) === since.entryId) {
     const newer = store.entriesAfter(id, since.seq, 51);
@@ -445,34 +451,6 @@ export function closeRuntimePi(runtime: Runtime, pi: PiProcess): Promise<void> {
   return tracked;
 }
 
-/** Clears Pi's queue on Stop, cancels dropped commands in SQLite, releases answer claims, and cancels the open cards. */
-export async function clearQueueAndCancelForAbort(
-  runtime: Runtime,
-  store: Store,
-  pi: PiProcess,
-  id: string,
-  stopTimeoutMs: number | undefined,
-  recover: (raw: string, mode: "steer" | "follow_up") => TrackedQueuedItem | undefined,
-  broadcastDock: () => void,
-) {
-  const tracked = runtime.queuedItems;
-  const cleared = (await pi.call<{ steering?: string[]; followUp?: string[] }>({ type: "clear_queue" }, stopTimeoutMs)) ?? {};
-  const reconciled = reconcileQueueWithPi(tracked, cleared.steering ?? [], cleared.followUp ?? [], undefined, recover);
-  const waiting = reconciled.filter((item) => item.fromPerson);
-  const dropped = waiting.length > 0 ? toPublicQueue(waiting) : undefined;
-  const allKeys = [...new Set([...runtime.queuedKeys, ...reconciled.map((item) => item.commandKey).filter(Boolean)])];
-  // One per string Pi dropped; an item Pi held expanded is cancelled by the text its command was stored with.
-  store.cancelQueued(id, reconciled.map(cancelTextOf), allKeys);
-  runtime.queuedKeys = [];
-  runtime.queuedItems = [];
-  runtime.queuedUnmarkedOwnerChats = 0;
-  store.attention.releaseAnswerClaimsByKeys(allKeys, { silentChanged: true });
-  const cancelled = store.attention.resolveConversation(id, "cancelled", "stop", (r) => r.kind === "question" || r.kind === "update");
-  if (cancelled.length === 0) broadcastDock();
-  await pi.send({ type: "abort" }, stopTimeoutMs ?? 120_000);
-  return dropped;
-}
-
 /** Binds surviving / immediately-started queue items to the active (or newly opened) run after `executeQueueMutation`. */
 export function bindQueueMutationRuns(
   runtime: Runtime,
@@ -556,6 +534,7 @@ export function sendInFlight(runtime: Runtime, item: TrackedQueuedItem, runId: s
   const sentAgainst = [...(item.mode === "steer" ? runtime.piQueue.steering : runtime.piQueue.followUp)];
   Object.assign(runtime, {
     inFlightPrompt: item,
+    handing: item.commandKey,
     inFlightPromptRunId: runId,
     inFlightPromptSentDuringRunId: sentDuringRunId,
     inFlightSentAgainst: sentAgainst,
@@ -566,6 +545,7 @@ export function sendInFlight(runtime: Runtime, item: TrackedQueuedItem, runId: s
 export function clearInFlight(runtime: Runtime): void {
   Object.assign(runtime, {
     inFlightPrompt: undefined,
+    handing: undefined,
     inFlightPromptRunId: undefined,
     inFlightPromptSentDuringRunId: undefined,
     inFlightSentAgainst: undefined,

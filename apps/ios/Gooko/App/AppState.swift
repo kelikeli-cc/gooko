@@ -640,11 +640,15 @@ public final class AppState {
         }
     }
 
-    public func dismissInterrupted(conversation id: String) {
-        viewModels[id]?.clearInterrupted()
+    /// These unsent messages are back in the input here, or not wanted any more: the host lets go of them.
+    public func dismissUnsent(_ keys: [String], conversation id: String) {
+        guard !keys.isEmpty else { return }
+        viewModels[id]?.dropUnsent(keys)
         guard connectionStatus == .connected else { return }
         Task {
-            _ = try? await request(method: "dismiss_interrupted", params: ["conversation": .string(id)])
+            _ = try? await request(
+                method: "dismiss_interrupted",
+                params: ["conversation": .string(id), "keys": .array(keys.map(JSONValue.string))])
         }
     }
 

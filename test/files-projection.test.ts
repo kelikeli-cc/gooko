@@ -172,7 +172,9 @@ test("setCommandState, dismissInterrupted, and lazy draft LWW clean up __cmd ref
   store.recordCommand("k-int", TEST_MAIN, { type: "prompt", message: "hi", files: [fileObj] }, { origin: "owner", intent: "chat", files: [fileObj] });
   store.setCommandState("k-int", "interrupted");
   assert.deepEqual(store.files.owners(blob.id), [TEST_USER]);
-  store.dismissInterrupted(TEST_MAIN);
+  store.dismissInterrupted(TEST_MAIN, ["k-other"]);
+  assert.deepEqual(store.files.owners(blob.id), [TEST_USER]);
+  store.dismissInterrupted(TEST_MAIN, ["k-int"]);
   assert.deepEqual(store.files.owners(blob.id), [], "dismissInterrupted releases __cmd:<key> ref");
 
   // Lazy draft resolver: stale LWW write returns applied=false without invoking resolver (which would throw on GC'd fileId).

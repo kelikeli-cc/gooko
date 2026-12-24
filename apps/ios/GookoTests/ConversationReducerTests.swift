@@ -30,7 +30,7 @@ struct ConversationReducerTests {
                 .snapshot(
                     SnapshotPayload(
                         conversation: "main", epoch: 1, seq: 1, entries: [first], total: 1, state: .idle, draft: .empty,
-                        interrupted: []
+                        unsent: []
                     ))))
         await app.handleTransportEvent(.message(.entry(conversation: "main", epoch: 1, seq: 2, entry: second)))
         #expect(vm.loaded)
@@ -147,7 +147,7 @@ struct ConversationReducerTests {
         func snapshot(_ seqs: [Int]) -> SnapshotPayload {
             SnapshotPayload(
                 conversation: "c", epoch: 1, seq: 0, entries: seqs.map(entry), total: 10,
-                state: .idle, draft: .empty, interrupted: []
+                state: .idle, draft: .empty, unsent: []
             )
         }
         var previous = ConversationReducer.applySnapshot(snapshot([4, 5, 6]))
@@ -176,7 +176,7 @@ struct ConversationReducerTests {
             conversation: "c", epoch: 1, seq: 0, entries: (60...400).map { entry($0, padding: 200) },
             total: 400,
             state: ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil), draft: .empty,
-            interrupted: []
+            unsent: []
         )
         let page = [entry(49)]
 
@@ -228,7 +228,7 @@ struct ConversationReducerTests {
                 total: 1,
                 state: ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil),
                 draft: LiveDraft(parts: [DraftPart(type: "text", text: "你好，这是完整回复")]),
-                interrupted: []
+                unsent: []
             ))
         #expect(!vm.draftSegments.isEmpty)
 
@@ -259,7 +259,7 @@ struct ConversationReducerTests {
         func snapshot(_ entries: [ProjectedEntry]) -> SnapshotPayload {
             SnapshotPayload(
                 conversation: "main", epoch: 1, seq: entries.last?.seq ?? 0, entries: entries, total: entries.count,
-                state: .idle, draft: .empty, interrupted: [])
+                state: .idle, draft: .empty, unsent: [])
         }
         let vm = ConversationViewModel(id: "main")
         vm.applySnapshot(snapshot([user(5, "u5", "早"), reply(6, "a6")]))
@@ -309,7 +309,7 @@ struct ConversationReducerTests {
                 total: 0,
                 state: .idle,
                 draft: .empty,
-                interrupted: []
+                unsent: []
             ))
 
         vm.applyLiveEvent(try decodeJSON(#"{"type":"compaction_start","reason":"overflow"}"#))
@@ -349,7 +349,7 @@ struct ConversationReducerTests {
         vm.applySnapshot(
             SnapshotPayload(
                 conversation: "s1", epoch: 1, seq: 0, entries: entries, total: 3, state: .idle, draft: .empty,
-                interrupted: []))
+                unsent: []))
         // Pi compacted on an overflow and goes on with the run: the next reply comes without a new user message.
         vm.applyEntry(.assistant(ProjectedAssistantEntry(seq: 4, id: "a2", parts: [.text(text: "done")])))
         let ids = vm.displayItems.map(\.id)
@@ -365,14 +365,14 @@ struct ConversationReducerTests {
         vm.applySnapshot(
             SnapshotPayload(
                 conversation: "s1", epoch: 1, seq: 0, entries: [user], total: 1, state: .idle, draft: .empty,
-                interrupted: []))
+                unsent: []))
         let reply = ProjectedEntry.assistant(
             ProjectedAssistantEntry(seq: 2, id: "a1", parts: [.text(text: "step one")]))
         let streaming = ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil)
         let draft = LiveDraft(parts: [DraftPart(type: "text", text: "Hello")])
         let delta = SnapshotPayload(
             conversation: "s1", epoch: 1, seq: 5, entries: [reply], total: 2, state: streaming, draft: draft,
-            interrupted: [], delta: true, baseSeq: 1)
+            unsent: [], delta: true, baseSeq: 1)
         #expect(await vm.applySnapshotOffMain(delta))
         vm.applyLiveEvent(
             try decodeJSON(
@@ -407,7 +407,7 @@ struct ConversationReducerTests {
         vm.applySnapshot(
             SnapshotPayload(
                 conversation: "s1", epoch: 1, seq: 0, entries: [], total: 0, state: .idle, draft: .empty,
-                interrupted: []))
+                unsent: []))
         vm.applyEntry(
             .assistant(
                 ProjectedAssistantEntry(
@@ -460,7 +460,7 @@ struct ConversationReducerTests {
                 total: 1,
                 state: ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil),
                 draft: LiveDraft(parts: [DraftPart(type: "text", text: "still streaming next turn")]),
-                interrupted: [],
+                unsent: [],
                 mediaRev: 2
             ))
         #expect(vm.mediaRev == 2)

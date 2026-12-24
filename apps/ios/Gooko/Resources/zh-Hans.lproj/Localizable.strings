@@ -334,6 +334,7 @@
 "chat.switcher.draft" = "草稿";
 "chat.switcher.forYou.one" = "%lld 项待处理";
 "chat.switcher.forYou.other" = "%lld 项待处理";
+"chat.unsentRestore" = "放回输入框";
 "chat.undeliveredSteer" = "有消息未送达";
 "chat.selectText" = "选择文本";
 "chat.quote" = "引用";
@@ -403,7 +404,7 @@
 "queue.editItemA11y" = "编辑排队消息";
 "queue.previewImageA11y" = "预览图片 %@";
 "queue.notice.alreadySent" = "原排队消息已经发出";
-"queue.notice.sentKeptDraft" = "原排队消息已发出，修改内容已保留";
+"queue.notice.sentKeptDraft" = "这条消息已不在队列中，修改内容已保留";
 
 /* Chat Media Viewer */
 "media.copyImage" = "复制图片";

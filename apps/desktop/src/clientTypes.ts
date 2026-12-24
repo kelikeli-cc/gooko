@@ -108,7 +108,8 @@ export interface ConversationView {
   readonly total: number;
   readonly state: ConversationState;
   readonly draft: LiveDraft;
-  readonly interrupted: readonly string[];
+  /** The person's own messages no agent got, until taken back or dismissed. */
+  readonly unsent: readonly QueuedMessage[];
   readonly loadingHistory: boolean;
   readonly compactionError?: { readonly id: number; readonly message: string };
 }

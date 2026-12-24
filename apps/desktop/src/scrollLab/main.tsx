@@ -141,7 +141,7 @@ const viewOf = (entries: Entry[], total = entries.length): V => ({
   total,
   state: { running: false, streaming: false },
   draft: { parts: [] },
-  interrupted: [],
+  unsent: [],
   loadingHistory: false,
 });
 async function mount(entries: Entry[], opts: { total?: number; settle?: number } = {}) {
