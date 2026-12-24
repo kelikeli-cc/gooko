@@ -149,9 +149,3 @@ export function toLevel(thinking: boolean, effort: ModelEffort, model?: PickerMo
   if (!thinking && canDisable) return "off";
   return nearestEffort(effort, efforts);
 }
-
-/** Keep the current thinking level when switching models if supported, otherwise clamp to a valid level for the new model. */
-export function clampThinking(level: string | undefined, model?: PickerModel): string {
-  const next = toPicker(level, model);
-  return toLevel(next.thinking, next.effort, model);
-}

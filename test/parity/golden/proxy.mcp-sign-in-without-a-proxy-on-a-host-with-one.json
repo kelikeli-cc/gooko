@@ -4,11 +4,8 @@
       "state": "done",
       "message": "Signed in",
       "went": {
-        "the host's proxy": [
-          "CONNECT auth.lab.example.com",
-          "CONNECT mcp.lab.example.com"
-        ],
-        "directly": false
+        "the host's proxy": [],
+        "directly": true
       }
     },
     "a conversation's call": {

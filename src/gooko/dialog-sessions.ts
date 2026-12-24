@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { assertOwnExtraDirs } from "../access.ts";
 import { clientError } from "../client-errors.ts";
-import { toolEnv } from "../home.ts";
+import { serverEnv } from "../home.ts";
 import { MAX_BOT_ROUNDS } from "../projects/pr-watch.ts";
 import { gitFacts, loadProjects } from "../projects.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
@@ -178,7 +178,7 @@ export async function handleSessionDialog(
                 base: w.base,
                 git: await gitFacts(w.path, w.base, {
                   pr: Boolean(w.branch),
-                  env: { ...process.env, ...toolEnv(ctx.home) },
+                  env: serverEnv(ctx.home),
                 }).then((facts) => ({ ...facts, files: facts.files?.slice(0, 30) })),
               })),
             )
@@ -189,7 +189,7 @@ export async function handleSessionDialog(
           : (workspaceFacts?.find((w) => w.path === found.cwd)?.git ??
             (await gitFacts(found.cwd, found.branch ? (found.base ?? project?.base) : undefined, {
               pr: Boolean(found.branch),
-              env: { ...process.env, ...toolEnv(ctx.home) },
+              env: serverEnv(ctx.home),
             }).then((facts) => ({ ...facts, files: facts.files?.slice(0, 30) }))));
       return {
         id: found.id,

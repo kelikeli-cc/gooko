@@ -466,8 +466,13 @@ proxied(
   },
 );
 
-for (const scope of ["conversations", "all"] as const) {
-  proxied(`server-git-with-scope-${scope}`, { settings: { httpProxyScope: scope }, around: true, without: ["live", "requests", "entries"] }, async (lab) => {
+const asIs = (play: () => Promise<void>) => play();
+for (const [name, set, onHost, own, conversations] of [
+  ["with-scope-conversations", { httpProxyScope: "conversations" }, asIs, "direct", "proxy"],
+  ["with-scope-all", { httpProxyScope: "all" }, asIs, "proxy", "proxy"],
+  ["goes-directly-on-a-host-with-a-proxy", { httpProxy: null }, onAHostWithAProxy, "direct", "direct"],
+] as const) {
+  proxied(`server-git-${name}`, { settings: set, around: true, without: ["live", "requests", "entries"] }, async (lab) => {
     // The repository's origin, one commit ahead of the checkout, served as plain files.
     const origin = join(lab.root, "served", "origin.git");
     git(lab.root, "clone", "-q", "--bare", lab.repo, origin);
@@ -487,23 +492,27 @@ for (const scope of ["conversations", "all"] as const) {
     const { port } = served.address() as AddressInfo;
     proxy.hosts[GIT] = port;
     direct.target = port;
+    if (conversations === "direct") provider(lab, lab.api.url);
     try {
       git(lab.repo, "remote", "add", "origin", `${at(GIT)}/origin.git`);
       git(lab.repo, "config", "http.curloptResolve", `${GIT}:${direct.port}:127.0.0.1`);
       git(lab.repo, "update-ref", "refs/remotes/origin/main", "HEAD");
       const input = { title: "With an origin", folders: [lab.repo], worktree: true, base: "origin/main" };
       const saved = (await lab.gooko.handle("save_project", input, "save", lab.client)) as { id: string };
-      const id = lab.gooko.createSession({ userId: lab.owner, project: saved.id, title: "From the origin", origin: "owner" });
-      await lab.until(() => lab.store.conversation(id)?.status === "ready", "the session's folder");
+      let id = "";
+      await onHost(async () => {
+        id = lab.gooko.createSession({ userId: lab.owner, project: saved.id, title: "From the origin", origin: "owner" });
+        await lab.until(() => lab.store.conversation(id)?.status === "ready", "the session's folder");
+      });
       assert.ok(existsSync(join(lab.store.conversation(id)!.cwd, "new.txt")), "the base was fetched");
       const way = () => ({ proxy: proxy.count(GIT) > 0, direct: direct.connections > 0 });
-      assert.deepEqual(way(), { proxy: scope === "all", direct: scope === "conversations" }, "the server's own fetch");
+      assert.deepEqual(way(), { proxy: own === "proxy", direct: own === "direct" }, "the server's own fetch");
       lab.note("the server's own fetch went", way());
-      direct.reset();
+      direct.connections = 0;
       proxy.seen.length = 0;
       lab.plan(id, [{ calls: [{ name: "bash", input: { command: "git fetch -q origin main && echo fetched" } }] }, { text: "Done." }]);
-      await say(lab, id, "fetch it yourself");
-      assert.deepEqual(way(), { proxy: true, direct: false }, "a conversation's fetch takes the proxy whatever the scope");
+      await onHost(() => say(lab, id, "fetch it yourself"));
+      assert.deepEqual(way(), { proxy: conversations === "proxy", direct: conversations === "direct" }, "a conversation's fetch has no scope");
       lab.note("a conversation's fetch", lastResult(lab, id, "bash"));
     } finally {
       served.close();

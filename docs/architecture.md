@@ -90,7 +90,8 @@ of asking a model.
   scripts it runs, APNs, the host's desktop app updates): `conversations` (the default) leaves those on the host's own
   network; `all` gives them the same proxy. `NO_PROXY` names loopback, `.local` and the private ranges; only curl, git
   and gh read a range there, Pi's and Node's own clients do not. A changed address reaches each conversation from its
-  next turn (`src/home.ts`).
+  next turn (`src/home.ts`). A proxy only the host's own environment names is no conversation's; the server's git uses it
+  until the owner chose to go directly.
 - **Drain**: a restart waits for running turns to settle (closing the agent's stdin would abort them), bounded in time.
 - **Crashes**: a turn that did not settle is marked interrupted; nothing is replayed automatically. An agent whose
   server died stops its turn, stores what it had and ends; it holds a lock beside its store (`src/agent/lock.ts`), so

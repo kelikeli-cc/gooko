@@ -1,6 +1,6 @@
 // Project- and skill-domain bridge dialog handlers (`get_project`, `note_project`, `save_project`, `save_skill`, `delete_skill`).
 import { clientError } from "../client-errors.ts";
-import { toolEnv } from "../home.ts";
+import { serverEnv } from "../home.ts";
 import {
   appendProjectNote,
   commitProjectsHome,
@@ -121,7 +121,7 @@ export async function handleProjectDialog(
           env,
           instructions: optStr("instructions"),
         },
-        { ...process.env, ...toolEnv(ctx.home) },
+        serverEnv(ctx.home),
       );
       const savedProject = loadProjects(ctx.home).find((p) => p.id === id);
       const primaryChanged = Boolean(prevProject && savedProject && prevProject.repo !== savedProject.repo);
@@ -136,7 +136,7 @@ export async function handleProjectDialog(
         env !== undefined;
       if (savedProject && warmConfigChanged) {
         await ctx.cancelWarmRefill(id);
-        await invalidateWarmWorktree(savedProject, { ...process.env, ...toolEnv(ctx.home) }, prevProject ? [prevProject.repo] : []);
+        await invalidateWarmWorktree(savedProject, serverEnv(ctx.home), prevProject ? [prevProject.repo] : []);
       }
       const after = getProjectDetail(ctx.home, id);
       const diff = before

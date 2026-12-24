@@ -12,6 +12,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import gooko from "../../extensions/gooko-bridge.ts";
 import { connectHost } from "../../extensions/host.ts";
+import { skillDirs, skillsByHand } from "../../extensions/skill-precedence.ts";
 import { jsonLines } from "../jsonl.ts";
 import type { AgentCommand, AgentOptions, AnswerOf, CommandOf, CommandType, FromAgent, ToAgent } from "./channel.ts";
 import { messageOf } from "./core.ts";
@@ -123,6 +124,7 @@ async function main(): Promise<void> {
     tools: options,
     emit: send,
     onProblem: (error) => console.error(error),
+    skillsByHand: (loaded) => skillsByHand(loaded, skillDirs(cwd)),
     onBroken(error) {
       console.error("The store of this conversation cannot go on:", error);
       process.exit(1);

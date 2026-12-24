@@ -2,17 +2,17 @@
 // variables in the server's environment, or a proxy in macOS's network settings (`scutil --proxy`). It only decides
 // whether to ask: nothing found here is used as Gooko's proxy unless the owner chooses it in that step.
 import { execFile } from "node:child_process";
+import { PROXY_NAMES } from "../home.ts";
 
 export type ProxyHint = "env" | "system";
 
-const ENV_NAMES = ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"];
 // The proxies `scutil --proxy` lists as on: web (HTTP, HTTPS), SOCKS, or a proxy auto-configuration file.
 const SYSTEM_ON = /^\s*(HTTPEnable|HTTPSEnable|SOCKSEnable|ProxyAutoConfigEnable)\s*:\s*1\s*$/m;
 const TTL_MS = 60_000;
 
 /** A proxy variable set for the server (either case), as `curl` and Node's fetch read them. */
 export function envProxy(env: NodeJS.ProcessEnv): boolean {
-  return ENV_NAMES.some((name) => Boolean(env[name]?.trim() || env[name.toLowerCase()]?.trim()));
+  return PROXY_NAMES.some((name) => Boolean(env[name]?.trim()));
 }
 
 /** Whether `scutil --proxy` output turns a proxy on. */

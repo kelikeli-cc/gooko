@@ -9,14 +9,10 @@ import {
   clampThinkingLevel,
   getSupportedThinkingLevels,
   type ImageContent,
-  isContextOverflow,
-  isRetryableAssistantError,
   type Model,
   type ModelThinkingLevel,
-  retryDelayMs,
 } from "@earendil-works/pi-ai";
 import {
-  type AgentSessionServices,
   type BoundaryContextPreview,
   type CompactionResult,
   type ExtensionRunner,
@@ -40,17 +36,19 @@ import {
   ToolTask,
 } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { Answers, failedAnswer } from "./answers.ts";
+import { compactCommand } from "../shared/compact-command.ts";
+import { Answers, failedAnswer, unansweredBecause } from "./answers.ts";
 import { bindExtensions } from "./bind-extensions.ts";
 import type { AgentEvent, AnswerOf, Disposition, QueueChange, QueuedId, QueueMode } from "./channel.ts";
 import { Compactor } from "./compactor.ts";
-import { Core, type CustomMessage, ctx, HARNESS, messageOf } from "./core.ts";
+import { Core, type CoreOptions, type CustomMessage, ctx, HARNESS, messageOf } from "./core.ts";
 import { fitPrompt, fitResult } from "./images.ts";
 import { Instructions } from "./instructions.ts";
 import { Loadout, type ToolChoice } from "./loadout.ts";
-import { MessageQueue } from "./message-queue.ts";
+import { MessageQueue, type Queued } from "./message-queue.ts";
 import { customEntry, customInput, type Input, inputDraft } from "./notes.ts";
 import { withStream } from "./requests.ts";
+import { Retries } from "./retries.ts";
 import { ToolCalls } from "./tool-calls.ts";
 import { entryDraft, messageDraft, type NewEntry, sessionDraft, Transcript } from "./transcript.ts";
 
@@ -69,15 +67,12 @@ export interface PromptOptionsIn {
   readonly taken?: (disposition: Disposition) => void;
 }
 
-export interface SessionOptions {
+export interface SessionOptions extends CoreOptions {
   readonly file: string;
   readonly cwd: string;
   /** For a session that does not exist yet. */
   readonly id: string;
-  readonly services: AgentSessionServices;
   readonly tools: ToolChoice;
-  readonly emit: (event: AgentEvent) => void;
-  readonly onProblem: (error: unknown) => void;
   /** The store takes nothing any more, or what it has is not known here: only a new process can go on. */
   readonly onBroken: (error: unknown) => void;
 }
@@ -97,6 +92,7 @@ export class Session {
   readonly #harness: Harness;
   readonly #registry: Registry;
   readonly #answers: Answers;
+  readonly #retries: Retries;
   readonly #compactor: Compactor;
   readonly #loadout: Loadout;
   readonly #calls: ToolCalls;
@@ -119,7 +115,6 @@ export class Session {
   readonly #atTurnEnd: CustomMessage[] = [];
 
   #turn = 0;
-  #retries = 0;
   /** The answer just given, until the run has decided what follows from it. */
   #answered: AssistantMessage | undefined;
 
@@ -127,8 +122,8 @@ export class Session {
     this.#harness = harness;
     this.#registry = registry;
     this.transcript = transcript;
-    this.#core = new Core(root, transcript, options);
-    const core = this.#core;
+    const core = new Core(root, transcript, options);
+    this.#core = core;
     this.#queue = new MessageQueue((waiting) => core.emit({ type: "queue_update", waiting }));
     this.#compactor = new Compactor(core, { omitAnswer: (answer) => this.#omitAnswer(answer), ended: () => this.#becameIdle() });
     this.#answers = new Answers(core, {
@@ -138,6 +133,7 @@ export class Session {
       systemPrompt: () => this.#instructions.replacement,
       finished: (answer) => this.#gotAnswer(answer),
     });
+    this.#retries = new Retries(core);
     core.runner = bindExtensions(core, options.cwd, {
       loadout: () => this.#loadout,
       setModel: (model) => this.setModel(model),
@@ -259,10 +255,7 @@ export class Session {
         // Its start and its text were told while it streamed.
         this.#core.emit({ type: "message_end", message: entry.message });
         const { stopReason } = entry.message;
-        if (this.#retries > 0 && stopReason !== "error" && stopReason !== "aborted") {
-          this.#core.emit({ type: "auto_retry_end", success: true, attempt: this.#retries });
-          this.#retries = 0;
-        }
+        if (stopReason !== "error" && stopReason !== "aborted") this.#retries.succeeded();
       } else if (entry.type === "message" || entry.type === "custom_message") {
         const [message] = sessionEntryToContextMessages(entry);
         if (!message) continue;
@@ -340,6 +333,13 @@ export class Session {
   /** A message from the person or an extension. Resolves when the run it started is over, or once it is queued. */
   async prompt(text: string, options: PromptOptionsIn, expand = true, stops = this.#stops): Promise<void> {
     if (this.#settling) return this.#later(() => this.prompt(text, options, expand, stops));
+    const compaction = options.source === "rpc" && !options.images?.length ? compactCommand(text) : undefined;
+    if (compaction && this.#run) return this.#wait({ text }, options);
+    if (compaction) {
+      const over = this.#compactByHand(compaction.instructions);
+      options.taken?.("handled");
+      return over;
+    }
     if (expand && (await this.#runCommand(text))) return options.taken?.("handled");
     if (this.#compactor.running && !this.#run) {
       if (!options.taken) throw new Error("The conversation is being compacted; send the message when that is over.");
@@ -357,12 +357,33 @@ export class Session {
     const prompt = expand ? this.#instructions.expand(written) : written;
     if (!this.#run) await this.#checkSignIn();
     if (stops !== this.#stops) return options.taken?.("stopped");
-    if (this.#run) {
-      if (!options.queue) throw new Error("The agent is at work, and the message says nothing of waiting for it.");
-      this.#queue.push({ ...options.queue, text: prompt, ...(images?.length ? { images } : {}) });
-      return options.taken?.("queued");
-    }
+    if (this.#run) return this.#wait({ text: prompt, ...(images?.length ? { images } : {}) }, options);
     await this.#start({ messageType: "user", prompt, ...(images ? { images: [...images] } : {}) }, () => options.taken?.("started"));
+  }
+
+  /** For the running turn. */
+  #wait(message: { readonly text: string; readonly images?: readonly ImageContent[] }, { queue, taken }: PromptOptionsIn): void {
+    if (!queue) throw new Error("The agent is at work, and the message says nothing of waiting for it.");
+    this.#queue.push({ ...queue, ...message });
+    taken?.("queued");
+  }
+
+  /** What came of it is told in the compaction's own events. */
+  async #compactByHand(instructions: string): Promise<void> {
+    if (!this.#compactor.running) await this.#compactor.byHand(instructions || undefined).catch(() => undefined);
+  }
+
+  /** The next message that waits. A `/compact` before it is done now: the step it waited for is over. */
+  async #nextQueued(modes: readonly QueueMode[]): Promise<Queued | undefined> {
+    for (;;) {
+      const item = this.#stopped ? undefined : this.#queue.peek(modes);
+      const compaction = item && !("custom" in item) && item.id !== undefined && !item.images?.length ? compactCommand(item.text) : undefined;
+      if (!item || !compaction) return item;
+      this.#queue.take(item);
+      await this.#core.written;
+      // The conversation may just have been compacted by itself.
+      if (this.transcript.getLeafEntry()?.type !== "compaction") await this.#compactByHand(compaction.instructions);
+    }
   }
 
   async #runCommand(text: string): Promise<boolean> {
@@ -416,9 +437,9 @@ export class Session {
    * asks for one sees that it is stored, also when the run is stopped meanwhile: nobody else has it any more.
    */
   async #dequeue(modes: readonly QueueMode[], prepare?: () => Promise<void>): Promise<Input | undefined> {
-    if (!this.#queue.peek(modes)) return undefined;
+    if (!(await this.#nextQueued(modes))) return undefined;
     await prepare?.();
-    const item = this.#stopped ? undefined : this.#queue.peek(modes);
+    const item = await this.#nextQueued(modes);
     if (!item) return undefined;
     this.#queue.take(item);
     if ("custom" in item) return customInput(item.custom);
@@ -427,7 +448,7 @@ export class Session {
 
   async #start(trigger: Trigger, onStarted?: () => void): Promise<void> {
     this.#run = { stop: new AbortController(), busy: false, asked: [] };
-    this.#retries = 0;
+    this.#retries.reset();
     this.#goesOn = false;
     let next: Start | undefined;
     try {
@@ -449,7 +470,7 @@ export class Session {
         next = this.#stopped ? undefined : ((await this.#whatNext()) ?? (await this.#cameLate()));
       }
     } finally {
-      if (this.#stopped && this.#retries > 0) this.#retryOver("Retry cancelled");
+      if (this.#stopped) this.#retries.gaveUp("Retry cancelled");
       this.#instructions.end();
       this.#writeNotes();
       await this.#core.written;
@@ -621,7 +642,7 @@ export class Session {
       if (queued) return queued;
       if (goOn) return "continue";
     }
-    const retry = answer && this.#mayRetry(answer);
+    const retry = answer && this.#retries.may(answer, this.#answers.waitAsked);
     this.#ended(retry === true);
     const next = (retry && (await this.#waitToRetry(answer))) || (await this.#afterFailure(answer));
     if (!next || (next === "continue" && this.#stopped)) return undefined;
@@ -631,24 +652,13 @@ export class Session {
   }
 
   async #afterFailure(answer: AssistantMessage | undefined): Promise<Start | undefined> {
-    if (answer?.stopReason === "error" && this.#retries > 0) this.#retryOver(answer.errorMessage);
+    if (answer?.stopReason === "error") this.#retries.gaveUp(answer.errorMessage);
     if (answer && (await this.#compactor.check(answer, true))) return "continue";
     return (await this.#dequeue(["steer", "followUp"])) ?? (await this.#beforeSettling());
   }
 
-  #mayRetry(answer: AssistantMessage): boolean {
-    const policy = this.#core.settings.getRetrySettings();
-    return (
-      answer.stopReason === "error" && policy.enabled && this.#retries < policy.maxRetries && !isContextOverflow(answer) && isRetryableAssistantError(answer)
-    );
-  }
-
   async #waitToRetry(answer: AssistantMessage): Promise<Start | undefined> {
-    const policy = this.#core.settings.getRetrySettings();
-    this.#retries += 1;
-    const attempt = this.#retries;
-    const delayMs = retryDelayMs(policy, attempt);
-    this.#core.emit({ type: "auto_retry_start", attempt, maxAttempts: policy.maxRetries, delayMs, errorMessage: answer.errorMessage || "Unknown error" });
+    const delayMs = this.#retries.next(answer, this.#answers.waitAsked);
     this.#omitAnswer(answer);
     await delay(delayMs, undefined, { signal: this.#run!.stop.signal }).catch(() => undefined);
     return this.#stopped ? undefined : "continue";
@@ -657,11 +667,6 @@ export class Session {
   /** The model does not read its failed answer again, nor what was said to the calls in it. */
   #omitAnswer(answer: AssistantMessage): void {
     for (const { id } of this.transcript.withResults(answer)) this.#core.write({ type: "context_edit", targetId: id, replacement: null });
-  }
-
-  #retryOver(finalError: string | undefined): void {
-    this.#core.emit({ type: "auto_retry_end", success: false, attempt: this.#retries, ...(finalError === undefined ? {} : { finalError }) });
-    this.#retries = 0;
   }
 
   /** The last word before the run ends: an extension may still object. */
@@ -697,8 +702,9 @@ export class Session {
       this.#settling = false;
     }
     for (const next of this.#afterSettling.splice(0)) await next();
-    const left = this.#goesOn ? this.#queue.peek(["steer", "followUp"]) : undefined;
-    if (!left) return this.#becameIdle();
+    const left = this.#goesOn ? await this.#nextQueued(["steer", "followUp"]) : undefined;
+    // A run begun during a compaction in between takes what waits.
+    if (!left || this.#run) return this.#becameIdle();
     this.#queue.take(left);
     await this.#start(
       "custom" in left
@@ -788,10 +794,6 @@ export class Session {
     await this.#harness.close(ctx);
   }
 }
-
-/** What Durable says of a run it did not ask the model in (no such model, nothing to answer). */
-const unansweredBecause = ({ reason, detail }: SubmissionRecord & { readonly status: "unanswered" }) =>
-  typeof detail === "string" ? detail : `The model was not asked: ${reason}`;
 
 const outcomeOf = (answer: AssistantMessage | undefined) =>
   answer?.stopReason === "error" || answer?.stopReason === "aborted" ? answer.stopReason : "completed";

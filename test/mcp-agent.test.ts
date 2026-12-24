@@ -156,20 +156,26 @@ function live(users: Record<string, string> = { a: "u1", b: "u1", c: "u2" }) {
   const woken: [string, string][] = [];
   const shown = new Map<string, readonly McpSignInNotice[]>();
   const gaveUp: string[] = [];
-  const known = new Set(["cloudflare", "gmail", "linear", "jira", "x"]);
+  const asked: string[] = [];
+  const known = new Set(["cloudflare", "gmail", "linear", "jira", "x", "my-notes", "open"]);
   const mcp = new McpLive({
     conversationsOf: (ids) => Object.keys(users).filter((id) => ids.includes(users[id]!)),
     recycle: async (id) => {
       recycled.push(id);
     },
     knows: (_id, server) => known.has(server),
+    unsigned: () => ["gmail", "my-notes", "open"],
+    asksForSignIn: async (_id, server) => {
+      asked.push(server);
+      return server !== "open";
+    },
     gaveUp: (id, server) => gaveUp.push(`${id}:${server}`),
     broadcast: (id, notices) => shown.set(id, notices),
     wake: (id, _subject, text) => woken.push([id, text]),
     userOf: (id) => users[id],
     now: () => 1,
   });
-  return { mcp, recycled, woken, shown, gaveUp, known };
+  return { mcp, recycled, woken, shown, gaveUp, known, asked };
 }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -263,6 +269,61 @@ test("a sign-in card shows until the person signs in, then the conversation that
   mcp.signedIn("u2", "gmail");
   assert.equal(woken.length, 2);
   assert.deepEqual(gaveUp, ["c:gmail"]);
+});
+
+const called = (id: string, name: string, args: object) => ({
+  type: "message",
+  message: { role: "assistant", content: [{ type: "toolCall", id, name, arguments: args }] },
+});
+const came = (toolCallId: string, toolName: string, content: string, isError = false) => ({
+  type: "message",
+  message: { role: "toolResult", toolCallId, toolName, content, isError },
+});
+const searched = (toolCallId: string, ...loaded: string[]) => ({
+  type: "message",
+  message: { role: "toolResult", toolCallId, toolName: "tool_search", content: "What was found.", details: { loaded }, isError: false },
+});
+
+test("a call that finds nothing of a server nobody signed in to shows its card, however the call was made", async () => {
+  const uses = [
+    [called("1", "mcp__gmail__send", {}), came("1", "mcp__gmail__send", "Tool mcp__gmail__send not found", true), "gmail"],
+    [called("2", "codemode", { code: "await tools.MCP__my_notes__add({})" }), came("2", "codemode", "TypeError: no such tool", true), "my-notes"],
+    [called("3", "tool_search", { query: "send mail with Gmail" }), searched("3"), "gmail"],
+    [called("4", "tool_search", { query: "my notes" }), searched("4", "mcp__linear__list_notes"), "my-notes"],
+  ] as const;
+  for (const [call, result, server] of uses) {
+    const { mcp, woken } = live();
+    mcp.stored({ id: "a", kind: "main" }, [call]);
+    mcp.stored({ id: "a", kind: "main" }, [result]);
+    await tick();
+    assert.deepEqual(mcp.notices("a"), [{ server, at: 1, resumes: true }]);
+    assert.equal(mcp.settled("a"), true, "waiting for the sign-in");
+    mcp.signedIn("u1", server);
+    assert.equal(woken.length, 1);
+  }
+});
+
+test("a server is asked for a sign-in only when a call went without it, and a stopped turn is not taken further", async () => {
+  const { mcp, woken, asked } = live();
+  const main = { id: "a", kind: "main" } as const;
+  // It works, it was not meant, or another server's tool failed.
+  mcp.stored(main, [called("1", "mcp__open__read", {}), came("1", "mcp__open__read", "fine")]);
+  mcp.stored(main, [called("2", "tool_search", { query: "gmail" }), searched("2", "mcp__gmail__send")]);
+  mcp.stored(main, [called("3", "bash", { command: "echo mcp__gmail__send" }), came("3", "bash", "failed", true)]);
+  mcp.stored(main, [called("4", "mcp__linear__list", {}), came("4", "mcp__linear__list", "bad arguments", true)]);
+  mcp.stored(main, [called("7", "mcp__gmail_work__send", {}), came("7", "mcp__gmail_work__send", "bad arguments", true)]);
+  await tick();
+  assert.deepEqual(asked, []);
+  // One that lets everybody in failed for another reason.
+  mcp.stored(main, [called("5", "mcp__open__read", {}), came("5", "mcp__open__read", "bad arguments", true)]);
+  await tick();
+  assert.deepEqual([asked, mcp.notices("a")], [["open"], []]);
+  mcp.stored(main, [called("6", "mcp__gmail__send", {}), came("6", "mcp__gmail__send", "not found", true)]);
+  mcp.settled("a", true);
+  await tick();
+  assert.deepEqual(mcp.notices("a"), [{ server: "gmail", at: 1 }]);
+  mcp.signedIn("u1", "gmail");
+  assert.deepEqual(woken, []);
 });
 
 test("a sign-in counts for the URL it was made at: one to an earlier URL under the same name does not", () => {

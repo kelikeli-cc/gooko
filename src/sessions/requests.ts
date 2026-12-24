@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { clientError } from "../client-errors.ts";
 import { isLiveUserList, makeParamHelpers, parseFolderWorktrees, prSummaryFromInfo, readTailLines, unknownRequest } from "../gooko/helpers.ts";
 import type { GookoRequestContext, RequestCall } from "../gooko/requests.ts";
-import { conversationSessionDir, toolEnv } from "../home.ts";
+import { conversationSessionDir, serverEnv } from "../home.ts";
 import { mainOf } from "../people.ts";
 import { gitFacts, loadProjects, mergeSessionPr, PORT_SPAN, sessionDiff, sessionEnv, syncSessionBase, toolPath } from "../projects.ts";
 import type { FileObject } from "../protocol.ts";
@@ -71,7 +71,7 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
           ? await gitFacts(activePath, effectiveBase, {
               pr: Boolean(activeBranch),
               commits: Boolean(activeBranch),
-              env: { ...process.env, ...toolEnv(ctx.home) },
+              env: serverEnv(ctx.home),
             })
           : undefined;
       // Only when a PR was looked for: a folder without a branch of its own says nothing of the session's PR (one its
@@ -178,7 +178,7 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
       if (action === "start") {
         if (!project || !configured) throw clientError("This project doesn’t have a start script (start.sh) yet", "该项目尚未配置启动脚本（start.sh）");
         const place = sessionEnv(project, { workspaces: row.workspaces, sessionDir: row.sessionDir, port: ctx.store.sessionPort(id, PORT_SPAN) });
-        const env = { ...process.env, ...toolEnv(ctx.home), ...place, PATH: withAutomation(await toolPath(row.cwd)) };
+        const env = { ...serverEnv(ctx.home), ...place, PATH: withAutomation(await toolPath(row.cwd)) };
         if (ctx.isDraining() || ctx.isStopping()) throw clientError("Gooko is restarting. Try again in a moment.", "Gooko 正在重启，请稍后再试");
         if (ctx.store.conversation(id)?.status !== "ready") throw clientError("The task’s working folder isn’t there any more", "任务的工作目录已清理");
         return { runner: ctx.runner.start(ctx.home, id, project, row.cwd, env) };
@@ -203,7 +203,7 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
       if (modeRaw !== "rebase" && modeRaw !== "merge") throw clientError(`Invalid sync mode: ${modeRaw}`, `无效的同步方式：${modeRaw}`);
       ctx.syncingSessions.add(id);
       try {
-        return await syncSessionBase(activePath, effectiveBase, modeRaw, { ...process.env, ...toolEnv(ctx.home) }, client.language);
+        return await syncSessionBase(activePath, effectiveBase, modeRaw, serverEnv(ctx.home), client.language);
       } finally {
         ctx.syncingSessions.delete(id);
       }
@@ -220,10 +220,7 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
       if (methodRaw !== "squash" && methodRaw !== "merge" && methodRaw !== "rebase")
         throw clientError(`Invalid merge method: ${methodRaw}`, `无效的合并方式：${methodRaw}`);
       const deleteRemoteBranch = bool("deleteBranch") === true;
-      const result = await mergeSessionPr(activePath, activeBranch, effectiveBase, methodRaw, deleteRemoteBranch, {
-        ...process.env,
-        ...toolEnv(ctx.home),
-      });
+      const result = await mergeSessionPr(activePath, activeBranch, effectiveBase, methodRaw, deleteRemoteBranch, serverEnv(ctx.home));
       if (!selectedWs || selectedWs.primary || selectedWs.path === row.cwd) ctx.updatePrCache(id, result.pr);
       return result;
     }

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { clientError, errorText, type LocalText } from "../client-errors.ts";
 import { REFUSALS } from "../command-refusals.ts";
 import { clip } from "../gooko/helpers.ts";
-import { type GookoHome, toolEnv } from "../home.ts";
+import { type GookoHome, serverEnv } from "../home.ts";
 import { branchExists, git } from "../projects/common.ts";
 import { fetchPrInfo, loadProjects, mergedPrCoversBranch, PORT_SPAN, type Project, slugify, worktreeBranches } from "../projects.ts";
 import type { SessionWorkspace } from "../protocol.ts";
@@ -57,7 +57,7 @@ async function planWorktree(home: GookoHome, project: Project, ws: SessionWorksp
   const tip = local ?? (pushed ? await tipOf(pushed) : undefined);
   if (!tip) return { plan: { ...plan, branch: await nextBranch(ws.repo, branch), revived: "new" }, how: "branch_gone" };
   // GitHub not answering reads as "not merged": its own commits are never left behind for a guess.
-  const pr = await fetchPrInfo(ws.repo, branch, ws.base, { ...process.env, ...toolEnv(home) }).catch(() => undefined);
+  const pr = await fetchPrInfo(ws.repo, branch, ws.base, serverEnv(home)).catch(() => undefined);
   if (mergedPrCoversBranch(pr, tip)) return { plan: { ...plan, branch: await nextBranch(ws.repo, branch), revived: "new" }, how: "merged" };
   if (!local) await git(ws.repo, ["branch", "--track", branch, pushed]);
   else if ((await worktreeBranches(ws.repo)).some((one) => one.branch === branch)) {

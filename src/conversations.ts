@@ -216,18 +216,20 @@ export class ConversationHost {
         await runtime.starting?.catch(() => undefined);
         // One marked to relaunch does not know the models of a new sign-in.
         const agent = runtime.stale && runtime.agent?.running ? await this.#ensure(id) : runtime.agent;
+        // The level stays the one that was chosen, also for a model that thinks less: the next one may think as much.
+        const chosen = thinking ?? this.#store.conversation(id)?.thinking ?? undefined;
         let notified = false;
         if (agent?.running && runState.isProcessReady(runtime.process)) {
-          // Pi validates it; only an accepted choice is saved, with the thinking level Pi actually applied.
-          const state = await rt.borrowAgent(runtime, () => rt.setAgentModel(agent, model, thinking), this.#recycle);
+          // Pi validates it; only an accepted choice is saved. What is shown is the thinking level Pi actually applied.
+          const state = await rt.borrowAgent(runtime, () => rt.setAgentModel(agent, model, chosen), this.#recycle);
           runtime.model = state.model ? `${state.model.provider}/${state.model.id}` : model;
           runtime.thinkingLevel = state.thinkingLevel;
-          this.#store.setModel(id, runtime.model, runtime.thinkingLevel ?? null);
+          this.#store.setModel(id, runtime.model, chosen ?? null);
           this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
         } else {
           const known = await this.availableModels();
           if (!known.some((m) => `${m.provider}/${m.id}` === model)) throw clientError(`Model not found: ${model}`, `找不到这个模型：${model}`);
-          this.#store.setModel(id, model, thinking ?? row.thinking);
+          this.#store.setModel(id, model, chosen ?? null);
           // Listing the models may have started this very conversation (main): apply it now; otherwise show it.
           const started = runtime.agent;
           if (started?.running && runState.isProcessReady(runtime.process)) {
@@ -235,7 +237,7 @@ export class ConversationHost {
             notified = true;
           } else {
             runtime.model = model;
-            runtime.thinkingLevel = thinking ?? row.thinking ?? runtime.thinkingLevel;
+            runtime.thinkingLevel = chosen ?? runtime.thinkingLevel;
             this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
           }
         }
@@ -275,18 +277,14 @@ export class ConversationHost {
   async #applyModel(id: string, agent: AgentProcess): Promise<void> {
     const row = this.#store.conversation(id);
     const runtime = this.#runtime(id);
-    let changed = false;
-    if (row?.model && row.model !== runtime.model) {
-      await rt.setAgentModel(agent, row.model);
-      runtime.model = row.model;
-      changed = true;
-    }
-    if (row?.thinking && row.thinking !== runtime.thinkingLevel) {
-      await rt.setAgentModel(agent, undefined, row.thinking);
-      runtime.thinkingLevel = row.thinking;
-      changed = true;
-    }
-    if (!changed) return;
+    const model = row?.model && row.model !== runtime.model ? row.model : undefined;
+    // A new model comes with a level of Pi's own, so the chosen one is said again.
+    if (!model && (!row?.thinking || row.thinking === runtime.thinkingLevel)) return;
+    const { thinkingLevel } = await rt.setAgentModel(agent, model, row?.thinking ?? undefined);
+    // The chosen level may be more than the model has: then nothing changed.
+    if (!model && thinkingLevel === runtime.thinkingLevel) return;
+    if (model) runtime.model = model;
+    runtime.thinkingLevel = thinkingLevel;
     this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
     if (row?.kind !== "run") this.listChanged();
   }

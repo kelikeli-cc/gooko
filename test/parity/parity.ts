@@ -1,10 +1,11 @@
 // The judge of the move from Pi's child process to pi-durable: each scenario drives a whole Gooko (test/e2e/prompt-lab.ts:
 // the real server object, real agent processes, a stand-in for the model's API) through its public surface and writes down
-// what came of it (transcript.ts). `golden/` holds what the Pi child of 0.4.2 did. A scenario passes when the engine in
-// the tree does the same, apart from the differences listed with a reason in accepted.ts.
+// what came of it (transcript.ts). `golden/` holds what the Pi child of 0.4.2 did, and what is right instead where that
+// was a fault mended since. A scenario passes when the engine in the tree does the same, apart from the differences
+// listed with a reason in accepted.ts.
 //
 //   node --test test/parity/*.test.ts                      compare with the recordings
-//   PARITY=record node --test test/parity/<area>.test.ts   write them (only from the engine they are the record of)
+//   PARITY=record node --test test/parity/<area>.test.ts   write them (from the engine they are the record of, or for a mended fault)
 //   PARITY_OUT=/tmp/x …                                    also write what was seen this time, to diff by hand
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

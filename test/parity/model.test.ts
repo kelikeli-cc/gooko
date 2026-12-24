@@ -116,6 +116,12 @@ scenario("model/that-cannot-think-that-much", {}, async (lab) => {
   await lab.host.setModel(id, LAB_MODEL);
   lab.note("shown for the first again", chosen(lab, id));
   await turn(lab, id, "three");
+  // Also when the agent began anew meanwhile, with a model that cannot think that much.
+  await lab.host.setModel(id, OTHER);
+  await lab.restart(id);
+  await turn(lab, id, "four");
+  await lab.host.setModel(id, LAB_MODEL);
+  await turn(lab, id, "five");
   lab.note("asked for", asked(lab, id));
 });
 

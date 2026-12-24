@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { conversationSessionDir, type GookoHome, toolEnv } from "../home.ts";
+import { conversationSessionDir, type GookoHome, serverEnv } from "../home.ts";
 import { git } from "../projects/common.ts";
 import {
   changedFiles,
@@ -177,7 +177,7 @@ async function archiveSessionUnlocked(ctx: SessionLifecycleContext, id: string, 
     if (project && folder?.archiveFile && existsSync(folder.archiveFile)) {
       const log = join(conversationSessionDir(ctx.home, id), "archive.log");
       try {
-        const env = folderScriptEnv(project, folder, ws.path, sessionPlace(ctx, id), { ...process.env, ...toolEnv(ctx.home), PATH: await toolPath(ws.path) });
+        const env = folderScriptEnv(project, folder, ws.path, sessionPlace(ctx, id), { ...serverEnv(ctx.home), PATH: await toolPath(ws.path) });
         await runArchiveScript(folder.archiveFile, ws.path, log, env);
       } catch {
         scriptWarning = `; the cleanup script failed, its log is at ${log}`;
@@ -224,7 +224,7 @@ async function archiveSessionUnlocked(ctx: SessionLifecycleContext, id: string, 
     let branchNote = `branch ${branch} kept`;
     if (options.deleteBranch) {
       // Never from the cached PR state: commits made after the merge would go with the branch.
-      const freshPr = await fetchPrInfo(ws.repo, branch, ws.base, { ...process.env, ...toolEnv(ctx.home) }).catch(() => undefined);
+      const freshPr = await fetchPrInfo(ws.repo, branch, ws.base, serverEnv(ctx.home)).catch(() => undefined);
       const tip = await git(ws.repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).catch(() => undefined);
       const outcome = await deleteLocalBranch(ws.repo, branch, mergedPrCoversBranch(freshPr, tip));
       branchNote =

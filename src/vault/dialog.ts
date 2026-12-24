@@ -3,7 +3,7 @@
 import { resolve } from "node:path";
 import { assistantSlugFromId } from "../assistant.ts";
 import type { GookoDialogContext } from "../gooko/dialog.ts";
-import { piEnv } from "../home.ts";
+import { conversationEnv } from "../home.ts";
 import type { ResolveJobSecrets } from "../jobs/dialog.ts";
 import { loadProjects } from "../projects.ts";
 import { routineRev } from "../routines/secrets.ts";
@@ -114,7 +114,7 @@ export async function handleSecretDialog(ctx: GookoDialogContext, row: Conversat
   const launch = ctx.host.launchEnv?.(row.id);
   const baseEnv: NodeJS.ProcessEnv = launch
     ? { ...launch, TMPDIR: launch.TMPDIR || scratchDir(ctx.home, row.id) }
-    : { ...process.env, ...(project?.env ?? {}), ...piEnv(ctx.home), TMPDIR: scratchDir(ctx.home, row.id) };
+    : { ...conversationEnv(ctx.home, project?.env), TMPDIR: scratchDir(ctx.home, row.id) };
   return await ctx.secrets.runWithSecrets({
     conversationId: row.id,
     secrets: rawSecrets,

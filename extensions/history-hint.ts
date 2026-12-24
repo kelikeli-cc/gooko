@@ -13,11 +13,12 @@ const hint = (file: string) =>
 
 type BranchEntry = { readonly type: string; readonly customType?: unknown };
 
-/** Whether the branch's latest compaction has no hint after it. Read from the branch, so it outlives the process. */
-export function hintDue(branch: readonly BranchEntry[]): boolean {
-  const latest = branch.findLast((entry) => entry.type === "compaction" || (entry.type === "custom_message" && entry.customType === HISTORY_HINT_MESSAGE));
-  return latest?.type === "compaction";
-}
+/** The later of the branch's last compaction and its last message of a type. Read from the branch, so it outlives the process. */
+export const lastOf = (branch: readonly BranchEntry[], customType: string) =>
+  branch.findLast((entry) => entry.type === "compaction" || (entry.type === "custom_message" && entry.customType === customType))?.type;
+
+/** Whether the branch's latest compaction has no hint after it. */
+export const hintDue = (branch: readonly BranchEntry[]): boolean => lastOf(branch, HISTORY_HINT_MESSAGE) === "compaction";
 
 /** Every message so far, a line each, without the bytes of its pictures. */
 function writeHistory(file: string, branch: readonly SessionEntry[]): void {

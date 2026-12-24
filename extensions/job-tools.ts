@@ -3,6 +3,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { defineTool, type ExtensionAPI, type ExtensionContext, type ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import type { ToolResultGiven } from "../src/agent/tool-calls.ts";
 import { MAX_WAIT_SECONDS, type WaitOutcome } from "../src/jobs/wait.ts";
 import type { HostCall, JsonWrap } from "./host.ts";
 
@@ -18,6 +19,8 @@ export function tellEndedJobs(pi: Pick<ExtensionAPI, "on">, host: HostCall): voi
     // A codemode script's own calls: their results are the script's, not the model's.
     if (event.parentToolCallId !== undefined || event.toolCallId.includes("/")) return undefined;
     if (ctx.signal?.aborted) return undefined; // stopped: no reply reads this result
+    // It ends the turn, so no reply reads it either: the message that tells the news once idle would say it again.
+    if ((event as ToolResultGiven).terminate) return undefined;
     const log = readToItsEnd(event);
     if (log) await host("job_log_read", { path: log, readAt: Date.now() }).catch(() => undefined);
     const news = await host<{ text?: string }>("jobs_ended", { callId: event.toolCallId }).catch(() => undefined);

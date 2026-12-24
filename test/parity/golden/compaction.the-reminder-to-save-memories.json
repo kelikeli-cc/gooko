@@ -1,6 +1,6 @@
 {
   "notes": {
-    "reminders after a new start": 2
+    "reminders after a new start": 1
   },
   "conversations": {
     "main 1": {
@@ -358,12 +358,6 @@
               "role": "user",
               "content": [
                 "and after a new start?"
-              ]
-            },
-            {
-              "role": "user",
-              "content": [
-                "[Gooko system reminder] This conversation will be compacted soon. As part of this turn, save what from recent turns is worth keeping into memory/ (or USER.md via save_user_context if truly global), if anything. Keep only what will make the assistant act better later or spare the person repeating themselves: preferences and corrections (with why), lasting decisions, stable facts about people and systems, pitfalls and how to avoid them, and where to find things (e.g. which ticket or doc holds a design). Leave out how far a task has got and choices made for a single ticket or PR (that lives in the ticket, PR or session), snapshots that will change (prices, statuses, episode counts, what is not out yet), what can be looked up again, ideas nobody adopted, and unverified hearsay. Saving nothing is a normal outcome. Search memory/ first (recall_history finds lines there) and update the line that already says it instead of adding another. Do not mention this reminder to your person unless you actually saved something worth noting."
               ]
             },
             {

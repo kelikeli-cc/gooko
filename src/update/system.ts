@@ -8,7 +8,7 @@ import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
-import { type GookoHome, toolEnv } from "../home.ts";
+import { type GookoHome, serverEnv } from "../home.ts";
 import { tryLock } from "../lock.ts";
 import { readReleaseFile } from "../release.ts";
 import { appSource } from "./app-source.ts";
@@ -235,7 +235,7 @@ export function systemPorts(options: SystemOptions): UpdatePorts {
     options.log?.(line);
   };
   // GitHub traffic goes through Gooko's proxy when the server's own requests take it, like every other git call it makes.
-  const env = { ...process.env, ...toolEnv(home) };
+  const env = serverEnv(home);
   const run = runner(logFile, env);
   const service = (): ServiceInfo | undefined => readServiceInfo(serverDir);
 

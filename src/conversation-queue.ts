@@ -22,6 +22,7 @@ import type {
   QueueMode,
 } from "./protocol.ts";
 import { parseFileInputs } from "./server-parse.ts";
+import { compactCommand } from "./shared/compact-command.ts";
 import { cut, safeSlice } from "./shared/message-format.ts";
 import { quoteForModel } from "./shared/message-quote.ts";
 import { waitingTrigger } from "./shared/system-trigger.ts";
@@ -208,9 +209,9 @@ export function parseQueueMutation(params: Readonly<Record<string, unknown>>): Q
 /** The agent's name for how a message waits. */
 export const agentMode = (mode: QueueMode): QueuedId["mode"] => (mode === "steer" ? "steer" : "followUp");
 
-/** A person's plain chat carries no key of its command: when it is stored, it is known by being expected. */
+/** A person's plain chat carries no key of its command: when it is stored, it is known by being expected. A `/compact` never is stored. */
 export const isUnmarkedOwnerChat = (item: TrackedQueuedItem): boolean =>
-  item.origin === "owner" && item.intent === "chat" && !item.rawMessage.includes("<!--gooko:cmd");
+  item.origin === "owner" && item.intent === "chat" && !item.rawMessage.includes("<!--gooko:cmd") && !compactCommand(item.rawMessage);
 
 export interface QueueChanged {
   /** The model had the message before it could be changed. */

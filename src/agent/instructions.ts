@@ -129,7 +129,8 @@ export class Instructions {
   /** A message with its `/skill:name` or prompt template written out. */
   expand(text: string): string {
     const { resources, runner } = this.#core;
-    const expanded = expandSkill(text, resources.getSkills().skills, (extensionPath, error) =>
+    const skills = text.startsWith("/skill:") ? this.#core.skillsByHand(resources.getSkills().skills) : [];
+    const expanded = expandSkill(text, skills, (extensionPath, error) =>
       runner.emitError({ extensionPath, event: "skill_expansion", error: messageOf(error) }),
     );
     return expandTemplate(expanded, resources.getPrompts().prompts);

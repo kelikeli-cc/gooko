@@ -5,17 +5,20 @@
 //   per-role `--exclude-tools` only at launch, and `/reload` would refresh the first but not the second.
 // - The conversation that made the change and still needs the server is woken once its new child is up, to go on.
 // - A sign-in Pi asks for (a refused call, or a server just set up with its own OAuth client) shows as a card above
-//   the composer; once the person signs in, the card goes and the conversation that wanted the server is woken. A
-//   sign-in needs no restart: a running child uses new credentials on its next turn.
+//   the composer; once the person signs in, the card goes and the conversation that wanted the server is woken. Its
+//   child is renewed first: one that started without the sign-in has none of the server's tools until its next turn
+//   is under way, so the woken model would read that it is ready and not find it.
 import type { ConversationHost } from "../conversations.ts";
+import { isAutomationAllowed } from "../gooko/helpers.ts";
 import type { GookoHome } from "../home.ts";
 import { McpLoginManager } from "../mcp.ts";
 import { personPiDir } from "../people.ts";
-import type { McpServerConfig, McpSignInNotice } from "../protocol.ts";
+import type { McpSignInNotice } from "../protocol.ts";
 import { loadPersonSettings } from "../settings.ts";
 import type { ConversationRow, Store } from "../store.ts";
-import { signInRequestsOf } from "./agent.ts";
+import { maySignIn, mcpCallsOf, missedBy, signInRequestsOf } from "./agent.ts";
 import { listLayeredMcp } from "./layers.ts";
+import { asksForSignIn } from "./sign-in.ts";
 
 export interface McpLiveHooks {
   /** The person's conversations whose Pi child loads their MCP servers (routine runs excepted: they end on their own). */
@@ -24,6 +27,10 @@ export interface McpLiveHooks {
   readonly recycle: (id: string) => Promise<unknown>;
   /** Whether the conversation has this server (its person's, on, and in its role): a card and a wake only for that. */
   readonly knows: (id: string, server: string) => boolean;
+  /** Those of its servers nobody signed in to, though they may ask for it (`maySignIn`). */
+  readonly unsigned: (id: string) => readonly string[];
+  /** Asks one of them whether it does. */
+  readonly asksForSignIn: (id: string, server: string) => Promise<boolean>;
   /** It will not go on after all (the card was closed, the server removed): a delegated assistant reports that. */
   readonly gaveUp: (id: string, server: string) => void;
   readonly broadcast: (id: string, notices: readonly McpSignInNotice[]) => void;
@@ -51,6 +58,10 @@ export class McpLive {
   readonly #open = new Set<string>();
   /** Of those, the ones signed in meanwhile: their wake says so. */
   readonly #signedIn = new Map<string, string>();
+  /** Calls under way to servers nobody signed in to: such a server shows no tools, so none of its own refuses them. */
+  readonly #calls = new Map<string, Map<string, string[]>>();
+  /** Servers being asked whether they want a sign-in, by the conversation that goes on after it. */
+  readonly #asked = new Map<string, Set<string>>();
 
   constructor(hooks: McpLiveHooks) {
     this.#hooks = hooks;
@@ -91,7 +102,10 @@ export class McpLive {
     }
   }
 
-  /** Entries a conversation just stored: a tool result where Pi refused a server for want of a sign-in shows a card. */
+  /**
+   * Entries a conversation just stored: a tool result where Pi refused a server for want of a sign-in shows a card, and
+   * so does a call that found none of a server's tools because of it.
+   */
   stored(row: Pick<ConversationRow, "id" | "kind">, entries: readonly unknown[]): void {
     if (row.kind === "run") return;
     for (const entry of entries) {
@@ -99,7 +113,35 @@ export class McpLive {
       // A coding session reads no notes: a card for it, without the promise to go on.
       if (servers.length > 0 && row.kind === "session") this.signInAsked(row.id, servers);
       else if (servers.length > 0) this.signInRefused(row.id, servers);
+      else this.#watchCalls(row, entry);
     }
+  }
+
+  #watchCalls(row: Pick<ConversationRow, "id" | "kind">, entry: unknown): void {
+    const calls = this.#calls.get(row.id);
+    for (const server of calls ? missedBy(entry, calls) : []) void this.#missed(row, server);
+    const made = mcpCallsOf(entry, () => this.#hooks.unsigned(row.id));
+    if (made.length > 0) this.#calls.set(row.id, new Map([...(calls ?? []), ...made]));
+  }
+
+  /** The conversation goes on after the sign-in, unless its person stopped the turn that wanted the server. */
+  async #missed({ id, kind }: Pick<ConversationRow, "id" | "kind">, server: string): Promise<void> {
+    const reads = kind !== "session";
+    if (reads) this.#open.add(id);
+    if (this.#notices.get(id)?.has(server)) {
+      if (reads) this.#want(id, server);
+      return;
+    }
+    const asked = this.#asked.get(id) ?? new Set();
+    if (asked.has(server)) return;
+    this.#asked.set(id, asked.add(server));
+    const needed = await this.#hooks.asksForSignIn(id, server).catch(() => false);
+    const wanted = this.#asked.get(id) === asked;
+    asked.delete(server);
+    if (wanted && asked.size === 0) this.#asked.delete(id);
+    if (!needed || !this.#hooks.knows(id, server)) return;
+    if (reads && wanted) this.#want(id, server);
+    this.#addNotice(id, server);
   }
 
   /**
@@ -109,11 +151,13 @@ export class McpLive {
    */
   settled(id: string, aborted = false): boolean {
     this.#open.delete(id);
+    this.#calls.delete(id);
     const server = this.#resume.get(id);
     const signedIn = server !== undefined && server === this.#signedIn.get(id);
     this.#resume.delete(id);
     this.#signedIn.delete(id);
     if (aborted) {
+      this.#asked.delete(id);
       this.#afterSignIn.delete(id);
       return false;
     }
@@ -140,6 +184,7 @@ export class McpLive {
       notices.delete(server);
       if (notices.size === 0) this.#notices.delete(id);
       this.#hooks.broadcast(id, this.notices(id));
+      void this.#hooks.recycle(id).catch(() => undefined);
     }
     for (const [id, servers] of this.#afterSignIn) {
       if (!servers.has(server) || this.#hooks.userOf(id) !== userId) continue;
@@ -197,13 +242,13 @@ export class McpLive {
  * Gooko's MCP live state on its store and conversations: notes wake a person's Gooko or assistants (`noteTo`, and
  * one that delegated to an assistant hears when it stops), and a finished sign-in (by its Pi directory) is the person's.
  */
-export function createMcpLive(
-  home: Pick<GookoHome, "root">,
-  store: Store,
-  host: ConversationHost,
-  noteTo: (id: string, subject: string, text: string) => void,
-): McpLive {
+export function createMcpLive(home: GookoHome, store: Store, host: ConversationHost, noteTo: (id: string, subject: string, text: string) => void): McpLive {
   const servers = (userId: string) => listLayeredMcp(home, userId, loadPersonSettings(home, userId).mcpScopes);
+  /** Those a conversation of its kind has. */
+  const serversOf = (id: string) => {
+    const row = store.conversation(id);
+    return row ? servers(row.userId).filter((server) => isAutomationAllowed(server, row.kind)) : [];
+  };
   const live = new McpLive({
     conversationsOf: (userIds) =>
       store
@@ -211,10 +256,15 @@ export function createMcpLive(
         .filter((row) => row.kind !== "run" && userIds.includes(row.userId))
         .map((row) => row.id),
     recycle: (id) => host.recycle(id),
-    knows: (id, server) => {
-      const row = store.conversation(id);
-      const role = (s: McpServerConfig) => (row?.kind === "session" ? s.scopes.session : row?.kind === "run" ? s.scopes.run : s.scopes.main);
-      return row !== undefined && servers(row.userId).some((s) => s.name === server && s.enabled && role(s));
+    knows: (id, server) => serversOf(id).some((s) => s.name === server),
+    unsigned: (id) =>
+      serversOf(id)
+        .filter(maySignIn)
+        .map((s) => s.name),
+    asksForSignIn: async (id, server) => {
+      const userId = store.conversation(id)?.userId;
+      const config = serversOf(id).find((s) => s.name === server);
+      return userId !== undefined && config !== undefined && (await asksForSignIn(home, userId, config));
     },
     gaveUp: (id, server) => {
       const row = store.conversation(id);

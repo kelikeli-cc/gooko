@@ -4,6 +4,7 @@
 // Secrets never go into `mcp.json` as text: a header, an env value or an OAuth client secret is either a reference to a
 // saved secret of the person (`{ secret, prefix? }`), turned here into the `secret-get` command Pi runs when it connects
 // (src/vault/helper.ts), or a value that reads one itself (`!command`, `${VAR}`).
+import { mcpNamespace } from "@earendil-works/pi-mcp";
 import { clientError } from "../client-errors.ts";
 import type { McpExposure, McpServerConfig } from "../protocol.ts";
 import { VALID_SECRET_NAME } from "../vault/secrets.ts";
@@ -247,4 +248,43 @@ export function signInRequestsOf(entry: unknown): string[] {
         : "";
   if (!text.includes("requires sign-in")) return [];
   return [...new Set([...text.matchAll(SIGN_IN_REQUIRED)].map((m) => m[1]!))];
+}
+
+type StoredCall = { readonly type?: string; readonly id?: unknown; readonly name?: unknown; readonly arguments?: Readonly<Record<string, unknown>> };
+
+/** A script may write `_` for what an identifier cannot hold, and Pi overlooks case. */
+const asIdentifier = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}_$]/gu, "_");
+/** How the names of the server's tools begin. */
+const toolPrefix = (server: string) => asIdentifier(`${mcpNamespace(server)}__`);
+const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** Whether a call goes to `server`: its own tool, a script that names one, or a search for the server's tools. */
+function goesTo(server: string, { name, arguments: args }: StoredCall): boolean {
+  if (name === "codemode") return asIdentifier(String(args?.code ?? "")).includes(toolPrefix(server));
+  if (name !== "tool_search") return asIdentifier(String(name)).startsWith(toolPrefix(server));
+  const asked = new Set(words(String(args?.query ?? "")));
+  const named = words(server);
+  return named.length > 0 && named.every((word) => asked.has(word));
+}
+
+/** The calls of a stored message that go to one of `servers`, by the call's id. */
+export function mcpCallsOf(entry: unknown, servers: () => readonly string[]): [callId: string, servers: string[]][] {
+  const { type, message } = (entry ?? {}) as { type?: string; message?: { role?: string; content?: unknown } };
+  if (type !== "message" || message?.role !== "assistant" || !Array.isArray(message.content)) return [];
+  const calls = (message.content as StoredCall[]).filter(
+    ({ type, name }) => type === "toolCall" && (name === "tool_search" || name === "codemode" || String(name).startsWith("mcp__")),
+  );
+  const all = calls.length > 0 ? servers() : [];
+  return calls.map((call): [string, string[]] => [String(call.id), all.filter((server) => goesTo(server, call))]).filter(([, named]) => named.length > 0);
+}
+
+/** Of the servers a stored result's call went to, those it had nothing from: it failed, or found none of their tools. */
+export function missedBy(entry: unknown, calls: ReadonlyMap<string, readonly string[]>): readonly string[] {
+  const { message } = (entry ?? {}) as { message?: { role?: string; toolCallId?: string; toolName?: string; details?: unknown; isError?: boolean } };
+  const servers = message?.role === "toolResult" ? (calls.get(message.toolCallId ?? "") ?? []) : [];
+  if (message?.isError === true) return servers;
+  if (message?.toolName !== "tool_search") return [];
+  const { loaded } = (message.details ?? {}) as { loaded?: unknown };
+  const found = Array.isArray(loaded) ? loaded.map((name) => asIdentifier(String(name))) : [];
+  return servers.filter((server) => !found.some((name) => name.startsWith(toolPrefix(server))));
 }

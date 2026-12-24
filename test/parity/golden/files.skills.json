@@ -9,7 +9,7 @@
       "lab-own-skill: LAB-SKILL-DESC own"
     ],
     "a skill that is off, called by hand": true,
-    "a skill written since the start, called by hand": false
+    "a skill written since the start, called by hand": true
   },
   "conversations": {
     "session 1": {
@@ -312,7 +312,7 @@
             {
               "role": "user",
               "content": [
-                "/skill:lab-new go"
+                "<skill name=\"lab-new\" location=\"<root>/shared/skills/lab-new/SKILL.md\">\nReferences are relative to <root>/shared/skills/lab-new.\n\n# lab-new\n\nLAB-SKILL-BODY written just now\n</skill>\n\ngo"
               ]
             },
             {

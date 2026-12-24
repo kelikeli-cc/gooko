@@ -203,12 +203,18 @@ scenario("compaction/asked-for-by-the-person", TIME, async (lab) => {
   const id = await lab.session();
   await long(lab, id);
   const requests = lab.requests(id).length;
-  lab.note("ack", await lab.send(id, { type: "prompt", message: "/compact" }));
-  await lab.until(() => lab.requests(id).length > requests, "the model to be asked");
-  await idle(lab, id);
-  await lab.quiet();
-  lab.note("compacted", ended(lab, id).length);
-  lab.note("told", lastSaid(lab, id).slice(0, 200));
+  lab.plan(id, [slow("## Goal\nLAB-SUMMARY as asked")]);
+  lab.note("ack", await lab.send(id, { type: "prompt", message: "/compact the trains" }));
+  await compacted(lab, id);
+  assert.equal(lab.requests(id).length, requests + 1, "only for the summary");
+  assert.ok(said(lab.requests(id).at(-1)).includes("the trains"), "what to keep in view");
+  assert.ok(!shown(lab, id).some((line) => line.includes("/compact")), "it is no message");
+  assert.ok(said(await next(lab, id)).includes("LAB-SUMMARY as asked"));
+  // With nothing to compact, the person hears so.
+  const short = await lab.session();
+  await lab.send(short, { type: "prompt", message: "/compact" });
+  await compacted(lab, short);
+  lab.note("in a new conversation", ended(lab, short));
 });
 
 // --- a conversation that never ends -----------------------------------------------------------------------------------

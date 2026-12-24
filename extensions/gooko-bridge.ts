@@ -17,7 +17,7 @@ import {
 } from "./client-context.ts";
 import { registerDescribedBash } from "./described-bash.ts";
 import { confineToCwd } from "./dream-guard.ts";
-import { hintAtHistory } from "./history-hint.ts";
+import { hintAtHistory, lastOf } from "./history-hint.ts";
 import { host } from "./host.ts";
 import { createJobTools, tellEndedJobs } from "./job-tools.ts";
 import { stopLeakedToolCalls } from "./leaked-tool-call.ts";
@@ -34,7 +34,7 @@ import { createRoutineTools, TIME_SENSITIVE_RULE } from "./routine-tools.ts";
 import { createSecretTools } from "./secret-tools.ts";
 import { applyWorkspaceContext, setupSessionWorkspaces, type WorkspaceContextReply } from "./session-workspaces.ts";
 import { settleCheck } from "./settle-check.ts";
-import { refreshSkills, skillsOff } from "./skill-precedence.ts";
+import { refreshSkills, skillDirs, skillsOff } from "./skill-precedence.ts";
 import { setupSubagent } from "./subagent/index.ts";
 import { createTaskTools } from "./task-tools.ts";
 import { createWrapUpTool } from "./wrap-up-tool.ts";
@@ -589,6 +589,9 @@ const notifyAssistantTool = defineTool({
 
 const runTools = [routineTools.notifyOwner, routineTools.reportRoutineIssue, ...routineTools.read, getProjectTool, listSessionsTool, getSessionDigestTool];
 
+/** Reminds an assistant to save its memories before the conversation is compacted, once per compaction. */
+const FLUSH_REMINDER = "gooko-memory-flush";
+
 function setupAssistantConversation(pi: ExtensionAPI, options: { readonly isMain: boolean }) {
   for (const tool of assistantTools) pi.registerTool(tool);
   for (const tool of taskTools.assistant) pi.registerTool(tool);
@@ -599,10 +602,6 @@ function setupAssistantConversation(pi: ExtensionAPI, options: { readonly isMain
     pi.registerTool(saveAssistantTool);
     for (const tool of createPersonTools(host, json, process.env.GOOKO_MEMBERS)) pi.registerTool(tool);
   }
-  let flushReminderSent = false;
-  pi.on("session_compact", () => {
-    flushReminderSent = false;
-  });
   pi.on("before_agent_start", async (event, ctx) => {
     if (event.messageType !== "user") return undefined;
     const notes = await host<HandedNotes>("notes", {});
@@ -611,11 +610,10 @@ function setupAssistantConversation(pi: ExtensionAPI, options: { readonly isMain
     const usage = ctx.getContextUsage();
     // The reminder to save memories comes a little before the conversation is compacted (by its model's window).
     const nearCompaction = typeof usage?.tokens === "number" && usage.tokens >= thresholds(usage.contextWindow).flushAt;
-    if (!flushReminderSent && nearCompaction && usage) {
-      flushReminderSent = true;
+    if (nearCompaction && lastOf(ctx.sessionManager.getBranch(), FLUSH_REMINDER) !== "custom_message") {
       return {
         message: {
-          customType: "gooko-memory-flush",
+          customType: FLUSH_REMINDER,
           content:
             "[Gooko system reminder] This conversation will be compacted soon. " +
             (options.isMain
@@ -683,12 +681,6 @@ interface TurnContext {
  * slow-changing sections (live session state is fetched on demand via list_sessions and delivered via [Gooko notes]).
  */
 function registerTurnContext(pi: ExtensionAPI) {
-  const skillDirs = {
-    project: process.env.GOOKO_PROJECT_SKILLS_DIR,
-    own: process.env.GOOKO_ASSISTANT_SKILLS_DIR,
-    shared: process.env.GOOKO_SHARED_SKILLS_DIR,
-    builtin: process.env.GOOKO_BUILTIN_SKILLS_DIR,
-  };
   // A turn whose context did not come back keeps the last list of skills turned off.
   let disabled = new Set<string>();
   pi.on("before_agent_start", async (event, ctx) => {
@@ -697,7 +689,7 @@ function registerTurnContext(pi: ExtensionAPI) {
     if (answered && Array.isArray(context?.disabledSkillPaths)) disabled = new Set(context.disabledSkillPaths);
     const options = event.systemPromptOptions;
     if (answered && context?.workspace) applyWorkspaceContext(options, context.workspace);
-    options.skills = refreshSkills(options.skills, { ...skillDirs, cwd: ctx.cwd }, skillsOff(disabled));
+    options.skills = refreshSkills(options.skills, skillDirs(ctx.cwd), skillsOff(disabled));
     if (answered && context && typeof context.memory === "string" && typeof context.projects === "string") {
       const sections = options.sections;
       if (context.owner) sections["gooko-person"] = `About your person (USER.md, shared with their assistants and coding sessions):\n${context.owner}`;
