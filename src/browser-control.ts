@@ -10,6 +10,7 @@
 import { execFile } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { collectDownloads, folderNames } from "./browser-download.ts";
 import { alive, cuaProfileDir, exists, hasDedicatedBrowser, markProfileExitedCleanly } from "./browser-profile.ts";
@@ -205,8 +206,6 @@ export interface BrowserOptions {
   /** Tests: where the profile is, instead of the driver's own place for it. */
   readonly profileDir?: string;
 }
-
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class BrowserController {
   readonly #profile: string;
@@ -626,12 +625,12 @@ export class BrowserController {
       } catch {}
     };
     kill("SIGTERM");
-    for (let i = 0; i < 50 && alive(pid); i += 1) await pause(100);
+    for (let i = 0; i < 50 && alive(pid); i += 1) await sleep(100);
     if (alive(pid)) kill("SIGKILL");
     this.#pidsCache = undefined;
     for (let i = 0; i < 30 && (await this.pids()).length > 0; i += 1) {
       this.#pidsCache = undefined;
-      await pause(100);
+      await sleep(100);
     }
     if ((await this.pids()).length === 0) markProfileExitedCleanly(this.profileDir);
   }
@@ -658,7 +657,7 @@ export class BrowserController {
         last = error.message;
       }
       if (Date.now() - started + delay > limit) break;
-      await pause(delay);
+      await sleep(delay);
     }
     throw clientError(
       `The browser started, but no window opened that could be connected within ${Math.round(limit / 1000)} s (${last})`,

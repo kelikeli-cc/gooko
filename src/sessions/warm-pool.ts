@@ -82,21 +82,19 @@ export class WarmPool {
     const project = loadProjects(this.#deps.home).find((p) => p.id === projectId);
     if (!project?.git || !project.warmPool) return;
     const controller = new AbortController();
-    const onStop = () => controller.abort();
-    stopSignal.addEventListener("abort", onStop, { once: true });
+    const signal = AbortSignal.any([stopSignal, controller.signal]);
     const started = Date.now();
-    const promise = job(project, { ...process.env, ...toolEnv(this.#deps.home) }, controller.signal)
+    const promise = job(project, { ...process.env, ...toolEnv(this.#deps.home) }, signal)
       .then((built) => {
-        if (!built || controller.signal.aborted) return;
+        if (!built || signal.aborted) return;
         console.log(`${new Date().toISOString()} warm ${projectId}: ${kind} ready in ${Math.round((Date.now() - started) / 1000)}s`);
         this.#deps.changed();
       })
       .catch((error) => console.error(`warm ${projectId}: ${kind} failed: ${String(error).slice(0, 300)}`))
       .finally(() => {
-        stopSignal.removeEventListener("abort", onStop);
         if (this.#jobs.get(projectId)?.controller !== controller) return;
         this.#jobs.delete(projectId);
-        if (this.#fillAfter.delete(projectId) && !controller.signal.aborted) this.fill(projectId);
+        if (this.#fillAfter.delete(projectId) && !signal.aborted) this.fill(projectId);
       });
     this.#jobs.set(projectId, { controller, promise });
     this.#deps.trackJob(promise);

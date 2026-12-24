@@ -1,6 +1,7 @@
 // Session-domain bridge dialog handlers (`create_session`, `list_sessions`, `session_digest`, `send_to_session`,
 // `stop_session`, `add_own_worktree`, and a session following its own PR: `follow_pr`, `unfollow_pr`).
 import { randomBytes } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { assertOwnExtraDirs } from "../access.ts";
 import { clientError } from "../client-errors.ts";
 import { toolEnv } from "../home.ts";
@@ -302,7 +303,7 @@ export async function handleSessionDialog(
       });
       if (ack.t === "ack" && ack.status === "failed") return { stopped: false, error: ack.error ?? "failed to stop session" };
       const deadline = Date.now() + 3_000;
-      while (ctx.host.isRunning(found.id) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100));
+      while (ctx.host.isRunning(found.id) && Date.now() < deadline) await sleep(100);
       const stillRunning = ctx.host.isRunning(found.id);
       return { stopped: true, running: stillRunning, note: stillRunning ? "Stop requested; it takes a moment." : "Session stopped." };
     }

@@ -6,6 +6,7 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { BLOCKED_CHORDS, HOTKEY_ALIASES } from "./computer-hotkeys.ts";
 
@@ -136,7 +137,6 @@ export function parseDaemonStatus(text: string): DaemonStatus {
   };
 }
 
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const readOr = (path: string) => {
   try {
     return readFileSync(path, "utf8");
@@ -159,7 +159,7 @@ async function until(check: () => Promise<boolean>, ms: number): Promise<boolean
   for (;;) {
     if (await check()) return true;
     if (Date.now() > deadline) return false;
-    await pause(300);
+    await sleep(300);
   }
 }
 

@@ -17,6 +17,7 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type { BackgroundClaim, BackgroundSource } from "../background/source.ts";
 import { clientError } from "../client-errors.ts";
@@ -366,7 +367,7 @@ export class Jobs implements BackgroundSource {
     if (clearedDeferred) this.#deps.onChange?.(conversationId);
     this.#mergeDueAt.delete(conversationId);
     const end = Date.now() + KILL_AFTER_MS + 1000;
-    while (groups.some((group) => isAlive(-group)) && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 100));
+    while (groups.some((group) => isAlive(-group)) && Date.now() < end) await sleep(100);
   }
 
   /** Refreshes a single job on-demand so `job_status` sees an exit immediately without waiting for the 2 s poll. */

@@ -20,6 +20,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { commitHomePaths, commitsSettled, memoryFiles, memoryIndex, readUserContext } from "../assistant.ts";
 import { type ClientLanguage, clientError, errorText, isLocalText, type LocalText, localizer, pick } from "../client-errors.ts";
 import type { ConversationHost, Launch, SettledRun } from "../conversations.ts";
@@ -518,7 +519,7 @@ export class DreamRunner {
       void this.#deps.host.retire(runId, { force: true }).catch(() => undefined);
       run.resolve({ aborted: true });
     }
-    await Promise.race([this.#chain, new Promise((resolve) => setTimeout(resolve, timeoutMs).unref())]);
+    await Promise.race([this.#chain, sleep(timeoutMs, undefined, { ref: false })]);
   }
 
   #enqueue(id: string, manual: boolean, at: number): void {
@@ -697,7 +698,7 @@ export class DreamRunner {
         if (Date.now() > until || this.#stopped) {
           throw clientError("The conversation is still busy, so memory will be organized next time", "对话仍在进行中，将在下次空闲时整理记忆");
         }
-        await new Promise((resolve) => setTimeout(resolve, 2_000));
+        await sleep(2_000);
       }
       await commitsSettled();
       if (!this.#deps.host.isBusy(id)) return;

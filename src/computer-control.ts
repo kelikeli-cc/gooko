@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { DriverResult } from "./browser-control.ts";
 import {
   extractBatchObservation,
@@ -60,7 +61,6 @@ const NO_PEOPLE: ComputerPeople = {
   running: () => true,
   sessionLabel: (id) => id,
 };
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** The driver's browser tools: a person's browser is theirs alone, reached through the browser tool (src/browser-control.ts). */
 const BROWSER_ONLY = (tool: string) => tool.startsWith("browser_") || tool === "get_browser_state" || tool === "page";
 /** Deprecated upstream and to be removed: `get_window_state` reads the same tree. */
@@ -754,7 +754,7 @@ export class ComputerController {
     const needsForegroundWait = name === "run_steps" || name === "run_script" ? batchForeground : FOREGROUND_INPUT_TOOLS.has(name) && !isBackground;
     if (needsForegroundWait) {
       const deadline = Date.now() + HUMAN_WAIT_MS;
-      while ((await this.#host.personActive(HUMAN_YIELD_MS)) && Date.now() < deadline && this.#people.running(conversationId)) await pause(1_000);
+      while ((await this.#host.personActive(HUMAN_YIELD_MS)) && Date.now() < deadline && this.#people.running(conversationId)) await sleep(1_000);
       if (!this.#people.running(conversationId)) return { ok: false, code: "CANCELLED", error: "The turn was stopped." };
       if (await this.#host.personActive(HUMAN_YIELD_MS)) {
         return {

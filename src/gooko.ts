@@ -12,6 +12,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { basename, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   assistantConversationId,
   assistantDir,
@@ -830,14 +831,11 @@ export class Gooko {
     const deadline = Date.now() + Math.min(timeoutMs, 15_000);
     await Promise.race([
       Promise.allSettled([this.#prepare.close(), this.#scheduler.stop(), this.#upkeep.stop()]),
-      new Promise((resolve) => setTimeout(resolve, Math.max(1000, deadline - Date.now())).unref()),
+      sleep(Math.max(1000, deadline - Date.now()), undefined, { ref: false }),
     ]);
     const remaining = deadline - Date.now();
     if (remaining > 0) {
-      await Promise.race([
-        Promise.allSettled([...this.#jobs, commitsSettled(), projectCommitsSettled()]),
-        new Promise((resolve) => setTimeout(resolve, remaining).unref()),
-      ]);
+      await Promise.race([Promise.allSettled([...this.#jobs, commitsSettled(), projectCommitsSettled()]), sleep(remaining, undefined, { ref: false })]);
     }
   }
 
@@ -877,7 +875,7 @@ export class Gooko {
       this.#runner.stopAll(),
       this.#browsers.stop(),
       this.#computer.stop(),
-      Promise.race([Promise.allSettled([commitsSettled(), projectCommitsSettled()]), new Promise((resolve) => setTimeout(resolve, 5_000).unref())]),
+      Promise.race([Promise.allSettled([commitsSettled(), projectCommitsSettled()]), sleep(5_000, undefined, { ref: false })]),
     ]);
     this.#secrets.dispose();
   }

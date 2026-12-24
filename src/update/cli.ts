@@ -4,6 +4,7 @@
 // request start the detached run directly.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { GookoHome } from "../home.ts";
 import { cliCommand } from "../release.ts";
 import { loadSettings } from "../settings.ts";
@@ -171,7 +172,7 @@ export async function updateCommand(home: GookoHome, args: readonly string[]): P
       ports.log(`update ${id}: gave up, another update is still running`);
       return 1;
     }
-    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    await sleep(2_000);
   }
 }
 
@@ -218,6 +219,6 @@ async function follow(home: GookoHome, id: string): Promise<number> {
       console.error(`update ${id}: the background run ${pid ? "ended" : "did not start"}; its log: ${log}`);
       return 1;
     }
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await sleep(1_000);
   }
 }

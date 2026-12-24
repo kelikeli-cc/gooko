@@ -6,6 +6,7 @@
 import { execFile } from "node:child_process";
 import { closeSync, existsSync, openSync, readdirSync, readSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { extensionForMediaType } from "./shared/file-preview.ts";
 
@@ -68,7 +69,7 @@ export async function collectDownloads(dir: string, before: ReadonlySet<string>,
   const arrived = [...folderNames(dir)].filter((name) => !before.has(name) && GUID.test(name) && size(join(dir, name)) !== undefined);
   if (arrived.length === 0) return [];
   const sizes = new Map(arrived.map((name) => [name, size(join(dir, name))]));
-  if (settleMs > 0) await new Promise((resolve) => setTimeout(resolve, settleMs));
+  if (settleMs > 0) await sleep(settleMs);
   const stamp = now.toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
   const files: DownloadedFile[] = [];
   for (const name of arrived) {

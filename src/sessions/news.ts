@@ -261,7 +261,7 @@ export function addressedNote(title: string, id: string, name: string, reply: st
 export function addressesName(text: string, name: string): boolean {
   const trimmed = name.trim();
   if (!trimmed) return false;
-  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escaped = RegExp.escape(trimmed);
   const after = /[A-Za-z0-9_]$/.test(trimmed) ? "(?![A-Za-z0-9_])" : "";
   return new RegExp(`(?<![A-Za-z0-9_.@])@${escaped}${after}`, "i").test(text);
 }

@@ -8,6 +8,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, renameSync, rmSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+import { setTimeout as sleep } from "node:timers/promises";
 import { type ClientLanguage, clientError, localizer, pick } from "../client-errors.ts";
 import { slugify } from "../projects.ts";
 import type { ScheduleDelivery, ScheduleInfo, ScheduleKind, ScheduleRunStatus } from "../protocol.ts";
@@ -413,7 +414,7 @@ export class RoutineScheduler {
     this.#stopController.abort();
     if (this.#startupTimer) clearTimeout(this.#startupTimer);
     if (this.#timer) clearInterval(this.#timer);
-    await Promise.race([this.#chain, new Promise((r) => setTimeout(r, 10_000).unref())]);
+    await Promise.race([this.#chain, sleep(10_000, undefined, { ref: false })]);
   }
 
   /** Ids of the routines queued or running. */
