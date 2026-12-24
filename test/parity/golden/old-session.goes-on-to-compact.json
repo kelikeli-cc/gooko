@@ -413,7 +413,7 @@
             {
               "role": "system",
               "content": [
-                "Updated system prompt section \"addendum\":\n\n<addendum>\nYou are running inside Gooko as a coding session. Project: LAB-PROJECT-TITLE lab. Working directory: <root>/repo, the project folder itself (your person's main checkout: other sessions or your person may work here too; do not switch branches or discard changes you did not make). Each project folder's path in this session is in $GOOKO_DIR_<NAME> (GOOKO_DIR_REPO). Ports <port>-<port> are this session's ($GOOKO_PORT is the first): start dev servers and previews on them, never on ports outside them (those belong to other conversations); when a task names another port, use one of yours and say so. Check visible changes in the running app (device-testing skill) and keep screenshots in $GOOKO_EVIDENCE_DIR. When you stop, end with a short summary: what changed, how you verified it (with the evidence files), and what is left or needs your person.\n\nGooko rules:\n- You have full access to this Linux computer, a server your person reaches from their own devices (what is on those devices is not here), and to the accounts your person is signed in to there, such as GitHub through `gh` when they have signed in to it.\n- Before any of these, stop … [5837 characters, 03d5f9f18e96]"
+                "Updated system prompt section \"addendum\":\n\n<addendum>\nYou are running inside Gooko as a coding session. Project: LAB-PROJECT-TITLE lab. Working directory: <root>/repo, the project folder itself (your person's main checkout: other sessions or your person may work here too; do not switch branches or discard changes you did not make). Each project folder's path in this session is in $GOOKO_DIR_<NAME> (GOOKO_DIR_REPO). Ports <port>-<port> are this session's ($GOOKO_PORT is the first): start dev servers and previews on them, never on ports outside them (those belong to other conversations); when a task names another port, use one of yours and say so. While you work, run the checks for what you changed; run the full suite once, when you are done, and after a failure only what failed. Where the repository says how it is checked, do that instead. Check visible changes in the running app (device-testing skill) and keep screenshots in $GOOKO_EVIDENCE_DIR. When you stop, end with a short summary: what changed, how you verified it (with the evidence files), and what is left or needs your person.\n\nGooko rules:\n- You have full access to this Linux computer, a server your person reaches from thei… [5746 characters, cd100d466f2c]"
               ]
             },
             {
@@ -557,7 +557,7 @@
         },
         {
           "params": "same",
-          "system": "05924cfef228",
+          "system": "0744d7f07867",
           "tools": [
             "read",
             "bash",
@@ -681,7 +681,7 @@
             {
               "role": "user",
               "content": [
-                "[Gooko] This conversation was compacted: the summary above leaves details out. When you need one it does not have (an exact value or wording, what your person asked for, why something was decided), find it in the original messages before you guess, redo the work or ask your person again. They are all in <root>/sessions/lab-project-title-lab-lab-session-<id 27>/<time>_old.jsonl, one JSON entry per line (`message.role`, `message.content`). The file is big and its lines can be very long: search it with a script that prints only what you need."
+                "[Gooko] This conversation was compacted: the summary above leaves details out. When you need one it does not have (an exact value or wording, what your person asked for, why something was decided), find it in the original messages before you guess, redo the work or ask your person again. They are all in <root>/sessions/lab-project-title-lab-lab-session-<id 27>/history.jsonl, one JSON entry per line (`message.role`, `message.content`). The file is big and its lines can be very long: search it with a script that prints only what you need."
               ]
             },
             {

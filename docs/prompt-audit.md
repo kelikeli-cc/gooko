@@ -319,3 +319,24 @@ Measured with `spikes/tasks.ts` on DeepSeek (`deepseek-flash`): 19 of 21. It han
 same work to that session, marked who it waits on, listed, closed on the person's word, and noted something for later
 without starting it. The two that failed are one choice: for "next Monday" it set a reminder instead of setting the task
 aside until then. It also said "session" (会话) to the person, so `create_session` now says that they know it as a task.
+
+### 2026-12-24: who reads a session
+
+Most sessions are opened by an assistant; their person can look into one, but often does not. The assistant is given
+the first 1,500 characters of the last reply (`REPORTED_CHARS`) and none of the text before it, but a session on a
+project was told to end with a summary as if its person read it, and not that the reply is cut. Read off the wire, no
+model run.
+
+- A session an assistant opened is now told that its last message goes to that assistant and to its person, how much
+  of it arrives, and what it has to hold: the result first, what is not done, how it was checked and what could not
+  be, where it is, what it decided, what only the person can decide. One the person opened is told what it was before.
+- **Checks**: those for what changed while it works, the full suite once at the end; the repository's own rule comes
+  first. Opus 5.6 runs more checks by default ([Getting the most out of Opus
+  5.6](https://claude.dev/blog/getting-the-most-out-of-opus-5-6/)).
+- The rule on which of memory/ and `USER.md` wins, and the exception for "your own memory/", are left out for a
+  session on a project, which has no memory (`SESSION_BASE_RULES`).
+
+Not added: "say what you plan before you start" ([Prompting Claude Opus
+5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6), about 10%
+more output), as it is seldom read there; "check your work again" and "do only what was asked", for want of the
+behavior. Worth measuring next: whether the assistant looks a session up less often after its report.

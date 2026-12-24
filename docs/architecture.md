@@ -100,9 +100,10 @@ of asking a model.
   retries, compaction, the queue and which tools are declared stay Gooko's, after the rules of Pi's own `AgentSession`,
   which the extensions were written against. A conversation from before this (a Pi JSONL file) is copied into a store
   the first time it goes on, and the file is kept (`src/agent/import.ts`).
-- **Prompt layers**: Pi's default system prompt is kept; Gooko appends its base layer (`src/prompt.ts`), the person's
-  `USER.md`, the assistant's `SOUL.md`/`AGENTS.md`, and per-conversation context. The date is not in the system
-  prompt; it rides on the first message of the day.
+- **Prompt layers**: Pi's default system prompt is kept; Gooko appends its base layer (`src/prompt.ts`; a
+  session's leaves out what is said of a memory it does not have), the person's `USER.md`, the assistant's
+  `SOUL.md`/`AGENTS.md`, and per-conversation context. The date is not in the system prompt; it rides on the first
+  message of the day.
 - **Two-axis lifecycle**: process phase (`none | starting | ready | compacting | closing`) is tracked separately from
   turn runs (`Run[]`: `starting | streaming | settling`), with at most one active (`starting | streaming`) run per
   conversation while allowing concurrent `settling` runs (`src/conversation-runs.ts`, `src/conversations.ts`). Each run
