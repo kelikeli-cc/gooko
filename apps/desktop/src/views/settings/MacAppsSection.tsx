@@ -19,6 +19,7 @@ import { Icon, type IconComponent } from "../../icon.tsx";
 import { errorText, settingsKeys } from "./queries.ts";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { settingsStyles } from "./settings.styles.ts";
+import { macAppsAskAgainMs } from "./settingsRules.ts";
 
 const APPS: readonly MacAppId[] = ["reminders", "calendar", "shortcuts"];
 /** Where this is not a Mac, or it gives no icon. */
@@ -32,13 +33,6 @@ const styles = stylex.create({
   appIcon: { display: "block", flexShrink: 0, width: 34, height: 34, margin: -3, filter: `drop-shadow(0 0 0.5px ${colors.lineStrong})` },
   trusted: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 6 },
 });
-
-/** How soon to look again at an app macOS has not said yes to: at once while it asks, now and then once it was refused. */
-const askAgainMs = ({ settings, access, asking }: MacAppStatus): number => {
-  if (!settings.enabled || access === "granted" || access === "restricted") return Number.POSITIVE_INFINITY;
-  if (asking) return 2_000;
-  return access === "undecided" ? Number.POSITIVE_INFINITY : 10_000;
-};
 
 function AppRow({
   icon,
@@ -85,10 +79,7 @@ export function MacAppsSection({ client }: { client: GookoClient }) {
     queryKey: settingsKeys.macApps,
     queryFn: () => client.request<MacAppsStatus>("get_mac_apps"),
     // Answered on the Mac, in its prompt or its System Settings: seen here without a refresh.
-    refetchInterval: ({ state: { data } }) => {
-      const soonest = data && !data.unavailable ? Math.min(...APPS.map((id) => askAgainMs(data.apps[id]))) : Number.POSITIVE_INFINITY;
-      return Number.isFinite(soonest) && soonest;
-    },
+    refetchInterval: ({ state: { data } }) => (data ? macAppsAskAgainMs(data) : false),
   });
   const { data: icons } = useQuery({ queryKey: settingsKeys.macAppIcons, queryFn: () => client.macAppIcons(), staleTime: Number.POSITIVE_INFINITY });
   const change = useMutation({

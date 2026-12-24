@@ -175,9 +175,7 @@ export const McpServerCard = memo(function McpServerCard({
         <button type="button" {...stylex.props(styles.rowTrigger, rowHoverMarker)} aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
           <IntegrationLogo server={item} off={!item.enabled} />
           <span {...stylex.props(settingsStyles.label, styles.rowLabel, !item.enabled && settingsStyles.labelOff)}>
-            <b {...stylex.props(settingsStyles.labelTitle)}>
-              <span {...stylex.props(sharedStyles.mono)}>{item.name}</span>
-            </b>
+            <b {...stylex.props(settingsStyles.labelTitle)}>{item.name}</b>
             {problem ? (
               <small {...stylex.props(settingsStyles.labelDesc, styles.problem)}>{problem}</small>
             ) : (
