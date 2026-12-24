@@ -40,8 +40,8 @@ export interface ToolExtras {
 export const plain = <T>(value: T): T => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
 
 /** A record of Gooko's own as Durable keeps it, and read back as what it was written as. */
-const toStored = (record: object): JsonObject => JSON.parse(JSON.stringify(record));
-const fromStored = <T>(data: unknown): T => data as T;
+export const toStored = (record: object): JsonObject => JSON.parse(JSON.stringify(record));
+export const fromStored = <T>(data: unknown): T => data as T;
 
 /** Details as they are stored: `extras` beside the tool's own. */
 export function packDetails(details: unknown, extras: ToolExtras): unknown {

@@ -1,12 +1,14 @@
 // Tear model C: the messages that wait for a running turn, on both sides of the channel to the agent: the server's list
 // (src/conversation-runtime.ts, src/conversation-queue.ts) against the queue the model is fed from
 // (src/agent/message-queue.ts). What each side says reaches the other later, in order; meanwhile the model takes
-// messages, an extension queues notes of its own, and the person edits, reorders, withdraws or stops.
+// messages, an extension queues notes of its own, and the person edits, reorders, withdraws or stops. After each change
+// the agent brings its store in line, from which a new process would take what waits.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TaskHostScheduler } from "@anomaly/tear/host";
 import { assert, type Choice, choice, expect, host, test } from "@anomaly/tear/mbt";
+import type { ConversationId, Tx } from "@earendil-works/pi-durable";
 import type { AgentCommand, QueuedId } from "../../src/agent/channel.ts";
 import { MessageQueue } from "../../src/agent/message-queue.ts";
 import type { AgentProcess } from "../../src/agent/process.ts";
@@ -48,6 +50,9 @@ interface Snap {
   /** What the model will read, and what the server believes it will. */
   readonly agentTexts: readonly string[];
   readonly shownTexts: readonly string[];
+  /** `id:mode text` in order: what waits, and what a new process would find. */
+  readonly waits: readonly string[];
+  readonly stored: readonly string[];
   readonly publicModes: readonly QueueMode[];
   /** Messages the model got more than once. */
   readonly twice: readonly string[];
@@ -70,6 +75,8 @@ class QueueModelApp {
   readonly #queue = new MessageQueue((waiting) => this.#say(() => adoptQueueUpdate(this.runtime, this.store, waiting)));
   #running = true;
   readonly #got: string[] = [];
+  readonly #stored: Parameters<MessageQueue["restore"]>[0] = { order: [], words: {} };
+  #storing: Promise<void> = Promise.resolve();
   #notes = 0;
   #notesExpected = 0;
   /** What is on its way to the agent, and from it: each arrives in the order it was sent. */
@@ -88,6 +95,16 @@ class QueueModelApp {
     this.store.upsertConversation({ id: CONV, kind: "main", cwd: this.dir, title: "Q", userId: owner, ownerConversation: CONV });
   }
 
+  /** `Session` does it in a transaction, one after the other. */
+  #keep(sent = false): void {
+    const tx = { doc: () => Promise.resolve(this.#stored) } as Pick<Tx, "doc"> as Tx;
+    this.#storing = this.#storing.then(() => this.#queue.keep(tx, 1 as ConversationId, sent));
+  }
+
+  stored(): Promise<void> {
+    return this.#storing;
+  }
+
   #say(deliver: () => void): void {
     this.#toServer = this.#toServer.then(() => this.sched.defer("server:hears", deliver));
   }
@@ -98,6 +115,7 @@ class QueueModelApp {
         this.#toAgent = this.#toAgent.then(() =>
           this.sched.defer("agent:hears", () => {
             const answer = this.#handle(command);
+            this.#keep();
             this.#say(() => resolve(answer));
           }),
         );
@@ -190,6 +208,7 @@ class QueueModelApp {
       this.#notes -= 1;
       this.#notesExpected -= 1;
     } else this.#got.push(next.id!);
+    this.#keep(true);
     return true;
   }
 
@@ -211,6 +230,10 @@ class QueueModelApp {
   snapshot(): Snap {
     const name = ({ id, mode }: QueuedId) => `${id}:${mode}`;
     const waiting = this.#queue.waiting;
+    const waits = (queue: MessageQueue) =>
+      queue.waiting.map((place) => `${name(place)} ${queue.items.flatMap((item) => ("custom" in item || item.id !== place.id ? [] : [item.text])).join()}`);
+    const next = new MessageQueue(() => undefined);
+    next.restore(this.#stored);
     const texts = new Map(this.#queue.items.flatMap((item) => ("custom" in item ? [] : [[item.id, item.text] as const])));
     const places = ({ id, key }: { id: string; key: string }) =>
       Number(this.#got.includes(id)) +
@@ -220,6 +243,8 @@ class QueueModelApp {
       agent: waiting.map(name),
       shown: this.shown.map((item) => name({ id: item.id, mode: agentMode(item.mode) })),
       agentTexts: waiting.map(({ id }) => texts.get(id) ?? ""),
+      waits: waits(this.#queue),
+      stored: waits(next),
       shownTexts: this.shown.map((item) => item.rawMessage),
       publicModes: toPublicQueue(this.shown).map((item) => item.mode),
       twice: this.#got.filter((id, at) => this.#got.indexOf(id) !== at),
@@ -265,8 +290,15 @@ function runQueueAction(app: QueueModelApp, a: Act): Promise<unknown> {
 
 const queueHost = host<QueueModelApp, Act, unknown, Snap>({
   open: (ctx) => new QueueModelApp(ctx.bug),
-  act: (app, a) => app.sched.run(() => runQueueAction(app, a)),
-  round: (app, actions) => app.sched.run(() => Promise.all(actions.map((a) => runQueueAction(app, a)))),
+  act: async (app, a) => {
+    await app.sched.run(() => runQueueAction(app, a));
+    await app.stored();
+  },
+  round: async (app, actions) => {
+    const done = await app.sched.run(() => Promise.all(actions.map((a) => runQueueAction(app, a))));
+    await app.stored();
+    return done;
+  },
   observe: (app) => app.snapshot(),
   scheduler: (app) => app.sched,
   close: (app) => app.close(),
@@ -315,6 +347,7 @@ export default test<Act, { next: number }, { queue: typeof queueHost }>({
     assert(!/follow_up.*steer/.test(snap.publicModes.join()), "steers-first", `out of order: ${snap.publicModes.join()}`);
     expect(snap.shown, "both-sides-agree").toEqual([...snap.agent]);
     expect(snap.shownTexts, "the-model-reads-what-is-shown").toEqual([...snap.agentTexts]);
+    expect(snap.stored, "a-new-process-finds-what-waits").toEqual([...snap.waits]);
     expect(snap.twice, "nothing-arrives-twice").toEqual([]);
     expect(snap.misplaced, "each-message-is-in-one-place").toEqual([]);
     assert(!snap.handedBackOfOthers, "stop-returns-only-the-persons", "Stop handed back a message that is not the person's");

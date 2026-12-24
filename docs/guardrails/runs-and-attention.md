@@ -16,8 +16,12 @@ and teardown code in `src/gooko.ts`.
   (`src/attention/sqlite-backend.ts`), so the Tear models run the same class on a memory backend.
 - **Answer claim** (`#claims`, `claimForAnswer`): a map from attention id to command key, held while an `answer` command
   is handed to Pi. The item shows `submitting: true`. A second claim is refused with reason `submitting`.
-- **In-turn and parked cards.** An `ask_user` card is in-turn while its running turn waits on it (the answer is the
-  call's result) and parked once that call has returned `awaiting_owner_response` (the answer is a new turn's input).
+- **In-turn and parked cards.** An `ask_user` card is in-turn while its running turn waits on it, and parked once that
+  wait is over (`awaiting_owner_response`) with the card still open.
+- **A turn that rests.** When the parked question is all a turn has left to do, its call stays open in the agent's store
+  (`src/agent/rests.ts`). For the server and the apps the turn is over; the answer, however late and in whichever
+  process, becomes the call's result and the turn goes on (`answers` of the `prompt` that hands it over). When other calls of the round still run, or
+  messages wait, the call ends with `awaiting_owner_response` and the answer is a new turn's input.
 - **`WakeGate`** (`src/gooko/wake-gate.ts`): five questions, always in this order: `archived`, `awaiting`, `running`,
   `no_slot`, `transient_busy`. Only the last one carries a retry delay (`busyRetryMs`, default 500 ms, floor 50 ms).
 - **`BackgroundPump`** (`src/background/pump.ts`): one claim, confirm and release loop for the `job`, `pr_follow` and
@@ -69,7 +73,14 @@ and teardown code in `src/gooko.ts`.
   card) lets the call go through `AttentionStore`'s resolved listener, and a wait never outlives its card. An answer to
   that card is the call's result: the `answer` command is claimed, committed and recorded `sent` with disposition
   `handled` on the current run, with no input for Pi, all in one synchronous stretch after `recordCommand`. Nothing
-  waits across a restart or a Pi exit: the card stays open, parked (not that of `confirmInTurn`, I6).
+  waits in memory across a restart or a Pi exit: the card stays open, parked (not that of `confirmInTurn`, I6).
+- **I11a An answer to a turn that rests is its call's result, once.** The agent says which call it rests on
+  (`restsOn` in `get_state`); only an `answer` to that card goes on with it. The tool then asks for
+  its answer again and gets it from the record of the command that holds the claim, or that closed the card
+  (`askedAgain`), so the claim is held until the agent has said what became of the prompt (`resumed`). Any other input ends the call first with the result
+  it was given when it was parked. A Stop on a turn that rests cancels the card and starts nothing. The run that
+  goes on dates from when the card opened, since the apps take off the time waited (`goesOnFrom`: a wait over a day they
+  hear nothing of, so then it dates from the answer). The answer has no disposition `started`, since no message of its own is stored.
 - **I12 A command handed over has one teller.** A `bash` command that runs for a minute becomes a job of the same
   process (`Jobs.adopt`, asked by `extensions/bash-to-background.ts`). Until `adopt` returns a job the call tells its
   end; from then on only the job does, also when the command ended or was stopped while it was being handed over (Stop
@@ -94,9 +105,11 @@ and teardown code in `src/gooko.ts`.
   or the hand-off, and stays in the snapshot's `unsent` until a device says it has it (`dismiss_interrupted` with its
   key). The Stop's `dropped` only spares the device a look there: an answer may be late, lost or read by nobody, so
   nothing may rest on it. A device writes its draft before it dismisses. A message sent while a turn is still stopping
-  waits at Gooko (`Runtime.stopping`): the agent takes nothing more from its queue in such a turn. A device
-  dismisses only what its draft had room for. When an extension ends a turn, not a Stop, the agent answers what waits in
-  a turn of its own; the server's list of what waits changes only with the agent's `queue_update`.
+  waits at Gooko (`Runtime.stopping`): the agent takes nothing more from its queue in such a turn. When an agent dies,
+  what waited is in its store (`gooko.waiting`, I18): it goes on waiting for a turn that is resumed, and comes back as
+  `unsent` when none is. A device dismisses only what its draft had room for. When an extension ends a turn, not a Stop,
+  the agent answers what waits in a turn of its own; the server's list of what waits changes only with the agent's
+  `queue_update`.
 
 - **I17 A turn cut off goes on in the same run, or is reported lost once.** From `agent_start` until it is over a turn
   has a row in `open_turns` (`src/open-turns.ts`). When its agent dies the run stays (`holdForNextAgent`: `starting`,
@@ -107,6 +120,14 @@ and teardown code in `src/gooko.ts`.
   (`Session.close`). A turn of which nothing was stored is lost, not resumed: the agent would take up the one before it.
   No call is run again (`endLeftover` in `src/agent/cut-off.ts`). A command can outlive an agent that was killed: it is
   left alone, and the model is told that it may still run (`goOnNote`).
+  A turn cut off while its card waits is over, not lost: its question is parked and the turn rests.
+- **I18 What waits is stored where it will go.** A person's waiting messages are in the conversation's own store
+  (`WaitingDoc` in `src/agent/message-queue.ts`), with what the server shows of each (`shown`, opaque to the agent).
+  A message leaves that document in the same transaction that adds it to the conversation, so a crash finds it in
+  exactly one of the two. Do not give it to Durable's own inbox: that hands messages over by itself after each answer,
+  before a compaction, a changed system prompt or a waiting `/compact` had their turn. What an extension queues is not
+  stored: its source tells it again. A new server learns what waits from `get_state` (`adoptWaiting`), which is also
+  right where the `commands` row still has the text from before a change (`recordAsWaits`).
 
 ## Before you change it
 
@@ -139,11 +160,11 @@ and teardown code in `src/gooko.ts`.
 
 ## Tests
 
-- `pnpm verify`: `test/attention.test.ts`, `test/background-pump.test.ts`, `test/bash-to-background.test.ts`, `test/conversation-runs.test.ts`,
+- `pnpm verify`: `test/agent-session.test.ts`, `test/agent-rest.test.ts`, `test/attention.test.ts`, `test/background-pump.test.ts`, `test/bash-to-background.test.ts`, `test/conversation-runs.test.ts`,
   `test/conversation-resume.test.ts`,
   `test/conversation-handoff.test.ts`, `test/jobs.test.ts`, `test/job-tools.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/pbt-wake-gate.test.ts`
 - `pnpm test:tear`: `test/models/attention.tear.ts`, `test/models/wake-gate.tear.ts`,
   `test/models/background-pump.tear.ts`, `test/models/conversation-runs.tear.ts`,
   `test/models/message-queue.tear.ts`
-- `pnpm test:e2e`: `test/e2e/queue.test.ts`, `test/e2e/jobs.test.ts`
+- `pnpm test:e2e`: `test/e2e/queue.test.ts`, `test/e2e/in-turn-ask.test.ts`, `test/e2e/jobs.test.ts`
 - `pnpm test:parity`, when `src/agent/` or the start, stop or queue code changed

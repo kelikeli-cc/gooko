@@ -394,21 +394,16 @@
           "callId": "<id 15>",
           "toolName": "ask_user",
           "isError": false,
-          "output": "{\"ok\":true,\"status\":\"awaiting_owner_response\",\"questionCount\":1}"
-        },
-        {
-          "id": "<id 20>",
-          "kind": "user",
-          "text": "Replied: Which branch?: dev",
           "answers": [
             {
               "question": "Which branch?",
               "answer": "dev"
             }
-          ]
+          ],
+          "output": "{\"ok\":true,\"status\":\"answered\",\"answers\":[{\"question\":\"Which branch?\",\"answer\":\"dev\"}]}"
         },
         {
-          "id": "<id 21>",
+          "id": "<id 20>",
           "kind": "assistant",
           "parts": [
             {
@@ -525,15 +520,9 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 15>",
-                  "content": "{\"ok\":true,\"status\":\"awaiting_owner_response\",\"questionCount\":1}",
+                  "content": "{\"ok\":true,\"status\":\"answered\",\"answers\":[{\"question\":\"Which branch?\",\"answer\":\"dev\"}]}",
                   "is_error": false
                 }
-              ]
-            },
-            {
-              "role": "user",
-              "content": [
-                "<!--gooko:cmd parity-2-->\nReplied: Which branch?: dev"
               ]
             },
             {

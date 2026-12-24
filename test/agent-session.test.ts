@@ -56,7 +56,7 @@ test("a queued message the model was about to get stays in the conversation when
   assert.equal(await look.became, "queued");
   // Taken from the queue, and its picture is being made to fit.
   await until(() => lab.session.pendingCount === 0);
-  assert.deepEqual(lab.session.clearQueue(), []);
+  assert.deepEqual(await lab.session.clearQueue(), []);
   await lab.session.abort();
   await over;
   const said = lab.said();
@@ -82,7 +82,7 @@ test("a queued message is answered when an extension stops the run during the co
   ctx!.abort();
   await over;
   assert.deepEqual(lab.said().slice(-2), ["user: steer", "assistant: ok"]);
-  assert.deepEqual(lab.session.clearQueue(), []);
+  assert.deepEqual(await lab.session.clearQueue(), []);
 });
 
 test("a Stop after an extension ended the run keeps what waited from being answered", async () => {
@@ -100,7 +100,7 @@ test("a Stop after an extension ended the run keeps what waited from being answe
   ctx!.abort();
   await Promise.all([lab.session.stop(), over]);
   assert.ok(!lab.said().includes("user: second"));
-  assert.deepEqual(lab.session.clearQueue(), [{ id: "second", mode: "followUp" }]);
+  assert.deepEqual(await lab.session.clearQueue(), [{ id: "second", mode: "followUp" }]);
 });
 
 test("a Stop while an extension still looks at the message ends it before it begins", async () => {
@@ -133,7 +133,7 @@ test("a message an extension queued stays when the person changes theirs", async
   await until(() => lab.said().includes("assistant: [toolCall]"));
   api!.sendUserMessage("from the extension", { deliverAs: "followUp" });
   await lab.send("mine").became;
-  assert.deepEqual(lab.session.arrangeQueue([{ id: "mine", mode: "steer" }]).withdrawn, []);
+  assert.deepEqual((await lab.session.arrangeQueue([{ id: "mine", mode: "steer" }])).withdrawn, []);
   await over;
   assert.deepEqual(
     lab.said().filter((line) => line.startsWith("user")),
@@ -200,7 +200,7 @@ test("a /compact that waits is given back on Stop, as a message is", async () =>
   await until(() => lab.requests.length === 2);
   await lab.send("/compact").became;
   await Promise.all([lab.session.stop(), over]);
-  assert.deepEqual(lab.session.clearQueue(), [{ id: "/compact", mode: "followUp" }]);
+  assert.deepEqual(await lab.session.clearQueue(), [{ id: "/compact", mode: "followUp" }]);
   assert.ok(!lab.events.some((event) => event.type === "compaction_start"));
 });
 

@@ -214,7 +214,8 @@ scenario("ask/two-devices-answer-a-parked-one", { host: { askWaitMs: 200 } }, as
     lab.note("acks", acks);
     assert.deepEqual(acks.map(status), ["accepted", "failed"]);
   });
-  assert.equal(shown(lab, id).filter((line) => line.startsWith("user")).length, 2);
+  assert.equal(shown(lab, id).filter((line) => line.startsWith("user")).length, 1, "the answer is the card's result, not a message of its own");
+  assert.ok(!lastSaid(lab, id).includes('\\"answer\\":\\"main\\"'), "the model got one answer");
 });
 
 scenario("ask/the-agent-dies-while-a-card-waits", {}, async (lab) => {

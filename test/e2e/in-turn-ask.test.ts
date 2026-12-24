@@ -1,8 +1,10 @@
 // Real Pi E2E for an `ask_user` card that waits in its turn: answered,
 // the answer is the call's result and the same run goes on; written past, the person's message comes next in that run;
-// left long enough, it is parked and the turn ends as it always did, the answer starting a new one; Stop lets it go.
+// left long enough, it is parked and the turn is over until the answer goes on with it, in another process if need be;
+// Stop lets it go.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { askUserDialog } from "../../src/conversation-asks.ts";
 import type { Dock, ProjectedEntry } from "../../src/protocol.ts";
 import { type RealPi, type RealPiSetup, realPi } from "./harness.ts";
@@ -103,30 +105,44 @@ test("real Pi E2E in-turn ask_user: a message already waiting in the queue lets 
   }
 });
 
-test("real Pi E2E in-turn ask_user: parked after the wait, the turn ends and the answer starts a new one", { timeout: 90_000 }, async () => {
-  const pi = await realPi("ask-parked", [], withAsk({ askWaitMs: 800 }));
-  const { host, conv, store } = pi;
-  try {
-    assert.equal((await host.command("q1", conv, { type: "prompt", message: ASK })).t, "ack");
-    const parked = () =>
-      docks(pi)
-        .at(-1)
-        ?.attention.find((item) => item.kind === "question" && !item.inTurn);
-    await pi.until(() => talk(pi.shape()).length === 3 && parked() !== undefined, "the wait to run out and the turn to end");
-    assert.deepEqual(talk(pi.shape()), ["message:user", "message:assistant", "message:toolResult"]);
-    const card = parked();
-    assert.ok(card, "the card stays open");
-    assert.equal(card.kind === "question" && card.inTurn, undefined);
-    assert.equal(store.attention.openItems(conv).length, 1);
+for (const [name, askWaitMs, meanwhile] of [
+  ["parked after the wait", 800, undefined],
+  ["parked, and its process ended meanwhile", 800, "recycle"],
+  ["its agent killed while it waited", undefined, "kill"],
+] as const)
+  test(`real Pi E2E in-turn ask_user: ${name}, the answer goes on with the turn that asked`, { timeout: 90_000 }, async () => {
+    const pi = await realPi("ask-parked", [], withAsk(askWaitMs === undefined ? {} : { askWaitMs }));
+    const { host, conv, store } = pi;
+    try {
+      assert.equal((await host.command("q1", conv, { type: "prompt", message: ASK })).t, "ack");
+      if (meanwhile === "kill") {
+        // The server has the question's message a moment after its card: what it has not read yet, it reads from the next agent.
+        await pi.until(() => inTurnCard(pi) !== undefined && talk(pi.shape()).length === 2, "the card to show while the turn runs");
+        host.kill(conv);
+      }
+      const parked = () =>
+        docks(pi)
+          .at(-1)
+          ?.attention.find((item) => item.kind === "question" && !item.inTurn);
+      await pi.until(() => parked() !== undefined, "the turn to end with its card open");
+      while (host.isSettling(conv)) await delay(10);
+      if (meanwhile === "recycle") assert.equal(await host.recycle(conv), true);
+      // The call has no result yet: it is still waiting for one.
+      assert.deepEqual(talk(pi.shape()), ["message:user", "message:assistant"]);
+      const card = parked()!;
 
-    assert.equal((await host.command("a1", conv, { type: "answer", request: card.id, answers: ANSWER })).t, "ack");
-    await pi.until(() => pi.live("agent_settled").length >= 2 && talk(pi.shape()).length === 5, "the answer's turn");
-    assert.equal(pi.live("agent_start").length, 2);
-    assert.equal(talk(pi.shape())[3], "message:user");
-  } finally {
-    await pi.close();
-  }
-});
+      const ack = await host.command("a1", conv, { type: "answer", request: card.id, answers: ANSWER });
+      assert.deepEqual(ack, { t: "ack", key: "a1", status: "accepted" });
+      const second = await host.command("a2", conv, { type: "answer", request: card.id, answers: [{ question: "Which branch?", answer: "main" }] });
+      assert.equal(second.t === "ack" && second.status, "failed", "another device comes too late");
+      await pi.until(() => talk(pi.shape()).length === 4, "the rest of the turn");
+      assert.deepEqual(talk(pi.shape()), ["message:user", "message:assistant", "message:toolResult", "message:assistant"]);
+      assert.deepEqual(toolResults(pi)[0]?.answers, ANSWER);
+      assert.equal(store.attention.openItems(conv).length, 0);
+    } finally {
+      await pi.close();
+    }
+  });
 
 test("real Pi E2E in-turn ask_user: Stop ends the wait and the turn", { timeout: 90_000 }, async () => {
   const pi = await realPi("ask-stopped", [], withAsk());

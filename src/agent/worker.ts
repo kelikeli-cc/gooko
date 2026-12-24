@@ -176,8 +176,8 @@ async function handle(session: Session, services: AgentSessionServices, command:
   };
   try {
     if (command.type === "prompt") {
-      const { message, images, queue } = command;
-      await session.prompt(message, { images, queue, source: "rpc", taken: (disposition) => answer({ disposition }) });
+      const { message, images, queue, answers } = command;
+      await session.prompt(message, { images, queue, answers, source: "rpc", taken: (disposition) => answer({ disposition }) });
     } else if (command.type === "go_on") await session.goOn(command.time, (goesOn) => answer({ goesOn }));
     else answer(await (HANDLERS[command.type] as Handler<CommandType>)(command, session, services));
   } catch (error) {
@@ -191,22 +191,24 @@ type Handler<T extends CommandType> = (command: CommandOf<T>, session: Session, 
 const HANDLERS: { readonly [T in Exclude<CommandType, "prompt" | "go_on">]: Handler<T> } = {
   abort: (_command, session) => session.stop(),
   arrange_queue: ({ order }, session) => session.arrangeQueue(order),
-  clear_queue: (_command, session) => ({ withdrawn: session.clearQueue() }),
+  clear_queue: async (_command, session) => ({ withdrawn: await session.clearQueue() }),
   get_entries: ({ since }, { transcript }) => ({ entries: (since !== undefined && transcript.since(since)) || transcript.getEntries() }),
   get_models: (_command, _session, { modelRuntime }) => ({ models: modelRuntime.getAvailableSnapshot() }),
   get_state: (_command, session) => ({
-    model: session.model,
-    thinkingLevel: session.thinkingLevel,
+    model: session.choice.model,
+    thinkingLevel: session.choice.thinkingLevel,
     isStreaming: session.isStreaming,
     isCompacting: session.isCompacting,
+    restsOn: session.restsOn,
+    waiting: session.waiting,
     sessionFile: session.transcript.file,
   }),
   async set_model({ provider, modelId }, session, { modelRuntime }) {
     const model = modelRuntime.getAvailableSnapshot().find((one) => one.provider === provider && one.id === modelId);
     if (!model) throw new Error(`Model not found: ${provider}/${modelId}`);
-    await session.setModel(model);
+    await session.choice.setModel(model);
   },
-  set_thinking_level: ({ level }, session) => session.setThinkingLevel(level),
+  set_thinking_level: ({ level }, session) => session.choice.setThinkingLevel(level),
 };
 
 main().catch((error) => {
