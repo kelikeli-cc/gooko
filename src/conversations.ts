@@ -806,7 +806,6 @@ export class ConversationHost {
       }
       this.#touch(id);
       let disposition: Accepted | undefined;
-      let takenUp = false;
       // The agent decides when it takes it: idle, it starts a run; busy, it is steered into the run or queued after it.
       // Stop may have come in while this was starting Pi or asking its state: checked again right before the hand-off.
       if (stopEpoch !== runtime.stopEpoch) {
@@ -821,16 +820,15 @@ export class ConversationHost {
       runtime.inFlight = inFlight;
       try {
         const queue = { id: tracked.id, mode: agentMode(tracked.mode), shown: tracked };
-        const body = { type: "prompt", message: tracked.rawMessage, ...(images.length > 0 ? { images } : {}), queue } as const;
-        takenUp = goesOnSince !== undefined && (await agent.call({ type: "take_up" })).goesOn;
-        // No message of its own is stored for an answer its turn went on with: "handled", as when the turn waited for it.
-        disposition = takenUp ? "handled" : await agent.prompt(body, () => runtime.stopEpoch === stopEpoch, this.#options.compactionWaitMs);
+        const answers = command.type === "answer" ? command.request : undefined;
+        const body = { type: "prompt", message: tracked.rawMessage, ...(images.length > 0 ? { images } : {}), queue, answers } as const;
+        disposition = await agent.prompt(body, () => runtime.stopEpoch === stopEpoch, this.#options.compactionWaitMs);
       } finally {
         promptRunId ??= inFlight.runId;
         inFlight.taken = true;
       }
-      if (disposition === "started" || takenUp) {
-        rt.resolveStartedPromptRun(runtime, this.#store, id, key, promptRunId, takenUp, () => this.#hooks.runningChanged?.(id));
+      if (disposition === "started" || disposition === "resumed") {
+        rt.resolveStartedPromptRun(runtime, this.#store, id, key, promptRunId, disposition === "resumed", () => this.#hooks.runningChanged?.(id));
         // Effective moment #1: Pi accepted this starting input -> apply input-vs-attention rules once.
         if (markAttentionKeyApplied(runtime.appliedAttentionKeys, key)) {
           applyInputToAttention(this.#store.attention, {
@@ -862,7 +860,8 @@ export class ConversationHost {
       if (writesPast && markAttentionKeyApplied(runtime.appliedAttentionKeys, key))
         applyInputToAttention(this.#store.attention, { conversationId: id, commandKey: key, origin: "owner", intent: prepared.intent });
       if (disposition === "queued" && isUnmarkedOwnerChat(tracked)) runtime.queuedUnmarkedOwnerChats += 1;
-      this.#store.setCommandState(key, "sent", undefined, disposition);
+      // No message of its own is stored for an answer its turn went on with: "handled", as when the turn waited for it.
+      this.#store.setCommandState(key, "sent", undefined, disposition === "resumed" ? "handled" : disposition);
       // A message the owner (or the first-message sender) handed over replaces a first message left unsent.
       if (this.#store.clearFirstMessage(id)) this.listChanged();
       const reported = convInput.ackDispositionOf(disposition, command.type);

@@ -38,25 +38,21 @@ function died({ file }: { readonly file: string }): { file: string } {
 }
 
 const settled = (lab: Awaited<ReturnType<typeof agentLab>>) => lab.events.filter(({ type }) => type === "agent_settled").length;
-const takeUp = async (lab: Awaited<ReturnType<typeof agentLab>>) => {
-  const goesOn = Promise.withResolvers<boolean>();
-  await lab.session.takeUp(goesOn.resolve);
-  return goesOn.promise;
-};
+/** The person answers the question: what becomes of that. */
+const answer = (lab: Awaited<ReturnType<typeof agentLab>>) => lab.send("Replied: dev", { answers: "ask" }).became;
 
 test("a turn rests on a question and goes on with the answer", async () => {
   const { answers, extension } = asking();
   const lab = await agentLab({ replies: [ASK, { text: "dev it is" }], extension });
-  const { over } = lab.send("which branch?");
+  void lab.send("which branch?");
   await until(() => settled(lab) === 1);
   assert.equal(lab.session.restsOn, "ask");
   assert.equal(lab.session.isStreaming, false);
   answers.push("dev");
-  assert.equal(await takeUp(lab), true);
-  await over;
+  assert.equal(await answer(lab), "resumed");
+  await until(() => settled(lab) === 2);
   assert.deepEqual(lab.said(), ["user: which branch?", "assistant: [toolCall]", "toolResult: dev", "assistant: dev it is"]);
   assert.equal(settled(lab), 2);
-  assert.equal(await takeUp(lab), false);
 });
 
 for (const how of ["ended", "died"])
@@ -68,7 +64,7 @@ for (const how of ["ended", "died"])
     const lab = await agentLab({ replies: [{ text: "dev it is" }], extension: asking(["dev"]).extension, after: before });
     assert.equal(lab.session.restsOn, "ask");
     assert.deepEqual(lab.said(), ["user: which branch?", "assistant: [toolCall]"]);
-    assert.equal(await takeUp(lab), true);
+    assert.equal(await answer(lab), "resumed");
     await until(() => settled(lab) === 1);
     assert.deepEqual(lab.said().slice(2), ["toolResult: dev", "assistant: dev it is"]);
     assert.equal(lab.requests.length, 1);
@@ -82,7 +78,7 @@ test("a question asked when the process died waits in the next one, and is not a
   const lab = await agentLab({ replies: [{ text: "dev it is" }], extension: asking(["dev"]).extension, after: before });
   assert.equal(lab.session.restsOn, "ask");
   assert.equal(lab.requests.length, 0);
-  assert.equal(await takeUp(lab), true);
+  assert.equal(await answer(lab), "resumed");
   await until(() => settled(lab) === 1);
   assert.deepEqual(lab.said().slice(2), ["toolResult: dev", "assistant: dev it is"]);
 });
@@ -102,6 +98,16 @@ for (const reopened of [false, true])
     assert.equal(settled(lab), reopened ? 1 : 2);
   });
 
+test("an answer to another question than the one a turn rests on is a message", async () => {
+  const lab = await agentLab({ replies: [ASK, { text: "noted" }], extension: asking().extension });
+  void lab.send("which branch?");
+  await until(() => settled(lab) === 1);
+  const { became, over } = lab.send("Replied: yes", { answers: "an earlier one" });
+  assert.equal(await became, "started");
+  await over;
+  assert.deepEqual(lab.said().slice(2), ["toolResult: no answer yet", "user: Replied: yes", "assistant: noted"]);
+});
+
 test("a note for a turn that rests comes after the answer, not between the question and it", async () => {
   const { answers, extension } = asking();
   let api: ExtensionAPI | undefined;
@@ -116,7 +122,7 @@ test("a note for a turn that rests comes after the answer, not between the quest
   await until(() => settled(lab) === 1);
   api!.sendMessage({ customType: "note", content: "by the way", display: false }, { triggerTurn: false });
   answers.push("dev");
-  await takeUp(lab);
+  await answer(lab);
   await until(() => settled(lab) === 2);
   assert.deepEqual(
     lab.requests[1]!.slice(-3).map(({ role }) => role),
@@ -142,7 +148,7 @@ test("a note sent while a question was still open outlives the process its turn 
   await until(() => settled(before) === 1);
   await before.session.close();
   const lab = await agentLab({ replies: [], extension: asking(["dev"]).extension, after: before });
-  await takeUp(lab);
+  await answer(lab);
   await until(() => settled(lab) === 1);
   assert.match(JSON.stringify(lab.requests[0]), /by the way/);
 });
@@ -168,13 +174,12 @@ test("a message of an extension that comes while /compact ends a question's turn
 test("Stop ends a turn that went on with an answer", async () => {
   const { answers, extension } = asking();
   const lab = await agentLab({ replies: [ASK, { hangs: true }], extension });
-  const { over } = lab.send("which branch?");
+  void lab.send("which branch?");
   await until(() => settled(lab) === 1);
   answers.push("dev");
-  await takeUp(lab);
+  await answer(lab);
   await until(() => lab.requests.length === 2);
   await lab.session.stop();
-  await over;
   assert.equal(lab.said().at(-1), "assistant: Request was aborted");
   assert.equal(lab.session.restsOn, undefined);
 });

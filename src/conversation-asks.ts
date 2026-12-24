@@ -3,7 +3,7 @@
 // then, or when the server drains or holds, it is parked: the call returns what it always returned
 // (`awaiting_owner_response`) and the card stays open. When the question is all there is left to do the agent keeps the
 // call open in its store (src/agent/rests.ts): the turn is over for everyone, its process may end, and the answer goes
-// on with it, however late (`take_up`). The call then asks here again and gets the answer from the record. Otherwise
+// on with it, however late (`answers` of a `prompt`). The call then asks here again and gets the answer from the record. Otherwise
 // the call ends, and the answer starts a new turn.
 //
 // Only which call waits in a running turn, and how to answer it, lives here, in memory: a restart leaves no call

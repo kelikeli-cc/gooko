@@ -26,8 +26,8 @@ async function goesOnAfter(end: "killed" | "closed"): Promise<void> {
   await until(() => linesOf(first, "ran").length === 2);
   if (end === "closed") await first.session.close();
   const next = await agentLab({ replies: [{ text: "Done." }], extension: withScripts, after: first });
-  // The turn of one that was closed is not over: it is the next one's.
-  if (end === "killed") await Promise.all([first.session.abort(), over]);
+  if (end === "killed") await first.session.abort();
+  await over.catch(() => undefined);
   const taken: boolean[] = [];
   await next.session.goOn(1, (goesOn) => taken.push(goesOn));
   assert.deepEqual(taken, [true]);
@@ -63,15 +63,16 @@ for (const waited of [true, false])
     };
     const replies = [{ calls: [script(THREE), { id: "ask", name: "ask_user", arguments: {} }] }];
     const first = await agentLab({ replies, extension: asks(!waited) });
-    void first.send("run it and ask");
+    const { over } = first.send("run it and ask");
     await Promise.all([asked.promise, until(() => linesOf(first, "ran").length === 2)]);
     await first.session.close();
+    await over.catch(() => undefined);
     const next = await agentLab({ replies: [{ text: "Done." }], extension: asks(false), after: first });
     void next.session.goOn(1, () => undefined);
     await until(() => next.session.restsOn === "ask");
     assert.equal(next.requests.length, 0);
     answers.push("dev");
-    await next.session.takeUp(() => undefined);
+    void next.send("dev", { answers: "ask" });
     await until(() => next.said().at(-1) === "assistant: Done.");
     const results = next.requests[0]!.filter((message) => message.role === "toolResult").map((message) => JSON.stringify(message.content));
     assert.match(results[0]!, /said by the first/);

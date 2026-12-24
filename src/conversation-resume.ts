@@ -4,7 +4,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { QueuedPlace } from "./agent/channel.ts";
 import type { AgentProcess } from "./agent/process.ts";
-import { arrangeAs, isUnmarkedOwnerChat, type TrackedQueuedItem } from "./conversation-queue.ts";
+import { arrangeAs, isUnmarkedOwnerChat, recordAsWaits, type TrackedQueuedItem } from "./conversation-queue.ts";
 import { type Run, resumingRunOf } from "./conversation-runs.ts";
 import type { Runtime } from "./conversation-runtime.ts";
 import type { Store } from "./store.ts";
@@ -36,8 +36,11 @@ export async function adoptWaiting(runtime: Runtime, store: Store, agent: AgentP
   const items = known.filter(({ commandKey }) => MAY_WAIT.has(store.commandState(commandKey)?.state));
   runtime.queuedItems = arrangeAs(waiting, items);
   runtime.queuedUnmarkedOwnerChats = items.filter(isUnmarkedOwnerChat).length;
-  for (const { commandKey, details } of items) {
+  for (const item of items) {
+    const { commandKey, details } = item;
     store.setCommandState(commandKey, "sent", undefined, "queued");
+    // The last server may have died between changing one there and here. Only a person's own can be changed.
+    if (item.fromPerson) recordAsWaits(store, item);
     if (details?.kind === "answer") store.attention.claimForAnswer(runtime.id, details.request, commandKey, { silentChanged: true });
   }
   if (items.length === waiting.length) return;

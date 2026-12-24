@@ -1,7 +1,7 @@
 // A turn whose only work left is a question to its person: over for everyone, and gone on with once it is answered,
 // minutes or days later, in this process or the next. The question's call is parked in Durable meanwhile
 // (`ToolCalls`); this knows which turn it belongs to, and wakes it.
-import { type Harness, LiveDoc, type LiveState } from "@earendil-works/pi-durable";
+import { type Harness, LiveDoc, type LiveState, type SubmissionId } from "@earendil-works/pi-durable";
 import { type Core, ctx } from "./core.ts";
 import { asksPerson, Wake } from "./tool-calls.ts";
 
@@ -11,18 +11,17 @@ export function restsOn(live: LiveState | undefined): string | undefined {
   return left.every((call) => call.taskId !== undefined && asksPerson(call.name)) ? left[0]?.callId : undefined;
 }
 
-interface Rest<Run> {
-  readonly run: Run;
+interface Rest {
   readonly callId: string;
   readonly goesOn: PromiseWithResolvers<boolean>;
 }
 
-export class Rests<Run> {
+export class Rests {
   readonly #harness: Harness;
   readonly #core: Core;
-  #now: Rest<Run> | undefined;
+  #now: Rest | undefined;
   /** The last one, on its way to go on or to end. */
-  #last: Rest<Run> | undefined;
+  #last: Rest | undefined;
 
   constructor(harness: Harness, core: Core) {
     this.#harness = harness;
@@ -34,16 +33,14 @@ export class Rests<Run> {
     return this.#now?.callId;
   }
 
-  begin(run: Run, callId: string): void {
-    this.#now = { run, callId, goesOn: Promise.withResolvers() };
+  begin(callId: string): void {
+    this.#now = { callId, goesOn: Promise.withResolvers() };
     this.#last = this.#now;
   }
 
-  /** It is at work again: the turn. */
-  leave(): Run | undefined {
-    const run = this.#now?.run;
+  /** The turn is at work again. */
+  leave(): void {
     this.#now = undefined;
-    return run;
   }
 
   /** What the call goes on with, once the turn is at work: the answer, or (false) something else came first. */
@@ -51,12 +48,14 @@ export class Rests<Run> {
     return (await this.#last?.goesOn.promise) === true;
   }
 
-  async wake(answered: boolean): Promise<void> {
-    if (!this.#last) return;
+  /** Returns what the turn was given to answer. */
+  async wake(answered: boolean): Promise<readonly SubmissionId[]> {
+    if (!this.#last) return [];
     const { callId, goesOn } = this.#last;
     goesOn.resolve(answered);
     const live = await this.#harness.snapshot(LiveDoc, this.#core.root.id, ctx);
     const taskId = live?.tools?.find((call) => call.callId === callId)?.taskId;
     if (taskId !== undefined) await this.#harness.signal(taskId, Wake, callId, true, ctx);
+    return live?.run?.inputs ?? [];
   }
 }

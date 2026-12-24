@@ -37,6 +37,7 @@ import { type OpenedStore, observe, openStore } from "./opened-store.ts";
 import { withStream } from "./requests.ts";
 import { Rests, restsOn } from "./rests.ts";
 import { Retries } from "./retries.ts";
+import { newRun, type Run } from "./run.ts";
 import { Toolbox } from "./toolbox.ts";
 import { entryDraft, messageDraft, type Transcript } from "./transcript.ts";
 
@@ -48,6 +49,8 @@ export interface PromptOptionsIn {
   readonly images?: readonly ImageContent[] | undefined;
   /** Its name and place among the waiting messages when a turn is running; refused then without it. */
   readonly queue?: (Omit<QueuedPlace, "id"> & { readonly id?: string }) | undefined;
+  /** The question it answers: a turn that rests on it goes on with the answer, which the question's call then asks for. */
+  readonly answers?: string | undefined;
   readonly source: "rpc" | "extension";
   /** Called as soon as it is known what becomes of the message. */
   readonly taken?: (disposition: Disposition) => void;
@@ -65,17 +68,6 @@ export interface SessionOptions extends CoreOptions {
   readonly onBroken: (error: unknown) => void;
 }
 
-/** From a run's first message until nothing is left to do. */
-interface Run {
-  readonly stop: AbortController;
-  /** Durable is at work on it. */
-  busy: boolean;
-  /** It rested, was over for everyone, and only has to end: resolves then. */
-  quiet?: PromiseWithResolvers<void>;
-  /** Steers handed over between two requests. */
-  readonly asked: { readonly submission: Submission; readonly input: Input }[];
-}
-
 export class Session {
   readonly transcript: Transcript;
   readonly choice: ModelChoice;
@@ -86,13 +78,14 @@ export class Session {
   readonly #compactor: Compactor;
   readonly #tools: Toolbox;
   readonly #boundaries: Boundaries;
-  readonly #rests: Rests<Run>;
+  readonly #rests: Rests;
   readonly #instructions: Instructions;
   /** The run its last agent died in, while it can still be taken up. */
   #left: LeftRun | undefined;
 
   /** None while the turn rests (`Rests`). */
   #run: Run | undefined;
+  /** The last run is ending, over for everyone but the extensions. */
   #settling = false;
   /** Counts the person's Stops: a message on its way in when one comes is not begun. */
   #stops = 0;
@@ -189,7 +182,7 @@ export class Session {
     if (options.goesOn) opened.#left = leftWithScript(live);
     if (opened.#left) return opened;
     const callId = restsOn(live);
-    if (callId !== undefined) opened.#restAgain(callId, live!.run!.inputs);
+    if (callId !== undefined) opened.#rests.begin(callId);
     else if (live?.run) await endLeftover(harness, opened.#core);
     harness.resume();
     return opened;
@@ -258,6 +251,7 @@ export class Session {
   /** A message from the person or an extension. Resolves when the run it started is over, or once it is queued. */
   async prompt(text: string, options: PromptOptionsIn, expand = true, stops = this.#stops): Promise<void> {
     if (this.#settling) return this.#later(() => this.prompt(text, options, expand, stops));
+    if (options.answers !== undefined && options.answers === this.restsOn) return this.#takeUp(() => options.taken?.("resumed"));
     const compaction = options.source === "rpc" && !options.images?.length ? compactCommand(text) : undefined;
     if (compaction && this.#run) return this.#wait({ text }, options);
     if (compaction) {
@@ -289,7 +283,7 @@ export class Session {
   /** Goes on with a turn its last agent died in; `taken`: whether there is something left to do in it. */
   async goOn(time: number, taken: (goesOn: boolean) => void): Promise<void> {
     if (this.#run) return taken(true);
-    if (this.restsOn) return this.takeUp(taken);
+    if (this.restsOn) return this.#takeUp(() => taken(true));
     if (this.#left) return this.#start({ messageType: "custom", message: goOnNote(time) }, () => taken(true), this.#left);
     if (isUnfinished(this.transcript.messages)) {
       await this.#core.append(...cutOffResults(this.transcript.messages));
@@ -319,13 +313,15 @@ export class Session {
   #rest(callId: string): void {
     const run = this.#run;
     if (!run) return;
-    this.#rests.begin(run, callId);
+    this.#rests.begin(callId);
     // Stopped, or a message waits: the question's call ends like the others, and the turn goes on from there.
     if (this.#stopped || this.#queue.items.length > 0) {
       this.#rests.leave();
       return void this.#rests.wake(false).catch(this.#core.onProblem);
     }
     this.#run = undefined;
+    run.rested.resolve();
+    this.#instructions.end();
     this.#tools.calls.endRound();
     for (const note of this.#atTurnEnd.splice(0)) void this.#writeAfterCalls(note).catch(this.#core.onProblem);
     this.#answers.settled();
@@ -335,43 +331,37 @@ export class Session {
     this.#becameIdle();
   }
 
-  /** As the last process left it. */
-  #restAgain(callId: string, inputs: readonly SubmissionId[]): void {
-    const run: Run = { stop: new AbortController(), busy: true, asked: [] };
-    this.#rests.begin(run, callId);
-    void this.#drive(run, () => this.#answeredAll(run, inputs)).catch(this.#core.onProblem);
+  #leaveRest(): Run {
+    this.#rests.leave();
+    this.#tools.calls.goOn();
+    this.#run = newRun(true);
+    return this.#run;
   }
 
   /** The person answered: the turn goes on with that. */
-  async takeUp(taken: (goesOn: boolean) => void): Promise<void> {
-    const run = this.#rests.leave();
-    if (!run) return taken(false);
-    this.#run = run;
-    this.#tools.calls.goOn();
-    taken(true);
-    await this.#began();
-    // Told as at the start of any turn, after the answer: it may be another device and another day.
-    this.#atTurnEnd.push(...(await this.#beforeStart({ messageType: "user", prompt: "" })));
-    await this.#rests.wake(true);
+  async #takeUp(taken: () => void): Promise<void> {
+    const run = this.#leaveRest();
+    taken();
+    await this.#drive(run, async () => {
+      await this.#began();
+      // Told as at the start of any turn, after the answer: it may be another device and another day.
+      this.#atTurnEnd.push(...(await this.#beforeStart({ messageType: "user", prompt: "" })));
+      await this.#answeredAll(run, await this.#rests.wake(true));
+    });
   }
 
   /** Something else comes first: the question's call ends as unanswered, and the turn with it. */
   async #endRest(): Promise<void> {
-    const run = this.#rests.leave();
-    if (!run) return;
+    if (!this.restsOn) return;
     this.#settling = true;
-    run.quiet = Promise.withResolvers();
-    this.#run = run;
-    this.#tools.calls.goOn();
-    await this.#rests.wake(false);
-    await run.quiet.promise;
-  }
-
-  #endQuietly({ quiet }: Run): void {
+    // The call may have to ask the server what to end with, which it does only in a run that is not stopped.
+    const run = this.#leaveRest();
+    await this.#over(run, await this.#rests.wake(false));
+    this.#writeNotes();
+    await this.#core.written;
     this.#tools.calls.endRun();
     this.#run = undefined;
     this.#settling = false;
-    quiet?.resolve();
     // What came meanwhile goes after what ended the turn, which begins now.
     setImmediate(() => {
       for (const next of this.#afterSettling.splice(0)) void next();
@@ -451,7 +441,7 @@ export class Session {
   /** `takesUp`: goes on with that run where its agent left it, instead of saying `trigger` to the model. */
   async #start(trigger: Trigger, onStarted?: () => void, takesUp?: LeftRun): Promise<void> {
     if (this.restsOn) await this.#endRest();
-    const run: Run = { stop: new AbortController(), busy: false, asked: [] };
+    const run = newRun(false);
     this.#run = run;
     this.#retries.reset();
     this.#goesOn = false;
@@ -476,22 +466,23 @@ export class Session {
     });
   }
 
-  /** From `first`, which has Durable answer, until nothing is left to do. */
+  /** From `first`, which has Durable answer, until nothing is left to do or the turn rests. */
   async #drive(run: Run, first: () => Promise<void>): Promise<void> {
     try {
       await first();
-      while (!run.quiet) {
+      while (this.#run === run) {
         const next = this.#stopped ? undefined : ((await this.#whatNext()) ?? (await this.#cameLate()));
         if (!next || (next === "continue" && this.#stopped)) break;
         await this.#go(next);
       }
     } finally {
-      if (this.#stopped) this.#retries.gaveUp("Retry cancelled");
-      this.#instructions.end();
-      this.#writeNotes();
-      await this.#core.written;
-      if (run.quiet) this.#endQuietly(run);
-      else await this.#settle();
+      if (this.#run === run) {
+        if (this.#stopped) this.#retries.gaveUp("Retry cancelled");
+        this.#instructions.end();
+        this.#writeNotes();
+        await this.#core.written;
+        await this.#settle();
+      }
     }
   }
 
@@ -554,20 +545,25 @@ export class Session {
     await this.#answeredAll(run, [id]);
   }
 
-  /** Until Durable is done with what it was given. */
-  async #answeredAll(run: Run, inputs: readonly SubmissionId[]): Promise<void> {
-    let over: SubmissionRecord | undefined;
-    for (const id of inputs) over = (await (await this.#harness.submission(id, ctx))?.wait(ctx).catch(this.#unlessClosing)) as SubmissionRecord | undefined;
+  /** Until Durable is done with what it was given, or the turn rests: how the last of it ended. */
+  async #over(run: Run, inputs: readonly SubmissionId[]): Promise<SubmissionRecord | undefined> {
+    const end = (submission: Submission | undefined) => Promise.race([submission?.wait(ctx), run.rested.promise]);
+    let last: Awaited<ReturnType<typeof end>>;
+    for (const id of inputs) last = await end(await this.#harness.submission(id, ctx));
     // A message handed over between two requests may have had to begin anew, where a tool ended the round for good.
     for (const { submission, input } of run.asked.splice(0)) {
-      const end = await submission.wait(ctx);
+      last = await end(submission);
       // Withdrawn by a Stop before it had its place.
-      if (end.status === "unanswered" && end.entry === undefined) await this.#core.append(inputDraft(input));
-      over = end;
+      if (last?.status === "unanswered" && last.entry === undefined) await this.#core.append(inputDraft(input));
     }
     run.busy = false;
+    return last ?? undefined;
+  }
+
+  async #answeredAll(run: Run, inputs: readonly SubmissionId[]): Promise<void> {
+    const over = await this.#over(run, inputs);
+    if (this.#run !== run) return;
     await this.#retries.told();
-    if (run.quiet) return;
     await this.#core.told;
     if (this.#stopped) await this.#endWithout("Request was aborted", true);
     else if (!this.#answered && over?.status === "unanswered") await this.#endWithout(unansweredBecause(over), false);
@@ -593,9 +589,6 @@ export class Session {
     this.#writeNotes();
   }
 
-  /** A turn that rests when the store closes is the next process's: nothing more is done about it here. */
-  readonly #unlessClosing = (error: unknown): Promise<never> => (this.isClosing ? new Promise(() => {}) : Promise.reject(error));
-
   /** A turn that got no answer ends in one that says why, as one stopped while it was written does. */
   async #endWithout(reason: string, aborted: boolean): Promise<void> {
     const last = this.transcript.getBranch().findLast((entry) => entry.type === "message" && entry.message.role !== "system");
@@ -619,9 +612,10 @@ export class Session {
     await this.#core.told;
     const run = this.#run;
     if (!run) return undefined;
-    if (!run.quiet) await this.#boundaries.turnOver(this.#answered);
+    const ending = this.#settling;
+    if (!ending) await this.#boundaries.turnOver(this.#answered);
     // The calls ended by themselves when the run was stopped; now the run does.
-    if (this.#stopped || run.quiet) return void this.#core.root.abort(ctx).catch(this.#core.onProblem);
+    if (this.#stopped || ending) return void this.#core.root.abort(ctx).catch(this.#core.onProblem);
     this.#writeNotes();
     await this.#core.written;
     const input = await this.#dequeue(["steer"], () => this.#beforeNextRequest());
