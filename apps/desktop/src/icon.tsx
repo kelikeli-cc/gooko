@@ -1,5 +1,5 @@
 // The app's icons: Central Icons (iconists), one style, only the ones in use, embedded in icons/central.tsx under the
-// owner's license (not this project's: see NOTICE). Stroke and corner come with the style.
+// owner's license (not this project's: see NOTICE). How thick their lines are drawn: icons/svg.tsx.
 import type { ComponentType, CSSProperties } from "react";
 
 export type IconComponent = ComponentType<{ size?: number | string; className?: string; ariaHidden?: boolean; style?: CSSProperties }>;
