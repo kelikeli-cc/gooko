@@ -185,7 +185,7 @@
               "effort": "low"
             }
           },
-          "system": "05924cfef228",
+          "system": "a354b7b7802b",
           "tools": [
             "read",
             "bash",
@@ -305,7 +305,7 @@
         },
         {
           "params": "same",
-          "system": "05924cfef228",
+          "system": "a354b7b7802b",
           "tools": [
             "read",
             "bash",
@@ -480,7 +480,7 @@
         },
         {
           "params": "same",
-          "system": "05924cfef228",
+          "system": "a354b7b7802b",
           "tools": [
             "read",
             "bash",
@@ -669,7 +669,7 @@
         },
         {
           "params": "same",
-          "system": "05924cfef228",
+          "system": "a354b7b7802b",
           "tools": [
             "read",
             "bash",
@@ -912,7 +912,7 @@
         },
         {
           "params": "same",
-          "system": "05924cfef228",
+          "system": "a354b7b7802b",
           "tools": [
             "read",
             "bash",
@@ -1173,7 +1173,7 @@
         },
         {
           "params": "same",
-          "system": "05924cfef228",
+          "system": "a354b7b7802b",
           "tools": [
             "read",
             "bash",
