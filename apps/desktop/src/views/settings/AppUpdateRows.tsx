@@ -62,7 +62,7 @@ const styles = stylex.create({
 const FOLD_OVER = 8;
 const FOLDED_LINES = 6;
 
-export function AppUpdateRows({ update, title }: { update: DesktopUpdateState; title: string }) {
+export function AppUpdateRows({ update }: { update: DesktopUpdateState }) {
   const t = useT();
   const [expandedReleaseKey, setExpandedReleaseKey] = useState<string>();
   const isWorking = update.phase === "downloading" || update.phase === "verifying" || update.phase === "extracting" || update.phase === "installing";
@@ -97,11 +97,12 @@ export function AppUpdateRows({ update, title }: { update: DesktopUpdateState; t
     <>
       <div {...stylex.props(settingsStyles.row)}>
         <span {...stylex.props(settingsStyles.label)}>
-          <b {...stylex.props(settingsStyles.labelTitle)}>{title}</b>
-          <small {...stylex.props(settingsStyles.labelDesc, !to && Boolean(error) && settingsStyles.errorText)} title={versionTooltip(current)}>
-            {to ? t("update.versionArrow", { from, to }) : t("update.versionStatus", { version: from, status })}
-          </small>
-          {to && error && <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.errorText)}>{error}</small>}
+          <b {...stylex.props(settingsStyles.labelTitle)} title={versionTooltip(current)}>
+            {t("update.desktop")}
+            {!to && <span {...stylex.props(settingsStyles.labelVersion)}>{from}</span>}
+          </b>
+          {to && <small {...stylex.props(settingsStyles.labelDesc)}>{t("update.versionArrow", { from, to })}</small>}
+          {(!to || error) && <small {...stylex.props(settingsStyles.labelDesc, Boolean(error) && settingsStyles.errorText)}>{status}</small>}
           {blockReasonHint && update.available && <small {...stylex.props(settingsStyles.labelDesc)}>{blockReasonHint}</small>}
         </span>
 

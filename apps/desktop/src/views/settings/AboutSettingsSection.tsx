@@ -167,7 +167,6 @@ function LicensesRow({ divided }: { divided: boolean }) {
 export function AboutSettingsSection({ client }: { client: GookoClient }) {
   const t = useT();
   const role = useClient(client, () => client.selfInfo?.user.role);
-  const { isLocal } = useHostPlace(client);
   const update = useDesktopUpdate();
   const exportOffer = useExportOffer();
   return (
@@ -177,7 +176,7 @@ export function AboutSettingsSection({ client }: { client: GookoClient }) {
         <>
           <SettingsSectionHeader title={t("update.sectionTitle")} first />
           <section {...stylex.props(settingsStyles.card)} aria-label={t("update.sectionTitle")}>
-            <AppUpdateRows update={update} title={isLocal ? t("update.desktop") : t("update.desktopHere")} />
+            <AppUpdateRows update={update} />
             {role !== "member" && <ServerUpdateRow client={client} />}
           </section>
         </>

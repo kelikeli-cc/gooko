@@ -671,7 +671,6 @@
     "tasks.saveFromMessage": "Menu item on selected text: open the new task dialog with its text"
   },
   "thisComputer": [
-    "update.desktopHere",
     "automation.hostLocalHint",
     "devices.disconnectConfirmOffline",
     "devices.disconnectConfirmOnline",

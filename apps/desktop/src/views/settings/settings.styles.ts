@@ -127,6 +127,11 @@ export const settingsStyles = stylex.create({
     color: colors.strong,
     overflowWrap: "anywhere",
   },
+  labelVersion: {
+    fontWeight: 400,
+    color: colors.muted,
+    fontVariantNumeric: "tabular-nums",
+  },
   labelDesc: {
     fontSize: 12,
     lineHeight: "17px",

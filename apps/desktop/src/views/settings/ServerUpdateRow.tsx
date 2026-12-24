@@ -65,40 +65,43 @@ const STEP_KEYS = {
   rollback_health: "serverUpdate.step.rollbackHealth",
 } as const;
 
-/** The line under the title: a run in progress, how the last one ended, or how far behind the server is, with the version it is on (a checkout has none). */
+/**
+ * The line under the title: a run in progress, how the last one ended, or how far behind the server is. `version` is
+ * the one it runs, for beside the title, when the line does not name it (a checkout has none).
+ */
 export function serverUpdateSubtitle(
   state: ServerUpdateState,
   t: typeof translate,
   clock: (at: number) => string,
   /** The server's computer, when it is not this one. */
   elsewhere?: string,
-): { readonly text: string; readonly error?: boolean } {
+): { readonly text: string; readonly version?: string | undefined; readonly error?: boolean } {
   const { run, check } = state;
   const version = versionLabel(state.commit);
-  const withVersion = (status: string) => (version ? t("update.versionStatus", { version, status }) : status);
   if (run?.status === "running") {
     if (run.step === "wait_idle" && run.waiting?.length) {
       const items = run.waiting.join(t("common.listJoin"));
       return {
-        text: withVersion(run.deadline ? t("serverUpdate.waitingForBy", { items, time: clock(run.deadline) }) : t("serverUpdate.waitingFor", { items })),
+        text: run.deadline ? t("serverUpdate.waitingForBy", { items, time: clock(run.deadline) }) : t("serverUpdate.waitingFor", { items }),
+        version,
       };
     }
     const key = STEP_KEYS[run.step as keyof typeof STEP_KEYS] ?? "serverUpdate.step.preflight";
-    return { text: withVersion(t("serverUpdate.updating", { step: t(key) })) };
+    return { text: t("serverUpdate.updating", { step: t(key) }), version };
   }
   // The outcome of the last run stays until the server is on another commit than that run left it on.
   const settled = run?.status === "succeeded" ? run.to : run?.from;
   if (run && settled && settled === state.commit) {
     if (run.status === "succeeded" && (!check || check.behind === 0)) return { text: t("serverUpdate.succeeded", { commit: short(run.to) }) };
     if (run.status === "rolled_back") return { text: t("serverUpdate.rolledBack", { commit: short(run.from), error: run.error ?? "" }), error: true };
-    if (run.status === "failed") return { text: withVersion(t("serverUpdate.failed", { error: run.error ?? "" })), error: true };
+    if (run.status === "failed") return { text: t("serverUpdate.failed", { error: run.error ?? "" }), version, error: true };
   }
-  if (run?.status === "superseded") return { text: withVersion(t("serverUpdate.superseded")) };
+  if (run?.status === "superseded") return { text: t("serverUpdate.superseded"), version };
   if (run?.status === "rollback_failed" || run?.status === "interrupted")
-    return { text: withVersion(t("serverUpdate.needsHost", { error: run.error ?? "" })), error: true };
-  if (state.unavailable) return { text: withVersion(t("serverUpdate.unavailable", { reason: state.unavailable })), error: true };
-  if (!check) return { text: withVersion(t("serverUpdate.checking")) };
-  if (check.behind === 0) return { text: withVersion(t("serverUpdate.upToDate")) };
+    return { text: t("serverUpdate.needsHost", { error: run.error ?? "" }), version, error: true };
+  if (state.unavailable) return { text: t("serverUpdate.unavailable", { reason: state.unavailable }), version, error: true };
+  if (!check) return { text: t("serverUpdate.checking"), version };
+  if (check.behind === 0) return { text: t("serverUpdate.upToDate"), version };
   const versions = { from: short(check.from, check.to), to: short(check.to, check.from) };
   // The app's copy: the newer one is in the app on the server's Mac.
   if (state.mode === "app")
@@ -202,11 +205,12 @@ export function ServerUpdateRow({ client }: { client: GookoClient }) {
     <>
       <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
         <span {...stylex.props(settingsStyles.label)}>
-          <b {...stylex.props(settingsStyles.labelTitle)}>{title}</b>
           {/* A commit says nothing to a person: it is only in the tooltip. */}
-          <small {...stylex.props(settingsStyles.labelDesc, subtitle.error && settingsStyles.errorText)} title={versionTooltip(state.commit)}>
-            {subtitle.text}
-          </small>
+          <b {...stylex.props(settingsStyles.labelTitle)} title={versionTooltip(state.commit)}>
+            {title}
+            {subtitle.version && <span {...stylex.props(settingsStyles.labelVersion)}>{subtitle.version}</span>}
+          </b>
+          <small {...stylex.props(settingsStyles.labelDesc, subtitle.error && settingsStyles.errorText)}>{subtitle.text}</small>
         </span>
         <div {...stylex.props(styles.actions)}>
           <Button size="sm" variant="secondary" loading={checking} disabled={busy} onClick={check}>

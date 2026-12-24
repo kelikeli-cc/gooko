@@ -332,7 +332,6 @@ export interface MessageParams {
   "serverUpdate.commitCount": { readonly count: number };
   "serverUpdate.notStarted": { readonly error: string | number };
   "update.serverOn": { readonly host: string | number };
-  "update.versionStatus": { readonly status: string | number; readonly version: string | number };
   "update.versionArrow": { readonly from: string | number; readonly to: string | number };
   "update.downloadingPct": { readonly pct: string | number };
   "chat.step.running.saveTask": { readonly target: string | number };
