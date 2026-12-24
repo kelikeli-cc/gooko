@@ -1,12 +1,13 @@
 // One request to the model: the conversation as it is sent, and its answer, told piece by piece as it comes. Durable gets
 // the answer whole. What is sent is the transcript as Pi reads it, not Durable's own reading, which words a few things (a
 // call without a result) in another way.
-import { type AssistantMessage, createAssistantMessageEventStream, type Model } from "@earendil-works/pi-ai";
+import { type AssistantMessage, createAssistantMessageEventStream, type Model, type SimpleStreamOptions } from "@earendil-works/pi-ai";
 import { convertToLlm } from "@earendil-works/pi-coding-agent";
+import type { SubmissionRecord } from "@earendil-works/pi-durable";
 import { CacheWarmer } from "./cache-warmer.ts";
 import type { AgentEvent } from "./channel.ts";
 import { type Core, messageOf, type StreamCall } from "./core.ts";
-import { requestOptions, sentMessages, withSystemPrompt } from "./requests.ts";
+import { requestOptions, sentMessages, waitAsked, withSystemPrompt } from "./requests.ts";
 import { plain } from "./transcript.ts";
 
 export interface AnswersHost {
@@ -24,6 +25,8 @@ export class Answers {
   readonly #core: Core;
   readonly #host: AnswersHost;
   readonly #warmer: CacheWarmer;
+  /** The wait the provider asked for when it refused the last request. */
+  waitAsked: number | undefined;
 
   constructor(core: Core, host: AnswersHost) {
     this.#core = core;
@@ -68,6 +71,7 @@ export class Answers {
     const { emit, models, settings, transcript } = this.#core;
     const signal = this.#host.signal();
     if (!signal) return failedAnswer(model, "The agent is starting", true);
+    this.waitAsked = undefined;
     let message: AssistantMessage | undefined;
     try {
       await this.#core.tell((runner) => runner.emit({ type: "turn_start", turnIndex: this.#host.turn(), timestamp: Date.now() }));
@@ -77,7 +81,11 @@ export class Answers {
       const systemPrompt = this.#host.systemPrompt();
       const context = { messages: systemPrompt === undefined ? messages : withSystemPrompt(messages, systemPrompt) };
       this.#warmer.sent({ model, context, options, isCurrent: this.#stillCurrent(model) });
-      const events = models.streamSimple(model, context, options);
+      const onResponse: SimpleStreamOptions["onResponse"] = async (response, responding) => {
+        this.waitAsked = response.status >= 400 ? waitAsked(response.headers) : undefined;
+        await options.onResponse?.(response, responding);
+      };
+      const events = models.streamSimple(model, context, { ...options, onResponse });
       let started = false;
       for await (const event of events) {
         if (event.type === "done" || event.type === "error") break;
@@ -132,6 +140,10 @@ export function failedAnswer(model: Model<string>, errorMessage: string, aborted
     timestamp: Date.now(),
   };
 }
+
+/** What Durable says of a run it did not ask the model in (no such model, nothing to answer). */
+export const unansweredBecause = ({ reason, detail }: SubmissionRecord & { readonly status: "unanswered" }) =>
+  typeof detail === "string" ? detail : `The model was not asked: ${reason}`;
 
 type StreamEvent = Extract<Parameters<ReturnType<typeof createAssistantMessageEventStream>["push"]>[0], { partial: unknown }>;
 

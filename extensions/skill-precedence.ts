@@ -68,20 +68,23 @@ export interface SkillDirs {
   readonly cwd: string;
 }
 
-/**
- * The skills for this turn: `loaded` (what Pi loaded at start, plus what other handlers added) without the ones whose
- * `SKILL.md` is in `disabled` (compared resolved, so a path through a symlink such as macOS's `/var` matches), with the
- * folders in `dirs` read again. A repository's skill comes first, then the project's, the person's own, the shared and
- * the built-in ones, then whatever else was loaded, each name once.
- */
-export function refreshSkills(loaded: readonly Skill[], dirs: SkillDirs, disabled: ReadonlySet<string>): Skill[] {
-  const off = new Set([...disabled].map(safeReal));
-  const on = (skill: Skill) => !off.has(safeReal(skill.filePath));
+/** The folders Gooko tells a conversation's agent to read its skills from (src/gooko/launch.ts). */
+export const skillDirs = (cwd: string, env: NodeJS.ProcessEnv = process.env): SkillDirs => ({
+  project: env.GOOKO_PROJECT_SKILLS_DIR,
+  own: env.GOOKO_ASSISTANT_SKILLS_DIR,
+  shared: env.GOOKO_SHARED_SKILLS_DIR,
+  builtin: env.GOOKO_BUILTIN_SKILLS_DIR,
+  cwd,
+});
+
+const inside = (roots: readonly string[], path: string) => {
+  const real = safeReal(path);
+  return roots.some((root) => real === root || real.startsWith(`${root}/`));
+};
+
+/** The skills `on` lets through, the folders in `dirs` read again, by where they came from. */
+function readAgain(loaded: readonly Skill[], dirs: SkillDirs, on: (skill: Skill) => boolean) {
   const managed = [dirs.project, dirs.own, dirs.shared, dirs.builtin].filter((dir): dir is string => Boolean(dir)).map(safeReal);
-  const inside = (roots: readonly string[], path: string) => {
-    const real = safeReal(path);
-    return roots.some((root) => real === root || real.startsWith(`${root}/`));
-  };
   const freshByName = new Map<string, Skill>();
   for (const [dir, source] of [
     [dirs.project, "project"],
@@ -93,19 +96,38 @@ export function refreshSkills(loaded: readonly Skill[], dirs: SkillDirs, disable
     const found = loadSkillsFromDir({ dir, source }).skills.filter(on);
     for (const skill of found.sort((a, b) => a.name.localeCompare(b.name))) if (!freshByName.has(skill.name)) freshByName.set(skill.name, skill);
   }
-  const fresh = [...freshByName.values()];
   const others = loaded.filter((skill) => on(skill) && !inside(managed, skill.baseDir));
-  const cwd = safeReal(dirs.cwd);
-  const repository = preferOwnOverHidden(
-    others.filter((skill) => inside([cwd], skill.baseDir)),
-    fresh,
-  );
-  const names = new Set(repository.map((skill) => skill.name));
-  const out = [...repository];
-  for (const skill of [...fresh, ...others.filter((s) => !inside([cwd], s.baseDir))]) {
-    if (names.has(skill.name)) continue;
-    names.add(skill.name);
-    out.push(skill);
-  }
-  return out;
+  const cwd = [safeReal(dirs.cwd)];
+  return {
+    repository: others.filter((skill) => inside(cwd, skill.baseDir)),
+    fresh: [...freshByName.values()],
+    rest: others.filter((skill) => !inside(cwd, skill.baseDir)),
+  };
+}
+
+/** `skills` with the first of each name. */
+function firstOfName(skills: readonly Skill[]): Skill[] {
+  const names = new Set<string>();
+  return skills.filter(({ name }) => !names.has(name) && names.add(name));
+}
+
+/**
+ * The skills for this turn: `loaded` (what Pi loaded at start, plus what other handlers added) without the ones whose
+ * `SKILL.md` is in `disabled` (compared resolved, so a path through a symlink such as macOS's `/var` matches), with the
+ * folders in `dirs` read again. A repository's skill comes first, then the project's, the person's own, the shared and
+ * the built-in ones, then whatever else was loaded, each name once.
+ */
+export function refreshSkills(loaded: readonly Skill[], dirs: SkillDirs, disabled: ReadonlySet<string>): Skill[] {
+  const off = new Set([...disabled].map(safeReal));
+  const { repository, fresh, rest } = readAgain(loaded, dirs, (skill) => !off.has(safeReal(skill.filePath)));
+  return firstOfName([...preferOwnOverHidden(repository, fresh), ...fresh, ...rest]);
+}
+
+/**
+ * The skills a person can call as `/skill:name`, in the same order: also those turned off and those hidden from the
+ * model, which are there to be called by hand.
+ */
+export function skillsByHand(loaded: readonly Skill[], dirs: SkillDirs): Skill[] {
+  const { repository, fresh, rest } = readAgain(loaded, dirs, () => true);
+  return firstOfName([...repository, ...fresh, ...rest]);
 }

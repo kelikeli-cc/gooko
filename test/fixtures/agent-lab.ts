@@ -115,6 +115,7 @@ export async function agentLab(options: {
     tools: {},
     emit: (event) => events.push(event),
     onProblem: (error) => console.error(error),
+    skillsByHand: (loaded) => loaded,
     onBroken: (error) => broken.push(error),
   });
   await session.choose(services.modelRuntime.getModel("acme", "m")!, "off", { model: true, thinkingLevel: true });

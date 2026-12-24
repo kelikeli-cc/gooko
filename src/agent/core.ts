@@ -1,7 +1,7 @@
 // What the parts of a session share: the store it is kept in, the extensions that hear of everything, and the model.
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
-import type { AgentSessionServices, ExtensionRunner } from "@earendil-works/pi-coding-agent";
+import type { AgentSessionServices, ExtensionRunner, Skill } from "@earendil-works/pi-coding-agent";
 import type { Conversation, EntryDraft, HarnessSettings, Tx } from "@earendil-works/pi-durable";
 import type { AgentEvent } from "./channel.ts";
 import { type AgentMessage, entryDraft, type NewEntry, type Transcript } from "./transcript.ts";
@@ -25,6 +25,8 @@ export interface CoreOptions {
   readonly services: AgentSessionServices;
   readonly emit: (event: AgentEvent) => void;
   readonly onProblem: (error: unknown) => void;
+  /** The skills `/skill:name` finds, given those loaded at start: some may have been saved since. */
+  readonly skillsByHand: (loaded: readonly Skill[]) => readonly Skill[];
 }
 
 export class Core {
@@ -32,6 +34,7 @@ export class Core {
   readonly transcript: Transcript;
   readonly emit: (event: AgentEvent) => void;
   readonly onProblem: (error: unknown) => void;
+  readonly skillsByHand: CoreOptions["skillsByHand"];
   readonly settings: AgentSessionServices["settingsManager"];
   readonly models: AgentSessionServices["modelRuntime"];
   readonly resources: AgentSessionServices["resourceLoader"];
@@ -43,11 +46,12 @@ export class Core {
   /** Entries on their way into the store. */
   #writing: Promise<unknown> = Promise.resolve();
 
-  constructor(root: Conversation, transcript: Transcript, { services, emit, onProblem }: CoreOptions) {
+  constructor(root: Conversation, transcript: Transcript, { services, emit, onProblem, skillsByHand }: CoreOptions) {
     this.root = root;
     this.transcript = transcript;
     this.emit = emit;
     this.onProblem = onProblem;
+    this.skillsByHand = skillsByHand;
     this.settings = services.settingsManager;
     this.models = services.modelRuntime;
     this.resources = services.resourceLoader;

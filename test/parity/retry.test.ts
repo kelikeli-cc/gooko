@@ -50,8 +50,17 @@ scenario("retry/when-the-provider-names-the-wait", { without: ["live"] }, async 
     return reply(request);
   };
   await lab.settles(id, () => lab.send(id, { type: "prompt", message: "try" }));
-  // The Pi child of 0.4.2 waits its own two seconds whatever the provider says.
   lab.note("waited as long as the provider asked", at[1]! - at[0]! >= 3_900);
+});
+
+// A subscription that is used up says so for hours: the failure is shown at once, not after tries that fail too.
+scenario("retry/when-the-provider-names-a-long-wait", { without: ["live"] }, async (lab) => {
+  const id = await lab.session();
+  lab.plan(id, [{ status: 429, error: { type: "rate_limit_error", message: "Used up" }, headers: { "retry-after": "7200" } }]);
+  await lab.settles(id, () => lab.send(id, { type: "prompt", message: "try" }));
+  assert.equal(lab.requests(id).length, 1);
+  assert.deepEqual(retries(lab, id).seen, []);
+  lab.note("the person sees", shown(lab, id));
 });
 
 scenario("retry/twice-with-a-tool-before", {}, async (lab) => {

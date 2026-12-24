@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { loadSkillsFromDir, type Skill } from "@earendil-works/pi-coding-agent";
-import { HOST_AUTOMATION_SKILL, preferOwnOverHidden, refreshSkills, skillsOff } from "../extensions/skill-precedence.ts";
+import { HOST_AUTOMATION_SKILL, preferOwnOverHidden, refreshSkills, skillsByHand, skillsOff } from "../extensions/skill-precedence.ts";
 
 const skill = (name: string, filePath: string, hidden = false) =>
   ({ name, description: name, filePath, baseDir: filePath, sourceInfo: {}, disableModelInvocation: hidden }) as unknown as Skill;
@@ -20,7 +20,7 @@ test("a person's own skill replaces a hidden repository skill of the same name, 
   );
 });
 
-test("each turn: the repository's skill first, then the person's own and shared ones read again, then built-in; turned-off ones out", () => {
+test("each turn: the repository's skill first, then the person's own and shared ones read again, then built-in; turned-off ones out, by hand the repository's hidden ones too", () => {
   const root = mkdtempSync(join(tmpdir(), "gooko-turn-skills-"));
   try {
     const write = (dir: string, name: string, hidden = false) => {
@@ -45,6 +45,8 @@ test("each turn: the repository's skill first, then the person's own and shared 
     const atStart = loaded.filter((s, i) => loaded.findIndex((t) => t.name === s.name) === i);
     // Saved since start: Pi has not loaded it, the next turn lists it.
     const later = write(own, "triage");
+    const byHand = skillsByHand(atStart, { own, shared, cwd: repo }).map((s) => `${s.name}@${s.filePath.slice(root.length + 1).split("/")[0]}`);
+    assert.deepEqual(byHand.slice(0, 4), ["lint@repo", "ui-copy@repo", "notes@me", "triage@me"], "one hidden from the model is there to be called by hand");
     const turn = (disabled: string[]) =>
       refreshSkills(atStart, { own, shared, cwd: repo }, new Set(disabled)).map((s) => `${s.name}@${s.filePath.slice(root.length + 1).split("/")[0]}`);
     assert.deepEqual(turn([]), ["lint@repo", "ui-copy@me", "notes@me", "triage@me", "brief@shared", "browser@builtin", "device-testing@builtin"]);
