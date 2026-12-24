@@ -1,19 +1,20 @@
 // What a conversation of an agent keeps for the process after this one (src/agent/session.ts): the messages that wait
 // for the running turn, and a turn that rests on a question to the person.
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { agentLab, until } from "./fixtures/agent-lab.ts";
+import { agentLab, copyStore, until } from "./fixtures/agent-lab.ts";
+import { scratch } from "./temp.ts";
 
 const ASK = { calls: [{ id: "ask", name: "ask_user", arguments: {} }] };
 const HANGS = { calls: [{ id: "slow", name: "bash", arguments: { command: "sleep 30" } }] };
 const waits = (text: string) => ({ content: [{ type: "text" as const, text }], details: {}, terminate: true, waits: true });
 
-/** A question that nobody answers in time, until `answers` has something. */
-function asking(answers: string[] = [], late: () => Promise<void> = async () => {}) {
+/** A question that nobody answers in time (`late`), until `answers` has something. */
+function asking(answers: string[] = [], late?: Promise<void>) {
+  const asked = Promise.withResolvers<void>();
   const extension = (pi: ExtensionAPI) =>
     pi.registerTool({
       name: "ask_user",
@@ -21,17 +22,18 @@ function asking(answers: string[] = [], late: () => Promise<void> = async () => 
       description: "Asks",
       parameters: { type: "object", properties: {} } as never,
       execute: async () => {
-        await late();
+        asked.resolve();
+        await late;
         return answers.length > 0 ? { content: [{ type: "text", text: answers.join() }], details: {} } : waits("no answer yet");
       },
     });
-  return { answers, extension };
+  return { answers, asked: asked.promise, extension };
 }
 
 /** The store as a process that died at this moment would leave it. */
 function died({ file }: { readonly file: string }): { file: string } {
-  const copy = join(mkdtempSync(join(tmpdir(), "gooko-died-")), "conversation.sqlite");
-  for (const part of ["", "-wal"]) if (existsSync(file + part)) cpSync(file + part, copy + part);
+  const copy = join(scratch("died"), "conversation.sqlite");
+  copyStore(file, copy);
   return { file: copy };
 }
 
@@ -73,14 +75,10 @@ for (const how of ["ended", "died"])
   });
 
 test("a question asked when the process died waits in the next one, and is not answered by it", async () => {
-  const asked = Promise.withResolvers<void>();
-  const never = asking([], () => {
-    asked.resolve();
-    return new Promise(() => {});
-  }).extension;
-  const before = await agentLab({ replies: [ASK], extension: never });
+  const { asked, extension } = asking([], new Promise(() => {}));
+  const before = await agentLab({ replies: [ASK], extension });
   void before.send("which branch?");
-  await asked.promise;
+  await asked;
   const lab = await agentLab({ replies: [{ text: "dev it is" }], extension: asking(["dev"]).extension, after: before });
   assert.equal(lab.session.restsOn, "ask");
   assert.equal(lab.requests.length, 0);
@@ -126,6 +124,47 @@ test("a note for a turn that rests comes after the answer, not between the quest
   );
 });
 
+test("a note sent while a question was still open outlives the process its turn rested in", async () => {
+  const late = Promise.withResolvers<void>();
+  const { asked, extension } = asking([], late.promise);
+  let api: ExtensionAPI | undefined;
+  const before = await agentLab({
+    replies: [ASK],
+    extension: (pi) => {
+      api = pi;
+      extension(pi);
+    },
+  });
+  void before.send("which branch?");
+  await asked;
+  api!.sendMessage({ customType: "note", content: "by the way", display: false }, { triggerTurn: false });
+  late.resolve();
+  await until(() => settled(before) === 1);
+  await before.session.close();
+  const lab = await agentLab({ replies: [], extension: asking(["dev"]).extension, after: before });
+  await takeUp(lab);
+  await until(() => settled(lab) === 1);
+  assert.match(JSON.stringify(lab.requests[0]), /by the way/);
+});
+
+test("a message of an extension that comes while /compact ends a question's turn starts one of its own", async () => {
+  const { extension } = asking();
+  let api: ExtensionAPI | undefined;
+  const lab = await agentLab({
+    replies: [ASK, { text: "noted" }],
+    extension: (pi) => {
+      api = pi;
+      extension(pi);
+    },
+  });
+  void lab.send("which branch?");
+  await until(() => settled(lab) === 1);
+  void lab.send("/compact");
+  api!.sendMessage({ customType: "note", content: "a command ended", display: false }, { triggerTurn: true });
+  await until(() => settled(lab) === 2);
+  assert.equal(lab.said().at(-1), "assistant: noted");
+});
+
 test("Stop ends a turn that went on with an answer", async () => {
   const { answers, extension } = asking();
   const lab = await agentLab({ replies: [ASK, { hangs: true }], extension });
@@ -141,14 +180,11 @@ test("Stop ends a turn that went on with an answer", async () => {
 });
 
 test("a message that waits when a question runs out of time is answered at once", async () => {
-  const [asked, late] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-  const { extension } = asking([], () => {
-    asked.resolve();
-    return late.promise;
-  });
+  const late = Promise.withResolvers<void>();
+  const { asked, extension } = asking([], late.promise);
   const lab = await agentLab({ replies: [ASK], extension });
   const { over } = lab.send("which branch?");
-  await asked.promise;
+  await asked;
   await lab.send("and this?").became;
   late.resolve();
   await over;
@@ -158,15 +194,12 @@ test("a message that waits when a question runs out of time is answered at once"
 
 /** A question that ran out of time while a command of the same answer still runs. */
 async function askedBesideACommand() {
-  const [asked, late] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-  const { extension } = asking([], () => {
-    asked.resolve();
-    return late.promise;
-  });
+  const late = Promise.withResolvers<void>();
+  const { asked, extension } = asking([], late.promise);
   const command = { id: "slow", name: "bash", arguments: { command: "until [ -e go ]; do sleep 0.02; done; echo went" } };
   const lab = await agentLab({ replies: [{ calls: [...ASK.calls, command] }], extension });
   const { over } = lab.send("which branch?");
-  await asked.promise;
+  await asked;
   late.resolve();
   await new Promise((resolve) => setTimeout(resolve, 100));
   return { lab, over, go: () => writeFileSync(join(dirname(lab.file), "work", "go"), "") };

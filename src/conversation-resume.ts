@@ -36,10 +36,8 @@ export async function adoptWaiting(runtime: Runtime, store: Store, agent: AgentP
   const items = known.filter(({ commandKey }) => MAY_WAIT.has(store.commandState(commandKey)?.state));
   runtime.queuedItems = arrangeAs(waiting, items);
   runtime.queuedUnmarkedOwnerChats = items.filter(isUnmarkedOwnerChat).length;
-  const meta = store.commandMetaBatch(items.map(({ commandKey }) => commandKey));
-  for (const { commandKey } of items) {
+  for (const { commandKey, details } of items) {
     store.setCommandState(commandKey, "sent", undefined, "queued");
-    const details = meta.get(commandKey)?.details;
     if (details?.kind === "answer") store.attention.claimForAnswer(runtime.id, details.request, commandKey, { silentChanged: true });
   }
   if (items.length === waiting.length) return;

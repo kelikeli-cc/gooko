@@ -18,7 +18,7 @@ import {
   type ToolPark,
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
-import { messageOf } from "./core.ts";
+import { ctx, messageOf } from "./core.ts";
 import { CUT_OFF, type LeftRun } from "./cut-off.ts";
 import { durableTool, isWithinScripts } from "./durable-tools.ts";
 import type { AgentTool, Loadout, ReachableTool, ToolOutcome, ToolResult } from "./loadout.ts";
@@ -48,8 +48,6 @@ export interface ToolCallHost {
   rest(callId: string): void;
   /** What a parked call wakes to: true, the turn goes on with it; false, something else comes first. */
   goesOn(): Promise<boolean>;
-  /** When the last answer came, with the calls that run now. */
-  answeredAt(): number;
   /** Makes a result's pictures fit the model. */
   fit(content: ToolResult["content"]): Promise<ToolResult["content"]>;
   /** The tools as they are now: Durable shows a call those of the moment it started. */
@@ -69,17 +67,11 @@ export const asksPerson = (name: string): boolean => ASKS.has(name);
 /** Wakes a parked call; what it goes on with, it asks (`goesOn`, the server). */
 export const Wake = defineSignal({ name: "gooko.wake", version: 1, schema: { type: "boolean" } });
 
-/** What a parked call keeps. */
-interface Parked {
-  readonly since: number;
-  /** What it ends with when something else comes first; it is asked for then when not here. */
-  readonly outcome?: ToolOutcome;
-}
-
-const park = (callId: string, checkpoint: Parked): ToolPark => ({
+/** `outcome`: what the call ends with when something else comes first; it is asked for then when not here. */
+const park = (callId: string, outcome?: ToolOutcome): ToolPark => ({
   kind: "sleep",
   signals: [Wake.key(callId)],
-  checkpoint: toStored(checkpoint),
+  ...(outcome ? { checkpoint: toStored(outcome) } : {}),
 });
 
 /** What extensions see of a result: Pi's event, and whether the turn ends with it. */
@@ -139,8 +131,8 @@ class Round {
   readonly #calls: readonly ToolCall[];
   readonly #prepared: ReadonlyMap<string, PromiseWithResolvers<void>>;
   readonly #oneByOne: boolean;
-  readonly #results = new Map<string, ToolExecutionResult>();
-  readonly #parked = new Set<string>();
+  /** The calls that are over; undefined: parked. */
+  readonly #results = new Map<string, ToolExecutionResult | undefined>();
 
   constructor(calls: readonly ToolCall[], oneByOne: boolean) {
     this.#calls = calls;
@@ -165,7 +157,7 @@ class Round {
   /** Taken up again after a restart: what was still to be checked then waits for nothing. */
   isTakenUp(parked: Iterable<string>): void {
     for (const { resolve } of this.#prepared.values()) resolve();
-    for (const id of parked) this.#parked.add(id);
+    for (const id of parked) this.park(id);
   }
 
   /** One after another, a call behind this one would wait for the person too. */
@@ -174,7 +166,7 @@ class Round {
   }
 
   park(id: string): void {
-    this.#parked.add(id);
+    this.#results.set(id, undefined);
   }
 
   result(id: string): ToolExecutionResult | undefined {
@@ -182,13 +174,12 @@ class Round {
   }
 
   ended(id: string, result: ToolExecutionResult): void {
-    this.#parked.delete(id);
     this.#results.set(id, result);
   }
 
   /** The question all of it waits for, once nothing else of it runs. */
   get restsOn(): string | undefined {
-    return this.#parked.size + this.#results.size === this.#calls.length ? [...this.#parked][0] : undefined;
+    return this.#results.size === this.#calls.length ? [...this.#results].find(([, result]) => !result)?.[0] : undefined;
   }
 
   async allPrepared(): Promise<void> {
@@ -304,9 +295,9 @@ export class ToolCalls {
   }
 
   async #run(tool: AgentTool, args: Record<string, unknown>, api: ToolExecutionApi, given: Context): Promise<ToolExecutionResult | ToolPark> {
-    const { callId: id, wake, checkpoint } = api;
+    const { callId: id, wake } = api;
     // Left by a process that died while it asked: the turn goes on only when its person answers.
-    if (!wake && this.#host.resting()) return park(id, { since: this.#host.answeredAt() });
+    if (!wake && this.#host.resting()) return park(id);
     const begun = this.#begun.get(id) ?? (await this.#takeUp(id, tool.name, args, wake !== undefined));
     const round = this.#round;
     if (!begun.parentToolCallId) await round.allPrepared();
@@ -314,14 +305,14 @@ export class ToolCalls {
     const context = withAbortSignal(signal, given);
     this.#callers.set(id, { api, context, made: 0 });
     try {
-      if (wake)
-        return await this.#finish(begun, await this.#woken(fromStored<Parked>(checkpoint), () => this.#execute(tool, begun, args, signal, api, context)));
+      if (wake) return await this.#finish(begun, await this.#woken(api, () => this.#execute(tool, begun, args, signal, api, context)));
       const outcome = await this.#execute(tool, begun, args, signal, api, context);
       if (isParked(outcome)) return outcome;
-      if (!("waits" in outcome.result) || begun.parentToolCallId || !round.mayPark) return await this.#finish(begun, outcome, tool.outputSchema !== undefined);
+      if (!asksPerson(tool.name) || !("waits" in outcome.result) || begun.parentToolCallId || !round.mayPark)
+        return await this.#finish(begun, outcome, tool.outputSchema !== undefined);
       round.park(id);
       this.#maybeRest();
-      return park(id, { since: Date.now() - (outcome.durationMs ?? 0), outcome });
+      return park(id, outcome);
     } finally {
       this.#callers.delete(id);
     }
@@ -335,10 +326,12 @@ export class ToolCalls {
   }
 
   /** A call that waited: there is an answer, or something else came first and it ends as it was. */
-  async #woken({ since, outcome }: Parked, ask: () => Promise<ToolOutcome | ToolPark>): Promise<ToolOutcome> {
+  async #woken(api: ToolExecutionApi, ask: () => Promise<ToolOutcome | ToolPark>): Promise<ToolOutcome> {
     const goesOn = await this.#host.goesOn();
-    const ended = (!goesOn && outcome) || ((await ask()) as ToolOutcome);
-    return { ...ended, durationMs: Date.now() - since };
+    const unanswered = fromStored<ToolOutcome | undefined>(api.checkpoint);
+    const { result, isError } = (!goesOn && unanswered) || ((await ask()) as ToolOutcome);
+    const startedAt = (await api.getTask(api.taskId, ctx))?.startedAt;
+    return { result, isError, ...(startedAt === undefined ? {} : { durationMs: Date.now() - startedAt }) };
   }
 
   #maybeRest(): void {

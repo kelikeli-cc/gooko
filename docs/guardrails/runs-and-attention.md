@@ -78,8 +78,9 @@ and teardown code in `src/gooko.ts`.
   (`restsOn` in `get_state`); only an `answer` to that card goes on with it. The tool then asks for
   its answer again and gets it from the record of the command that holds the claim, or that closed the card
   (`askedAgain`), so the claim is held until `take_up` has answered. Any other input ends the call first with the result
-  it was given when it was parked. A Stop on a turn that rests cancels the card and starts nothing. The run that goes on dates from when the card opened (the apps add the time waited), and the
-  answer has no disposition `started`, since no message of its own is stored.
+  it was given when it was parked. A Stop on a turn that rests cancels the card and starts nothing. The run that
+  goes on dates from when the card opened, since the apps take off the time waited (`goesOnFrom`: a wait over a day they
+  hear nothing of, so then it dates from the answer). The answer has no disposition `started`, since no message of its own is stored.
 - **I12 A command handed over has one teller.** A `bash` command that runs for a minute becomes a job of the same
   process (`Jobs.adopt`, asked by `extensions/bash-to-background.ts`). Until `adopt` returns a job the call tells its
   end; from then on only the job does, also when the command ended or was stopped while it was being handed over (Stop

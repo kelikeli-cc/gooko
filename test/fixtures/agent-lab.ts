@@ -31,6 +31,11 @@ const usage = (input: number): AssistantMessage["usage"] => ({
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 });
 
+/** A store as it is now, open or not. */
+export function copyStore(from: string, to: string): void {
+  for (const part of ["", "-wal"]) if (existsSync(from + part)) cpSync(from + part, to + part);
+}
+
 export async function agentLab(options: {
   readonly replies: readonly Reply[];
   readonly extension?: (pi: ExtensionAPI) => void;
@@ -121,7 +126,7 @@ export async function agentLab(options: {
   if (problems.length > 0) throw new Error(problems.map(({ error }) => error).join("\n"));
 
   const file = join(root, "conversation.sqlite");
-  for (const part of ["", "-wal"]) if (options.after && existsSync(options.after.file + part)) cpSync(options.after.file + part, file + part);
+  if (options.after) copyStore(options.after.file, file);
   const session = await Session.open({
     file,
     cwd,

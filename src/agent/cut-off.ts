@@ -1,6 +1,6 @@
 // A turn whose agent died in the middle: what the dead one left running is ended, and the model is told before it goes
 // on. Durable could take its own work up again, but only the part it knows: the run around it (`Session`) was in memory.
-import { type Conversation, type EntryDraft, type Harness, LiveDoc, type SubmissionId } from "@earendil-works/pi-durable";
+import { type EntryDraft, type Harness, LiveDoc, type LiveState, type SubmissionId } from "@earendil-works/pi-durable";
 import { type Core, type CustomMessage, ctx } from "./core.ts";
 import { CODEMODE } from "./durable-tools.ts";
 import { inputDraft } from "./notes.ts";
@@ -11,7 +11,6 @@ export const CUT_OFF = "Cut off: the process ended while this ran. It is not kno
 /** What the last agent of this conversation left running ends here: nothing is asked or run a second time. */
 export async function endLeftover(harness: Harness, core: Core): Promise<void> {
   const { root } = core;
-  if (!(await harness.snapshot(LiveDoc, root.id, ctx))?.run) return;
   await core.commit(async (tx) => void delete (await tx.doc(LiveDoc, root.id)).generation?.message);
   const ended = root.abort(ctx);
   harness.resume();
@@ -29,8 +28,7 @@ export interface LeftRun {
   readonly parked: ReadonlySet<string>;
 }
 
-export async function leftWithScript(harness: Harness, root: Conversation): Promise<LeftRun | undefined> {
-  const { run, tools = [] } = (await harness.snapshot(LiveDoc, root.id, ctx)) ?? {};
+export function leftWithScript({ run, tools = [] }: Partial<LiveState> = {}): LeftRun | undefined {
   const left = tools.filter(({ status }) => status !== "done");
   if (!run || !left.some(({ name }) => name === CODEMODE)) return undefined;
   const parked = left.filter(({ name, status }) => status === "sleeping" && name !== CODEMODE);

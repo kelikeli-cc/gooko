@@ -28,14 +28,19 @@ export const triggerOf = (item: Queued) =>
     ? { messageType: "custom" as const, message: item.custom }
     : { messageType: "user" as const, prompt: item.text, ...(item.images ? { images: [...item.images] } : {}) };
 
-export const WaitingDoc = defineDoc<{ items: JsonObject[] }>({
+/** What a message says is kept apart from its place, which changes more often: it may have pictures. */
+type Words = Pick<Kept, "text" | "images" | "shown">;
+type Waiting = { order: { id: string; mode: QueueMode }[]; words: Record<string, JsonObject> };
+
+export const WaitingDoc = defineDoc<Waiting>({
   kind: "gooko.waiting",
   version: 1,
   scope: "conversation",
   history: "latest",
   fork: "initial",
-  initial: () => ({ items: [] }),
-  checkpointWhen: ({ items }) => items.length === 0,
+  initial: () => ({ order: [], words: {} }),
+  // Stored whole again, which lets go of what has left, as soon as that is no picture.
+  checkpointWhen: ({ words }) => Object.values(words).every(({ images }) => images === undefined),
 });
 
 export class MessageQueue {
@@ -54,20 +59,19 @@ export class MessageQueue {
     return this.#items;
   }
 
-  /** The server's messages, in the order they will be sent. */
-  get waiting(): QueuedId[] {
-    const of = (mode: QueueMode) => this.#items.flatMap((item) => (item.mode === mode && idOf(item) ? [{ id: idOf(item)!, mode }] : []));
-    return [...of("steer"), ...of("followUp")];
+  /** The server's messages, in the order they will be sent, with what it shows of them. */
+  get places(): QueuedPlace[] {
+    const kept = this.#items.filter(isKept).map(({ id, mode, shown }) => ({ id, mode, shown }));
+    return [...kept.filter(({ mode }) => mode === "steer"), ...kept.filter(({ mode }) => mode === "followUp")];
   }
 
-  /** What the server shows of its messages. */
-  get places(): QueuedPlace[] {
-    return this.waiting.map((place) => ({ ...place, shown: this.#items.filter(isKept).find((item) => item.id === place.id)?.shown }));
+  get waiting(): QueuedId[] {
+    return this.places.map(({ id, mode }) => ({ id, mode }));
   }
 
   /** What the last process left. */
-  restore(items: readonly JsonObject[]): void {
-    this.#kept = fromStored<readonly Kept[]>(items);
+  restore({ order, words }: Waiting = { order: [], words: {} }): void {
+    this.#kept = order.map((place) => ({ ...place, ...fromStored<Words>(words[place.id]) }));
     this.#items = [...this.#kept];
   }
 
@@ -78,11 +82,13 @@ export class MessageQueue {
     const before = this.#kept;
     this.#kept = kept;
     if (kept.length === before.length && kept.every((item, at) => item === before[at])) return;
-    const { items } = await tx.doc(WaitingDoc, conversation);
-    // Most often one comes or goes, and the others may have pictures: those stay as they are.
-    for (let at = items.length - 1; at >= 0; at -= 1) if (!kept.includes(before[at]!)) items.splice(at, 1);
-    const left = before.filter((item) => kept.includes(item));
-    for (const [at, item] of kept.entries()) if (item !== left[at]) items[at] = toStored(item);
+    const stored = await tx.doc(WaitingDoc, conversation);
+    stored.order = kept.map(({ id, mode }) => ({ id, mode }));
+    for (const { id } of before) if (!kept.some((item) => item.id === id)) delete stored.words[id];
+    for (const { id, text, images, shown } of kept) {
+      const old = before.find((item) => item.id === id);
+      if (old?.text !== text || old.images !== images || old.shown !== shown) stored.words[id] = toStored({ text, images, shown } satisfies Words);
+    }
   }
 
   push(item: Queued): void {

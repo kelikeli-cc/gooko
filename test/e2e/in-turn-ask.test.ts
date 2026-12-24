@@ -116,7 +116,8 @@ for (const [name, askWaitMs, meanwhile] of [
     try {
       assert.equal((await host.command("q1", conv, { type: "prompt", message: ASK })).t, "ack");
       if (meanwhile === "kill") {
-        await pi.until(() => inTurnCard(pi) !== undefined, "the card to show while the turn runs");
+        // The server has the question's message a moment after its card: what it has not read yet, it reads from the next agent.
+        await pi.until(() => inTurnCard(pi) !== undefined && talk(pi.shape()).length === 2, "the card to show while the turn runs");
         host.kill(conv);
       }
       const parked = () =>
