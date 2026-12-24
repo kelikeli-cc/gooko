@@ -115,6 +115,8 @@ export const conversationStyles = stylex.create({
   messages: {
     flex: 1,
     minHeight: 0,
+    // Its size is its column's, never its rows': without this, each letter typed in the composer lays out every row.
+    contain: "size",
     overflowY: "auto",
     // The browser's scroll anchoring keeps the reader's place as rows above change height (anchorKeeper.ts covers
     // the two commits it can't).
