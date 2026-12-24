@@ -7,6 +7,7 @@ import { request } from "node:https";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { setTimeout as sleep } from "node:timers/promises";
 import { type GookoHome, toolEnv } from "../home.ts";
 import { tryLock } from "../lock.ts";
 import { readReleaseFile } from "../release.ts";
@@ -18,7 +19,6 @@ import { standaloneSource } from "./standalone-source.ts";
 import type { GitPort, LiveStatus, UpdatePorts } from "./types.ts";
 
 const SMOKE_TIMEOUT_MS = 90_000;
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export interface SystemOptions {
   readonly home: GookoHome;

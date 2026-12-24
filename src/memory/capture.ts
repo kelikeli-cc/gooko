@@ -9,6 +9,7 @@
 
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { commitHomePaths, commitsSettled, memoryIndex } from "../assistant.ts";
 import { errorText } from "../client-errors.ts";
 import type { ConversationHost, Launch, SettledRun } from "../conversations.ts";
@@ -500,7 +501,7 @@ export class CaptureRunner {
       void this.#deps.host.retire(runId, { force: true }).catch(() => undefined);
       run.resolve({ aborted: true });
     }
-    await Promise.race([this.#chain, new Promise((resolve) => setTimeout(resolve, timeoutMs).unref())]);
+    await Promise.race([this.#chain, sleep(timeoutMs, undefined, { ref: false })]);
   }
 
   #clearTimer(id: string): void {
@@ -605,7 +606,7 @@ export class CaptureRunner {
     for (;;) {
       while (this.#deps.host.isBusy(id)) {
         if (Date.now() > until || this.#stopped) throw new Error("conversation stayed busy");
-        await new Promise((resolve) => setTimeout(resolve, 2_000));
+        await sleep(2_000);
       }
       await commitsSettled();
       if (!this.#deps.host.isBusy(id)) return;

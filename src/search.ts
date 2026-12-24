@@ -85,10 +85,6 @@ export function escapeLike(raw: string): string {
   return raw.replace(/[\\%_]/g, "\\$&");
 }
 
-function escapeRegExp(raw: string): string {
-  return raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 /**
  * Replaces CJK runs in-place with space-padded bigrams + trailing unigram so FTS5 `unicode61`:
  * 1) separates adjacent CJK and ASCII/number tokens (e.g. `修复OAuth登录` -> `修复 OAuth 登录`),
@@ -633,7 +629,7 @@ export function buildSnippet(
   const termRegexes: RegExp[] = [];
   for (const term of cleanTerms) {
     try {
-      const re = new RegExp(escapeRegExp(term), "gi");
+      const re = new RegExp(RegExp.escape(term), "gi");
       termRegexes.push(re);
       const m = re.exec(probe);
       if (m && (firstHit === -1 || m.index < firstHit)) firstHit = m.index;

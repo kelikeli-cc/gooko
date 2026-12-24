@@ -11,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { GookoHome } from "../home.ts";
 import { tryLock } from "../lock.ts";
 import { INSTALL_DIR, readReleaseFile } from "../release.ts";
@@ -196,7 +197,7 @@ export function systemdService(options: ServiceOptions): SystemdService {
         const deadline = Date.now() + startTimeoutMs;
         while ((await live().catch(() => undefined)) !== target.id) {
           if (Date.now() >= deadline) throw new Error(`the server did not start in time; its log: ${paths.log}`);
-          await new Promise((resolve) => setTimeout(resolve, 250));
+          await sleep(250);
         }
         say(`Gooko server ${target.id} is running`);
         linger();

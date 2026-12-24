@@ -1,5 +1,6 @@
 // Exclusive time-bounded resource leases for shared host actuators (managed Chrome, CuaDriver).
 // Prevents concurrent conversations from fighting over the same browser tabs or desktop input.
+import { setTimeout as sleep } from "node:timers/promises";
 
 /** The host computer (one for everyone), or one person's managed Chrome (`browser:<userId>`). */
 export type ResourceName = "computer" | `browser:${string}`;
@@ -44,7 +45,7 @@ export class LeaseManager {
             ? this.acquire(resource, holder)
             : { ok: false, holder: current ?? "", expiresAt: deadline, retryAfterMs: Math.max(0, deadline - Date.now()) };
         if (attempt.ok || !wanted || Date.now() >= deadline) return attempt;
-        await new Promise((resolve) => setTimeout(resolve, options.pollMs ?? 500));
+        await sleep(options.pollMs ?? 500);
       }
     } finally {
       queue.splice(queue.indexOf(holder), 1);

@@ -6,6 +6,7 @@ import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify, stripVTControlCharacters } from "node:util";
 import { type ClientLanguage, clientError, type LocalText, pick } from "../client-errors.ts";
 import type { GookoHome } from "../home.ts";
@@ -284,10 +285,7 @@ export class McpLoginManager {
       // Pi reads a pasted redirect URL only from a terminal: a paste reaches its loopback listener instead (complete()).
       stdio: ["ignore", "pipe", "pipe"],
     });
-    let resolveClosed!: () => void;
-    const closed = new Promise<void>((resolve) => {
-      resolveClosed = resolve;
-    });
+    const { promise: closed, resolve: resolveClosed } = Promise.withResolvers<void>();
     const hardTimer = setTimeout(() => {
       this.#terminate(child);
     }, 260_000);
@@ -310,10 +308,7 @@ export class McpLoginManager {
     let output = "";
     const outDec = new StringDecoder("utf8");
     const errDec = new StringDecoder("utf8");
-    let resolveReady: (() => void) | undefined;
-    const ready = new Promise<void>((resolve) => {
-      resolveReady = resolve;
-    });
+    const { promise: ready, resolve: resolveReady } = Promise.withResolvers<void>();
     // Pi prints the authorization URL on a line of its own (`pi mcp login`); every one carries `redirect_uri` (pi-mcp's
     // `startAuthorization`), which is also what validateLoopbackRedirect checks a pasted callback against.
     const captureUrl = (requireDelimiter: boolean) => {
@@ -325,7 +320,7 @@ export class McpLoginManager {
         session.authUrl = candidate;
         session.state = "waiting";
         session.message = { en: "Waiting for browser sign-in", zh: "等待浏览器完成登录" };
-        resolveReady?.();
+        resolveReady();
         return;
       }
     };
@@ -361,7 +356,7 @@ export class McpLoginManager {
           zh: `登录失败（退出码 ${code}）`,
         };
       }
-      resolveReady?.();
+      resolveReady();
       resolveClosed();
       setTimeout(() => this.#sessions.delete(id), 120_000).unref();
     });
@@ -369,12 +364,12 @@ export class McpLoginManager {
       clearTimeout(hardTimer);
       session.state = "error";
       session.message = err.message;
-      resolveReady?.();
+      resolveReady();
       resolveClosed();
       setTimeout(() => this.#sessions.delete(id), 30_000).unref();
     });
 
-    await Promise.race([ready, new Promise((r) => setTimeout(r, 8_000).unref())]);
+    await Promise.race([ready, sleep(8_000, undefined, { ref: false })]);
     // If pi printed a URL without a trailing newline and paused for callback, capture it once the initial wait ends.
     captureUrl(false);
     return {
@@ -409,7 +404,7 @@ export class McpLoginManager {
       session.message = waiting;
       throw error;
     }
-    await Promise.race([session.closed, new Promise((r) => setTimeout(r, 4_000).unref())]);
+    await Promise.race([session.closed, sleep(4_000, undefined, { ref: false })]);
     return { state: session.state, message: resolveLoginMessage(session.message, lang) };
   }
 

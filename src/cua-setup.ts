@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { fileSha256 } from "./sha256.ts";
 import { CUA_DRIVER_RELEASE, type CuaInstallFailure, type CuaInstallState, olderThanTested } from "./shared/cua-driver.ts";
@@ -146,8 +147,6 @@ export interface CuaSetupDeps {
   readonly everyMs?: number;
 }
 
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 /** One install and one round of permissions at a time, whoever asks and however often. */
 export class CuaSetup {
   readonly #deps: CuaSetupDeps;
@@ -224,7 +223,7 @@ export class CuaSetup {
     this.#seen = now;
     let askedForScreen = now?.accessibility === true;
     while (!(now?.accessibility && now.screenRecording) && Date.now() < until && !this.#stop.signal.aborted) {
-      await pause(everyMs);
+      await sleep(everyMs);
       if (this.#stop.signal.aborted) break;
       now = (await ask(bin)) ?? now;
       if (now?.accessibility && !now.screenRecording && !askedForScreen) {

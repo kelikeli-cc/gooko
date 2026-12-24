@@ -10,6 +10,7 @@
 //     after 6 hours of session inactivity (never interrupting active turns, live Pi children, or managed `start.sh` runs).
 
 import { execFile } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { type GookoHome, instanceId, isDefaultHome } from "./home.ts";
 import { linuxListening, linuxProcesses } from "./proc-linux.ts";
@@ -167,7 +168,7 @@ export function defaultReaperPorts(): ReaperSystemPorts {
         return false;
       }
     },
-    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    sleep,
   };
 }
 

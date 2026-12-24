@@ -2,6 +2,7 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename, extname } from "node:path";
 import type { FileObject } from "../protocol.ts";
+import { clipUtf8 } from "../utf8.ts";
 
 export type { FileObject };
 
@@ -285,20 +286,6 @@ export function resolveDisposition(
   };
 }
 
-/** Truncates a well-formed string by whole Unicode code points so its UTF-8 byte length stays within `maxBytes`. */
-function truncateUtf8(str: string, maxBytes: number): string {
-  if (Buffer.byteLength(str, "utf8") <= maxBytes) return str;
-  let out = "";
-  let bytes = 0;
-  for (const ch of str) {
-    const chBytes = Buffer.byteLength(ch, "utf8");
-    if (bytes + chBytes > maxBytes) break;
-    out += ch;
-    bytes += chBytes;
-  }
-  return out;
-}
-
 const MAX_SAFE_FILENAME_UTF8_BYTES = 180;
 
 export function safeFileName(name: string): string {
@@ -314,7 +301,7 @@ export function safeFileName(name: string): string {
   const ext = Buffer.byteLength(rawExt, "utf8") <= 16 ? rawExt : "";
   const stem = ext ? trimmed.slice(0, -ext.length) : trimmed;
   const maxStemBytes = Math.max(1, MAX_SAFE_FILENAME_UTF8_BYTES - Buffer.byteLength(ext, "utf8"));
-  const clipped = `${truncateUtf8(stem, maxStemBytes)}${ext}`.trim();
+  const clipped = `${clipUtf8(stem, maxStemBytes)}${ext}`.trim();
   return clipped && clipped !== "." && clipped !== ".." ? clipped : "attachment";
 }
 

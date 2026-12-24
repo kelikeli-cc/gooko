@@ -97,34 +97,8 @@ export function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal | unde
   });
 }
 
-export function createTimedSignal(
-  parent: AbortSignal | undefined,
-  timeoutMs: number,
-): { readonly signal: AbortSignal; readonly timedOut: () => boolean; readonly dispose: () => void } {
-  const controller = new AbortController();
-  let didTimeout = false;
-  const onParentAbort = () => controller.abort();
-  if (parent) {
-    if (parent.aborted) {
-      controller.abort();
-    } else {
-      parent.addEventListener("abort", onParentAbort, { once: true });
-    }
-  }
-  const timer = setTimeout(
-    () => {
-      didTimeout = true;
-      controller.abort();
-    },
-    Math.max(1, timeoutMs),
-  );
-  timer.unref?.();
-  return {
-    signal: controller.signal,
-    timedOut: () => didTimeout && !parent?.aborted,
-    dispose: () => {
-      clearTimeout(timer);
-      parent?.removeEventListener("abort", onParentAbort);
-    },
-  };
+/** `parent`, and a limit of its own; `timedOut` says that it was the limit that ended it. */
+export function createTimedSignal(parent: AbortSignal | undefined, timeoutMs: number): { readonly signal: AbortSignal; readonly timedOut: () => boolean } {
+  const timeout = AbortSignal.timeout(Math.max(1, Math.ceil(timeoutMs)));
+  return { signal: parent ? AbortSignal.any([parent, timeout]) : timeout, timedOut: () => timeout.aborted && !parent?.aborted };
 }

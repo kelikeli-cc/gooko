@@ -222,10 +222,10 @@ export class PiProcess {
     const timer = setTimeout(() => this.kill("SIGKILL"), graceMs);
     timer.unref();
     // Bounded even if no exit event ever comes (a stuck process group): SIGKILL plus two seconds.
-    await Promise.race([exited, new Promise<void>((resolve) => setTimeout(resolve, graceMs + 2000).unref())]);
+    await Promise.race([exited, delay(graceMs + 2000, undefined, { ref: false })]);
     clearTimeout(timer);
     // Not held up by a process of its own that keeps stdout open.
-    await Promise.race([closed, new Promise<void>((resolve) => setTimeout(resolve, 1000).unref())]);
+    await Promise.race([closed, delay(1000, undefined, { ref: false })]);
   }
 
   /** Signals the whole process group (Pi and every command it started). */

@@ -408,7 +408,6 @@ export async function runSubagent(options: {
       try {
         reply = await callModel(toStreamTools(pool.declaredTools()), timed.signal, leftMs);
       } catch (error) {
-        timed.dispose();
         if (options.signal?.aborted) return fail("Subagent aborted.", "aborted", { model: modelRef, thinking });
         if (timed.timedOut()) {
           wrapUpReason = "soft_timeout";
@@ -423,7 +422,6 @@ export async function runSubagent(options: {
         }
         return fail(explainModelFailure(modelRef, raw, options.ctx.modelRegistry), "error", { model: modelRef, thinking });
       }
-      timed.dispose();
 
       if (options.signal?.aborted || reply.stopReason === "aborted") {
         if (timed.timedOut() && !options.signal?.aborted) {
@@ -505,48 +503,44 @@ export async function runSubagent(options: {
 
       const toolTimed = createTimedSignal(options.signal, toolLeftMs);
       let addedToolTokens = 0;
-      try {
-        const executed = await Promise.all(
-          calls.map(async (call) => {
-            const callStarted = Date.now();
-            const summary = summarizeCallArg(call.arguments);
-            const outcome = await raceWithAbort(pool.execute(call.name, call.arguments, toolTimed.signal), toolTimed.signal, () => ({
-              content: [{ type: "text" as const, text: "Tool aborted or timed out before completing." }],
-              isError: true,
-            }));
-            const durationMs = Date.now() - callStarted;
-            const formatted = formatToolContentForSubagent(outcome.content, supportsImages, imageBudget, outcome.bounded === true);
-            const errorText = outcome.isError
-              ? formatted
-                  .flatMap((b) => (b.type === "text" ? [b.text] : []))
-                  .join("\n")
-                  .slice(0, 240)
-              : undefined;
-            return { call, formatted, isError: outcome.isError, durationMs, summary, errorText };
-          }),
-        );
+      const executed = await Promise.all(
+        calls.map(async (call) => {
+          const callStarted = Date.now();
+          const summary = summarizeCallArg(call.arguments);
+          const outcome = await raceWithAbort(pool.execute(call.name, call.arguments, toolTimed.signal), toolTimed.signal, () => ({
+            content: [{ type: "text" as const, text: "Tool aborted or timed out before completing." }],
+            isError: true,
+          }));
+          const durationMs = Date.now() - callStarted;
+          const formatted = formatToolContentForSubagent(outcome.content, supportsImages, imageBudget, outcome.bounded === true);
+          const errorText = outcome.isError
+            ? formatted
+                .flatMap((b) => (b.type === "text" ? [b.text] : []))
+                .join("\n")
+                .slice(0, 240)
+            : undefined;
+          return { call, formatted, isError: outcome.isError, durationMs, summary, errorText };
+        }),
+      );
 
-        for (const item of executed) {
-          toolCalls.push({
-            name: displayToolName(item.call.name),
-            ...(item.summary ? { summary: item.summary } : {}),
-            status: item.isError ? "error" : "ok",
-            durationMs: item.durationMs,
-            ...(item.errorText ? { error: item.errorText } : {}),
-          });
-          const resultMessage: StreamMessages[number] = {
-            role: "toolResult",
-            toolCallId: item.call.id,
-            toolName: item.call.name,
-            content: [...item.formatted],
-            isError: item.isError,
-            timestamp: Date.now(),
-          };
-          addedToolTokens += estimateTokens(resultMessage);
-          messages.push(resultMessage);
-        }
-      } finally {
-        toolTimed.dispose();
+      for (const item of executed) {
+        toolCalls.push({
+          name: displayToolName(item.call.name),
+          ...(item.summary ? { summary: item.summary } : {}),
+          status: item.isError ? "error" : "ok",
+          durationMs: item.durationMs,
+          ...(item.errorText ? { error: item.errorText } : {}),
+        });
+        const resultMessage: StreamMessages[number] = {
+          role: "toolResult",
+          toolCallId: item.call.id,
+          toolName: item.call.name,
+          content: [...item.formatted],
+          isError: item.isError,
+          timestamp: Date.now(),
+        };
+        addedToolTokens += estimateTokens(resultMessage);
+        messages.push(resultMessage);
       }
 
       if (options.signal?.aborted) {
@@ -662,8 +656,6 @@ export async function runSubagent(options: {
       } catch (error) {
         if (options.signal?.aborted) return fail("Subagent aborted.", "aborted", { model: modelRef, thinking });
         wrapErr = wrapTimed.timedOut() ? "summary timed out" : error instanceof Error ? error.message : String(error);
-      } finally {
-        wrapTimed.dispose();
       }
       const notFinished = `Subagent not finished: ${unfinishedWhy(wrapUpReason, { maxTurns, softTimeoutMs, midLoopError })}.`;
       if (finalText && wrapUpReason === "no_output") {

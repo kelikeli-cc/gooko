@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { userEnv } from "../home.ts";
+import { clipUtf8 } from "../utf8.ts";
 
 const MAX_OUTPUT_BYTES = 48 * 1024;
 const REDACT_OVERFLOW_BYTES = 2048;
@@ -251,10 +252,6 @@ export async function executeCommandWithSecrets(input: {
   const outRedacted = redactSecrets(execResult.stdout, input.resolved);
   const errRedacted = redactSecrets(execResult.stderr, input.resolved);
   const anyRedacted = outRedacted.redactedCount + errRedacted.redactedCount > 0;
-  const clipUtf8 = (text: string, maxBytes: number): string => {
-    const buf = Buffer.from(text, "utf8");
-    return buf.length <= maxBytes ? text : buf.subarray(0, maxBytes).toString("utf8");
-  };
   let stdout = outRedacted.text;
   let stderr = errRedacted.text;
   if (execResult.truncated || Buffer.byteLength(stdout, "utf8") + Buffer.byteLength(stderr, "utf8") > MAX_OUTPUT_BYTES) {

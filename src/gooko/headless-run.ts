@@ -76,10 +76,7 @@ export async function runHeadlessPi(
     model: job.model,
     thinking: job.thinking,
   });
-  let resolveRun!: (run: Pick<SettledRun, "aborted" | "exited">) => void;
-  const settled = new Promise<Pick<SettledRun, "aborted" | "exited">>((resolve) => {
-    resolveRun = resolve;
-  });
+  const { promise: settled, resolve: resolveRun } = Promise.withResolvers<Pick<SettledRun, "aborted" | "exited">>();
   const unregister = register(runId, resolveRun);
   let timedOut = false;
   const timer = setTimeout(() => {
