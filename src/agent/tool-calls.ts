@@ -23,7 +23,7 @@ import { CUT_OFF, type LeftRun } from "./cut-off.ts";
 import { durableTool, isWithinScripts } from "./durable-tools.ts";
 import type { AgentTool, Loadout, ReachableTool, ToolOutcome, ToolResult } from "./loadout.ts";
 import { combineUsage, nestedCallsOf, usageOf } from "./nested-calls.ts";
-import { looseSchema } from "./output-schema.ts";
+import { looseSchema, mcpSchema } from "./output-schema.ts";
 import { type AgentMessage, fromStored, packDetails, plain, toStored } from "./transcript.ts";
 
 /** `parentToolCallId`: the call that made this one, unless the model did. */
@@ -46,8 +46,8 @@ export interface ToolCallHost {
   resting(): boolean;
   /** The calls that are left all wait for the person. */
   rest(callId: string): void;
-  /** What a parked call wakes to: true, the turn goes on with it; false, something else comes first. */
-  goesOn(): Promise<boolean>;
+  /** What a parked question wakes to: true, the turn goes on with it; false, something else comes first. Fails when `signal` aborts. */
+  goesOn(signal: AbortSignal | undefined): Promise<boolean>;
   /** Makes a result's pictures fit the model. */
   fit(content: ToolResult["content"]): Promise<ToolResult["content"]>;
   /** The tools as they are now: Durable shows a call those of the moment it started. */
@@ -177,6 +177,11 @@ class Round {
     this.#results.set(id, result);
   }
 
+  /** One question waits for the person already. */
+  get hasParked(): boolean {
+    return [...this.#results.values()].includes(undefined);
+  }
+
   /** The question all of it waits for, once nothing else of it runs. */
   get restsOn(): string | undefined {
     return this.#results.size === this.#calls.length ? [...this.#results].find(([, result]) => !result)?.[0] : undefined;
@@ -192,6 +197,11 @@ export class ToolCalls {
   readonly #begun = new Map<string, Begun>();
   readonly #callers = new Map<string, Caller>();
   readonly #asked = new Map<string, Asked>();
+  /** Scripts that wait for a server that is still connecting: no code of theirs runs, so none hears of a Stop. */
+  readonly #waiting = new Set<string>();
+  /** Calls made by tools that must not run beside others: each waits for the one before it. */
+  readonly #alone = new Set<string>();
+  #lastAlone: Promise<void> = Promise.resolve();
   #round = new Round([], false);
   /** Calls of an answer are under way, or about to be. */
   running = false;
@@ -208,6 +218,11 @@ export class ToolCalls {
     this.running = calls.length > 0;
   }
 
+  /** All that is under way waits for a server to connect. */
+  get onlyWaits(): boolean {
+    return this.#waiting.size > 0 && this.#callers.size === 0;
+  }
+
   /** The turn that rested is at work again. */
   goOn(): void {
     this.running = true;
@@ -219,7 +234,7 @@ export class ToolCalls {
 
   endRun(): void {
     this.running = false;
-    for (const calls of [this.#begun, this.#callers, this.#asked]) calls.clear();
+    for (const calls of [this.#begun, this.#callers, this.#asked, this.#waiting]) calls.clear();
   }
 
   /** The tool as Durable runs it. */
@@ -231,7 +246,7 @@ export class ToolCalls {
       description,
       parameters,
       ...reached,
-      ...(outputSchema ? { structuredOutputSchema: looseSchema(outputSchema) } : {}),
+      ...(outputSchema ? { structuredOutputSchema: name.startsWith("mcp__") ? mcpSchema(outputSchema) : looseSchema(outputSchema) } : {}),
       ...(constrainedSampling === undefined ? {} : { constrainedSampling }),
       ...(prepareArguments ? { prepareArguments } : {}),
       ...(executionMode ? { executionMode } : {}),
@@ -298,23 +313,49 @@ export class ToolCalls {
     const { callId: id, wake } = api;
     // Left by a process that died while it asked: the turn goes on only when its person answers.
     if (!wake && this.#host.resting()) return park(id);
-    const begun = this.#begun.get(id) ?? (await this.#takeUp(id, tool.name, args, wake !== undefined));
+    const asks = asksPerson(tool.name);
+    const woken = wake !== undefined && asks;
+    this.#waiting.delete(id);
+    const begun = this.#begun.get(id) ?? (await this.#takeUp(id, tool.name, args, woken));
     const round = this.#round;
     if (!begun.parentToolCallId) await round.allPrepared();
+    // First: until the turn is at work again, whatever asks for its signal finds it stopped.
+    const goesOn = woken && (await this.#host.goesOn(given.abortSignal));
     const signal = this.#signalOf(id, given);
     const context = withAbortSignal(signal, given);
     this.#callers.set(id, { api, context, made: 0 });
     try {
-      if (wake) return await this.#finish(begun, await this.#woken(api, () => this.#execute(tool, begun, args, signal, api, context)));
-      const outcome = await this.#execute(tool, begun, args, signal, api, context);
-      if (isParked(outcome)) return outcome;
-      if (!asksPerson(tool.name) || !("waits" in outcome.result) || begun.parentToolCallId || !round.mayPark)
+      const execute = () => this.#execute(tool, begun, args, signal, api, context);
+      if (woken) return await this.#finish(begun, await this.#woken(api, goesOn, execute));
+      const outcome = await (tool.executionMode === "sequential" && begun.parentToolCallId ? this.#oneAtATime(id, execute) : execute());
+      if (isParked(outcome)) {
+        this.#waiting.add(id);
+        return outcome;
+      }
+      if (!asks || !("waits" in outcome.result) || begun.parentToolCallId || !round.mayPark || round.hasParked)
         return await this.#finish(begun, outcome, tool.outputSchema !== undefined);
       round.park(id);
       this.#maybeRest();
       return park(id, outcome);
     } finally {
       this.#callers.delete(id);
+    }
+  }
+
+  /** Durable runs the calls of a script side by side, also those of a tool that must run alone. */
+  async #oneAtATime<T>(id: string, run: () => Promise<T>): Promise<T> {
+    // Made by a call that has its turn: that one waits for this.
+    if ([...this.#alone].some((holder) => id.startsWith(`${holder}/`))) return run();
+    const before = this.#lastAlone;
+    const over = Promise.withResolvers<void>();
+    this.#lastAlone = over.promise;
+    await before;
+    this.#alone.add(id);
+    try {
+      return await run();
+    } finally {
+      this.#alone.delete(id);
+      over.resolve();
     }
   }
 
@@ -325,11 +366,15 @@ export class ToolCalls {
     return this.#begin(call, this.#round.call(id) ? undefined : id.slice(0, id.lastIndexOf("/")));
   }
 
-  /** A call that waited: there is an answer, or something else came first and it ends as it was. */
-  async #woken(api: ToolExecutionApi, ask: () => Promise<ToolOutcome | ToolPark>): Promise<ToolOutcome> {
-    const goesOn = await this.#host.goesOn();
+  /**
+   * A question that waited: there is an answer, or something else came first and it ends as it was. It is asked for in
+   * both cases: an agent may have died between taking an answer and storing it.
+   */
+  async #woken(api: ToolExecutionApi, goesOn: boolean, ask: () => Promise<ToolOutcome | ToolPark>): Promise<ToolOutcome> {
     const unanswered = fromStored<ToolOutcome | undefined>(api.checkpoint);
-    const { result, isError } = (!goesOn && unanswered) || ((await ask()) as ToolOutcome);
+    const asked = (await ask()) as ToolOutcome;
+    const hasNone = asked.isError || "waits" in asked.result;
+    const { result, isError } = (!goesOn && hasNone && unanswered) || asked;
     const startedAt = (await api.getTask(api.taskId, ctx))?.startedAt;
     return { result, isError, ...(startedAt === undefined ? {} : { durationMs: Date.now() - startedAt }) };
   }
@@ -399,6 +444,7 @@ export class ToolCalls {
       ...(durationMs === undefined ? {} : { durationMs }),
     });
     this.#begun.delete(call.id);
+    this.#waiting.delete(call.id);
     const asked = this.#asked.get(call.id);
     if (asked) asked.outcome = outcome;
     const caller = this.#callers.get(call.id);

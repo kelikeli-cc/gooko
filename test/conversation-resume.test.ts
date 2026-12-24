@@ -19,7 +19,12 @@ const PHONE = {
 };
 
 /** `goOn`: what an agent does with a turn it takes up. */
-function lab(t: TestContext, goOn: "answer" | "hold" | "crash" | "nothing left" = "answer", kind: "assistant" | "session" | "run" = "session") {
+function lab(
+  t: TestContext,
+  goOn: "answer" | "hold" | "crash" | "nothing left" = "answer",
+  kind: "assistant" | "session" | "run" = "session",
+  maxProcesses = 8,
+) {
   const dir = scratch("resume");
   const home = gookoHome({ GOOKO_HOME: dir });
   prepareHome(home);
@@ -32,6 +37,7 @@ function lab(t: TestContext, goOn: "answer" | "hold" | "crash" | "nothing left" 
     const host = new ConversationHost(home, store, {
       model: "test/mock",
       stopTimeoutMs: 300,
+      maxProcesses,
       prepare: async (_argv, env) => ({
         argv: [process.execPath, FAKE_AGENT],
         env: { ...env, FAKE_AGENT_GO_ON: goOn, FAKE_AGENT_QUEUE_FILE: join(dir, "queue.json") },
@@ -297,4 +303,105 @@ test("Stop gives back what waits for a turn between two agents", async (t) => {
   const ack = await host.command("stop", "c1", { type: "abort" });
   assert.deepEqual(ack.t === "ack" && ack.dropped?.map(({ text }) => text), ["and then this"]);
   await until(() => settled.length > 0, "the turn to end");
+});
+
+/** The server ends with a turn running. */
+async function endsWithTurn({ host, begins }: ReturnType<typeof lab>): Promise<void> {
+  await begins();
+  host.beginDrain();
+  host.kill("c1");
+  await until(() => !host.isRunning("c1"), "the agent to be gone");
+}
+
+test("messages that wait are their person's again when the next agent finds nothing of the turn they waited for", async (t) => {
+  const made = lab(t, "hold");
+  const { store, settled, host, send, server, begins } = made;
+  await begins();
+  await send(host, "and then this", "follow_up");
+  await until(() => made.queues.at(-1)?.length === 1, "it to wait");
+  host.beginDrain();
+  host.kill("c1");
+  await until(() => !host.isRunning("c1"), "the agent to be gone");
+  store.openTurns.save({ ...store.openTurns.all()[0]!, fromSeq: store.lastSeq("c1") });
+  server().resumeOpenTurns();
+  await until(() => settled.length > 0, "the turn to be given up");
+  assert.deepEqual(
+    store.unsentMessages("c1").map(({ text }) => text),
+    ["and then this"],
+  );
+});
+
+test("messages that wait for a turn that asked its person something are theirs again when its agent dies", async (t) => {
+  const { host, store, settled, queues, begins, send } = lab(t);
+  await begins();
+  await send(host, "and then this", "follow_up");
+  await until(() => queues.at(-1)?.length === 1, "it to wait");
+  store.attention.open({ id: "ask-1", conversationId: "c1", kind: "question", payload: { callId: "ask-1", questions: [] } });
+  host.kill("c1");
+  await until(() => settled.length > 0, "the turn to end");
+  assert.deepEqual(
+    store.unsentMessages("c1").map(({ text }) => text),
+    ["and then this"],
+  );
+});
+
+test("a turn that waited for its person when the server died is reported, once", async (t) => {
+  const made = lab(t);
+  await endsWithTurn(made);
+  made.store.attention.open({ id: "ask-1", conversationId: "c1", kind: "question", payload: { callId: "ask-1", questions: [] } });
+  const next = made.server();
+  next.resumeOpenTurns();
+  next.resumeOpenTurns();
+  assert.deepEqual(
+    made.settled.map(({ exited }) => exited),
+    [false],
+  );
+  assert.deepEqual(made.open(), []);
+});
+
+test("a turn left by a server that was rolled back does not run after the conversation went on without it", async (t) => {
+  const { host, store, settled, begins, said, open } = lab(t);
+  await begins("over");
+  await until(() => settled.length === 1, "the turn after it");
+  store.openTurns.save({ conversationId: "c1", runId: "rolled back", fromSeq: 0, startedAt: Date.now() - 60_000, resumes: 0 });
+  host.resumeOpenTurns();
+  assert.deepEqual([open(), settled.length, said()], [[], 1, ["over", "echo over"]]);
+});
+
+test("a turn cut off days ago is reported as lost, not taken up", async (t) => {
+  const made = lab(t);
+  await endsWithTurn(made);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 2 * 24 * 3600_000 });
+  made.server().resumeOpenTurns();
+  assert.equal(made.settled[0]?.exited, true);
+  assert.deepEqual(made.open(), []);
+});
+
+test("servers that end on purpose do not use up a turn's tries", async (t) => {
+  const { host, store, begins, server, settled } = lab(t, "hold");
+  await begins();
+  let now = host;
+  for (let restart = 1; restart <= MAX_RESUMES + 1; restart++) {
+    now.beginDrain();
+    now.kill("c1");
+    await until(() => !now.isRunning("c1"), "the agent to be gone");
+    now = server();
+    now.resumeOpenTurns();
+    await until(() => now.pgid("c1") !== undefined, `the turn to go on after restart ${restart}`);
+    assert.equal(store.openTurns.all()[0]?.resumes, 1);
+  }
+  assert.deepEqual([settled.length, store.openTurns.all().length], [0, 1]);
+});
+
+test("a turn waits for room to go on, however long that takes", async (t) => {
+  const made = lab(t, "answer", "session", 1);
+  await endsWithTurn(made);
+  const next = made.server();
+  next.create("c2", "session", scratch("resume"), "", TEST_USER);
+  await next.command("other", "c2", { type: "prompt", message: "hold" }, PHONE);
+  next.resumeOpenTurns();
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  assert.deepEqual([made.settled.length, made.store.openTurns.all().find(({ conversationId }) => conversationId === "c1")?.resumes], [0, 1]);
+  await next.command("stop", "c2", { type: "abort" }, PHONE);
+  await until(() => made.said().includes("echo go on 1: answer"), "it to go on");
 });

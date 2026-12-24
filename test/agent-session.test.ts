@@ -316,13 +316,26 @@ test("an agent goes on with the turn the last one was killed in: what it ran is 
   assert.equal(existsSync(join(dirname(next.file), "work", "count")), false, "nor by the next one");
   const asked = next.requests[0]!;
   assert.equal(asked.filter((message) => message.role === "toolResult" && message.isError).length, 1, "a call without a result would show as running");
-  assert.match(JSON.stringify(asked.at(-1)), /ended unexpectedly/);
+  assert.match(JSON.stringify(asked.at(-1)), /did not stop you/);
   assert.equal(next.said().at(-1), "assistant: It had run.");
   // One more death after that: there is an answer, and nothing to go on with.
   const last = await agentLab({ replies: [], after: next });
   await last.session.goOn(2, (answer) => goesOn.push(answer));
   assert.deepEqual(goesOn, [true, false]);
   assert.equal(last.requests.length, 0);
+});
+
+test("a Stop as an agent takes a turn up ends it", async () => {
+  const first = await agentLab({ replies: [{ calls: [bash("touch ran; sleep 30")] }] });
+  const { over } = first.send("run it");
+  await until(() => existsSync(join(first.cwd, "ran")));
+  const next = await agentLab({ replies: [{ text: "Going on." }], after: first });
+  await first.session.abort();
+  await over;
+  const goesOn = next.session.goOn(1, () => undefined);
+  await next.session.stop();
+  await goesOn;
+  assert.equal(next.requests.length, 0);
 });
 
 test("an answer that was being written when the agent was killed is written anew", async () => {

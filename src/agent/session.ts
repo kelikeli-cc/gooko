@@ -150,7 +150,7 @@ export class Session {
       fit: (content) => fitResult(content, core),
       resting: () => this.restsOn !== undefined,
       rest: (callId) => this.#rest(callId),
-      goesOn: () => this.#rests.goesOn(),
+      goesOn: (signal) => this.#rests.goesOn(signal),
       areLost: () => !this.#run || this.#left !== undefined,
       rounds: { afterTools: () => this.#turnEnded(), beforeRequest: () => this.#retries.beforeRequest() },
     });
@@ -251,7 +251,10 @@ export class Session {
   /** A message from the person or an extension. Resolves when the run it started is over, or once it is queued. */
   async prompt(text: string, options: PromptOptionsIn, expand = true, stops = this.#stops): Promise<void> {
     if (this.#settling) return this.#later(() => this.prompt(text, options, expand, stops));
-    if (options.answers !== undefined && options.answers === this.restsOn) return this.#takeUp(() => options.taken?.("resumed"));
+    if (options.answers !== undefined && options.answers === this.restsOn) {
+      await this.choice.checkSignIn();
+      if (options.answers === this.restsOn) return this.#takeUp(() => options.taken?.("resumed"));
+    }
     const compaction = options.source === "rpc" && !options.images?.length ? compactCommand(text) : undefined;
     if (compaction && this.#run) return this.#wait({ text }, options);
     if (compaction) {
@@ -285,12 +288,14 @@ export class Session {
     if (this.#run) return taken(true);
     if (this.restsOn) return this.#takeUp(() => taken(true));
     if (this.#left) return this.#start({ messageType: "custom", message: goOnNote(time) }, () => taken(true), this.#left);
+    const stops = this.#stops;
     if (isUnfinished(this.transcript.messages)) {
       await this.#core.append(...cutOffResults(this.transcript.messages));
+      if (stops !== this.#stops) return taken(false);
       return this.#start({ messageType: "custom", message: goOnNote(time) }, () => taken(true));
     }
     const left = await this.#nextQueued(["steer", "followUp"]);
-    if (left) await this.#startQueued(left, () => taken(true));
+    if (left && stops === this.#stops) await this.#startQueued(left, () => taken(true));
     else taken(false);
   }
 
@@ -576,8 +581,10 @@ export class Session {
     await this.#tools.allHere(run.stop.signal);
     this.#left = undefined;
     run.busy = true;
+    // Stopped meanwhile: before Durable is at work again, or the script would go on for a moment.
+    const stopped = this.#stopped ? this.#core.root.abort(ctx) : undefined;
     this.#harness.resume();
-    if (this.#stopped) await this.#core.root.abort(ctx);
+    await stopped;
     await this.#answeredAll(run, left.inputs);
   }
 
@@ -748,7 +755,7 @@ export class Session {
     if (run) {
       run.stop.abort();
       // Tools end by themselves, each with its own word on it (`#turnEnded`).
-      if (run.busy && !this.#tools.calls.running) await this.#core.root.abort(ctx);
+      if (run.busy && (!this.#tools.calls.running || this.#tools.calls.onlyWaits)) await this.#core.root.abort(ctx);
     } else await this.#endLeft();
     if (!this.#isIdle) await this.#idle.promise;
   }
@@ -762,14 +769,16 @@ export class Session {
     return this.#compactor.byHand(instructions);
   }
 
-  /** Ends what is going on and closes the file. */
-  async close(): Promise<void> {
+  /** Ends what is going on and closes the file. `dismiss` ends what the extensions still ask the server. */
+  async close(dismiss: () => void = () => {}): Promise<void> {
     this.#ends = true;
     this.#answers.close();
     // Left where it is, for the next agent to go on with: from here on nothing of it is stored, so nothing fails in it.
-    const left = !this.#stopped && leftWithScript(await this.#harness.snapshot(LiveDoc, this.#core.root.id, ctx));
-    if (!left) await this.abort();
-    else await this.#closeStore();
+    const live = await this.#harness.snapshot(LiveDoc, this.#core.root.id, ctx);
+    const left = !this.#stopped && (leftWithScript(live) !== undefined || restsOn(live) !== undefined);
+    const closed = left ? this.#closeStore() : undefined;
+    dismiss();
+    await (closed ?? this.abort());
     await this.#core.tell((runner) => runner.emit({ type: "session_shutdown", reason: "quit" })).catch(this.#core.onProblem);
     if (!left) await this.#core.written.then(() => this.#closeStore());
   }

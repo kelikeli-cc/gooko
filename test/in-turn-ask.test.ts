@@ -243,7 +243,7 @@ test("a second ask_user while a card waits in the turn is refused, and the first
   const { store, cleanup } = setup();
   try {
     const row = store.conversation(TEST_MAIN)!;
-    const host = { askWaiting: () => "ask-1", waitForAnswer: async () => ({ status: "answered" as const, answers: [] }) };
+    const host = { isHandedOver: () => false, askWaiting: () => "ask-1", waitForAnswer: async () => ({ status: "answered" as const, answers: [] }) };
     const questions = [{ question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] }];
     await assert.rejects(askUserDialog({ store, host }, row, { callId: "ask-2", questions }), /put every question in one ask_user call/);
     assert.equal(store.attention.openItems(TEST_MAIN).length, 0);

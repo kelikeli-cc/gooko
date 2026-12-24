@@ -338,5 +338,5 @@ model run.
 
 Not added: "say what you plan before you start" ([Prompting Claude Opus
 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6), about 10%
-more output), as it is seldom read there; "check your work again" and "do only what was asked", for want of the
-behavior. Worth measuring next: whether the assistant looks a session up less often after its report.
+more output), as it is seldom read there; "check your work again" and "do only what was asked", as no session
+was seen to need them. Worth measuring next: whether the assistant looks a session up less often after its report.

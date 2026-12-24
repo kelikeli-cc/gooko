@@ -484,9 +484,9 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     row.branch ? `When a change is done and checked, commit it on ${row.branch} before you report, unless your person said not to commit.` : undefined,
     taskSession
       ? undefined
-      : "While you work, run the checks for what you changed; run the full suite once, when you are done, and after a failure only what failed. Where the repository says how it is checked, do that instead. Check visible changes in the running app (device-testing skill) and keep screenshots in $GOOKO_EVIDENCE_DIR.",
+      : "While you work, run the checks for what you changed, and the full suite once when you are done; when something fails, fix it and rerun only what failed. Where the repository says how it is checked, do that instead. Check visible changes in the running app (device-testing skill) and keep screenshots in $GOOKO_EVIDENCE_DIR.",
     opener
-      ? `When you stop, your last message is your report, to ${opener} and to your person, who can open this session but may not. ${opener} gets its first ${REPORTED_CHARS} characters and nothing you wrote before, so lead with the result in a sentence that reads without this conversation. Then say what is not done, how you checked it and what you could not check, where it is (commit, pull request, files), what you decided yourself, and what only your person can decide. When your person writes here themselves, answer them.`
+      ? `When you stop, end with a report for ${opener}. It may see only the first ${REPORTED_CHARS} characters of that message and nothing before it; your person can read it here too. Start with the result, in a sentence that makes sense on its own. Then say what is not done, what you checked and what you could not, where the work is (commit, pull request, files), what you decided yourself, and what only your person can decide. When your person writes here, answer them.`
       : taskSession
         ? "When you stop, lead with the result in a sentence that reads without this conversation, then what is left or needs your person."
         : "When you stop, end with a short summary: what changed, how you verified it (with the evidence files), and what is left or needs your person.",

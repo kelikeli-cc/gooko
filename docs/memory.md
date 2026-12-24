@@ -136,9 +136,9 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
    unresolved items pile up, the longer the summary: when summaries grow, look there first.
    Compared with pi-durable's own compaction (2026-12-24, deepseek-flash, nine made-up conversations compacted three
    times or once, questions with known answers, asked of the context alone). Coding sessions: Pi's summary, which Gooko
-   uses, is as good, and better after three compactions. Long-term conversations: this checkpoint once left out what was
-   finished more than three days ago and answered about 10 points fewer than pi-durable's; without that rule it is level
-   with it, with a summary about two thirds as long. When the assistant may search with `recall_history`, all of them
+   uses, is as good, and better after three compactions. Long-term conversations: this checkpoint used to leave out what was
+   finished more than three days ago, and scored about 10 points lower than pi-durable's. Without that rule they score
+   the same, and this summary is about two thirds as long. When the assistant may search with `recall_history`, all of them
    come out about level. The two cut within a few messages of the same place.
 5. **The original words can be found again**: an assistant has `recall_history` (search the original text in this
    conversation or in all of its person's conversations) and `read_history` (read around a position). It can search

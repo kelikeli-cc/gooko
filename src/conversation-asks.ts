@@ -131,25 +131,32 @@ interface AskContext {
   readonly host: Pick<ConversationHost, "askWaiting" | "waitForAnswer">;
 }
 
+interface AskAgainContext extends AskContext {
+  readonly host: Pick<ConversationHost, "askWaiting" | "isHandedOver" | "waitForAnswer">;
+}
+
 /**
  * The bridge's `ask_user`: opens the card, then waits in the turn for the answer, which is the call's result (or for
  * the card to be written past or parked).
  */
-export async function askUserDialog(ctx: AskContext, row: ConversationRow, input: Record<string, unknown>): Promise<Record<string, unknown>> {
+export async function askUserDialog(ctx: AskAgainContext, row: ConversationRow, input: Record<string, unknown>): Promise<Record<string, unknown>> {
   const callId = typeof input.callId === "string" && input.callId.trim() ? input.callId.trim() : "";
   if (!callId) throw new Error("callId is required");
   const questions = normalizeAskQuestions(callId, Array.isArray(input.questions) ? input.questions : []);
   if (!questions?.length) throw new Error("questions must be a non-empty array of valid ask_user questions");
   const card = ctx.store.attention.get(callId);
-  if (card?.conversationId === row.id) return { ok: true, id: callId, questionCount: questions.length, ...askedAgain(ctx.store, card) };
+  if (card?.conversationId === row.id) return { ok: true, id: callId, questionCount: questions.length, ...askedAgain(ctx, card) };
   // One card waits at a time: a second would close the first, which its own turn still waits on.
   if (ctx.host.askWaiting(row.id)) throw new Error("A card already waits for an answer in this turn: put every question in one ask_user call (up to 4).");
   return { ok: true, id: callId, questionCount: questions.length, ...(await askInTurn(ctx, row, callId, questions)) };
 }
 
 /** What became of a card whose call asks again, because its person answered or its agent died meanwhile. */
-function askedAgain(store: Store, card: AttentionRow): AskOutcome {
-  const key = card.resolution === "answered" ? card.resolvedBy : store.attention.claimedBy(card.id);
+function askedAgain({ store, host }: AskAgainContext, card: AttentionRow): AskOutcome {
+  const claim = store.attention.claimedBy(card.id);
+  // An answer that is not on its way to the agent yet may still be refused, and comes as a message of its own.
+  const taken = claim !== undefined && host.isHandedOver(card.conversationId, claim) ? claim : undefined;
+  const key = card.resolution === "answered" ? card.resolvedBy : taken;
   const details = key ? store.commandMetaBatch([key]).get(key)?.details : undefined;
   if (details?.kind === "answer") return { status: "answered", answers: details.answers, ...(details.note ? { note: details.note } : {}) };
   if (card.resolution === "superseded") return { status: "superseded" };

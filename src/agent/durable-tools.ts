@@ -1,6 +1,7 @@
 // The tools pi-durable brings itself: `codemode`, whose scripts call other tools, and `tool_search`, which finds the
 // tools the model was not told about. Durable runs them. Pi's extensions know both by name (the MCP extension switches
 // them on), so both are registered with Pi as well, with what the system prompt says of them.
+import { setTimeout as delay } from "node:timers/promises";
 import type { Context } from "@earendil-works/chord/context";
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import type { ExtensionFactory, ToolDefinition } from "@earendil-works/pi-coding-agent";
@@ -9,6 +10,10 @@ import { createCodemodeExtension, namespacesOf } from "@earendil-works/pi-durabl
 import { createToolSearchTool, TOOL_SEARCH_TOOL_NAME } from "@earendil-works/pi-durable/tool-search";
 
 const SCRIPT_MEMORY_BYTES = 256 * 1024 * 1024;
+/** Each has a worker and memory of its own. */
+const SCRIPTS_AT_ONCE = 2;
+/** The ones that run may wait for this one (a subagent's script): past this it runs beside them. */
+const SCRIPT_WAIT_MS = 60_000;
 /** Tools behind a script's `models.*`: neither the apps nor the extensions hear of their calls. */
 const WITHIN_SCRIPTS = "pi.codemode.";
 
@@ -28,7 +33,8 @@ const isMcpTool = (tool: { readonly name: string }) => tool.name.startsWith("mcp
 const MCP_RESULT = 'Tools of MCP servers resolve to `{ content, structuredContent?, isError? }`; `api("<tool>")` shows the whole type.';
 
 /**
- * What the system prompt says of the tools that scripts reach. Of all a section may ask for, this one takes the agent.
+ * What the system prompt says of the tools that scripts reach. Of the input a section is rendered with, this one reads
+ * only `agent`.
  * MCP tools offered to the model are told of in one sentence: listed by name, they would change the prompt whenever
  * their server connects a moment earlier or later.
  */
@@ -56,7 +62,33 @@ const toolSearch: ToolRegistration = {
   execute: (args, api, context) => search.execute(args as never, { ...api, agent: async (at) => withServersWords(await api.agent(at)) }, context),
 };
 
-const own = new Map([...(codemode.tools ?? []), toolSearch].map((tool) => [tool.name, tool]));
+let scripts = 0;
+const nextScripts: (() => void)[] = [];
+
+/** Runs a script once fewer than `SCRIPTS_AT_ONCE` do. */
+async function inTurn<T>(signal: AbortSignal | undefined, run: () => Promise<T>): Promise<T> {
+  if (scripts >= SCRIPTS_AT_ONCE) {
+    const free = Promise.withResolvers<void>();
+    nextScripts.push(free.resolve);
+    await Promise.race([free.promise, delay(SCRIPT_WAIT_MS, undefined, { ref: false, ...(signal ? { signal } : {}) }).catch(() => undefined)]);
+    const place = nextScripts.indexOf(free.resolve);
+    if (place >= 0) nextScripts.splice(place, 1);
+  }
+  scripts += 1;
+  try {
+    return await run();
+  } finally {
+    scripts -= 1;
+    nextScripts.shift()?.();
+  }
+}
+
+const ownTools = (codemode.tools ?? []).map((tool): ToolRegistration => {
+  if (tool.name !== CODEMODE) return tool;
+  return { ...tool, execute: (args, api, context) => inTurn(context.abortSignal, async () => tool.execute(args as never, api, context)) };
+});
+
+const own = new Map([...ownTools, toolSearch].map((tool) => [tool.name, tool]));
 /** Durable's own tool of that name, which runs with more than Pi gives a tool. */
 export const durableTool = (name: string): ToolRegistration | undefined => own.get(name);
 

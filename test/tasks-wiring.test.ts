@@ -596,7 +596,7 @@ test("a session on a project: one an assistant opened reports to it, one its per
   };
   const handed = await prompt("handed", { origin: "gooko", ownerConversation: biscuit.id });
   const own = await prompt("own", { origin: "owner", ownerConversation: TEST_MAIN });
-  assert.match(handed, /your report, to Biscuit/);
+  assert.match(handed, /a report for Biscuit/);
   assert.doesNotMatch(own, /your report, to/);
   for (const text of [handed, own]) assert.doesNotMatch(text, /your own memory\/|notes in memory\//);
   watch.stop();
