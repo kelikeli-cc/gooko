@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Starts the built main process (dist-electron/main.cjs, from `pnpm build`) in Electron on an empty home and requires
 // its window to load Gooko's page with the preload's bridge answering: `window.gooko.state()` goes through the
-// sandboxed preload, the IPC handler and its sender check. Run unpackaged, so the app's server and updater stay idle.
+// sandboxed preload, the IPC handler and its sender check. On a Mac the apps Settings lists must each
+// have an icon of their own. Run unpackaged, so the app's server and updater stay idle.
 //   node scripts/electron-smoke.mjs
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
@@ -65,6 +66,10 @@ const PROBE = `(async () => {
   if (typeof window.gooko?.state !== "function") return "no bridge";
   const outside = await fetch("../package.json").then((res) => res.ok, () => false);
   if (outside) return "the page can read files outside dist/";
+  if (${process.platform === "darwin"}) {
+    const icons = Object.values(await window.gooko.macAppIcons());
+    if (new Set(icons).size !== 3) return "the Mac apps' icons are missing or all the same placeholder";
+  }
   const state = await window.gooko.state();
   return typeof state?.status === "string" ? "ok:" + state.status : "no state";
 })()`;

@@ -1,5 +1,5 @@
 // What the settings pages show when: small rules kept apart from the views so they can be tested without a window.
-import type { ModelErrorKind, UserRole } from "../../../../../src/protocol.ts";
+import type { MacAppStatus, MacAppsStatus, ModelErrorKind, UserRole } from "../../../../../src/protocol.ts";
 import type { DoctorCheck } from "../../../../../src/setup/types.ts";
 import type { SettingsSection } from "../../navigation.ts";
 
@@ -157,4 +157,21 @@ export function needsSettingsSnapshot(section: SettingsSection, isOwner = true):
     effective === "usage" ||
     effective === "devices"
   );
+}
+
+/** How soon to look again at an app macOS has not said yes to: at once while it asks, now and then once it was refused. */
+const macAppAskAgainMs = ({ settings, access, asking }: MacAppStatus): number => {
+  if (!settings.enabled || access === "granted" || access === "restricted") return Number.POSITIVE_INFINITY;
+  if (asking) return 2_000;
+  return access === "undecided" ? Number.POSITIVE_INFINITY : 10_000;
+};
+
+/**
+ * How soon Settings → Integrations asks for the Mac apps again; false when nothing would change by itself. A server
+ * whose Gooko.app is too old has them the moment a newer one is installed, with the page still open.
+ */
+export function macAppsAskAgainMs({ unavailable, apps }: Pick<MacAppsStatus, "unavailable" | "apps">): number | false {
+  if (unavailable) return unavailable === "app" && 10_000;
+  const soonest = Math.min(...Object.values(apps).map(macAppAskAgainMs));
+  return Number.isFinite(soonest) && soonest;
 }

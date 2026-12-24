@@ -13,6 +13,7 @@ import {
   checkTone,
   hasOtherPeople,
   listenOnNetworkRow,
+  macAppsAskAgainMs,
   memorySwitchRows,
   phonePushVisible,
   proxyScopeVisible,
@@ -237,4 +238,17 @@ test("reply language: automatic first, the list by its own names, the stored one
   assert.equal(own.value, "Japanese (polite)");
   assert.deepEqual(own.options.at(-1), { value: "Japanese (polite)", label: "Japanese (polite)" });
   assert.equal(replyLanguageChoices("  ", auto).value, "");
+});
+
+test("the Mac apps: an open page notices a newer Gooko.app and macOS's answer, and rests otherwise", () => {
+  const scopes = { main: true, session: true, run: true };
+  const off = { settings: { enabled: false, scopes } };
+  const apps = { reminders: off, calendar: off, shortcuts: off };
+  const on = { enabled: true, scopes };
+  assert.equal(macAppsAskAgainMs({ unavailable: "app", apps }), 10_000);
+  assert.equal(macAppsAskAgainMs({ unavailable: "mac", apps }), false);
+  assert.equal(macAppsAskAgainMs({ apps }), false);
+  assert.equal(macAppsAskAgainMs({ apps: { ...apps, calendar: { settings: on, access: "denied" } } }), 10_000);
+  assert.equal(macAppsAskAgainMs({ apps: { ...apps, calendar: { settings: on, access: "undecided", asking: true } } }), 2_000);
+  assert.equal(macAppsAskAgainMs({ apps: { ...apps, calendar: { settings: on, access: "granted" } } }), false);
 });
