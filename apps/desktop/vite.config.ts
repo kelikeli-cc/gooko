@@ -221,6 +221,8 @@ export default defineConfig(({ command }) => {
       target: "es2024",
       // Lazy-loaded Markdown/Shiki/Mermaid grammar chunks legitimately sit between 500–850 kB.
       chunkSizeWarningLimit: 900,
+      // The page's Content-Security-Policy takes no fonts from data: URLs, which small ones would be made into.
+      assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
       rolldownOptions: {
         output: {
           codeSplitting: {
