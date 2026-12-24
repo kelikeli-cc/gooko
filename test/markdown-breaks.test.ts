@@ -1,7 +1,7 @@
-// `<br>` in model Markdown (apps/desktop/src/markdownBreaks.ts): a line break, never literal text.
+// Line breaks in model Markdown (apps/desktop/src/markdownBreaks.ts): `<br>` and a single newline, never literal text or a space.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closeAutolinkEmphasis, copyableMarkdown, remarkBreakTags, separateNumberedLists } from "../apps/desktop/src/markdownBreaks.ts";
+import { closeAutolinkEmphasis, copyableMarkdown, remarkBreakTags, remarkLineBreaks, separateNumberedLists } from "../apps/desktop/src/markdownBreaks.ts";
 
 test("remark plugin turns inline <br> into breaks and drops standalone ones", () => {
   const tree = {
@@ -29,6 +29,28 @@ test("remark plugin turns inline <br> into breaks and drops standalone ones", ()
     (tree.children[0] as { children: { type: string }[] }).children.map((c) => c.type),
     ["text", "break", "text"],
   );
+});
+
+test("a single newline ends the line, inside a quote and emphasis too; beside a <br> it adds no second break", () => {
+  const text = (value: string) => ({ type: "text", value });
+  const br = { type: "break" };
+  const broken = (...children: object[]) => {
+    const paragraph = { type: "paragraph", children };
+    remarkLineBreaks()({ type: "root", children: [{ type: "blockquote", children: [paragraph] }] } as never);
+    return paragraph.children;
+  };
+  assert.deepEqual(broken(text("Two fields:\n• "), { type: "inlineCode", value: "level" }, text(": a\n• b")), [
+    text("Two fields:"),
+    br,
+    text("• "),
+    { type: "inlineCode", value: "level" },
+    text(": a"),
+    br,
+    text("• b"),
+  ]);
+  assert.deepEqual(broken({ type: "strong", children: [text("a\nb")] }), [{ type: "strong", children: [text("a"), br, text("b")] }]);
+  assert.deepEqual(broken(text("a\n"), br, text("\nb")), [text("a"), br, text("b")]);
+  assert.deepEqual(broken(text("a"), br, br, text("b")), [text("a"), br, br, text("b")]);
 });
 
 test("copied text keeps double-backtick spans and drops standalone tag lines", () => {
