@@ -41,7 +41,6 @@ import type { AgentEvent, AnswerOf, Disposition, QueueChange, QueuedId, QueueMod
 import { Compactor } from "./compactor.ts";
 import { Core, type CoreOptions, type CustomMessage, ctx, HARNESS, messageOf } from "./core.ts";
 import { cutOffResults, endLeftover, goOnNote, isUnfinished, type LeftRun, leftWithScript } from "./cut-off.ts";
-import { CODEMODE } from "./durable-tools.ts";
 import { followHistory, readHistory, writeHeader } from "./history.ts";
 import { fitPrompt, fitResult } from "./images.ts";
 import { Instructions } from "./instructions.ts";
@@ -508,8 +507,6 @@ export class Session {
     const last = this.#core.lastMessage("assistant");
     if (last && !takesUp) await this.#compactor.check(last, false);
     const { base } = this.#instructions;
-    const scripts = await this.#tools.scriptSection();
-    if (scripts) base.sections[CODEMODE] = scripts;
     const { messages, systemPromptOptions } = await this.#core.tell((runner) => runner.emitBeforeAgentStart(trigger, base));
     this.#instructions.begin(systemPromptOptions, base);
     const input =

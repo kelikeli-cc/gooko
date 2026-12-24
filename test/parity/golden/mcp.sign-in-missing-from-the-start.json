@@ -157,7 +157,7 @@
               "effort": "low"
             }
           },
-          "system": "a4ff790383dd",
+          "system": "a428672fbfb4",
           "tools": [
             "read",
             "bash",
@@ -532,7 +532,7 @@
               "effort": "low"
             }
           },
-          "system": "563905d7116d",
+          "system": "41055717ade0",
           "tools": [
             "read",
             "bash",
@@ -683,12 +683,6 @@
             },
             {
               "role": "system",
-              "content": [
-                "Updated system prompt section \"codemode\":\n\n<codemode>\nIn scripts, the tools you are offered resolve to text, except: `tools.read()` to `string | { data: string; mimeType: string; note: string; type: \"image\"; }`; `tools.bash()` to `{ output, truncated, full_output_path?, full_output_error?, exit_code, wall_time_seconds }`.\n</codemode>"
-              ]
-            },
-            {
-              "role": "system",
               "output_config": {
                 "effort": "medium"
               },
@@ -768,7 +762,7 @@
             {
               "role": "system",
               "content": [
-                "Updated system prompt section \"codemode\":\n\n<codemode>\nIn scripts, the tools you are offered resolve to text, except: `tools.read()` to `string | { data: string; mimeType: string; note: string; type: \"image\"; }`; `tools.bash()` to `{ output, truncated, full_output_path?, full_output_error?, exit_code, wall_time_seconds }`.\nNamespaces of tools scripts can call; a namespace is not a tool, api(\"<namespace>\") shows its tools:\n- mcp__labdeferred (connecting: its tools are not listed yet; a call to one by name waits for it)\n- mcp__labscript (connecting: its tools are not listed yet; a call to one by name waits for it)\n</codemode>",
+                "Updated system prompt section \"codemode\":\n\n<codemode>\nIn scripts, the tools you are offered resolve to text, except: `tools.read()` to `string | { data: string; mimeType: string; note: string; type: \"image\"; }`; `tools.bash()` to `{ output, truncated, full_output_path?, full_output_error?, exit_code, wall_time_seconds }`; `tools.mcp__labauth__echo()`, `tools.mcp__labauth__fails()`, `tools.mcp__labauth__refuses()`, `tools.mcp__labauth__image()`, `tools.mcp__labauth__structured()`, `tools.mcp__labauth__proxy_env()`, `tools.mcp__labauth__crash()` to `{ content, structuredContent?, isError? }`.\nNamespaces of tools scripts can call; a namespace is not a tool, api(\"<namespace>\") shows its tools:\n- mcp__labauth\n</codemode>",
                 {
                   "type": "tool_addition",
                   "tool": {

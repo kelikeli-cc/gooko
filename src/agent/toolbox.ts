@@ -15,7 +15,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { ComingTools } from "./coming-tools.ts";
 import { type Core, ctx } from "./core.ts";
-import { CODEMODE, scriptParts, scriptSection } from "./durable-tools.ts";
+import { CODEMODE, scriptParts, scriptSection, sectionSource } from "./durable-tools.ts";
 import { Loadout, type ToolChoice } from "./loadout.ts";
 import { type ToolCallHost, ToolCalls } from "./tool-calls.ts";
 
@@ -59,6 +59,7 @@ export class Toolbox {
       hook(GenerationTask, rounds),
       hook(ToolTask, { ...this.calls.hooks, afterTool: (call, result) => this.calls.explain(call, result, areLost()) }),
     ];
+    sectionSource.set(core.transcript, () => this.#scriptSection());
     this.#coming = new ComingTools(core.resources.getExtensions().runtime, () => this.install());
   }
 
@@ -77,7 +78,7 @@ export class Toolbox {
   }
 
   /** What the system prompt says of the tools scripts reach now; a server that connects later is told of in the next run. */
-  async scriptSection(): Promise<string | undefined> {
+  async #scriptSection(): Promise<string | undefined> {
     if (!this.loadout.activeNames.includes(CODEMODE)) return undefined;
     this.install();
     return scriptSection(await this.#root.agent(ctx), ctx);

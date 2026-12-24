@@ -62,7 +62,15 @@ const SAID: Readonly<Record<string, Said>> = {
   [TOOL_SEARCH]: { promptSnippet: "Search for tools that are not loaded yet and load the matches", reachesTools: () => "all" },
 };
 
+/** What the system prompt of a conversation says of its scripts, by what extensions know as its `sessionManager`. */
+export const sectionSource = new WeakMap<object, () => Promise<string | undefined>>();
+
 export const durableTools: ExtensionFactory = (pi) => {
+  // Here, so that it comes before the MCP extension's: that one tells of the servers this section leaves out.
+  pi.on("before_agent_start", async ({ systemPromptOptions: { sections } }, ctx) => {
+    const text = await sectionSource.get(ctx.sessionManager)?.();
+    if (text) sections[CODEMODE] = text;
+  });
   for (const [name, said] of Object.entries(SAID)) {
     const { description, parameters, constrainedSampling } = own.get(name)!;
     pi.registerTool({
