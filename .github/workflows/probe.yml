@@ -1,0 +1,35 @@
+# Temporary: how long each kind of macOS runner takes to pick a job up, and whether the macOS-only tests pass on Intel.
+name: Probe macOS runners
+
+on:
+  push:
+    branches: [claude/project-thread-cbk5wf]
+    paths: [.github/workflows/probe.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  pickup:
+    name: Pick up (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [macos-26, xcode-27, macos-26-intel]
+    runs-on: ${{ matrix.label }}
+    timeout-minutes: 2
+    steps:
+      - run: uname -m; sw_vers
+
+  intel-tests:
+    name: macOS-only tests on Intel
+    runs-on: macos-26-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          pnpm-cache: "false"
+      - run: pnpm test:macos
