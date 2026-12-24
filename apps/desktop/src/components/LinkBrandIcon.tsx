@@ -1,4 +1,4 @@
-// Inline brand & file-type SVG marks (24x24 viewBox, Simple Icons CC0 + geometric file marks).
+// Inline brand & file-type SVG marks (24x24 viewBox: Simple Icons CC0, and Central Icons for the files, see LICENSE).
 // The brands' paths are the same as iOS `ChatLinkIcons.swift`; the files' are read by both from src/shared/file-icons.json. Which link gets which mark is src/shared/link-icons.ts.
 import * as stylex from "@stylexjs/stylex";
 import { mergeStylexClass } from "@/theme/shared.styles";
@@ -26,19 +26,19 @@ type BrandTone =
   | "audio";
 
 interface IconSpec {
-  readonly path: string;
+  /** Filled. */
+  readonly path?: string;
+  /** Drawn as a line. */
+  readonly line?: string;
   /** StyleX token tone; omit to follow the parent link color (`currentColor`). */
   readonly tone?: BrandTone;
-  /** A second, lighter shape (a page's folded corner). */
-  readonly fold?: string;
 }
 
-/** A file's mark: a page with a folded corner, the kind cut out of it. The iOS app draws the same shapes. */
-const fileMark = (mark: keyof typeof FILE_ICONS.marks, tone: BrandTone): IconSpec => ({
-  path: FILE_ICONS.page + FILE_ICONS.marks[mark],
-  fold: FILE_ICONS.fold,
-  tone,
-});
+/** A file's mark: an outline in the kind's color. The iOS app draws the same shapes. */
+const fileMark = (mark: keyof typeof FILE_ICONS.marks, tone: BrandTone): IconSpec => {
+  const shape: { line: string; fill?: string } = FILE_ICONS.marks[mark];
+  return { line: shape.line, path: shape.fill, tone };
+};
 
 const ICONS: Record<LinkIconKind, IconSpec> = {
   github: {
@@ -132,6 +132,9 @@ const ICONS: Record<LinkIconKind, IconSpec> = {
   audio: fileMark("audio", "audio"),
 };
 
+/** A line grows with its mark: on a preview's card the usual one would be a heavy frame. */
+const LARGE_STROKE = 1;
+
 function Mark({ spec, className, size }: { spec: IconSpec; className?: string; size?: number }) {
   return (
     <svg
@@ -144,8 +147,17 @@ function Mark({ spec, className, size }: { spec: IconSpec; className?: string; s
       height={size}
       aria-hidden="true"
     >
-      <path d={spec.path} fill="currentColor" fillRule={spec.fold ? "evenodd" : undefined} />
-      {spec.fold && <path d={spec.fold} fill="currentColor" opacity={0.5} />}
+      {spec.path && <path d={spec.path} fill="currentColor" />}
+      {spec.line && (
+        <path
+          d={spec.line}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={size && size > 32 ? LARGE_STROKE : FILE_ICONS.strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
     </svg>
   );
 }
@@ -160,7 +172,7 @@ export function FileMark({ name, mediaType, size }: { name: string; mediaType?: 
   return <Mark spec={kind ? ICONS[kind] : PLAIN_PAGE} size={size} />;
 }
 
-const PLAIN_PAGE: IconSpec = { path: FILE_ICONS.page, fold: FILE_ICONS.fold, tone: "code" };
+const PLAIN_PAGE = fileMark("file", "code");
 
 const styles = stylex.create({
   inline: {

@@ -1,4 +1,4 @@
-// MCP connection manager on the pinned Pi's `mcp.json` (each person's, made from the shared and their own layers, src/mcp/layers.ts) and `pi mcp` CLI.
+// MCP connection manager on the pinned Pi's `mcp.json` (each person's, made from the shared and their own layers, src/mcp/layers.ts).
 // Re-exports config CRUD, import/discovery, and runtime probing/OAuth login helpers.
 export {
   deleteMcpServer,
@@ -17,7 +17,6 @@ export {
   previewMcpImport,
 } from "./mcp/import.ts";
 export {
-  ensureNoBrowserShimDir,
   McpLoginManager,
   parseProbeMcpJson,
   probeMcpServers,

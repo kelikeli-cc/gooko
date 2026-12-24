@@ -1,27 +1,24 @@
-// Server version & self-update row inside Settings → Updates & about: the release the paired server runs (a commit, or the
+// The server's row in the Updates card of Settings → Updates & about: the release the paired server runs (a commit, or the
 // version+build for a server from the app or its own package), how far it is behind (its tracked branch, or the app on its
 // Mac), and an Update button that starts the server's own updater after a confirmation.
 
 import * as stylex from "@stylexjs/stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { AlertDialog } from "@/components/ui/Dialog";
+import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toaster";
 import { IconArrowRotateClockwise } from "@/icons/central";
-import { typography } from "@/theme/tokens.stylex";
 import type { GookoClient } from "../../client.ts";
 import { useClock } from "../../clock.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { type t as translate, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { errorText, settingsKeys } from "./queries.ts";
-import { SettingsSectionHeader } from "./SettingsHeader.tsx";
-import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
-import { serverUpdateCardVisible, serverVersionHeadline } from "./settingsRules.ts";
+import { serverUpdateCardVisible, versionLabel, versionTooltip } from "./settingsRules.ts";
 
 interface ServerUpdateRun {
   readonly id: string;
@@ -44,8 +41,8 @@ export interface ServerUpdateState {
   readonly run?: ServerUpdateRun;
 }
 
-/** A commit shortened; an app release (`0.2.0+120`) whole. */
-const short = (release: string | undefined) => (release && /^[0-9a-f]{40}$/.test(release) ? release.slice(0, 9) : (release ?? ""));
+/** A release by its version (its build too, beside another build of it), a commit shortened. */
+const short = (release: string | undefined, beside?: string) => versionLabel(release, beside) ?? release?.slice(0, 9) ?? "";
 /** Waits for idle until this time of the server's day at the latest, then restarts anyway (`update --by`). */
 const DEFAULT_BY = "03:00";
 /** Before the hold nothing has changed yet: a newer update can take the waiting one's place. */
@@ -68,53 +65,56 @@ const STEP_KEYS = {
   rollback_health: "serverUpdate.step.rollbackHealth",
 } as const;
 
-/** The one line under the version: a run in progress, how the last one ended, or how far behind the server is. */
+/**
+ * The line under the title: a run in progress, how the last one ended, or how far behind the server is. `version` is
+ * the one it runs, for beside the title, when the line does not name it (a checkout has none).
+ */
 export function serverUpdateSubtitle(
   state: ServerUpdateState,
   t: typeof translate,
   clock: (at: number) => string,
   /** The server's computer, when it is not this one. */
   elsewhere?: string,
-): { readonly text: string; readonly error?: boolean } {
+): { readonly text: string; readonly version?: string | undefined; readonly error?: boolean } {
   const { run, check } = state;
+  const version = versionLabel(state.commit);
   if (run?.status === "running") {
     if (run.step === "wait_idle" && run.waiting?.length) {
       const items = run.waiting.join(t("common.listJoin"));
-      return { text: run.deadline ? t("serverUpdate.waitingForBy", { items, time: clock(run.deadline) }) : t("serverUpdate.waitingFor", { items }) };
+      return {
+        text: run.deadline ? t("serverUpdate.waitingForBy", { items, time: clock(run.deadline) }) : t("serverUpdate.waitingFor", { items }),
+        version,
+      };
     }
     const key = STEP_KEYS[run.step as keyof typeof STEP_KEYS] ?? "serverUpdate.step.preflight";
-    return { text: t("serverUpdate.updating", { step: t(key) }) };
+    return { text: t("serverUpdate.updating", { step: t(key) }), version };
   }
   // The outcome of the last run stays until the server is on another commit than that run left it on.
   const settled = run?.status === "succeeded" ? run.to : run?.from;
   if (run && settled && settled === state.commit) {
     if (run.status === "succeeded" && (!check || check.behind === 0)) return { text: t("serverUpdate.succeeded", { commit: short(run.to) }) };
     if (run.status === "rolled_back") return { text: t("serverUpdate.rolledBack", { commit: short(run.from), error: run.error ?? "" }), error: true };
-    if (run.status === "failed") return { text: t("serverUpdate.failed", { error: run.error ?? "" }), error: true };
+    if (run.status === "failed") return { text: t("serverUpdate.failed", { error: run.error ?? "" }), version, error: true };
   }
-  if (run?.status === "superseded") return { text: t("serverUpdate.superseded") };
-  if (run?.status === "rollback_failed" || run?.status === "interrupted") return { text: t("serverUpdate.needsHost", { error: run.error ?? "" }), error: true };
-  if (state.unavailable) return { text: t("serverUpdate.unavailable", { reason: state.unavailable }), error: true };
-  if (!check) return { text: t("serverUpdate.checking") };
-  if (check.behind === 0) return { text: t("serverUpdate.upToDate") };
+  if (run?.status === "superseded") return { text: t("serverUpdate.superseded"), version };
+  if (run?.status === "rollback_failed" || run?.status === "interrupted")
+    return { text: t("serverUpdate.needsHost", { error: run.error ?? "" }), version, error: true };
+  if (state.unavailable) return { text: t("serverUpdate.unavailable", { reason: state.unavailable }), version, error: true };
+  if (!check) return { text: t("serverUpdate.checking"), version };
+  if (check.behind === 0) return { text: t("serverUpdate.upToDate"), version };
+  const versions = { from: short(check.from, check.to), to: short(check.to, check.from) };
   // The app's copy: the newer one is in the app on the server's Mac.
-  if (state.mode === "app") {
-    const release = short(check.to);
-    return { text: elsewhere ? t("serverUpdate.behindAppRemote", { release, host: elsewhere }) : t("serverUpdate.behindApp", { release }) };
-  }
-  if (state.mode === "standalone") return { text: t("serverUpdate.behindRelease", { release: short(check.to) }) };
+  if (state.mode === "app")
+    return { text: elsewhere ? t("serverUpdate.behindAppRemote", { ...versions, host: elsewhere }) : t("serverUpdate.behindApp", versions) };
+  if (state.mode === "standalone") return { text: t("update.versionArrow", versions) };
   return { text: t("serverUpdate.behind", { count: check.behind }) };
 }
 
-export function ServerUpdateCard({ client }: { client: GookoClient }) {
-  const t = useT();
-  const clock = useClock();
+/** The server's update for the row, and whether there is a row at all: the card has none of its own to show without it. */
+export function useServerUpdate(client: GookoClient, enabled: boolean) {
   const queryClient = useQueryClient();
-  const { isLocal, host } = useHostPlace(client);
-  const title = isLocal ? t("serverUpdate.sectionTitle") : t("about.serverUpdateOn", { host });
+  const { isLocal } = useHostPlace(client);
   const [starting, setStarting] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [byDeadline, setByDeadline] = useState(true);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -139,12 +139,11 @@ export function ServerUpdateCard({ client }: { client: GookoClient }) {
   const stateQuery = useQuery({
     queryKey: settingsKeys.serverUpdate,
     queryFn: () => request("state"),
+    enabled,
     refetchInterval: (query) => (query.state.data?.run?.status === "running" || starting ? 2000 : false),
   });
   const state = stateQuery.data;
   const running = state?.run?.status === "running" || starting;
-  // A server too old to answer leaves the card out; until it answers, the card's shape stands in.
-  const unanswered = stateQuery.isError && !state;
 
   // Checking asks the server to look upstream (slow); the page does it once on opening, quietly, and on the button.
   const checkMutation = useMutation({ mutationFn: (_how: { manual: boolean }) => request("check"), onSuccess: setState });
@@ -159,7 +158,7 @@ export function ServerUpdateCard({ client }: { client: GookoClient }) {
     runCheck({ manual: false });
   }, [answered, runCheck]);
 
-  const start = async () => {
+  const start = async (byDeadline: boolean) => {
     const to = state?.check?.to;
     if (!to) return;
     setStarting(true);
@@ -173,20 +172,43 @@ export function ServerUpdateCard({ client }: { client: GookoClient }) {
     }
   };
 
-  if (!state && unanswered) return null;
-  // This Mac's server, installed by the app, may well need no card: wait for its answer rather than flash a skeleton.
-  if (!state && isLocal) return null;
+  // The app keeps a server it installed here in step: the row is for when it is not (or could not). Until the server
+  // answers, a skeleton stands in, but not for this Mac's, which may well need no row, nor for one too old to answer.
+  const shown = enabled && (state ? running || serverUpdateCardVisible(state, isLocal) : !isLocal && !stateQuery.isError);
+  return { state, shown, running, starting, checking, check, start };
+}
+
+export function ServerUpdateRow({
+  client,
+  update,
+  divided,
+}: {
+  client: GookoClient;
+  update: ReturnType<typeof useServerUpdate>;
+  /** The app's row stands before it. */
+  divided: boolean;
+}) {
+  const t = useT();
+  const clock = useClock();
+  const { isLocal, host } = useHostPlace(client);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [byDeadline, setByDeadline] = useState(true);
+  const { state, running, starting, checking, check, start } = update;
+  const title = isLocal ? t("update.server") : t("update.serverOn", { host });
+
   if (!state)
     return (
-      <>
-        <SettingsSectionHeader title={title} />
-        <CardSkeleton rows={1} variant="toggle" label={t("chat.loading")} />
-      </>
+      <Loading label={t("chat.loading")} xstyle={divided && settingsStyles.rowDivider}>
+        <div {...stylex.props(settingsStyles.row)}>
+          <span {...stylex.props(settingsStyles.label)}>
+            <Skeleton width={136} height={12} line />
+            <Skeleton width={176} height={10} line />
+          </span>
+          <Skeleton width={72} height={24} radius={6} />
+        </div>
+      </Loading>
     );
-  // The app keeps a server it installed here in step: the card is for when it is not (or could not).
-  if (!running && !serverUpdateCardVisible(state, isLocal)) return null;
   const subtitle = serverUpdateSubtitle(state, t, clock.time, isLocal ? undefined : host);
-  const version = serverVersionHeadline(state.commit);
   const behind = state.check?.behind ?? 0;
   // A run still waiting for idle on an older commit gives way to this one (the server keeps its deadline).
   const replacing = state.run?.status === "running" && BEFORE_HOLD.has(state.run.step ?? "") && Boolean(state.check && state.check.to !== state.run.to);
@@ -195,53 +217,47 @@ export function ServerUpdateCard({ client }: { client: GookoClient }) {
 
   return (
     <>
-      <SettingsSectionHeader title={title} />
-      <section {...stylex.props(settingsStyles.card)} aria-label={title}>
-        <div {...stylex.props(settingsStyles.row)}>
-          <span {...stylex.props(settingsStyles.label)}>
-            <span {...stylex.props(styles.titleRow)}>
-              {/* A commit says nothing as a headline: it goes in the tooltip; an app release (0.2.0+120) stays beside the name. */}
-              <b {...stylex.props(settingsStyles.labelTitle)} title={state.commit}>
-                {t("serverUpdate.name")}
-                {version && <span {...stylex.props(styles.mono)}>{version}</span>}
-              </b>
-              {canUpdate && serverVersionHeadline(state.check?.to) && <Badge size="sm">{serverVersionHeadline(state.check?.to)}</Badge>}
-            </span>
-            <small {...stylex.props(settingsStyles.labelDesc, subtitle.error && settingsStyles.errorText)}>{subtitle.text}</small>
-          </span>
-          <div {...stylex.props(styles.actions)}>
-            <Button size="sm" variant="secondary" loading={checking} disabled={busy} onClick={check}>
-              {t("update.checkNow")}
+      <div {...stylex.props(settingsStyles.row, divided && settingsStyles.rowDivider)}>
+        <span {...stylex.props(settingsStyles.label)}>
+          {/* A commit says nothing to a person: it is only in the tooltip. */}
+          <b {...stylex.props(settingsStyles.labelTitle)} title={versionTooltip(state.commit)}>
+            {title}
+            {subtitle.version && <span {...stylex.props(settingsStyles.labelVersion)}>{subtitle.version}</span>}
+          </b>
+          <small {...stylex.props(settingsStyles.labelDesc, subtitle.error && settingsStyles.errorText)}>{subtitle.text}</small>
+        </span>
+        <div {...stylex.props(styles.actions)}>
+          <Button size="sm" variant="secondary" loading={checking} disabled={busy} onClick={check}>
+            {t("update.checkNow")}
+          </Button>
+          {(canUpdate || running) && (
+            <Button size="sm" variant="primary" loading={busy} icon={<Icon icon={IconArrowRotateClockwise} size={13} />} onClick={() => setConfirmOpen(true)}>
+              {t("serverUpdate.update")}
             </Button>
-            {(canUpdate || running) && (
-              <Button size="sm" variant="primary" loading={busy} icon={<Icon icon={IconArrowRotateClockwise} size={13} />} onClick={() => setConfirmOpen(true)}>
-                {t("serverUpdate.update")}
-              </Button>
-            )}
-          </div>
+          )}
         </div>
-      </section>
+      </div>
 
       <AlertDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={t("serverUpdate.confirmTitle", { commit: short(state.check?.to) })}
+        title={t("serverUpdate.confirmTitle", { commit: short(state.check?.to, state.commit) })}
         description={
           <>
             {state.mode === "app" || state.mode === "standalone"
-              ? t("serverUpdate.confirmBodyApp", { current: short(state.commit) })
+              ? t("serverUpdate.confirmBodyApp", { current: short(state.commit, state.check?.to) })
               : t("serverUpdate.confirmBody", { count: behind, current: short(state.commit) })}
             {replacing && (
               <>
                 <br />
-                {t("serverUpdate.confirmReplace", { commit: short(state.run?.to) })}
+                {t("serverUpdate.confirmReplace", { commit: short(state.run?.to, state.check?.to) })}
               </>
             )}
           </>
         }
         cancelLabel={t("common.cancel")}
         confirmLabel={t("serverUpdate.update")}
-        onConfirm={() => void start()}
+        onConfirm={() => void start(byDeadline)}
       >
         <Checkbox
           checked={byDeadline}
@@ -255,16 +271,6 @@ export function ServerUpdateCard({ client }: { client: GookoClient }) {
 }
 
 const styles = stylex.create({
-  mono: {
-    fontFamily: typography.mono,
-    fontSize: "12px",
-  },
-  titleRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: "8px",
-    flexWrap: "wrap",
-  },
   actions: {
     display: "flex",
     alignItems: "center",

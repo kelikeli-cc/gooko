@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import type { MenuItem } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toaster";
-import { IconArrowDownWall, IconEyeOpen, IconFolderOpen, IconImages, IconPlugin1, IconSquareArrowTopRight, IconSquareBehindSquare1 } from "@/icons/central";
+import { IconApps, IconArrowDownWall, IconFinder, IconImages, IconSquareArrowTopRight, IconSquareBehindSquare1 } from "@/icons/central";
 import { extensionOf } from "../../../../src/shared/file-preview.ts";
 import blockedOpenExts from "../../electron/blocked-open-exts.json";
 import type { FileAppInfo } from "../../electron/file-apps.ts";
@@ -11,7 +11,7 @@ import type { FileTarget } from "../../electron/ipc-contract.ts";
 import safePreviewExts from "../../electron/safe-preview-exts.json";
 import type { GookoClient } from "../client.ts";
 import { type Translate, useT } from "../i18n.ts";
-import { type FileMenuRow, fileMenuRows } from "./fileMenu.ts";
+import { type FileMenuFacts, type FileMenuRow, type FileOpenRow, fileMenuRows, fileOpenRows } from "./fileMenu.ts";
 import { copyImageToClipboard, type FileSource, kindOf, sourceUrls } from "./fileSource.ts";
 import { transfer } from "./transfers.ts";
 
@@ -62,7 +62,7 @@ function refreshApps(client: GookoClient): void {
   });
 }
 
-type FileAction = Exclude<FileMenuRow["kind"], "preview" | "openWith">;
+type FileAction = Exclude<FileMenuRow["kind"], "app" | "openWith">;
 
 /** Does the action; false when it was refused, else what to tell the person (true: they see it for themselves). */
 async function perform(action: FileAction, client: GookoClient, source: FileSource, t: Translate): Promise<string | boolean> {
@@ -97,11 +97,13 @@ async function tried(action: () => Promise<string | boolean>, failed: string, qu
   }
 }
 
-export type FileMenuItem = MenuItem & { readonly kind: FileMenuRow["kind"] };
-
 export interface FileActions {
   /** Builds the menu: called when one opens, as a conversation holds many files and few of their menus are opened. */
-  readonly items: () => FileMenuItem[];
+  readonly items: () => MenuItem[];
+  /** Only the ways to open it outside Gooko, for a view with buttons for the rest. */
+  readonly openItems: () => MenuItem[];
+  /** Those and copying the path: the "···" of the image viewer, which has buttons to copy and download the picture. */
+  readonly moreItems: () => MenuItem[];
   /** Pass to the menu: looks for newly installed apps when it opens. */
   readonly onMenuOpenChange: (open: boolean) => void;
   readonly canOpenByDefault: boolean;
@@ -110,11 +112,11 @@ export interface FileActions {
   readonly run: (action: FileAction, opts?: { readonly quiet?: boolean }) => Promise<boolean>;
 }
 
-/** `onPreview`: what a click does, offered first; without it the file is already open. */
+/** `inViewer`: the image viewer has the picture open, where ⌘C copies it. */
 export function useFileActions(
   client: GookoClient,
   source: FileSource,
-  { isDir = false, onPreview }: { isDir?: boolean; onPreview?: () => void } = {},
+  { isDir = false, inViewer = false }: { isDir?: boolean; inViewer?: boolean } = {},
 ): FileActions {
   const t = useT();
   useEffect(() => {
@@ -124,45 +126,63 @@ export function useFileActions(
   const run: FileActions["run"] = (action, opts) => tried(() => perform(action, client, source, t), t("media.openInAppFailed"), opts?.quiet);
   const canOpenByDefault = opensByDefault(source, client.isLocal);
   const hasPath = Boolean(source.path);
+  const kind = kindOf(source);
+  const facts = (): FileMenuFacts => ({ kind, isDir, isLocal: client.isLocal, hasPath, opensByDefault: canOpenByDefault, apps: knownApps });
 
   const itemOf = (row: FileMenuRow): MenuItem => {
     switch (row.kind) {
-      case "preview":
-        return { label: isDir ? t("media.openFile") : t("media.preview"), icon: isDir ? IconFolderOpen : IconEyeOpen, onSelect: onPreview };
-      case "openWith":
-        return {
-          label: t("media.openWith"),
-          icon: IconPlugin1,
-          items: row.apps.map((app) => ({
-            label: app.name,
-            onSelect: () =>
-              void tried(() => handOver(client, source, (target) => client.files.openInApp(target, app.key)), t("session.openAppFailed", { app: app.name })),
-          })),
-        };
-      case "openDefault":
-        return { label: t("media.openInApp"), icon: IconSquareArrowTopRight };
-      case "reveal":
-        return { label: t("media.revealInFinder"), icon: IconFolderOpen };
-      case "download":
-        return { label: t("media.downloadFile"), icon: IconArrowDownWall };
       case "copyImage":
-        return { label: t("media.copyImage"), icon: IconImages, shortcut: onPreview ? undefined : "⌘C" };
+        return {
+          label: t("media.copyImage"),
+          icon: IconImages,
+          shortcut: inViewer ? "⌘C" : undefined,
+          onSelect: () => void run("copyImage"),
+          option: row.pathOnOption ? itemOf({ kind: "copyPath" }) : undefined,
+        };
+      case "download":
+        return { label: t(kind === "image" ? "media.download" : "media.downloadFile"), icon: IconArrowDownWall, onSelect: () => void run("download") };
+      case "openWith":
+        return { label: t("media.openWith"), icon: IconApps, items: openItemsOf(row.rows) };
+      case "openDefault":
+        return { label: t("media.openInApp"), icon: IconSquareArrowTopRight, onSelect: () => void run("openDefault") };
+      case "app":
+        return {
+          label: row.app.name,
+          onSelect: () =>
+            void tried(
+              () => handOver(client, source, (target) => client.files.openInApp(target, row.app.key)),
+              t("session.openAppFailed", { app: row.app.name }),
+            ),
+        };
+      case "reveal":
+        return { label: t("media.revealInFinder"), icon: IconFinder, onSelect: () => void run("reveal") };
       case "copyPath":
-        return { label: t("media.copyPath"), icon: IconSquareBehindSquare1 };
+        return { label: t("media.copyPath"), icon: IconSquareBehindSquare1, onSelect: () => void run("copyPath") };
     }
   };
-  const items = () => {
-    const { isLocal } = client;
-    const rows = fileMenuRows({ kind: kindOf(source), isDir, isLocal, hasPath, opensByDefault: canOpenByDefault, apps: knownApps, open: !onPreview });
-    return rows.map((row): FileMenuItem => {
-      const { kind, divider } = row;
-      const acts = kind === "preview" || kind === "openWith" ? {} : { onSelect: () => void run(kind) };
-      return { kind, divider, ...acts, ...itemOf(row) };
+  // Names only, as in the Finder's "Open With": a line parts the default app, the other apps and the Finder.
+  const openItemsOf = (rows: readonly FileOpenRow[], defaultLabel = t("media.defaultApp")) =>
+    rows.map((row, i): MenuItem => {
+      const label = row.kind === "openDefault" ? defaultLabel : itemOf(row).label;
+      return { ...itemOf(row), label, icon: undefined, divider: row.kind !== rows[i - 1]?.kind };
     });
-  };
+  const openItems = () => openItemsOf(fileOpenRows(facts()));
+  // No "Open with" above these says what the default app is for.
+  const moreItems = () => [
+    ...openItemsOf(fileOpenRows(facts()), t("media.openInApp")),
+    ...(hasPath ? [{ ...itemOf({ kind: "copyPath" }), icon: undefined, divider: !client.isLocal }] : []),
+  ];
 
   const onMenuOpenChange = (open: boolean) => {
     if (open) refreshApps(client);
   };
-  return { items, onMenuOpenChange, canOpenByDefault, canReveal: client.isLocal && hasPath, run };
+  return {
+    items: () => fileMenuRows(facts()).map(itemOf),
+    openItems,
+    moreItems,
+    onMenuOpenChange,
+    canOpenByDefault,
+    canReveal: client.isLocal && hasPath,
+    run,
+  };
 }

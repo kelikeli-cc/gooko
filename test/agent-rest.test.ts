@@ -284,3 +284,50 @@ test("a message that waited when the process died after the last answer starts a
   await lab.session.goOn(1, () => {});
   assert.deepEqual(lab.said().slice(-2), ["user: next", "assistant: ok"]);
 });
+
+test("an answer that was taken as its agent ended is what the next one goes on with", async () => {
+  const first = asking();
+  const before = await agentLab({ replies: [ASK], extension: first.extension });
+  void before.send("which branch?");
+  await until(() => settled(before) === 1);
+  first.answers.push("dev");
+  assert.equal(await answer(before), "resumed");
+  await before.session.close();
+  const lab = await agentLab({ replies: [{ text: "dev it is" }], extension: asking(["dev"]).extension, after: before });
+  await lab.session.goOn(1, () => undefined);
+  assert.deepEqual(lab.said().slice(2), ["toolResult: dev", "assistant: dev it is"]);
+});
+
+test("an answer that was taken as its agent died is read with the next message", async () => {
+  const { extension } = asking();
+  const before = await agentLab({ replies: [ASK], extension });
+  void before.send("which branch?");
+  await until(() => settled(before) === 1);
+  const lab = await agentLab({ replies: [{ text: "dev it is" }], extension: asking(["dev"]).extension, after: before });
+  await lab.send("hello?").over;
+  assert.deepEqual(lab.said().slice(2), ["toolResult: dev", "user: hello?", "assistant: dev it is"]);
+});
+
+test("a question still asked when the server goes is open in the next process", async () => {
+  const late = Promise.withResolvers<void>();
+  const { asked, extension } = asking([], late.promise);
+  const before = await agentLab({ replies: [ASK], extension });
+  void before.send("which branch?").over.catch(() => undefined);
+  await asked;
+  await before.session.close(late.resolve);
+  const lab = await agentLab({ replies: [{ text: "dev it is" }], extension: asking(["dev"]).extension, after: before });
+  assert.equal(lab.session.restsOn, "ask");
+});
+
+test("of two questions in one answer the turn rests on one, and goes on with its answer", async () => {
+  const { answers, extension } = asking();
+  const two = { calls: ["ask", "other"].map((id) => ({ id, name: "ask_user", arguments: {} })) };
+  const lab = await agentLab({ replies: [two, { text: "dev it is" }], extension });
+  void lab.send("which branch, and when?");
+  await until(() => settled(lab) === 1);
+  assert.equal(lab.session.restsOn, "ask");
+  answers.push("dev");
+  assert.equal(await answer(lab), "resumed");
+  await until(() => settled(lab) === 2);
+  assert.equal(lab.said().at(-1), "assistant: dev it is");
+});

@@ -140,16 +140,16 @@ interface AskContext {
   readonly host: Pick<ConversationHost, "askWaiting" | "waitForAnswer">;
 }
 
+interface AskUserContext extends AskContext {
+  readonly host: Pick<ConversationHost, "askWaiting" | "askedMeanwhile" | "isHandedOver" | "waitForAnswer">;
+}
+
 /**
  * The bridge's `ask_user`: opens the card, then waits in the turn for the answer, which is the call's result (or for
  * the card to be written past or parked). With `keepWorking` it does not wait; with no questions it takes back the
  * cards the agent went on without.
  */
-export async function askUserDialog(
-  ctx: AskContext & { readonly host: Pick<ConversationHost, "askedMeanwhile"> },
-  row: ConversationRow,
-  input: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
+export async function askUserDialog(ctx: AskUserContext, row: ConversationRow, input: Record<string, unknown>): Promise<Record<string, unknown>> {
   const callId = typeof input.callId === "string" && input.callId.trim() ? input.callId.trim() : "";
   if (!callId) throw new Error("callId is required");
   if (Array.isArray(input.questions) && input.questions.length === 0) {
@@ -159,7 +159,7 @@ export async function askUserDialog(
   const questions = normalizeAskQuestions(callId, Array.isArray(input.questions) ? input.questions : []);
   if (!questions?.length) throw new Error("questions must be a non-empty array of valid ask_user questions");
   const card = ctx.store.attention.get(callId);
-  if (card?.conversationId === row.id) return { ok: true, id: callId, questionCount: questions.length, ...askedAgain(ctx.store, card) };
+  if (card?.conversationId === row.id) return { ok: true, id: callId, questionCount: questions.length, ...askedAgain(ctx, card) };
   if (input.keepWorking === true) {
     ctx.store.attention.open({ id: callId, conversationId: row.id, kind: "question", payload: { callId, questions, keepsWorking: true } });
     ctx.host.askedMeanwhile(row.id, callId);
@@ -171,9 +171,12 @@ export async function askUserDialog(
 }
 
 /** What became of a card whose call asks again, because its person answered or its agent died meanwhile. */
-function askedAgain(store: Store, card: AttentionRow): AskOutcome {
+function askedAgain({ store, host }: AskUserContext, card: AttentionRow): AskOutcome {
   if (keepsWorking(card)) return { status: "asked" };
-  const key = card.resolution === "answered" ? card.resolvedBy : store.attention.claimedBy(card.id);
+  const claim = store.attention.claimedBy(card.id);
+  // An answer that is not on its way to the agent yet may still be refused, and comes as a message of its own.
+  const taken = claim !== undefined && host.isHandedOver(card.conversationId, claim) ? claim : undefined;
+  const key = card.resolution === "answered" ? card.resolvedBy : taken;
   const details = key ? store.commandMetaBatch([key]).get(key)?.details : undefined;
   if (details?.kind === "answer") return { status: "answered", answers: details.answers, ...(details.note ? { note: details.note } : {}) };
   if (card.resolution === "superseded") return { status: "superseded" };

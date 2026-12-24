@@ -17,7 +17,7 @@ import {
   IconCodeBrackets,
   IconConsole,
   IconDotGrid1x3Horizontal,
-  IconFolderOpen,
+  IconFinder,
   IconMagnifyingGlass,
   IconSettingsGear2,
   IconSidebarSimpleLeftWide,
@@ -309,7 +309,7 @@ export const ConversationHeader = memo(function ConversationHeader({
       if (row.kind === "reveal") {
         return {
           label: t("media.revealInFinder"),
-          icon: <Icon icon={IconFolderOpen} size={14} />,
+          icon: <Icon icon={IconFinder} size={14} />,
           divider: row.divider,
           onSelect: () => {
             void client.revealInFinder(cwd).then((ok) => {

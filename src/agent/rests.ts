@@ -8,7 +8,8 @@ import { asksPerson, Wake } from "./tool-calls.ts";
 /** The question a turn waits on with nothing else left to do in it, going by what the store has. */
 export function restsOn(live: LiveState | undefined): string | undefined {
   const left = live?.run ? (live.tools ?? []).filter((call) => call.entry === undefined) : [];
-  return left.every((call) => call.taskId !== undefined && asksPerson(call.name)) ? left[0]?.callId : undefined;
+  const [call] = left;
+  return left.length === 1 && call?.taskId !== undefined && asksPerson(call.name) ? call.callId : undefined;
 }
 
 interface Rest {
@@ -44,8 +45,17 @@ export class Rests {
   }
 
   /** What the call goes on with, once the turn is at work: the answer, or (false) something else came first. */
-  async goesOn(): Promise<boolean> {
-    return (await this.#last?.goesOn.promise) === true;
+  async goesOn(signal: AbortSignal | undefined): Promise<boolean> {
+    if (!this.#last) return false;
+    const over = Promise.withResolvers<never>();
+    const abort = () => over.reject(signal?.reason);
+    if (signal?.aborted) abort();
+    signal?.addEventListener("abort", abort, { once: true });
+    try {
+      return await Promise.race([this.#last.goesOn.promise, over.promise]);
+    } finally {
+      signal?.removeEventListener("abort", abort);
+    }
   }
 
   /** Returns what the turn was given to answer. */

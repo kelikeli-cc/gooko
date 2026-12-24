@@ -33,13 +33,45 @@ export type MenuItem = {
   onSelect?: () => void;
   /** Opens a menu of these beside it instead of doing something itself. */
   items?: MenuItem[];
+  /** What the row turns into while Option is held, as in the Finder's menus: for something rarely needed. */
+  option?: MenuItem;
 };
 export type DropdownMenuItem = MenuItem;
 export type ContextMenuItem = MenuItem;
 
-function Items({ items, hover = false }: { items: MenuItem[]; hover?: boolean }) {
-  return items.map((item, i) => {
-    const key = `${i}:${item.label}`;
+/** Whether Option is down while a menu is open: as the click that opened it says, then as the key goes down and up. */
+function useOptionKey(onOpenChange: ((open: boolean) => void) | undefined) {
+  const [open, setOpen] = useState(false);
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const read = (e: KeyboardEvent) => setHeld(e.altKey);
+    const release = () => setHeld(false);
+    window.addEventListener("keydown", read, true);
+    window.addEventListener("keyup", read, true);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("keydown", read, true);
+      window.removeEventListener("keyup", read, true);
+      window.removeEventListener("blur", release);
+    };
+  }, [open]);
+  return {
+    held,
+    onOpenChange: (next: boolean, { event }: { event: Event }) => {
+      setOpen(next);
+      // Not when it closes: the row picked would change its words as it fades.
+      if (next) setHeld("altKey" in event && event.altKey === true);
+      onOpenChange?.(next);
+    },
+  };
+}
+
+function Items({ items, hover = false, optionHeld }: { items: MenuItem[]; hover?: boolean; optionHeld: boolean }) {
+  return items.map((usual, i) => {
+    const item = (optionHeld && usual.option) || usual;
+    // Of the usual row, so the highlight stays on it when Option changes what it does.
+    const key = `${i}:${usual.label}`;
     const body = (
       <>
         {item.icon != null && (
@@ -73,7 +105,7 @@ function Items({ items, hover = false }: { items: MenuItem[]; hover?: boolean })
         </Menu.SubmenuTrigger>
         <Menu.Portal className={sx(floatingStyles.layer)}>
           <Menu.Positioner sideOffset={4} alignOffset={-4} collisionPadding={8} className={sx(floatingStyles.positioner)}>
-            <Panel items={item.items} label={item.label} />
+            <Panel items={item.items} label={item.label} optionHeld={optionHeld} />
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.SubmenuRoot>
@@ -105,7 +137,7 @@ function Items({ items, hover = false }: { items: MenuItem[]; hover?: boolean })
         </Menu.CheckboxItemIndicator>
       </Menu.CheckboxItem>
     );
-    return item.divider && i > 0 ? [<Menu.Separator key={`${key}:sep`} className={sx(floatingStyles.separator)} />, row] : row;
+    return usual.divider && i > 0 ? [<Menu.Separator key={`${key}:sep`} className={sx(floatingStyles.separator)} />, row] : row;
   });
 }
 
@@ -138,9 +170,18 @@ function shieldHeaderInput(e: ReactKeyboardEvent<HTMLDivElement>) {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) e.stopPropagation();
 }
 
-type PanelProps = { items: MenuItem[]; title?: string; header?: ReactNode; empty?: ReactNode; width?: number | string; tallHeader?: number; label?: string };
+type PanelProps = {
+  items: MenuItem[];
+  optionHeld: boolean;
+  title?: string;
+  header?: ReactNode;
+  empty?: ReactNode;
+  width?: number | string;
+  tallHeader?: number;
+  label?: string;
+};
 
-function Panel({ items, title, header, empty, width, tallHeader, label }: PanelProps) {
+function Panel({ items, optionHeld, title, header, empty, width, tallHeader, label }: PanelProps) {
   const popup = useRef<HTMLDivElement>(null);
   // A header's field (a search) takes the focus on opening, so typing filters; Base UI would put it on the list.
   const hasHeader = header != null;
@@ -175,7 +216,7 @@ function Panel({ items, title, header, empty, width, tallHeader, label }: PanelP
         {items.length === 0 && empty != null ? (
           <span {...stylex.props(floatingStyles.empty)}>{empty}</span>
         ) : (
-          <Items items={items} hover={tallHeader != null} />
+          <Items items={items} hover={tallHeader != null} optionHeld={optionHeld} />
         )}
       </Menu.List>
     </Menu.Popup>
@@ -220,12 +261,22 @@ export function DropdownMenu({
   disabled,
   ...rest
 }: DropdownMenuProps) {
+  const option = useOptionKey(onOpenChange);
   return (
-    <Menu.Root disabled={disabled} highlightItemOnHover={tallHeader == null} onOpenChange={onOpenChange ? (open) => onOpenChange(open) : undefined}>
+    <Menu.Root disabled={disabled} highlightItemOnHover={tallHeader == null} onOpenChange={option.onOpenChange}>
       <Menu.Trigger render={(props, state) => trigger({ open: state.open, triggerProps: props as ComponentPropsWithRef<"button"> }) as ReactElement} />
       <Menu.Portal className={sx(floatingStyles.layer)}>
         <Menu.Positioner side={side} align={align} sideOffset={6} collisionPadding={8} className={sx(floatingStyles.positioner)}>
-          <Panel items={items} title={title} header={header} empty={empty} width={width} tallHeader={tallHeader} label={rest["aria-label"]} />
+          <Panel
+            items={items}
+            optionHeld={option.held}
+            title={title}
+            header={header}
+            empty={empty}
+            width={width}
+            tallHeader={tallHeader}
+            label={rest["aria-label"]}
+          />
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>
@@ -245,8 +296,9 @@ export type ContextMenuProps = {
 
 export function ContextMenu({ children, items, title, onOpenChange, width, ...rest }: ContextMenuProps) {
   const [shown, setShown] = useState<MenuItem[]>([]);
+  const option = useOptionKey(onOpenChange);
   return (
-    <BaseContext.Root onOpenChange={onOpenChange ? (open) => onOpenChange(open) : undefined}>
+    <BaseContext.Root onOpenChange={option.onOpenChange}>
       <BaseContext.Trigger
         render={children}
         onContextMenu={(e) => {
@@ -258,7 +310,7 @@ export function ContextMenu({ children, items, title, onOpenChange, width, ...re
       />
       <BaseContext.Portal className={sx(floatingStyles.layer)}>
         <BaseContext.Positioner collisionPadding={8} className={sx(floatingStyles.positioner)}>
-          <Panel items={typeof items === "function" ? shown : items} title={title} width={width} label={rest["aria-label"]} />
+          <Panel items={typeof items === "function" ? shown : items} optionHeld={option.held} title={title} width={width} label={rest["aria-label"]} />
         </BaseContext.Positioner>
       </BaseContext.Portal>
     </BaseContext.Root>

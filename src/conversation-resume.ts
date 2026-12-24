@@ -4,13 +4,18 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { QueuedPlace } from "./agent/channel.ts";
 import type { AgentProcess } from "./agent/process.ts";
+import { RoomFull } from "./command-refusals.ts";
 import { arrangeAs, isUnmarkedOwnerChat, recordAsWaits, type TrackedQueuedItem } from "./conversation-queue.ts";
-import { type Run, resumingRunOf } from "./conversation-runs.ts";
+import { isRunActive, onRunAgentStart, type Run, resumingRunOf } from "./conversation-runs.ts";
 import type { Runtime } from "./conversation-runtime.ts";
+import type { OpenTurn } from "./open-turns.ts";
+import { DAY_MS } from "./shared/step-time.ts";
 import type { Store } from "./store.ts";
 
 /** A turn that keeps losing its agent may be what kills it: after this many new ones it is left to its person. */
 export const MAX_RESUMES = 3;
+/** The person has moved on from a turn that was cut off longer ago: they hear that it did not finish. */
+const RESUMABLE_MS = DAY_MS;
 /** Before the second try, and longer before each one after it: what killed the agent (no memory left) may pass. */
 const PAUSE_MS = 1_000;
 
@@ -23,6 +28,16 @@ export function mayResume(store: Store, id: string, run: Run): boolean {
   return !store.attention.blockingRows(id).some((open) => open.kind !== "secret" || open.createdAt >= run.startedAt);
 }
 
+/** What to do with a turn that no agent is at work on: go on with it, tell its person that it is over, or (nobody waits for it) forget it. */
+export function fateOf(store: Store, turn: OpenTurn, run: Run): "resume" | "tell" | "forget" {
+  const row = store.conversation(turn.conversationId);
+  const isGone = !row || row.status === "archived" || store.accounts.user(row.userId)?.status !== "active";
+  // A routine's run is reported by its schedule.
+  if (isGone || row.kind === "run" || store.openTurns.isOvertaken(turn)) return "forget";
+  if (Date.now() - store.openTurns.lastActive(turn) > RESUMABLE_MS) return "tell";
+  return mayResume(store, turn.conversationId, run) ? "resume" : "tell";
+}
+
 /** What a command's record says while its message may still wait: an agent that died before it answered has it all the same. */
 const MAY_WAIT: ReadonlySet<string | undefined> = new Set(["pending", "sent", "unknown"]);
 
@@ -33,23 +48,43 @@ const MAY_WAIT: ReadonlySet<string | undefined> = new Set(["pending", "sent", "u
  */
 export async function adoptWaiting(runtime: Runtime, store: Store, agent: AgentProcess, waiting: readonly QueuedPlace[]): Promise<void> {
   const known = resumingRunOf(runtime.runs) ? waiting.flatMap(({ shown }) => (shown ? [shown as TrackedQueuedItem] : [])) : [];
-  const items = known.filter(({ commandKey }) => MAY_WAIT.has(store.commandState(commandKey)?.state));
+  const items = known
+    .filter(({ commandKey }) => MAY_WAIT.has(store.commandState(commandKey)?.state))
+    // Another device may have answered the same question since the server started.
+    .filter(
+      ({ commandKey, details }) =>
+        details?.kind !== "answer" || store.attention.claimForAnswer(runtime.id, details.request, commandKey, { silentChanged: true }).ok,
+    );
   runtime.queuedItems = arrangeAs(waiting, items);
   runtime.queuedUnmarkedOwnerChats = items.filter(isUnmarkedOwnerChat).length;
-  for (const item of items) {
-    const { commandKey, details } = item;
+  for (const item of runtime.queuedItems) {
+    const { commandKey } = item;
     store.setCommandState(commandKey, "sent", undefined, "queued");
     // The last server may have died between changing one there and here. Only a person's own can be changed.
     if (item.fromPerson) recordAsWaits(store, item);
-    if (details?.kind === "answer") store.attention.claimForAnswer(runtime.id, details.request, commandKey, { silentChanged: true });
   }
   if (items.length === waiting.length) return;
   const order = waiting.flatMap(({ id, mode }) => (items.some((item) => item.id === id) ? [{ id, mode }] : []));
   await agent.call({ type: "arrange_queue", order });
 }
 
-export const saveOpenTurn = (store: Store, conversationId: string, { id: runId, fromSeq, startedAt, resumes = 0 }: Run): void =>
+const saveOpenTurn = (store: Store, conversationId: string, { id: runId, fromSeq, startedAt, resumes = 0 }: Run): void =>
   store.openTurns.save({ conversationId, runId, fromSeq, startedAt, resumes });
+
+/** The agent is at work on the turn that was handed to it: from here on it has a row in `open_turns`. */
+export function turnBegan(runtime: Runtime, store: Store): void {
+  const { id, runs } = runtime;
+  const { run, firstStart } = onRunAgentStart(runs, store.lastSeq(id));
+  if (!firstStart) return;
+  saveOpenTurn(store, id, run);
+  // Retries and queued messages start again within one settled run: capture seq after any prior run's sync finishes.
+  run.fromSeqReady = runtime.sync.then(() => {
+    const seq = store.lastSeq(id);
+    run.fromSeq = seq;
+    if (isRunActive(runs, run.id)) saveOpenTurn(store, id, run);
+    return seq;
+  });
+}
 
 export interface Resume {
   readonly runtime: Runtime;
@@ -58,18 +93,21 @@ export interface Resume {
   /** The server is going down: the turn stays open for the next one. */
   readonly draining: () => boolean;
   readonly agent: () => Promise<AgentProcess>;
-  /** It does not go on. `finished`: its answer was there already. */
-  readonly over: (finished: boolean) => void;
+  /** It does not go on. `finished`: its answer was there already. `waiting`: what no agent has any more. */
+  readonly over: (finished: boolean, waiting: readonly TrackedQueuedItem[]) => void;
 }
 
 /** Hands the turn to a new agent, or says that it is over. Ends once the agent has it, not once it is done. */
 export async function resumeTurn({ runtime, run, store, draining, agent, over }: Resume): Promise<void> {
   // Whoever takes the run out meanwhile (archiving), or begins it (an agent whose answer was lost), has it from there.
   const giveUp = async () => {
+    // The agent's word that nothing waits any more comes before its answer.
+    const waiting = runtime.queuedItems;
     // What waits would begin the next turn by itself, and its person is about to have it back.
-    if (runtime.queuedItems.length > 0 && runtime.agent?.running) await runtime.agent.call({ type: "clear_queue" });
-    over(false);
+    if (waiting.length > 0 && runtime.agent?.running) await runtime.agent.call({ type: "clear_queue" }).catch(() => undefined);
+    over(false, waiting);
   };
+  const isOver = () => resumingRunOf(runtime.runs) !== run || draining() || !mayResume(store, runtime.id, run);
   while (resumingRunOf(runtime.runs) === run && !draining()) {
     const time = (run.resumes ?? 0) + 1;
     if (time > MAX_RESUMES || runtime.retired || !mayResume(store, runtime.id, run)) return giveUp();
@@ -77,18 +115,25 @@ export async function resumeTurn({ runtime, run, store, draining, agent, over }:
     run.resumes = time;
     saveOpenTurn(store, runtime.id, run);
     if (time > 1) await delay(PAUSE_MS * (time - 1));
+    if (isOver()) continue;
     try {
       const next = await agent();
-      if (resumingRunOf(runtime.runs) !== run || !mayResume(store, runtime.id, run)) continue;
+      if (isOver()) continue;
       const said = rolesSince(store, runtime.id, run);
       // Nothing of it was stored, not even the message it began with: what the agent would go on with is the turn before.
       // That is right for one that went on with an answer: the call it answers is of the turn before.
       if (said.length === 0 && !(await next.getState()).restsOn) return giveUp();
       const { goesOn } = await next.call({ type: "go_on", time });
-      if (!goesOn) return over(said.includes("assistant"));
+      if (!goesOn) return over(said.includes("assistant"), runtime.queuedItems);
       if (run.phase === "starting") run.phase = "streaming"; // the answer may be read before the `agent_start` after it
       return;
     } catch (error) {
+      if (error instanceof RoomFull) {
+        // No agent died of it: it waits for room, however long that takes.
+        run.resumes = time - 1;
+        await delay(PAUSE_MS);
+        continue;
+      }
       console.error(`${new Date().toISOString()} ${runtime.id} could not go on with its turn (${time} of ${MAX_RESUMES}):`, error);
     }
   }

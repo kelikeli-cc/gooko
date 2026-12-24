@@ -8,7 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { FILE_APPS, fileAppBundleIds, listedFileApps } from "../apps/desktop/electron/file-apps.ts";
 import { createFileCopies } from "../apps/desktop/electron/file-copies.ts";
 import { type OsBridgeDeps, registerOsBridge } from "../apps/desktop/electron/os-bridge.ts";
-import { type FileMenuFacts, fileMenuRows } from "../apps/desktop/src/files/fileMenu.ts";
+import { type FileMenuFacts, fileMenuRows, fileOpenRows } from "../apps/desktop/src/files/fileMenu.ts";
 
 describe("the menu on a file", () => {
   const facts: FileMenuFacts = {
@@ -18,29 +18,35 @@ describe("the menu on a file", () => {
     hasPath: true,
     opensByDefault: true,
     apps: listedFileApps("com.apple.Preview\ncom.microsoft.Excel\ncom.microsoft.VSCode"),
-    open: false,
   };
   const kinds = (over: Partial<FileMenuFacts>) => fileMenuRows({ ...facts, ...over }).map((row) => row.kind);
-  const apps = (over: Partial<FileMenuFacts>) =>
-    fileMenuRows({ ...facts, ...over }).flatMap((row) => (row.kind === "openWith" ? row.apps.map((app) => app.key) : []));
+  const ways = (over: Partial<FileMenuFacts>) => fileOpenRows({ ...facts, ...over }).map((row) => (row.kind === "app" ? row.app.key : row.kind));
 
   test("a server on another machine: no Finder row for a path this Mac does not have", () => {
-    assert.deepEqual(kinds({}), ["preview", "openDefault", "openWith", "reveal", "download", "copyPath"]);
-    assert.deepEqual(kinds({ isLocal: false }), ["preview", "openDefault", "openWith", "download", "copyPath"]);
+    assert.deepEqual(kinds({}), ["download", "openWith", "copyPath"]);
+    assert.deepEqual(ways({}), ["openDefault", "preview", "reveal"]);
+    assert.deepEqual(ways({ isLocal: false }), ["openDefault", "preview"]);
   });
 
   test("a folder has no bytes to download or give to an app", () => {
-    assert.deepEqual(kinds({ isDir: true, kind: "unknown" }), ["preview", "reveal", "copyPath"]);
+    assert.deepEqual(kinds({ isDir: true, kind: "unknown" }), ["reveal", "copyPath"]);
+    assert.deepEqual(kinds({ isDir: true, kind: "unknown", isLocal: false }), ["copyPath"]);
   });
 
-  test("only apps that read the file are offered, and no empty submenu", () => {
-    assert.deepEqual(apps({}), ["preview"]);
-    assert.deepEqual(apps({ kind: "table" }), ["excel", "vscode"]);
-    assert.ok(!kinds({ kind: "archive" }).includes("openWith"));
+  test("only apps that read the file are offered, and no submenu for one row or none", () => {
+    assert.deepEqual(ways({ kind: "table", opensByDefault: false, isLocal: false }), ["excel", "vscode"]);
+    const program = { kind: "archive", opensByDefault: false } as const;
+    assert.deepEqual(kinds(program), ["download", "reveal", "copyPath"]);
+    assert.deepEqual(kinds({ ...program, isLocal: false }), ["download", "copyPath"]);
+    // A lone app keeps it: its name alone would not say that the row opens the file.
+    assert.deepEqual(kinds({ kind: "pdf", opensByDefault: false, isLocal: false }), ["download", "openWith", "copyPath"]);
   });
 
-  test("a picture already open is not previewed again, and one without a path has no path to copy", () => {
-    assert.deepEqual(kinds({ kind: "image", open: true, hasPath: false }), ["openDefault", "openWith", "download", "copyImage"]);
+  test("a picture's path is behind Option, and one without a path offers none", () => {
+    const first = (over: Partial<FileMenuFacts>) => fileMenuRows({ ...facts, kind: "image", ...over })[0];
+    assert.deepEqual(kinds({ kind: "image" }), ["copyImage", "download", "openWith"]);
+    assert.deepEqual(first({}), { kind: "copyImage", pathOnOption: true });
+    assert.deepEqual(first({ hasPath: false }), { kind: "copyImage", pathOnOption: false });
   });
 });
 

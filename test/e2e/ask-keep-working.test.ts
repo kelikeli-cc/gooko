@@ -134,3 +134,26 @@ test("a turn whose agent dies while a card is open goes on, and the card stays",
     await it.stage.close();
   }
 });
+
+test("an answer that waits for the turn's next step when the agent dies reaches the turn that goes on", { timeout: 60_000 }, async () => {
+  const never = new Promise<void>(() => {});
+  const it = await asking("ask-answered-then-dies", [
+    { calls: [ask()] },
+    { text: ["Working", "."], hold: never },
+    { text: "Going on.", calls: [bash("true")] },
+    { text: "On dev then." },
+  ]);
+  try {
+    await it.send({ type: "prompt", message: "do the thing" });
+    await it.until(() => it.requests().length === 2 && it.cards().length === 1, "the card and the work after it");
+    const card = it.cards()[0]!.id;
+    await it.send({ type: "answer", request: card, answers: DEV });
+    it.stage.host.kill(it.id);
+    await it.until(() => it.settled() === 1, "the turn to go on to its end");
+    await it.over();
+    assert.match(JSON.stringify(it.requests().at(-1)?.body.messages), /Replied: Which branch\?: dev/);
+    assert.equal(it.stage.store.attention.get(card)?.resolution, "answered");
+  } finally {
+    await it.stage.close();
+  }
+});

@@ -62,7 +62,7 @@ export async function handleMcpRequest(
     await Promise.all(
       signedIn.map(async (id) => {
         try {
-          await ctx.mcpLogin.logout(personHome(ctx.home, id), name, await mcpEnv(ctx.home, id));
+          await ctx.mcpLogin.logout(personHome(ctx.home, id), name);
         } catch (error) {
           console.error(`signing ${id} out of the MCP server ${name}:`, error);
         }
@@ -218,7 +218,7 @@ export async function handleMcpRequest(
       ctx.mcp.dismiss(need("conversation"), need("server"));
       return { dismissed: true };
     case "mcp_logout": {
-      await ctx.mcpLogin.logout(mine, need("name"), await mcpEnv(ctx.home, client.userId));
+      await ctx.mcpLogin.logout(mine, need("name"));
       return { loggedOut: true };
     }
     default:

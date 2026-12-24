@@ -1,6 +1,7 @@
 // A conversation's file, opened: what it has is read once, and each entry stored from then on is told in order.
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
-import { AgentDoc, type CommitChange, type Conversation, Harness, type HarnessOptions } from "@earendil-works/pi-durable";
+import { AgentDoc, type CommitChange, type Conversation, Harness, type HarnessOptions, type JsonObject } from "@earendil-works/pi-durable";
+import { CodemodeStoreDoc } from "@earendil-works/pi-durable/codemode";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { ctx } from "./core.ts";
@@ -11,6 +12,11 @@ export interface StoreOptions extends HarnessOptions {
   readonly cwd: string;
   /** For a conversation that does not exist yet. */
   readonly id: string;
+}
+
+interface ScriptWrites {
+  readonly set: JsonObject;
+  readonly delete: readonly string[];
 }
 
 export interface OpenedStore {
@@ -35,8 +41,23 @@ export async function openStore({ file, cwd, id, ...options }: StoreOptions): Pr
     for (const record of page.items) transcript.add(record);
     cursor = page.next;
   } while (cursor !== undefined);
+  await keepScriptValues(harness, root, transcript);
   const tools = (await harness.snapshot(AgentDoc, root.id, ctx))?.modelTools;
   return { harness, root, transcript, loaded: tools && "add" in tools ? tools.add : undefined };
+}
+
+/** What scripts kept with `store()` before Durable ran them is in the conversation's entries: they can still `load()` it. */
+async function keepScriptValues(harness: Harness, root: Conversation, transcript: Transcript): Promise<void> {
+  const kept = transcript
+    .getBranch()
+    .flatMap((entry) => (entry.type === "custom" && entry.customType === "codemode-store" ? [entry.data as ScriptWrites] : []));
+  if (kept.length === 0 || (await harness.snapshot(CodemodeStoreDoc, root.id, ctx)) !== undefined) return;
+  const values = new Map<string, JsonObject[string]>();
+  for (const { set, delete: gone } of kept) {
+    for (const key of gone) values.delete(key);
+    for (const [key, value] of Object.entries(set)) values.set(key, value);
+  }
+  await root.commit(async (tx) => void Object.assign((await tx.doc(CodemodeStoreDoc, root.id)).values, Object.fromEntries(values)), ctx);
 }
 
 export interface StoreObserver {

@@ -59,9 +59,9 @@ export function cutOffResults(messages: readonly AgentMessage[]): EntryDraft[] {
 /** What the model reads before it goes on, for the `time`th time in this turn. */
 export function goOnNote(time: number): CustomMessage {
   const lines = [
-    "[Gooko] Your process ended unexpectedly in the middle of this turn and was started again. Nobody stopped you: go on from where you were.",
-    "What was running then was cut off and is not run again by itself. A tool call whose result says that it was cut off or aborted may have done all of its work, part of it or none, and something it started may still run. Before you repeat such a call, check what it did, above all when it commits, pushes, sends, deletes or pays. A subagent that was at work is gone: start a new one if you still need it.",
-    ...(time > 1 ? [`This is the ${time}th time in this turn. If the same step came before it each time, do it another way.`] : []),
+    "[Gooko] Your process ended in the middle of this turn and was started again. Your person did not stop you: go on from where you were.",
+    "Whatever was running was cut off and will not run again by itself. A tool call whose result says that it was cut off or aborted may have done all of its work, part of it or none, and something it started may still run. Before you repeat such a call, check what it did, above all when it commits, pushes, sends, deletes or pays. A subagent that was at work is gone: start a new one if you still need it.",
+    ...(time > 1 ? [`This has now happened ${time} times in this turn. If the same step was running each time, do it another way.`] : []),
   ];
   return { role: "custom", customType: "gooko-go-on", content: lines.join("\n"), display: false, timestamp: Date.now() };
 }

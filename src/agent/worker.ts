@@ -129,10 +129,12 @@ async function main(): Promise<void> {
   async function end(exitCode: number): Promise<void> {
     if (ending) return;
     ending = true;
-    for (const answer of [...asked.values()]) answer(undefined);
     // What does not end by then is cut off, as in a crash: the next start picks up what is stored.
     setTimeout(() => process.exit(exitCode), LAST_WORDS_MS);
-    await session.close().catch((error) => console.error(error));
+    const dismiss = () => {
+      for (const answer of [...asked.values()]) answer(undefined);
+    };
+    await session.close(dismiss).catch((error) => console.error(error));
     // `exit` drops what the pipe has not taken yet.
     await new Promise((sent) => write("", sent));
     process.exit(exitCode);

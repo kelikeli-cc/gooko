@@ -93,8 +93,8 @@ not projects); typing the path by hand still works.
 
 Interface rules: personal things show and edit normally; shared things show to members but are disabled, and skill
 cards carry `editable: false`; what the owner manages has its entry points hidden from members ("Members" in the
-Settings sidebar, "Server update" under "Updates & about", "Remote access URLs" on the Computer & devices page, the per-person
-view on the usage page).
+Settings sidebar, the server's row and "System status" under "Updates & about", "Remote access URLs" on the Computer &
+devices page, the per-person view on the usage page).
 
 ## 2. Decisions
 

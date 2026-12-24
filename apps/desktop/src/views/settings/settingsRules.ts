@@ -43,8 +43,25 @@ export function serverUpdateCardVisible(state: ServerUpdateFacts, isLocal: boole
   return (state.check?.behind ?? 0) > 0;
 }
 
-/** The version beside the card's title: an app release (`0.2.0+120`) reads as one; a bare commit hash is left out. */
+/** A release a person can read as a version (`0.2.0+120`); a bare commit hash is none. */
 export const serverVersionHeadline = (release: string | undefined): string | undefined => (release && !/^[0-9a-f]{7,40}$/i.test(release) ? release : undefined);
+
+/**
+ * A release as the page shows it: `0.4.2+219` is `v0.4.2`, and `v0.4.2 (219)` only beside another build of the same
+ * version, which nothing else tells apart. Undefined for a commit: that is no version to a person.
+ */
+export function versionLabel(release: string | undefined, beside?: string): string | undefined {
+  const [version, build] = serverVersionHeadline(release)?.split("+") ?? [];
+  if (!version) return undefined;
+  const [otherVersion, otherBuild] = beside?.split("+") ?? [];
+  return build && version === otherVersion && build !== otherBuild ? `v${version} (${build})` : `v${version}`;
+}
+
+/** The whole of a release, for the tooltip: `v0.4.2 (build 219)`, or the commit as it is. */
+export function versionTooltip(release: string | undefined): string | undefined {
+  const [version, build] = serverVersionHeadline(release)?.split("+") ?? [];
+  return version && build ? `v${version} (build ${build})` : release;
+}
 
 /** A check's colour: a warning or failure always shows as one; only a healthy line may be plain information. */
 export const checkTone = (check: Pick<DoctorCheck, "level" | "info">): "ok" | "warn" | "fail" | "info" =>

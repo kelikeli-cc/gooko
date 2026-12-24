@@ -94,9 +94,10 @@ of asking a model.
   until the owner chose to go directly.
 - **Drain**: a restart waits for running turns to settle (closing the agent's stdin would abort them), bounded in time.
 - **Crashes**: a turn whose agent or server died goes on by itself with a new agent (`src/conversation-resume.ts`).
-  Nothing is run again: the model is told that it was cut off and looks first. Only a script (`codemode`) goes on where
-  it was: the calls it had finished keep their results, and one that was running fails in it as cut off. After three new
-  agents in one turn it is given up, and its person told. A turn that was stopped or that is a routine's run does not go
+  No call is run again: the model is told that it was cut off and looks first. A script (`codemode`) goes on after the
+  calls it had finished, which keep their results; one that was running fails in it as cut off. A turn is given up, and
+  its person told, after three agents died in it (a restart on purpose does not count) or when it was cut off more than
+  a day ago. A turn that was stopped or that is a routine's run does not go
   on; one that asked its person something goes on with the answer. Messages still waiting are in the conversation's
   store: they are sent by the turn that goes on, and come back as unsent when none does. An agent whose server died
   stops its work, stores what it had and ends; it holds a lock beside its store (`src/agent/lock.ts`), so the next
@@ -106,9 +107,10 @@ of asking a model.
   message is sent and which tools are declared stay Gooko's, after the rules of Pi's own `AgentSession`, which the
   extensions were written against. A conversation from before this (a Pi JSONL file) is copied into a store the first
   time it goes on, and the file is kept (`src/agent/import.ts`).
-- **Prompt layers**: Pi's default system prompt is kept; Gooko appends its base layer (`src/prompt.ts`), the person's
-  `USER.md`, the assistant's `SOUL.md`/`AGENTS.md`, and per-conversation context. The date is not in the system
-  prompt; it rides on the first message of the day.
+- **Prompt layers**: Pi's default system prompt is kept; Gooko appends its base layer (`src/prompt.ts`; a
+  session's leaves out what is said of a memory it does not have), the person's `USER.md`, the assistant's
+  `SOUL.md`/`AGENTS.md`, and per-conversation context. The date is not in the system prompt; it rides on the first
+  message of the day.
 - **Two-axis lifecycle**: process phase (`none | starting | ready | compacting | closing`) is tracked separately from
   turn runs (`Run[]`: `starting | streaming | settling`), with at most one active (`starting | streaming`) run per
   conversation while allowing concurrent `settling` runs (`src/conversation-runs.ts`, `src/conversations.ts`). Each run
@@ -121,8 +123,8 @@ of asking a model.
   (`src/attention/`). `request_secret` and `request_update` return `terminate: true` on write so the turn stops
   cleanly. `ask_user` waits in its turn instead: the answer is the call's result and the turn goes on
   (`src/conversation-asks.ts`); owner `chat`/`handover` entering Pi's queue lets the card go (`superseded`, read next in
-  the same run); after `ASK_WAIT_MS` (5 min), on drain or hold, or when its Pi exits, the card is parked: the turn is
-  over for everyone, its process may end, and the card stays open. When the question was all that was left to do, the
+  the same run); after `ASK_WAIT_MS` (5 min), on drain or hold, or when its Pi exits, the card is parked: the turn
+  shows as finished, its process may end, and the card stays open. When the question was all that was left to do, the
   call stays open in the conversation's store and the answer, however late, is still its result: the same turn goes on
   (`src/agent/rests.ts`). When something else comes first, or other calls of the round still run, the call returns
   `terminate: true` like the others, and an answer after that starts a new turn. With `keepWorking` the call does not

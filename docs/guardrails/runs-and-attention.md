@@ -22,8 +22,7 @@ and teardown code in `src/gooko.ts`.
   (`src/agent/rests.ts`). For the server and the apps the turn is over; the answer, however late and in whichever
   process, becomes the call's result and the turn goes on (`answers` of the `prompt` that hands it over). When other calls of the round still run, or
   messages wait, the call ends with `awaiting_owner_response` and the answer is a new turn's input.
-- **A question the agent goes on without.** `ask_user` with `keepWorking` returns at once; its card has `keepsWorking`.
-  The answer is a message, steered into the turn that runs or the start of a new one. No `questions` takes such cards back.
+- **A question the agent goes on without** (`keepWorking`). The call returns at once; the answer is a message, steered or a new turn.
 - **`WakeGate`** (`src/gooko/wake-gate.ts`): five questions, always in this order: `archived`, `awaiting`, `running`,
   `no_slot`, `transient_busy`. Only the last one carries a retry delay (`busyRetryMs`, default 500 ms, floor 50 ms).
 - **`BackgroundPump`** (`src/background/pump.ts`): one claim, confirm and release loop for the `job`, `pr_follow` and
@@ -38,11 +37,9 @@ and teardown code in `src/gooko.ts`.
   run out again (`cancelStartingRun`, `takeActiveRunForExit`). A leaked one holds the conversation as running and keeps a
   session slot forever.
 - **I3 Status priority.** `computeConversationStatus` (`src/attention/status.ts`): `running` wins over `waiting`, except
-  a run waiting on its `ask_user` card, or going on beside one that has no answer yet (`askingInTurn`), which is
-  `waiting`; `waiting.on` is always ordered `["question", "update", "secret"]`. `buildConversationDock` shows no
-  attention while a run is `streaming` but the card that run waits on and those it goes on without (all marked
-  `inTurn`), and while one is `starting` also the items that are `submitting` and not a `secret`. What the conversation
-  stands still on comes before a question it goes on without.
+  a run waiting on its `ask_user` card, or beside an open one it goes on without (`askingInTurn`), which is `waiting`;
+  `waiting.on` is always ordered `["question", "update", "secret"]`. `buildConversationDock` shows no attention while a
+  run is `streaming` but those cards (marked `inTurn`), and while one is `starting` also what is `submitting` and no `secret`.
 - **I4 Attention is resolved when the input takes effect.** `applyInputToAttention` runs once Pi has accepted the input
   or its entry is stored, never earlier. `markAttentionKeyApplied` keeps the last 200 keys so one input is not applied
   on both paths. A refused or cancelled input resolves nothing and must release its answer claim
@@ -53,9 +50,8 @@ and teardown code in `src/gooko.ts`.
   resolve `question` and `update`; a `peer` message does so only for an assistant listed in the item's `heldFor`.
   None of them resolves a `secret`, and background wakes resolve nothing. A second `ask_user` while a card waits in the
   turn is refused, not superseding: the first one's own turn still waits on it. A question the agent goes on without
-  is outside this: no card supersedes it or is superseded by it, and of the owner's messages only one that begins a turn
-  resolves it. One the running turn takes (`joinsTurn`) may be of something else, so the agent decides. It holds off no
-  background wake, peer's message (`hasBlocking`) or resuming of a turn (I17).
+  supersedes no card nor is superseded, stays open when the running turn takes the owner's message (`joinsTurn`), and
+  holds off no wake, peer's message or resuming of a turn (`hasBlocking`).
 - **I6 Expiry and restart.** An `update` card expires after one hour (`REQUEST_TTL_MS` in `src/update/service.ts`), a
   secret request after 24 hours (`PENDING_REQUEST_TTL_MS` in `src/vault/secrets.ts`). On boot `retireUpdatesOnBoot()`
   retires open `update` items only. `question` and `secret` items survive a restart. A yes a tool call waits for
@@ -82,11 +78,13 @@ and teardown code in `src/gooko.ts`.
   waits in memory across a restart or a Pi exit: the card stays open, parked (not that of `confirmInTurn`, I6).
 - **I11a An answer to a turn that rests is its call's result, once.** The agent says which call it rests on
   (`restsOn` in `get_state`); only an `answer` to that card goes on with it. The tool then asks for
-  its answer again and gets it from the record of the command that holds the claim, or that closed the card
-  (`askedAgain`), so the claim is held until the agent has said what became of the prompt (`resumed`). Any other input ends the call first with the result
-  it was given when it was parked. A Stop on a turn that rests cancels the card and starts nothing. The run that
-  goes on dates from when the card opened, since the apps take off the time waited (`goesOnFrom`: a wait over a day they
-  hear nothing of, so then it dates from the answer). The answer has no disposition `started`, since no message of its own is stored.
+  its answer again and gets it from the record of the command that is being handed over, or that closed the card
+  (`askedAgain`), so the claim is held until the agent has said what became of the prompt (`resumed`). From then on the
+  turn has its row in `open_turns` (I17): the card is closed, so an agent that dies now must not take the answer with it.
+  Any other input ends the call first: with an answer that closed the card but never became a result, else with the
+  result it was given when it was parked. A turn rests on one question; a second one of the same answer just ends. A Stop on a turn that rests cancels the card and starts nothing. The run that
+  goes on dates from when the card opened, since the apps take off the time waited (`goesOnFrom`: they are not told of a wait
+  over a day, so then it dates from the answer). The answer has no disposition `started`, since no message of its own is stored.
 - **I12 A command handed over has one teller.** A `bash` command that runs for a minute becomes a job of the same
   process (`Jobs.adopt`, asked by `extensions/bash-to-background.ts`). Until `adopt` returns a job the call tells its
   end; from then on only the job does, also when the command ended or was stopped while it was being handed over (Stop
@@ -121,8 +119,10 @@ and teardown code in `src/gooko.ts`.
   has a row in `open_turns` (`src/open-turns.ts`). When its agent dies the run stays (`holdForNextAgent`: `starting`,
   `resumes` set, same id, start and commands) and `resumeTurn` (`src/conversation-resume.ts`) hands it to a new agent
   with `go_on`; `settled` is told at its real end only. The row is closed by `agent_settled`, by a Stop before anything
-  else happens, by archiving, and when the turn is given up (`MAX_RESUMES`, counted before each try). A drain leaves it:
-  the next server, or the end of the hold, goes on with it. So an agent that is ending never says `agent_settled`
+  else happens, by archiving, and when the turn is given up (`MAX_RESUMES`, counted before each try; a full
+  house is no try). A drain leaves it and sets its tries back: the next server, or the end of the hold, decides
+  (`fateOf`). It goes on with it, or reports it when it waits for its person or was cut off over a day ago; a row of a
+  conversation that has had a turn since (a rolled-back server knows no such rows) is only dropped. So an agent that is ending never says `agent_settled`
   (`Session.close`). A turn of which nothing was stored is lost, not resumed: the agent would take up the one before it.
   No call is run again (`endLeftover` in `src/agent/cut-off.ts`): a turn cut off inside a script is left as it is when
   its agent opens with `goesOn`, and `go_on` has Durable go on with that script after the calls it had finished

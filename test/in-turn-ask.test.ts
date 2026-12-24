@@ -244,6 +244,7 @@ test("a card the agent goes on without is pushed on its own, and the end of the 
     const asks = new InTurnAsks(store.attention, { pushGraceMs: 10, changed: () => {}, pushDue: (_id, callId) => due.push(callId) });
     const host = {
       askWaiting: () => undefined,
+      isHandedOver: () => false,
       waitForAnswer: () => assert.fail("nothing waits"),
       askedMeanwhile: (id: string, callId: string) => asks.pushLater(id, callId),
     };
@@ -273,7 +274,8 @@ test("a second ask_user while a card waits in the turn is refused, and the first
   const { store, cleanup } = setup();
   try {
     const row = store.conversation(TEST_MAIN)!;
-    const host = { askWaiting: () => "ask-1", waitForAnswer: async () => ({ status: "answered" as const, answers: [] }), askedMeanwhile: () => {} };
+    const answered = async () => ({ status: "answered" as const, answers: [] });
+    const host = { askWaiting: () => "ask-1", askedMeanwhile: () => {}, isHandedOver: () => false, waitForAnswer: answered };
     const questions = [{ question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] }];
     await assert.rejects(askUserDialog({ store, host }, row, { callId: "ask-2", questions }), /put every question in one ask_user call/);
     assert.equal(store.attention.openItems(TEST_MAIN).length, 0);

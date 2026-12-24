@@ -38,6 +38,23 @@ export class OpenTurns {
     this.#db.prepare("DELETE FROM open_turns WHERE conversation_id = ? AND run_id = ?").run(conversationId, runId);
   }
 
+  /** A server that is about to end takes no turn's tries with it: they are for agents that died. */
+  forgetTries(): void {
+    this.#db.exec("UPDATE open_turns SET resumes = 0");
+  }
+
+  /** When something of the conversation was stored last. */
+  lastActive({ conversationId, startedAt }: OpenTurn): number {
+    const row = this.#db.prepare("SELECT MAX(timestamp_ms) AS at FROM entries WHERE conversation_id = ?").get(conversationId);
+    return Math.max(startedAt, Number(row?.at ?? 0));
+  }
+
+  /** The conversation has had a turn since. A server from before this table (a rollback) runs turns and leaves the row. */
+  isOvertaken({ conversationId, runId, startedAt }: OpenTurn): boolean {
+    const newer = "SELECT 1 FROM commands WHERE conversation_id = ? AND run_id IS NOT NULL AND run_id != ? AND created_at > ? LIMIT 1";
+    return this.#db.prepare(newer).get(conversationId, runId, startedAt) !== undefined;
+  }
+
   all(): OpenTurn[] {
     const rows = this.#db.prepare("SELECT * FROM open_turns ORDER BY started_at").all();
     return rows.map((row) => ({

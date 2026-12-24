@@ -206,8 +206,9 @@ What this license does not cover
 
 The Apache License 2.0 above covers Gooko's source code, copyright 2026 yikZero. It does not cover:
 
-1. Central Icons: apps/desktop/src/icons/central.tsx, embedded under the maintainer's Central Icons license
-   (https://iconists.co/license). Do not copy the icons out of Gooko or distribute them as an icon set.
+1. Central Icons: apps/desktop/src/icons/central.tsx and the file marks in src/shared/file-icons.json, embedded
+   under the maintainer's Central Icons license (https://iconists.co/license). Do not copy the icons out of Gooko or
+   distribute them as an icon set.
 2. The Gooko name, app icon and the Gooko and Starlight characters (see TRADEMARKS.md).
 3. The model providers' logos in apps/desktop/src/assets/providers/: their owners' trademarks, drawn from models.dev
    (MIT License, see NOTICE), used only to name each provider.
