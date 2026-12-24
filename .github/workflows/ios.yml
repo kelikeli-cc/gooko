@@ -1,0 +1,116 @@
+# The iOS tests, on a Mac. When they run, and why no merge waits for them: .github/actions/mac-plan.
+name: iOS
+
+on:
+  push:
+    branches: [main, "release/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    name: Plan
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # this workflow's earlier runs on the branch
+    outputs:
+      ios: ${{ steps.plan.outputs.ios }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          # Every commit and tree, no file contents but the plan's own: `git diff --name-only` compares trees only.
+          filter: blob:none
+          persist-credentials: false
+      - id: plan
+        uses: ./.github/actions/mac-plan
+        with:
+          workflow: ios.yml
+
+  ios:
+    name: iOS tests
+    needs: plan
+    if: ${{ needs.plan.outputs.ios == 'true' }}
+    # The app needs the Swift of Xcode 27 (the macos-26 image stops at Xcode 26.6, whose compiler rejects it).
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      # Xcode's compilation cache (DerivedData/CompilationCache.noindex): keyed on what goes into each compile, not on
+      # file dates, so it hits after a fresh checkout. Only CI turns it on.
+      CAS_PATH: apps/ios/DerivedData/CompilationCache.noindex
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select the newest Xcode 27
+        id: xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          XCODE="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE"; fi
+          xcodebuild -version
+          # "27.2-27B52": the caches below are per Xcode build, so an image update starts a fresh one instead of
+          # carrying the old compiler's entries along forever.
+          echo "version=$(xcodebuild -version | awk 'NR==1{v=$2} NR==2{b=$3} END{print v "-" b}')" >> "$GITHUB_OUTPUT"
+      # A pinned release with its checksum, as gitleaks: faster than Homebrew, and the same version every time.
+      - name: Install XcodeGen
+        run: |
+          set -euo pipefail
+          curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Swift formatting (pnpm ios:lint)
+        run: xcrun swift-format lint --strict --parallel --recursive apps/ios/Gooko apps/ios/GookoTests apps/ios/GookoNotificationService apps/ios/GookoPushShared apps/ios/GookoShareExtension apps/ios/GookoShareShared
+      # The newest cache main saved; entries are keyed on their inputs, so an old one is never wrong, only missed.
+      - name: Restore the Swift packages and the compilation cache
+        id: xcode-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            apps/ios/DerivedData/SourcePackages
+            ${{ env.CAS_PATH }}
+          key: ${{ runner.os }}-ios-xcode-${{ steps.xcode.outputs.version }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ios-xcode-${{ steps.xcode.outputs.version }}-
+      # The same script as `pnpm verify:ios`, on a simulator of its own. One test at a time: the runner has three
+      # cores, and in parallel the tests that time a reconnect or a race ran tens of seconds late.
+      - name: Unit tests
+        env:
+          # A simulator the image already has, of a type every Xcode 27 image has: a new one spent four of the job's ten
+          # minutes on its first boot. Even this one's first boot waits on "Data Migration" for three to five minutes,
+          # most of the job; started at the job's start instead, it took the CPU from the lint and the build (4 s to 5
+          # min, 35 s to 5 min) and the job took twice as long.
+          GOOKO_TEST_SIM_NAME: iPhone 17
+          GOOKO_TEST_SIM_TYPE: iPhone 17
+        run: >-
+          scripts/ios-test.sh -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/GookoTests.xcresult"
+          COMPILATION_CACHE_ENABLE_CACHING=YES
+      # What failed, with each test's output and the simulator's logs, instead of 3,000 lines of build log.
+      - name: Upload the test results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-test-results
+          path: ${{ runner.temp }}/GookoTests.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Save the Swift packages and the compilation cache
+        if: ${{ always() && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            apps/ios/DerivedData/SourcePackages
+            ${{ env.CAS_PATH }}
+          key: ${{ runner.os }}-ios-xcode-${{ steps.xcode.outputs.version }}-${{ github.sha }}

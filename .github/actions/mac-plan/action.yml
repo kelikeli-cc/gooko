@@ -1,0 +1,59 @@
+# What a workflow that needs a Mac (ios.yml, mac-app.yml) has to run. Neither is required for a merge, because GitHub
+# often has no Mac for a job: it waits, and after 15 minutes ends as cancelled (docs/testing.md, "CI layout").
+# - main and release/ branches: one run of each workflow at a time, and of the pushes that arrive meanwhile only the
+#   newest gets the next. Each checks everything since the last commit whose run passed, so it covers the pushes that
+#   were passed over. A run that got no Mac is run again (mac-rerun.yml).
+# - A pull request: what its own changes call for, which is less than on main (`pullRequest` in
+#   scripts/verify-changed.mjs).
+# - By hand, on any branch: everything.
+# After a checkout with the history (fetch-depth: 0). The runner's own Node (24) runs the script: nothing to install.
+name: Plan Mac jobs
+description: Which Mac jobs the changes call for
+
+inputs:
+  workflow:
+    description: The file name of the calling workflow, whose last passed run a push is compared with
+    required: true
+
+outputs:
+  ios:
+    description: Whether to run the iOS tests
+    value: ${{ steps.filter.outputs.ios }}
+  macos_tests:
+    description: Whether to run the macOS-only tests
+    value: ${{ steps.filter.outputs.macos_tests }}
+  desktop_app:
+    description: Whether to package the desktop app and open it
+    value: ${{ steps.filter.outputs.desktop_app }}
+
+runs:
+  using: composite
+  steps:
+    - id: filter
+      shell: bash
+      env:
+        WORKFLOW: ${{ inputs.workflow }}
+        EVENT: ${{ github.event_name }}
+        BRANCH: ${{ github.ref_name }}
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        set -euo pipefail
+        base="" flags=()
+        case "$EVENT" in
+          pull_request)
+            # The checkout is the merge into the base branch as it is now, which the event's own base can be behind.
+            base="HEAD^1" flags=(--pull-request)
+            ;;
+          push)
+            base="$(gh api -X GET "repos/$GH_REPO/actions/workflows/$WORKFLOW/runs" -f event=push -f branch="$BRANCH" \
+              -f status=success -f per_page=1 --jq '.workflow_runs[0].head_sha // empty' || true)"
+            ;;
+        esac
+        # No run passed yet, no answer, or a branch that was pushed over: everything.
+        if [ -n "$base" ] && git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
+          echo "Changes since $(git rev-parse "$base")"
+          node scripts/verify-changed.mjs --base "$base" --github-output "${flags[@]}"
+        else
+          printf '%s\n' macos_tests=true desktop_app=true ios=true | tee -a "$GITHUB_OUTPUT"
+        fi
