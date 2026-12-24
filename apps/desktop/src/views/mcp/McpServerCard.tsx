@@ -8,14 +8,13 @@ import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/Menu";
 import { ScrollArea } from "@/components/ui/ScrollArea";
-import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowBoxLeft, IconDotGrid1x3Horizontal, IconKey1, IconMagnifyingGlass, IconPencil, IconTrashCan } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors, radii, typography } from "@/theme/tokens.stylex";
-import type { McpExposure, McpProbeServer, McpProblem, McpRoleScope, McpServerConfig } from "../../client.ts";
+import type { McpProbeServer, McpProblem, McpRoleScope, McpServerConfig } from "../../client.ts";
 import { CopyButton } from "../../components/CopyButton.tsx";
 import { type Translate, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
@@ -23,6 +22,7 @@ import { DrawerRow, DrawerSetting } from "../settings/DrawerRow.tsx";
 import { settingsStyles } from "../settings/settings.styles.ts";
 import { IntegrationLogo } from "./IntegrationLogo.tsx";
 import { type McpFix, mcpFix, mcpState } from "./presets.ts";
+import { toolExposureOf } from "./toolSwitches.ts";
 
 export interface McpServerCardProps {
   item: McpServerConfig;
@@ -36,7 +36,7 @@ export interface McpServerCardProps {
   onDelete: (item: McpServerConfig) => void;
   onToggleEnabled: (item: McpServerConfig, enabled: boolean) => void;
   onChangeScopes: (item: McpServerConfig, scopes: McpRoleScope) => void;
-  onUpdateToolExposure: (item: McpServerConfig, toolName: string, value: string) => void;
+  onSwitchTools: (item: McpServerConfig, tools: readonly string[], on: boolean) => void;
   onStartLogin: (serverName: string) => void;
   onLogout: (serverName: string) => void;
 }
@@ -81,7 +81,7 @@ export const McpServerCard = memo(function McpServerCard({
   onDelete,
   onToggleEnabled,
   onChangeScopes,
-  onUpdateToolExposure,
+  onSwitchTools,
   onStartLogin,
   onLogout,
 }: McpServerCardProps) {
@@ -94,14 +94,7 @@ export const McpServerCard = memo(function McpServerCard({
 
   const fix = state === "failed" ? mcpFix(probe?.problem, Boolean(readOnly)) : undefined;
 
-  const hiddenToolCount = useMemo(() => {
-    if (!probe) return 0;
-    return probe.tools.filter((tool) => {
-      const override = item.toolExposure?.[tool.name] ?? "inherit";
-      const eff = override === "inherit" ? (tool.exposure ?? item.exposure) : override;
-      return eff === "hidden";
-    }).length;
-  }, [probe, item.exposure, item.toolExposure]);
+  const hiddenToolCount = useMemo(() => (probe?.tools ?? []).filter((tool) => toolExposureOf(item, tool.name) === "hidden").length, [probe, item]);
 
   const visibleTools = useMemo(() => {
     if (!probe) return [];
@@ -110,16 +103,14 @@ export const McpServerCard = memo(function McpServerCard({
     return probe.tools.filter((tool) => tool.name.toLowerCase().includes(q) || (tool.description ?? "").toLowerCase().includes(q));
   }, [probe, toolSearch]);
 
-  const toolOptions = useMemo(
-    () => [
-      { value: "inherit", label: t("mcp.toolInherit") },
-      { value: "codemode", label: t("mcp.expCodemode") },
-      { value: "deferred", label: t("mcp.expDeferred") },
-      { value: "direct", label: t("mcp.expDirect") },
-      { value: "hidden", label: t("mcp.expHidden") },
-    ],
-    [t],
-  );
+  const hiddenOfVisible = visibleTools.filter((tool) => toolExposureOf(item, tool.name) === "hidden").length;
+  const switchVisible = (on: boolean) =>
+    onSwitchTools(
+      item,
+      visibleTools.map((tool) => tool.name),
+      on,
+    );
+  const modeNames = { codemode: t("mcp.expCodemode"), deferred: t("mcp.expDeferred"), direct: t("mcp.expDirect") };
 
   // Two lines and no badge: the second says what is wrong when something is, and a sign-in to do is a button. How it
   // loads and where it is allowed are details, unless it is allowed nowhere.
@@ -249,6 +240,16 @@ export const McpServerCard = memo(function McpServerCard({
                 ? t("mcp.toolsHeadingFiltered", { total: probe.tools.length, hidden: hiddenToolCount })
                 : t("mcp.toolsHeading", { count: probe.tools.length })}
             </span>
+            {!readOnly && visibleTools.length > 1 && (
+              <span {...stylex.props(styles.toolsAll)}>
+                <Button size="sm" variant="ghost" disabled={hiddenOfVisible === 0} onClick={() => switchVisible(true)}>
+                  {t("mcp.toolsAllOn")}
+                </Button>
+                <Button size="sm" variant="ghost" disabled={hiddenOfVisible === visibleTools.length} onClick={() => switchVisible(false)}>
+                  {t("mcp.toolsAllOff")}
+                </Button>
+              </span>
+            )}
           </div>
           {probe.tools.length > 8 && (
             <TextField
@@ -268,15 +269,12 @@ export const McpServerCard = memo(function McpServerCard({
           ) : (
             <ScrollArea maxHeight={280} fade xstyle={styles.tools}>
               {visibleTools.map((tool, index) => {
-                const override: "inherit" | McpExposure = item.toolExposure?.[tool.name] ?? "inherit";
-                const effective = override === "inherit" ? (tool.exposure ?? item.exposure) : override;
+                const exposure = toolExposureOf(item, tool.name);
+                // One that loads another way than the rest says so: set in mcp.json, or before there were switches.
+                const mode = exposure === "hidden" || exposure === (item.exposure === "hidden" ? "codemode" : item.exposure) ? undefined : modeNames[exposure];
                 return (
-                  <div
-                    key={tool.name}
-                    {...stylex.props(styles.toolRow, index > 0 && styles.toolRowDivider)}
-                    data-hidden={effective === "hidden" ? "" : undefined}
-                  >
-                    <span {...stylex.props(styles.toolMeta, effective === "hidden" && styles.toolMetaHidden)}>
+                  <div key={tool.name} {...stylex.props(styles.toolRow, index > 0 && styles.toolRowDivider)}>
+                    <span {...stylex.props(styles.toolMeta, exposure === "hidden" && styles.toolMetaHidden)}>
                       <span {...stylex.props(styles.toolName)} title={tool.name}>
                         {tool.name}
                       </span>
@@ -286,14 +284,13 @@ export const McpServerCard = memo(function McpServerCard({
                         </span>
                       )}
                     </span>
-                    <Select
+                    {mode && <span {...stylex.props(styles.toolMode)}>{mode}</span>}
+                    <Switch
                       size="sm"
-                      xstyle={styles.toolSelect}
                       aria-label={tool.name}
-                      value={override}
+                      checked={exposure !== "hidden"}
                       disabled={readOnly}
-                      options={toolOptions}
-                      onChange={(val) => onUpdateToolExposure(item, tool.name, val)}
+                      onCheckedChange={(on) => onSwitchTools(item, [tool.name], on)}
                     />
                   </div>
                 );
@@ -358,6 +355,11 @@ const styles = stylex.create({
     gap: 8,
   },
   drawerToolsHead: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    minHeight: 28,
     fontSize: 12,
     fontWeight: 500,
     color: colors.muted,
@@ -420,8 +422,13 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
-  toolSelect: {
+  toolMode: {
     flexShrink: 0,
-    width: 104,
+    fontSize: 11.5,
+    color: colors.muted,
+  },
+  toolsAll: {
+    display: "flex",
+    gap: 2,
   },
 });

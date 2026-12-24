@@ -1356,12 +1356,11 @@
   "mcp.kvKeyRequired": "Enter a name",
   "mcp.stateError": "Connection failed",
   "mcp.toolsHeading": "Tools ({count})",
-  "mcp.toolsHeadingFiltered": "Tools ({total}, {hidden} hidden)",
+  "mcp.toolsHeadingFiltered": "Tools ({total}, {hidden} off)",
   "mcp.toolsCountFiltered": "{shown}/{total} tools",
   "mcp.toolsCountFilteredOne": "{shown}/1 tool",
   "mcp.toolsUnprobed": "Tools not checked yet",
   "mcp.toolsSearch": "Search tools",
-  "mcp.toolInherit": "Inherit",
   "mcp.login": "Sign in",
   "mcp.signInNeeded": "Integration “{name}” requires sign-in",
   "mcp.signInResumes": "Integration “{name}” requires sign-in to continue",
@@ -2010,5 +2009,7 @@
   "mcp.invalidImportCommand": "Couldn’t read this command. Paste a single command, or set it up manually.",
   "mcp.fixKey": "Replace key",
   "mcp.fixAddress": "Change URL",
-  "mcp.fixForm": "Edit"
+  "mcp.fixForm": "Edit",
+  "mcp.toolsAllOn": "Turn all on",
+  "mcp.toolsAllOff": "Turn all off"
 }

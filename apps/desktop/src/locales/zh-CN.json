@@ -1356,12 +1356,11 @@
   "mcp.kvKeyRequired": "请输入名称",
   "mcp.stateError": "连接失败",
   "mcp.toolsHeading": "工具（{count}）",
-  "mcp.toolsHeadingFiltered": "工具（共 {total}，已隐藏 {hidden}）",
+  "mcp.toolsHeadingFiltered": "工具（共 {total}，已关闭 {hidden}）",
   "mcp.toolsCountFiltered": "{shown}/{total} 个工具",
   "mcp.toolsCountFilteredOne": "{shown}/1 个工具",
   "mcp.toolsUnprobed": "还没检查可用工具",
   "mcp.toolsSearch": "搜索工具",
-  "mcp.toolInherit": "继承",
   "mcp.login": "登录",
   "mcp.signInNeeded": "集成「{name}」需要登录后才能使用",
   "mcp.signInResumes": "集成「{name}」需要登录，完成后继续处理",
@@ -2010,5 +2009,7 @@
   "mcp.invalidImportCommand": "无法识别这条命令，请只粘贴一条命令，或手动填写",
   "mcp.fixKey": "更换密钥",
   "mcp.fixAddress": "修改地址",
-  "mcp.fixForm": "修改"
+  "mcp.fixForm": "修改",
+  "mcp.toolsAllOn": "全部打开",
+  "mcp.toolsAllOff": "全部关闭"
 }

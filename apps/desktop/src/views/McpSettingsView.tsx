@@ -11,7 +11,7 @@ import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowDownWall, IconArrowRotateClockwise, IconMagnifyingGlass, IconPlugin1, IconPlusLarge } from "@/icons/central";
-import { type GookoClient, type McpExposure, type McpProbeServer, type McpRoleScope, type McpServerConfig, useClient } from "../client.ts";
+import { type GookoClient, type McpProbeServer, type McpRoleScope, type McpServerConfig, useClient } from "../client.ts";
 import { type Translate, useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { McpAddDialog } from "./mcp/McpAddDialog.tsx";
@@ -21,6 +21,7 @@ import { type LoginSession, McpLoginDialog } from "./mcp/McpLoginDialog.tsx";
 import { McpServerCard } from "./mcp/McpServerCard.tsx";
 import { mcpStyles } from "./mcp/mcp.styles.ts";
 import { type McpFix, mcpGroups, type RemotePreset } from "./mcp/presets.ts";
+import { withToolsOn } from "./mcp/toolSwitches.ts";
 import { MAC_APPS, MacAppsSection } from "./settings/MacAppsSection.tsx";
 import { errorText } from "./settings/queries.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
@@ -62,9 +63,10 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
   const serverQueueRef = useRef(new Map<string, Promise<void>>());
   const loginStartingRef = useRef(false);
 
-  const enqueueServerOp = useCallback((name: string, fn: () => Promise<void>) => {
+  const enqueueServerOp = useCallback((name: string, fn: (last: () => boolean) => Promise<void>) => {
     const prev = serverQueueRef.current.get(name) ?? Promise.resolve();
-    const next = prev.catch(() => undefined).then(fn);
+    // `last`: nothing waits behind it, so a refetch puts back no switch that is still to be saved.
+    const next: Promise<void> = prev.catch(() => undefined).then(() => fn(() => serverQueueRef.current.get(name) === next));
     serverQueueRef.current.set(name, next);
     void next.finally(() => {
       if (serverQueueRef.current.get(name) === next) serverQueueRef.current.delete(name);
@@ -179,19 +181,20 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
     [client, enqueueServerOp, fetchServers],
   );
 
-  const handleUpdateToolExposure = useCallback(
-    (item: McpServerConfig, toolName: string, value: string) => {
-      void enqueueServerOp(item.name, async () => {
-        const latest = serversRef.current?.find((s) => s.name === item.name) ?? item;
-        const nextMap: Record<string, McpExposure> = { ...(latest.toolExposure ?? {}) };
-        if (value === "inherit") delete nextMap[toolName];
-        else nextMap[toolName] = value as McpExposure;
+  const handleSwitchTools = useCallback(
+    (item: McpServerConfig, tools: readonly string[], on: boolean) => {
+      const switched = (s: McpServerConfig): McpServerConfig => (s.name === item.name ? { ...s, toolExposure: withToolsOn(s, tools, on) } : s);
+      // The switches move at once; the refetch keeps the host's word, failure or not.
+      setServers((prev) => prev?.map(switched));
+      void enqueueServerOp(item.name, async (last) => {
+        // Applied to the latest again: an earlier save's refetch may have put this one back.
+        const latest = switched(serversRef.current?.find((s) => s.name === item.name) ?? item);
         try {
-          await client.request("save_mcp", { ...latest, toolExposure: nextMap });
-          if (mountedRef.current) await fetchServers();
+          await client.request("save_mcp", { ...latest });
         } catch (reason) {
           if (mountedRef.current) toast.error(errorText(reason));
         }
+        if (mountedRef.current && last()) await fetchServers().catch(() => undefined);
       });
     },
     [client, enqueueServerOp, fetchServers],
@@ -385,7 +388,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
                   onDelete={handleDelete}
                   onToggleEnabled={handleToggleEnabled}
                   onChangeScopes={handleChangeScopes}
-                  onUpdateToolExposure={handleUpdateToolExposure}
+                  onSwitchTools={handleSwitchTools}
                   onStartLogin={handleStartLogin}
                   onLogout={handleLogout}
                 />

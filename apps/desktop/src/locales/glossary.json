@@ -655,7 +655,6 @@
     "mcp.expDirect": "Loading mode: load all tools on every turn",
     "mcp.expHidden": "Loading mode: keep configuration saved, hidden from assistants",
     "mcp.expPartial": "Short badge showing the number of exposed tools",
-    "mcp.toolInherit": "Tool visibility option inheriting the integration's default loading mode",
     "decision.later": "Short button to collapse the confirmation card for now without declining",
     "decision.own": "Placeholder for typing a custom answer instead of picking an option",
     "common.breadcrumb": "Accessibility aria-label for a breadcrumb trail",
