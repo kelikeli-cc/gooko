@@ -148,7 +148,10 @@ export function markInterrupted(paths: UpdatePaths, now = Date.now()): UpdateRep
   return stale;
 }
 
-/** Keeps the newest `keepRuns` reports with their logs, and the newest `keepBackups` database backups. */
+/** Where a rollback keeps the database that the failed release had changed (src/update/rollback-db.ts). */
+export const newerDatabase = (paths: UpdatePaths, id: string) => join(paths.backups, `${id}.newer.sqlite`);
+
+/** Keeps the newest `keepRuns` reports with their logs, and the databases of the newest `keepBackups` runs that made a backup. */
 export function pruneUpdateFiles(paths: UpdatePaths, keepRuns = 20, keepBackups = 2): void {
   const reports = listReports(paths);
   for (const report of reports.slice(keepRuns)) {
@@ -160,7 +163,7 @@ export function pruneUpdateFiles(paths: UpdatePaths, keepRuns = 20, keepBackups 
     reports
       .filter((report) => report.dbBackup)
       .slice(0, keepBackups)
-      .map((report) => report.dbBackup),
+      .flatMap((report) => [report.dbBackup, newerDatabase(paths, report.id)]),
   );
   for (const name of readdirSync(paths.backups)) {
     if (!keep.has(join(paths.backups, name))) rmSync(join(paths.backups, name), { force: true });

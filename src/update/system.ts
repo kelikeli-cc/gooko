@@ -13,7 +13,7 @@ import { readReleaseFile } from "../release.ts";
 import { appSource } from "./app-source.ts";
 import { INSTALL_DIR, readServiceInfo, type ServiceInfo } from "./control.ts";
 import { gitSource } from "./git-source.ts";
-import { ensureUpdateDirs, pruneUpdateFiles, saveReport, updatePaths } from "./report.ts";
+import { ensureUpdateDirs, newerDatabase, pruneUpdateFiles, saveReport, updatePaths } from "./report.ts";
 import { standaloneSource } from "./standalone-source.ts";
 import type { GitPort, LiveStatus, UpdatePorts } from "./types.ts";
 
@@ -313,6 +313,10 @@ export function systemPorts(options: SystemOptions): UpdatePorts {
         const target = join(paths.backups, `${id}.sqlite`);
         if (existsSync(database)) backupDatabase(database, target);
         return target;
+      },
+      async putAside(id) {
+        const file = newerDatabase(paths, id);
+        return existsSync(file) ? file : undefined;
       },
       prune: async () => pruneUpdateFiles(paths),
     },

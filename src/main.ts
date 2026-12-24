@@ -29,6 +29,7 @@ import { Store } from "./store.ts";
 import { ensureTlsIdentity } from "./tls.ts";
 import { createUpdateControl, detectService, writeServiceInfo } from "./update/control.ts";
 import { ensureUpdateDirs, markInterrupted, updatePaths } from "./update/report.ts";
+import { putBackupBack } from "./update/rollback-db.ts";
 import { createUpdateService, setUpdateService } from "./update/service.ts";
 import { writeSecretGet } from "./vault/helper.ts";
 import { takeVaultKeyFromEnv } from "./vault/master-key.ts";
@@ -49,7 +50,10 @@ if (pinListenOnNetwork(home) && process.env.GOOKO_BIND === undefined)
 const updateFiles = updatePaths(serverDir);
 ensureUpdateDirs(updateFiles);
 for (const report of markInterrupted(updateFiles)) console.error(`${new Date().toISOString()} update ${report.id} was interrupted: ${report.error}`);
-const store = new Store(join(serverDir, "app.sqlite"));
+const database = join(serverDir, "app.sqlite");
+const newerKept = putBackupBack(updateFiles, database);
+if (newerKept) console.error(`${new Date().toISOString()} rolled back: the database is the update's backup again; the newer one is kept at ${newerKept}`);
+const store = new Store(database);
 // The updater's boot smoke test (src/update/system.ts): this server runs on a copy of the state and must only prove
 // that it starts, so it never starts a Pi child, a routine or a PR check.
 const smoke = process.env.GOOKO_SMOKE === "1";

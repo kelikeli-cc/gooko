@@ -145,7 +145,7 @@ test("an update of the app's copy that does not come up as the new release rolls
       },
     },
     source,
-    db: { backup: async () => "/backup.sqlite", prune: async () => undefined },
+    db: { backup: async () => "/backup.sqlite", putAside: async () => undefined, prune: async () => undefined },
     live: {
       status: async (): Promise<LiveStatus | undefined> => server && { pid: server.pid, release: server.release, startedAt: 0, waiting: [] },
       hold: async () => ({ held: true, waiting: [] }),
@@ -193,7 +193,7 @@ test("a copy switched but not restarted is boot-tested where it is and restarted
         },
       },
       source,
-      db: { backup: async () => "/backup.sqlite", prune: async () => undefined },
+      db: { backup: async () => "/backup.sqlite", putAside: async () => undefined, prune: async () => undefined },
       live: {
         status: async (): Promise<LiveStatus | undefined> => server && { pid: server.pid, release: server.release, startedAt: 0, waiting: [] },
         hold: async () => ({ held: true, waiting: [] }),

@@ -13,9 +13,9 @@
 //   switch      database backup, the source moves the live install to the target
 //   restart     through the service manager (this process runs outside the service's process tree)
 //   health      the new server answers as ready and reports the target release, within a bounded time
-//   rollback    otherwise: the source moves back, restart, verify again. The database stays as it is: the
-//               previous release runs on one whose migrations only added. After one that took something away it does
-//               not, and a person puts the backup back (the smoke test ran the migration on a copy before the switch).
+//   rollback    otherwise: the source moves back, restart, verify again. When the failed release had changed the
+//               database's schema, the previous server puts the backup back as it starts, and keeps the newer database
+//               beside it (src/update/rollback-db.ts); otherwise the database stays as it is
 //
 // Everything it touches comes in as a port (src/update/types.ts), so test/update-engine.test.ts runs it with fakes.
 import type { LiveStatus, PlanResult, UpdateOptions, UpdatePlan, UpdatePorts, UpdateReport, UpdateStepName } from "./types.ts";
@@ -262,7 +262,10 @@ export async function runUpdate(ports: UpdatePorts, options: UpdateOptions): Pro
     });
     // The process to replace is whichever answers now (the unhealthy new one), or none.
     const verified = rolledBack && (await healthy("rollback_health", from, afterFailed?.pid));
-    if (verified) return finish("rolled_back", reason);
+    if (verified) {
+      const newer = await ports.db.putAside(report.id).catch(() => undefined);
+      return finish("rolled_back", newer ? `${reason}; the database is the one from before the update again, the newer one is kept at ${newer}` : reason);
+    }
     return finish("rollback_failed", `${reason}; rollback: ${failure()}`);
   } catch (error) {
     // A port threw outside a step (saving the report, say): still leave a terminal report when possible.

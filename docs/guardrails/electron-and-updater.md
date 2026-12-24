@@ -84,7 +84,9 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
 - **I11 Server update order.** `src/update/engine.ts` runs preflight, prepare (beside the live install), `wait_idle`
   (which takes the hold), `backup`, `switch`, `restart`, `health`, and `rollback` when health fails. Nothing live is
   touched before the hold is taken. Health waits `DEFAULT_HEALTH_TIMEOUT_MS = 120_000` (plus
-  `FORCED_DRAIN_MS = 180_000` when turns were still running), asking every `DEFAULT_POLL_MS = 2_000`.
+  `FORCED_DRAIN_MS = 180_000` when turns were still running), asking every `DEFAULT_POLL_MS = 2_000`. After a rollback
+  from a release that changed the schema, the previous server puts the run's backup back before it opens the database,
+  and keeps the newer one (`src/update/rollback-db.ts`); at any other time a newer database is refused.
 - **I12 The copy being replaced never replaces itself.** `launchUpdater` (`src/update/control.ts`) starts the updater
   detached, outside the service's process tree; for the app's copy, `appRunner` runs it with the newer app's Node and
   server tree.
