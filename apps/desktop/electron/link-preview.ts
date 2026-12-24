@@ -60,15 +60,7 @@ export function isPrivateOrReservedIp(rawIp: unknown): boolean {
     .toLowerCase()
     .replace(/^\[|\]$/g, "");
   if (!ipaddr.isValid(ip)) return true;
-  let parsed: ipaddr.IPv4 | ipaddr.IPv6;
-  try {
-    parsed = ipaddr.parse(ip);
-  } catch {
-    return true;
-  }
-  if (parsed instanceof ipaddr.IPv6 && parsed.kind() === "ipv6" && parsed.isIPv4MappedAddress()) {
-    parsed = parsed.toIPv4Address();
-  }
+  const parsed = ipaddr.process(ip);
   const range = parsed.range();
   if (range === "unicast") return false;
   if (parsed.kind() === "ipv4" && parsed.match(PROXY_FAKE_IP_CIDR)) return false;
