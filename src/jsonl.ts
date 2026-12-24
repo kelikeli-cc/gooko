@@ -5,21 +5,17 @@ import { StringDecoder } from "node:string_decoder";
 
 /** A function to give each chunk read: it calls `onLine` with each whole line, less a trailing CR; empty ones skipped. */
 export function jsonLines(onLine: (line: string) => void): (chunk: Buffer | string) => void {
-  let buffer = "";
+  /** What has come of the line not ended yet, joined once it has: a picture's line comes in hundreds of pieces. */
+  let pieces: string[] = [];
   // A multi-byte character (Chinese text) can be split across pipe chunks: decode as a stream, never per chunk.
   const decoder = new StringDecoder("utf8");
   return (chunk) => {
-    const startSearch = buffer.length;
-    buffer += typeof chunk === "string" ? chunk : decoder.write(chunk);
-    let newline = buffer.indexOf("\n", startSearch);
-    if (newline === -1) return;
-    let offset = 0;
-    while (newline !== -1) {
-      const line = buffer.slice(offset, newline).replace(/\r$/, "");
-      offset = newline + 1;
+    const [end = "", ...lines] = (typeof chunk === "string" ? chunk : decoder.write(chunk)).split("\n");
+    pieces.push(end);
+    for (const next of lines) {
+      const line = pieces.join("").replace(/\r$/, "");
+      pieces = [next];
       if (line) onLine(line);
-      newline = buffer.indexOf("\n", offset);
     }
-    buffer = buffer.slice(offset);
   };
 }
