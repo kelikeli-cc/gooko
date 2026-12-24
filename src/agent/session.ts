@@ -20,44 +20,42 @@ import {
   sessionEntryToContextMessages,
 } from "@earendil-works/pi-coding-agent";
 import {
+  AgentDoc,
   AssistantEntry,
   type Conversation,
   createRegistry,
-  defineExtension,
   type EntryDraft,
-  GenerationTask,
   Harness,
-  hook,
   LiveDoc,
   type Registry,
   type Submission,
+  type SubmissionId,
   type SubmissionRecord,
-  section,
-  ToolTask,
 } from "@earendil-works/pi-durable";
+import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { compactCommand } from "../shared/compact-command.ts";
-import { Answers, failedAnswer, outcomeOf, unansweredBecause } from "./answers.ts";
+import { Answers, callsOf, failedAnswer, outcomeOf, unansweredBecause } from "./answers.ts";
 import { bindExtensions } from "./bind-extensions.ts";
 import type { AgentEvent, AnswerOf, Disposition, QueueChange, QueuedId, QueueMode } from "./channel.ts";
 import { Compactor } from "./compactor.ts";
 import { Core, type CoreOptions, type CustomMessage, ctx, HARNESS, messageOf } from "./core.ts";
-import { cutOffResults, endLeftover, goOnNote, isUnfinished } from "./cut-off.ts";
+import { cutOffResults, endLeftover, goOnNote, isUnfinished, type LeftRun, leftWithScript } from "./cut-off.ts";
+import { CODEMODE } from "./durable-tools.ts";
+import { followHistory, readHistory, writeHeader } from "./history.ts";
 import { fitPrompt, fitResult } from "./images.ts";
 import { Instructions } from "./instructions.ts";
-import { Loadout, type ToolChoice } from "./loadout.ts";
+import type { ToolChoice } from "./loadout.ts";
 import { MessageQueue, type Queued } from "./message-queue.ts";
-import { customEntry, customInput, type Input, inputDraft } from "./notes.ts";
+import { customEntry, customInput, type Input, inputDraft, noteOf } from "./notes.ts";
 import { withStream } from "./requests.ts";
 import { Retries } from "./retries.ts";
-import { ToolCalls } from "./tool-calls.ts";
-import { entryDraft, messageDraft, type NewEntry, sessionDraft, Transcript } from "./transcript.ts";
-
-const EXTENSION = "gooko";
+import { Toolbox } from "./toolbox.ts";
+import { entryDraft, messageDraft, type NewEntry, Transcript } from "./transcript.ts";
 
 type Trigger = Parameters<ExtensionRunner["emitBeforeAgentStart"]>[0];
 /** What the next requests of a run answer; "continue": what is there already. */
-type Start = (Input & { readonly after?: readonly EntryDraft[] }) | "continue";
+type Start = (Input & { readonly after?: readonly EntryDraft[] }) | "continue" | LeftRun;
 
 export interface PromptOptionsIn {
   readonly images?: readonly ImageContent[] | undefined;
@@ -74,6 +72,8 @@ export interface SessionOptions extends CoreOptions {
   /** For a session that does not exist yet. */
   readonly id: string;
   readonly tools: ToolChoice;
+  /** `goOn` comes next: a run with a script in it is left as it is until then. */
+  readonly goesOn?: boolean | undefined;
   /** The store takes nothing any more, or what it has is not known here: only a new process can go on. */
   readonly onBroken: (error: unknown) => void;
 }
@@ -91,13 +91,13 @@ export class Session {
   readonly transcript: Transcript;
   readonly #core: Core;
   readonly #harness: Harness;
-  readonly #registry: Registry;
   readonly #answers: Answers;
   readonly #retries: Retries;
   readonly #compactor: Compactor;
-  readonly #loadout: Loadout;
-  readonly #calls: ToolCalls;
+  readonly #tools: Toolbox;
   readonly #instructions: Instructions;
+  /** The run its last agent died in, while it can still be taken up. */
+  #left: LeftRun | undefined;
 
   #run: Run | undefined;
   #settling = false;
@@ -121,9 +121,15 @@ export class Session {
   /** The answer just given, until the run has decided what follows from it. */
   #answered: AssistantMessage | undefined;
 
-  private constructor(options: SessionOptions, harness: Harness, root: Conversation, registry: Registry, transcript: Transcript) {
+  private constructor(
+    options: SessionOptions,
+    harness: Harness,
+    root: Conversation,
+    registry: Registry,
+    transcript: Transcript,
+    loaded: readonly string[] | undefined,
+  ) {
     this.#harness = harness;
-    this.#registry = registry;
     this.transcript = transcript;
     const core = new Core(root, transcript, options);
     this.#core = core;
@@ -132,13 +138,12 @@ export class Session {
     this.#answers = new Answers(core, {
       signal: () => this.#run?.stop.signal,
       turn: () => this.#turn,
-      hiddenTools: () => this.#loadout.hidden,
       systemPrompt: () => this.#instructions.replacement,
       finished: (answer) => this.#gotAnswer(answer),
     });
     this.#retries = new Retries(core, { waitAsked: () => this.#answers.waitAsked, failed: () => this.#failed(), again: () => this.#again() });
     core.runner = bindExtensions(core, options.cwd, {
-      loadout: () => this.#loadout,
+      loadout: () => this.#tools.loadout,
       setModel: (model) => this.setModel(model),
       setThinkingLevel: (level) => this.setThinkingLevel(level),
       note: (message, options) => this.#sendCustom(message, options),
@@ -154,20 +159,19 @@ export class Session {
           .catch(core.onProblem),
       getSystemPrompt: () => this.#instructions.text,
       getSystemPromptOptions: () => this.#instructions.base,
-      executeTool: (callerId, name, args, options) => this.#calls.execute(callerId, name, args, options),
+      executeTool: (callerId, name, args, options) => this.#tools.calls.execute(callerId, name, args, options),
     });
-    this.#loadout = new Loadout(core.runner, options.cwd, core.settings, options.tools);
-    this.#calls = new ToolCalls({
-      runner: core.runner,
-      loadout: this.#loadout,
+    this.#tools = new Toolbox(core, harness, registry, options.cwd, options.tools, {
       signal: () => this.#run?.stop.signal ?? AbortSignal.abort(),
       step: async (step) => {
         await core.tell((runner) => runner.emit(step as Parameters<ExtensionRunner["emit"]>[0]));
         core.emit(step as AgentEvent);
       },
       fit: (content) => fitResult(content, core),
+      areLost: () => !this.#run || this.#left !== undefined,
+      rounds: { afterTools: () => this.#turnEnded(), beforeRequest: () => this.#retries.beforeRequest() },
     });
-    this.#instructions = new Instructions(core, options.cwd, this.#loadout, (sections) => this.#install(sections));
+    this.#instructions = new Instructions(core, options.cwd, this.#tools.loadout, loaded, (sections) => this.#tools.install(sections));
     this.#instructions.prepare();
   }
 
@@ -181,42 +185,26 @@ export class Session {
         models: withStream(options.services.modelRuntime, (...request) => session!.#answers.stream(...request)),
         registry,
         settings: () => (session ? { ...HARNESS, retry: session.#retries.policy } : HARNESS),
+        env: () => new NodeExecutionEnv({ cwd: options.cwd }),
         onReport: ({ error }) => options.onProblem(error),
       },
       ctx,
     );
     const root = await harness.root(ctx);
-    let cursor: Parameters<typeof root.entries>[2];
-    do {
-      const page = await root.entries({ order: "ascending" }, 500, cursor, ctx);
-      for (const record of page.items) transcript.add(record);
-      cursor = page.next;
-    } while (cursor !== undefined);
-    harness.observeCommits({
-      advance: ({ changes }) => {
-        for (const change of changes) {
-          if (change.type !== "entry") continue;
-          // An observer that throws hears of nothing any more: the conversation would go on without what is stored.
-          try {
-            const shown = transcript.add(change.value);
-            if (session) session.#stored(shown);
-          } catch (error) {
-            options.onBroken(error);
-          }
-        }
-        // After all the entries: what is told of a failed answer reads it.
-        if (session?.isStreaming) session.#retries.saw(changes);
+    await readHistory(root, transcript);
+    followHistory(harness, transcript, {
+      stored(entries) {
+        if (session) session.#stored(entries);
       },
-      end: (end) => {
-        if (session?.isClosing !== true) options.onBroken(end.kind === "failed" ? end.error : end.kind);
-      },
+      // What is told of a failed answer reads it.
+      committed: (changes) => session?.isStreaming && session.#retries.saw(changes),
+      broken: (error) => session?.isClosing || options.onBroken(error),
     });
-    if (!transcript.getHeader()) {
-      const header = { version: 3, id: options.id, timestamp: new Date().toISOString(), cwd: options.cwd };
-      await root.commit((tx) => tx.appendEntry(root.id, sessionDraft(header)), ctx);
-    }
-    session = new Session(options, harness, root, registry, transcript);
-    await endLeftover(harness, session.#core);
+    await writeHeader(root, transcript, options);
+    const modelTools = (await harness.snapshot(AgentDoc, root.id, ctx))?.modelTools;
+    session = new Session(options, harness, root, registry, transcript, modelTools && "add" in modelTools ? modelTools.add : undefined);
+    if (options.goesOn) session.#left = await leftWithScript(harness, root);
+    if (!session.#left) await endLeftover(harness, session.#core);
     return session;
   }
 
@@ -288,20 +276,6 @@ export class Session {
     runner.reportUnhandledMcpServers();
   }
 
-  #install(sections: Readonly<Record<string, string>>): void {
-    this.#registry.install(
-      defineExtension({
-        name: EXTENSION,
-        tools: this.#loadout.active.map((tool) => this.#calls.registration(tool)),
-        sections: Object.entries(sections).map(([key, text]) => section(key, () => text, { tag: false })),
-        hooks: [
-          hook(GenerationTask, { afterTools: () => this.#turnEnded(), beforeRequest: () => this.#retries.beforeRequest() }),
-          hook(ToolTask, { afterTool: (call, result) => this.#calls.explain(call, result, !this.#run) }),
-        ],
-      }),
-    );
-  }
-
   // --- Runs ---
 
   /** An answer is whole and about to be stored. */
@@ -315,7 +289,8 @@ export class Session {
       });
     }
     if (message.stopReason !== "error" && message.stopReason !== "length") this.#compactor.fits();
-    this.#calls.startRound(message.stopReason === "toolUse" ? message.content.filter((part) => part.type === "toolCall") : []);
+    this.#tools.install();
+    this.#tools.calls.startRound(message.stopReason === "toolUse" ? callsOf(message) : []);
   }
 
   /** A message from the person or an extension. Resolves when the run it started is over, or once it is queued. */
@@ -343,7 +318,7 @@ export class Session {
     const images = said.action === "transform" ? (said.images ?? options.images) : options.images;
     const written = said.action === "transform" ? said.text : text;
     const prompt = expand ? this.#instructions.expand(written) : written;
-    if (!this.#run) await this.#checkSignIn();
+    if (!this.#run) await this.#core.checkSignIn();
     if (stops !== this.#stops) return options.taken?.("stopped");
     if (this.#run) return this.#wait({ text: prompt, ...(images?.length ? { images } : {}) }, options);
     await this.#start({ messageType: "user", prompt, ...(images ? { images: [...images] } : {}) }, () => options.taken?.("started"));
@@ -352,6 +327,7 @@ export class Session {
   /** Goes on with a turn its last agent died in; `taken`: whether there is something left to do in it. */
   async goOn(time: number, taken: (goesOn: boolean) => void): Promise<void> {
     if (this.#run || !isUnfinished(this.transcript.messages)) return taken(this.#run !== undefined);
+    if (this.#left) return this.#start({ messageType: "custom", message: goOnNote(time) }, () => taken(true), this.#left);
     await this.#core.append(...cutOffResults(this.transcript.messages));
     await this.#start({ messageType: "custom", message: goOnNote(time) }, () => taken(true));
   }
@@ -365,6 +341,7 @@ export class Session {
 
   /** What came of it is told in the compaction's own events. */
   async #compactByHand(instructions: string): Promise<void> {
+    await this.#endLeft();
     if (!this.#compactor.running) await this.#compactor.byHand(instructions || undefined).catch(() => undefined);
   }
 
@@ -393,15 +370,6 @@ export class Session {
     return true;
   }
 
-  async #checkSignIn(): Promise<void> {
-    if (!this.#core.model) throw new Error("No model selected.");
-    const { provider } = this.#core.model;
-    if (this.#core.models.hasConfiguredAuth(provider) || (await this.#core.models.checkAuth(provider))) return;
-    if (this.#core.models.isUsingOAuth(provider))
-      throw new Error(`Authentication failed for "${provider}". Credentials may have expired or network is unavailable.`);
-    throw new Error(`No API key found for ${provider}.`);
-  }
-
   /** Done once the last run has settled. */
   #later(send: () => Promise<void>): Promise<void> {
     const done = Promise.withResolvers<void>();
@@ -414,7 +382,7 @@ export class Session {
     else if (this.#run && options.triggerTurn !== false) this.#queue.push({ mode: options.deliverAs ?? "steer", custom: message });
     else if (options.triggerTurn && this.#settling) await this.#later(() => this.#sendCustom(message, options));
     else if (options.triggerTurn) await this.#start({ messageType: "custom", message });
-    else if (this.#run) this.#atTurnEnd.push(message);
+    else if (this.#run || this.#left) this.#atTurnEnd.push(message);
     else this.#core.write(customEntry(message));
   }
 
@@ -441,13 +409,15 @@ export class Session {
     return { content: await fitPrompt(item.text, item.images ?? [], this.#core) };
   }
 
-  async #start(trigger: Trigger, onStarted?: () => void): Promise<void> {
+  /** `takesUp`: goes on with that run where its agent left it, instead of saying `trigger` to the model. */
+  async #start(trigger: Trigger, onStarted?: () => void, takesUp?: LeftRun): Promise<void> {
     this.#run = { stop: new AbortController(), busy: false, asked: [] };
     this.#retries.reset();
     this.#goesOn = false;
     let next: Start | undefined;
     try {
-      next = await this.#prepare(trigger);
+      if (!takesUp) await this.#endLeft();
+      next = await this.#prepare(trigger, takesUp);
     } catch (error) {
       this.#run = undefined;
       this.#writeNotes();
@@ -456,10 +426,10 @@ export class Session {
     }
     this.#writeNotes();
     onStarted?.();
-    this.#loadout.stopAwaiting();
     try {
       await this.#began();
-      await this.#instructions.tell();
+      // The calls of the last answer have no results yet: nothing goes in between.
+      if (!takesUp) await this.#instructions.tell();
       while (next && !(next === "continue" && this.#stopped)) {
         await this.#go(next);
         next = this.#stopped ? undefined : ((await this.#whatNext()) ?? (await this.#cameLate()));
@@ -534,18 +504,21 @@ export class Session {
     return false;
   }
 
-  async #prepare(trigger: Trigger): Promise<Start> {
+  async #prepare(trigger: Trigger, takesUp?: LeftRun): Promise<Start> {
     const last = this.#core.lastMessage("assistant");
-    if (last) await this.#compactor.check(last, false);
+    if (last && !takesUp) await this.#compactor.check(last, false);
     const { base } = this.#instructions;
+    const scripts = await this.#tools.scriptSection();
+    if (scripts) base.sections[CODEMODE] = scripts;
     const { messages, systemPromptOptions } = await this.#core.tell((runner) => runner.emitBeforeAgentStart(trigger, base));
     this.#instructions.begin(systemPromptOptions, base);
     const input =
       trigger.messageType === "custom" ? customInput(trigger.message) : { content: await fitPrompt(trigger.prompt, trigger.images ?? [], this.#core) };
-    const notes = [
-      ...this.#forNextTurn.splice(0),
-      ...messages.map((message): CustomMessage => ({ ...message, role: "custom", content: message.content ?? [], timestamp: Date.now() })),
-    ];
+    if (takesUp) {
+      this.#atTurnEnd.push(...messages.map(noteOf));
+      return takesUp;
+    }
+    const notes = [...this.#forNextTurn.splice(0), ...messages.map(noteOf)];
     return { ...input, after: notes.map((note) => entryDraft(customEntry(note), this.transcript)) };
   }
 
@@ -554,13 +527,16 @@ export class Session {
     await this.#core.written;
     const run = this.#run!;
     this.#answered = undefined;
-    const id = await this.#core.commit(async (tx) => {
-      if (start === "continue") return this.#core.root.admit(tx, { type: "continue" });
-      const { content, entry, after = [] } = start;
-      const admitted = await this.#core.root.admit(tx, { type: "input", content, ...(entry ? { entry } : {}) });
-      for (const draft of after) await tx.appendEntry(this.#core.root.id, draft);
-      return admitted;
-    });
+    const id =
+      typeof start === "object" && "submission" in start
+        ? await this.#takeUp(start)
+        : await this.#core.commit(async (tx) => {
+            if (start === "continue") return this.#core.root.admit(tx, { type: "continue" });
+            const { content, entry, after = [] } = start;
+            const admitted = await this.#core.root.admit(tx, { type: "input", content, ...(entry ? { entry } : {}) });
+            for (const draft of after) await tx.appendEntry(this.#core.root.id, draft);
+            return admitted;
+          });
     run.busy = true;
     if (this.#stopped) await this.#core.root.abort(ctx);
     let over = (await (await this.#harness.submission(id, ctx))?.wait(ctx)) as SubmissionRecord | undefined;
@@ -578,6 +554,24 @@ export class Session {
     else if (!this.#answered && over?.status === "unanswered") await this.#endWithout(unansweredBecause(over), false);
   }
 
+  /** Durable goes on with what it was doing; what cannot be done twice ends as cut off (`ToolCalls.explain`). */
+  async #takeUp({ submission }: LeftRun): Promise<SubmissionId> {
+    this.#tools.calls.startRound(callsOf(this.#core.lastMessage("assistant")), true);
+    // The script goes on with the tools it started with.
+    await this.#tools.allHere(this.#run!.stop.signal);
+    this.#left = undefined;
+    this.#harness.resume();
+    return submission;
+  }
+
+  /** Nobody goes on with the run the last agent died in: it ends here. */
+  async #endLeft(): Promise<void> {
+    if (!this.#left) return;
+    await endLeftover(this.#harness, this.#core);
+    this.#left = undefined;
+    this.#writeNotes();
+  }
+
   /** A turn that got no answer ends in one that says why, as one stopped while it was written does. */
   async #endWithout(reason: string, aborted: boolean): Promise<void> {
     const last = this.transcript.getBranch().findLast((entry) => entry.type === "message" && entry.message.role !== "system");
@@ -591,12 +585,13 @@ export class Session {
   }
 
   #writeNotes(): void {
+    if (this.#left) return;
     for (const note of this.#atTurnEnd.splice(0)) this.#core.write(customEntry(note));
   }
 
   /** The tools of an answer are done and the model is about to be asked again. */
   async #turnEnded(): Promise<undefined> {
-    this.#calls.endRound();
+    this.#tools.calls.endRound();
     await this.#core.told;
     if (!this.#run) return undefined;
     await this.#turnOver();
@@ -624,9 +619,9 @@ export class Session {
     this.#writeNotes();
     await this.#core.written;
     if (answer && answer.stopReason !== "error") {
-      const cut = answer.stopReason === "length" ? answer.content.filter((part) => part.type === "toolCall") : [];
+      const cut = answer.stopReason === "length" ? callsOf(answer) : [];
       if (cut.length > 0) {
-        for (const call of cut) await this.#core.append(messageDraft(await this.#calls.refuseCut(call)));
+        for (const call of cut) await this.#core.append(messageDraft(await this.#tools.calls.refuseCut(call)));
         const steer = await this.#dequeue(["steer"], () => this.#beforeNextRequest());
         if (steer) return steer;
         await this.#beforeNextRequest();
@@ -690,7 +685,7 @@ export class Session {
   async #settle(): Promise<void> {
     const aborted = this.#stopped;
     this.#answers.settled();
-    this.#calls.endRun();
+    this.#tools.calls.endRun();
     if (aborted) this.#ended(false);
     await this.#core.told;
     this.#run = undefined;
@@ -734,8 +729,8 @@ export class Session {
     if (run) {
       run.stop.abort();
       // Tools end by themselves, each with its own word on it (`#turnEnded`).
-      if (run.busy && !this.#calls.running) await this.#core.root.abort(ctx);
-    }
+      if (run.busy && !this.#tools.calls.running) await this.#core.root.abort(ctx);
+    } else await this.#endLeft();
     if (!this.#isIdle) await this.#idle.promise;
   }
 
@@ -789,10 +784,16 @@ export class Session {
   async close(): Promise<void> {
     this.#ends = true;
     this.#answers.close();
-    await this.abort();
+    // Left where it is, for the next agent to go on with: from here on nothing of it is stored, so nothing fails in it.
+    const left = !this.#stopped && (await leftWithScript(this.#harness, this.#core.root));
+    if (!left) await this.abort();
+    else await this.#closeStore();
     await this.#core.tell((runner) => runner.emit({ type: "session_shutdown", reason: "quit" })).catch(this.#core.onProblem);
-    await this.#core.written;
+    if (!left) await this.#core.written.then(() => this.#closeStore());
+  }
+
+  #closeStore(): Promise<unknown> {
     this.isClosing = true;
-    await this.#harness.close(ctx);
+    return this.#harness.close(ctx);
   }
 }

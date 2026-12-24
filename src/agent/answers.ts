@@ -14,7 +14,6 @@ export interface AnswersHost {
   /** Stops the run that asks; undefined when none does (a start-up finds a request its last agent left open). */
   signal(): AbortSignal | undefined;
   readonly turn: () => number;
-  readonly hiddenTools: () => ReadonlySet<string>;
   /** The whole system prompt, when an extension replaced it for this run. */
   readonly systemPrompt: () => string | undefined;
   /** The whole answer, before it is stored. */
@@ -77,7 +76,7 @@ export class Answers {
       await this.#core.tell((runner) => runner.emit({ type: "turn_start", turnIndex: this.#host.turn(), timestamp: Date.now() }));
       const { onPayload: _payload, telemetry: _telemetry, ...rest } = request;
       const options = requestOptions(settings, { ...rest, signal, sessionId: transcript.getSessionId() });
-      const messages = sentMessages(convertToLlm(transcript.messages), settings, this.#host.hiddenTools());
+      const messages = sentMessages(convertToLlm(transcript.messages), settings);
       const systemPrompt = this.#host.systemPrompt();
       const context = { messages: systemPrompt === undefined ? messages : withSystemPrompt(messages, systemPrompt) };
       this.#warmer.sent({ model, context, options, isCurrent: this.#stillCurrent(model) });
@@ -140,6 +139,8 @@ export function failedAnswer(model: Model<string>, errorMessage: string, aborted
     timestamp: Date.now(),
   };
 }
+
+export const callsOf = (answer: AssistantMessage | undefined) => (answer?.content ?? []).filter((part) => part.type === "toolCall");
 
 /** How a turn ended, as extensions are told. */
 export const outcomeOf = (answer: AssistantMessage | undefined) =>

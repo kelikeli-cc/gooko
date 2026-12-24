@@ -1093,7 +1093,7 @@ export class ConversationHost {
         sessionDir,
         appendSystemPrompt: appendFile,
         ...(row.sessionFile
-          ? { sessionFile: row.sessionFile }
+          ? { sessionFile: row.sessionFile, goesOn: runState.resumingRunOf(runtime.runs) !== undefined }
           : { model: row.model ?? this.#options.model, ...(row.thinking ? { thinking: row.thinking as ThinkingLevel } : {}) }),
       },
       cwd: row.cwd,

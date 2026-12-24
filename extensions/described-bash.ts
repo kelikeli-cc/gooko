@@ -85,7 +85,9 @@ export function registerDescribedBash(pi: ExtensionAPI, moving?: Moving) {
       } catch (error) {
         if (!(error instanceof MovedToBackground)) throw error;
         movedId = error.id;
-        return { content: [{ type: "text", text: error.text }], details: undefined };
+        // For scripts, whose commands are never moved; but a result without it is reported as a fault of the tool.
+        const structuredContent = { output: error.text, truncated: false, exit_code: -1, wall_time_seconds: 0 };
+        return { content: [{ type: "text", text: error.text }], details: undefined, structuredContent };
       }
     },
   });

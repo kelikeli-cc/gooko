@@ -1,8 +1,11 @@
 // A turn whose agent died in the middle: what the dead one left running is ended, and the model is told before it goes
 // on. Durable could take its own work up again, but only the part it knows: the run around it (`Session`) was in memory.
-import { type EntryDraft, type Harness, LiveDoc } from "@earendil-works/pi-durable";
+import { type Conversation, type EntryDraft, type Harness, LiveDoc, type SubmissionId } from "@earendil-works/pi-durable";
 import { type Core, type CustomMessage, ctx } from "./core.ts";
+import { CODEMODE } from "./durable-tools.ts";
 import { type AgentMessage, messageDraft } from "./transcript.ts";
+
+export const CUT_OFF = "Cut off: the process ended while this ran. It is not known how far it came.";
 
 /** What the last agent of this conversation left running ends here: nothing is asked or run a second time. */
 export async function endLeftover(harness: Harness, core: Core): Promise<void> {
@@ -14,6 +17,18 @@ export async function endLeftover(harness: Harness, core: Core): Promise<void> {
   }
   harness.resume();
   await ended;
+}
+
+/** A run whose agent died while a script ran: Durable has every call the script had finished and goes on after them. */
+export interface LeftRun {
+  readonly submission: SubmissionId;
+}
+
+export async function leftWithScript(harness: Harness, root: Conversation): Promise<LeftRun | undefined> {
+  const live = await harness.snapshot(LiveDoc, root.id, ctx);
+  const submission = live?.run?.inputs.at(-1);
+  const runs = live?.tools?.some(({ name, status }) => name === CODEMODE && status !== "done");
+  return runs && submission !== undefined ? { submission } : undefined;
 }
 
 /** Whether the model still had something to do: the last word is not an answer it finished. */
@@ -31,7 +46,7 @@ export function cutOffResults(messages: readonly AgentMessage[]): EntryDraft[] {
   const done = new Set(messages.slice(at).flatMap((message) => (message.role === "toolResult" ? [message.toolCallId] : [])));
   return answer.content.flatMap((part) => {
     if (part.type !== "toolCall" || done.has(part.id)) return [];
-    const content = [{ type: "text" as const, text: "Cut off: the process ended while this ran. It is not known how far it came." }];
+    const content = [{ type: "text" as const, text: CUT_OFF }];
     return [messageDraft({ role: "toolResult", toolCallId: part.id, toolName: part.name, content, details: {}, isError: true, timestamp: Date.now() })];
   });
 }

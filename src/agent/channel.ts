@@ -34,6 +34,8 @@ export interface AgentOptions extends AgentSetup {
   /** provider/id; a conversation that goes on keeps its own when this is not given. */
   readonly model?: string;
   readonly thinking?: ModelThinkingLevel;
+  /** It goes on with a turn (`go_on` comes next). */
+  readonly goesOn?: boolean;
 }
 
 /** A steer joins the running turn at its next step; a follow-up starts when it is done. */
