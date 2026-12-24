@@ -15,7 +15,6 @@ interface Rest<Run> {
   readonly run: Run;
   readonly callId: string;
   readonly goesOn: PromiseWithResolvers<boolean>;
-  readonly over: PromiseWithResolvers<void>;
 }
 
 export class Rests<Run> {
@@ -36,7 +35,7 @@ export class Rests<Run> {
   }
 
   begin(run: Run, callId: string): void {
-    this.#now = { run, callId, goesOn: Promise.withResolvers(), over: Promise.withResolvers() };
+    this.#now = { run, callId, goesOn: Promise.withResolvers() };
     this.#last = this.#now;
   }
 
@@ -59,14 +58,5 @@ export class Rests<Run> {
     const live = await this.#harness.snapshot(LiveDoc, this.#core.root.id, ctx);
     const taskId = live?.tools?.find((call) => call.callId === callId)?.taskId;
     if (taskId !== undefined) await this.#harness.signal(taskId, Wake, callId, true, ctx);
-  }
-
-  /** The turn that rested has ended. */
-  ended(): void {
-    this.#last?.over.resolve();
-  }
-
-  get over(): Promise<void> | undefined {
-    return this.#last?.over.promise;
   }
 }

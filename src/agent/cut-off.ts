@@ -8,7 +8,6 @@ import { type AgentMessage, messageDraft } from "./transcript.ts";
 /** What the last agent of this conversation left running ends here: nothing is asked or run a second time. */
 export async function endLeftover(harness: Harness, core: Core): Promise<void> {
   const { root } = core;
-  if (!(await harness.snapshot(LiveDoc, root.id, ctx))?.run) return;
   await core.commit(async (tx) => void delete (await tx.doc(LiveDoc, root.id)).generation?.message);
   const ended = root.abort(ctx);
   harness.resume();

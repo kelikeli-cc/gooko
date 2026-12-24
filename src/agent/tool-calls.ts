@@ -7,7 +7,7 @@ import type { ToolCall } from "@earendil-works/pi-ai";
 import { validateToolArguments } from "@earendil-works/pi-ai/utils/validation";
 import type { ExtensionRunner, ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import { defineSignal, type ToolExecutionApi, type ToolExecutionResult, type ToolPark, type ToolRegistration } from "@earendil-works/pi-durable";
-import { messageOf } from "./core.ts";
+import { ctx, messageOf } from "./core.ts";
 import type { AgentTool, Loadout, ToolOutcome, ToolResult } from "./loadout.ts";
 import { combineUsage, NestedCallRunner, type NestedStep } from "./nested-calls.ts";
 import { type AgentMessage, fromStored, packDetails, plain, toStored } from "./transcript.ts";
@@ -31,8 +31,6 @@ export interface ToolCallHost {
   rest(callId: string): void;
   /** What a parked call wakes to: true, the turn goes on with it; false, something else comes first. */
   goesOn(): Promise<boolean>;
-  /** When the last answer came, with the calls that run now. */
-  answeredAt(): number;
   /** Makes a result's pictures fit the model. */
   fit(content: ToolResult["content"]): Promise<ToolResult["content"]>;
 }
@@ -45,13 +43,6 @@ export const asksPerson = (name: string): boolean => ASKS.has(name);
 
 /** Wakes a parked call; what it goes on with, it asks (`goesOn`, the server). */
 export const Wake = defineSignal({ name: "gooko.wake", version: 1, schema: { type: "boolean" } });
-
-/** What a parked call keeps. */
-interface Parked {
-  readonly since: number;
-  /** What it ends with when something else comes first; it is asked for then when not here. */
-  readonly outcome?: ToolOutcome;
-}
 
 /** What extensions see of a result: Pi's event, and whether the turn ends with it. */
 export type ToolResultGiven = ToolResultEvent & { readonly terminate?: true };
@@ -70,8 +61,8 @@ class Round {
   readonly #calls: readonly ToolCall[];
   readonly #prepared: ReadonlyMap<string, PromiseWithResolvers<void>>;
   readonly #oneByOne: boolean;
-  readonly #results = new Map<string, ToolExecutionResult>();
-  readonly #parked = new Set<string>();
+  /** The calls that are over; undefined: parked. */
+  readonly #results = new Map<string, ToolExecutionResult | undefined>();
 
   constructor(calls: readonly ToolCall[], oneByOne: boolean) {
     this.#calls = calls;
@@ -99,7 +90,7 @@ class Round {
   }
 
   park(id: string): void {
-    this.#parked.add(id);
+    this.#results.set(id, undefined);
   }
 
   result(id: string): ToolExecutionResult | undefined {
@@ -107,13 +98,12 @@ class Round {
   }
 
   ended(id: string, result: ToolExecutionResult): void {
-    this.#parked.delete(id);
     this.#results.set(id, result);
   }
 
   /** The question all of it waits for, once nothing else of it runs. */
   get restsOn(): string | undefined {
-    return this.#parked.size + this.#results.size === this.#calls.length ? [...this.#parked][0] : undefined;
+    return this.#results.size === this.#calls.length ? [...this.#results].find(([, result]) => !result)?.[0] : undefined;
   }
 
   async allPrepared(): Promise<void> {
@@ -121,10 +111,11 @@ class Round {
   }
 }
 
-const park = (callId: string, checkpoint: Parked): ToolPark => ({
+/** `outcome`: what the call ends with when something else comes first; it is asked for then when not here. */
+const park = (callId: string, outcome?: ToolOutcome): ToolPark => ({
   kind: "sleep",
   signals: [Wake.key(callId)],
-  checkpoint: toStored(checkpoint),
+  ...(outcome ? { checkpoint: toStored(outcome) } : {}),
 });
 
 export class ToolCalls {
@@ -184,18 +175,20 @@ export class ToolCalls {
         const call = this.#round.call(api.callId) ?? { type: "toolCall", id: api.callId, name, arguments: args as ToolCall["arguments"] };
         if (api.wake) return this.#wake(tool, call, api);
         // Left by a process that died while it asked: the turn goes on only when its person answers.
-        if (this.#host.resting()) return Promise.resolve(park(call.id, { since: this.#host.answeredAt() }));
+        if (this.#host.resting()) return Promise.resolve(park(call.id));
         return this.#runCall(tool, call, args as Record<string, unknown>);
       },
     };
   }
 
   /** A call that waited: there is an answer, or something else came first and it ends as it was. */
-  async #wake(tool: AgentTool, call: ToolCall, { checkpoint }: ToolExecutionApi): Promise<ToolExecutionResult> {
+  async #wake(tool: AgentTool, call: ToolCall, api: ToolExecutionApi): Promise<ToolExecutionResult> {
     const goesOn = await this.#host.goesOn();
-    const { since, outcome } = fromStored<Parked>(checkpoint);
-    const ended = (!goesOn && outcome) || (await this.#execute(tool, call, call.arguments, undefined, this.#host.signal(), async () => undefined));
-    return this.#finish(this.#round, call, { ...ended, durationMs: Date.now() - since });
+    const unanswered = fromStored<ToolOutcome | undefined>(api.checkpoint);
+    const { result, isError } =
+      (!goesOn && unanswered) || (await this.#execute(tool, call, call.arguments, undefined, this.#host.signal(), async () => undefined));
+    const startedAt = (await api.getTask(api.taskId, ctx))?.startedAt;
+    return this.#finish(this.#round, call, { result, isError, ...(startedAt === undefined ? {} : { durationMs: Date.now() - startedAt }) });
   }
 
   async #runCall(tool: AgentTool, call: ToolCall, args: Record<string, unknown>): Promise<ToolExecutionResult | ToolPark> {
@@ -212,10 +205,10 @@ export class ToolCalls {
       : await this.#execute(tool, call, prepared.args, undefined, this.#host.signal(), (partialResult) =>
           this.#host.step({ type: "tool_execution_update", ...step, args: call.arguments, partialResult }),
         );
-    if (!("waits" in outcome.result) || !round.mayPark) return this.#finish(round, call, outcome);
+    if (!asksPerson(call.name) || !("waits" in outcome.result) || !round.mayPark) return this.#finish(round, call, outcome);
     round.park(id);
     this.#maybeRest(round);
-    return park(id, { since: Date.now() - (outcome.durationMs ?? 0), outcome });
+    return park(id, outcome);
   }
 
   #maybeRest(round: Round): void {

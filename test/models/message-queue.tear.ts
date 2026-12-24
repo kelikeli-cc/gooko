@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TaskHostScheduler } from "@anomaly/tear/host";
 import { assert, type Choice, choice, expect, host, test } from "@anomaly/tear/mbt";
-import type { ConversationId, JsonObject, Tx } from "@earendil-works/pi-durable";
+import type { ConversationId, Tx } from "@earendil-works/pi-durable";
 import type { AgentCommand, QueuedId } from "../../src/agent/channel.ts";
 import { MessageQueue } from "../../src/agent/message-queue.ts";
 import type { AgentProcess } from "../../src/agent/process.ts";
@@ -75,7 +75,7 @@ class QueueModelApp {
   readonly #queue = new MessageQueue((waiting) => this.#say(() => adoptQueueUpdate(this.runtime, this.store, waiting)));
   #running = true;
   readonly #got: string[] = [];
-  #stored: JsonObject[] = [];
+  readonly #stored: Parameters<MessageQueue["restore"]>[0] = { order: [], words: {} };
   #storing: Promise<void> = Promise.resolve();
   #notes = 0;
   #notesExpected = 0;
@@ -97,7 +97,7 @@ class QueueModelApp {
 
   /** `Session` does it in a transaction, one after the other. */
   #keep(sent = false): void {
-    const tx = { doc: () => Promise.resolve({ items: this.#stored }) } as Pick<Tx, "doc"> as Tx;
+    const tx = { doc: () => Promise.resolve(this.#stored) } as Pick<Tx, "doc"> as Tx;
     this.#storing = this.#storing.then(() => this.#queue.keep(tx, 1 as ConversationId, sent));
   }
 

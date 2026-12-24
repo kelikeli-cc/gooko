@@ -1,7 +1,7 @@
 // How long a step of a turn took, worked out once on the server from what is stored before it: a tool call from its
 // measured time or its two stored times, a thought from the time its message took and how much of the message it is.
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * How long one tool call took: the measured time when it is within a day (0 counts), otherwise from the message that

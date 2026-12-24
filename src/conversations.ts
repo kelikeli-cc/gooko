@@ -15,7 +15,7 @@ import { type Accepted, AgentProcess, NoAnswer } from "./agent/process.ts";
 import { applyInputToAttention, applyPersistedEntriesToAttention, markAttentionKeyApplied } from "./attention/rules.ts";
 import { clientError, errorText, type LocalText, pick } from "./client-errors.ts";
 import { failedAck, REFUSALS, RoomFull, refusalError } from "./command-refusals.ts";
-import { type AskOutcome, InTurnAsks, personWrites, waitsForAnswer } from "./conversation-asks.ts";
+import { type AskOutcome, goesOnFrom, InTurnAsks, personWrites, waitsForAnswer } from "./conversation-asks.ts";
 import {
   type CommandActor,
   composeLiveDraft,
@@ -795,10 +795,9 @@ export class ConversationHost {
       // Its run settled while this got here: it starts one after all, so it needs a slot too.
       const late = session && !busy && !runtime.slotHeld && !runState.hasActiveRun(runtime.runs) ? await slot() : undefined;
       if (late) return late;
-      // It rests on this very card: it goes on, as if from then, since the apps leave out the time a card waited.
-      const askedAt = command.type === "answer" && restsOn === command.request ? this.#store.attention.get(restsOn)?.createdAt : undefined;
+      const goesOnSince = goesOnFrom(this.#store.attention, restsOn, command);
       if (!runState.hasActiveRun(runtime.runs)) {
-        const opened = runState.beginStartingRun(runtime.runs, "prompt", this.#store.lastSeq(id), undefined, askedAt);
+        const opened = runState.beginStartingRun(runtime.runs, "prompt", this.#store.lastSeq(id), undefined, goesOnSince);
         if (opened) {
           promptRunId = opened.id;
           this.#store.setCommandRunId(key, opened.id);
@@ -823,13 +822,14 @@ export class ConversationHost {
       try {
         const queue = { id: tracked.id, mode: agentMode(tracked.mode), shown: tracked };
         const body = { type: "prompt", message: tracked.rawMessage, ...(images.length > 0 ? { images } : {}), queue } as const;
-        takenUp = askedAt !== undefined && (await agent.call({ type: "take_up" })).goesOn;
-        disposition = takenUp ? "started" : await agent.prompt(body, () => runtime.stopEpoch === stopEpoch, this.#options.compactionWaitMs);
+        takenUp = goesOnSince !== undefined && (await agent.call({ type: "take_up" })).goesOn;
+        // No message of its own is stored for an answer its turn went on with: "handled", as when the turn waited for it.
+        disposition = takenUp ? "handled" : await agent.prompt(body, () => runtime.stopEpoch === stopEpoch, this.#options.compactionWaitMs);
       } finally {
         promptRunId ??= inFlight.runId;
         inFlight.taken = true;
       }
-      if (disposition === "started") {
+      if (disposition === "started" || takenUp) {
         rt.resolveStartedPromptRun(runtime, this.#store, id, key, promptRunId, takenUp, () => this.#hooks.runningChanged?.(id));
         // Effective moment #1: Pi accepted this starting input -> apply input-vs-attention rules once.
         if (markAttentionKeyApplied(runtime.appliedAttentionKeys, key)) {
@@ -862,11 +862,10 @@ export class ConversationHost {
       if (writesPast && markAttentionKeyApplied(runtime.appliedAttentionKeys, key))
         applyInputToAttention(this.#store.attention, { conversationId: id, commandKey: key, origin: "owner", intent: prepared.intent });
       if (disposition === "queued" && isUnmarkedOwnerChat(tracked)) runtime.queuedUnmarkedOwnerChats += 1;
-      // No message of its own is stored for an answer its turn went on with: "handled", as when the turn waited for it.
-      this.#store.setCommandState(key, "sent", undefined, takenUp ? "handled" : disposition);
+      this.#store.setCommandState(key, "sent", undefined, disposition);
       // A message the owner (or the first-message sender) handed over replaces a first message left unsent.
       if (this.#store.clearFirstMessage(id)) this.listChanged();
-      const reported = convInput.ackDispositionOf(takenUp ? "handled" : disposition, command.type);
+      const reported = convInput.ackDispositionOf(disposition, command.type);
       return { t: "ack", key, status: "accepted", ...(reported ? { disposition: reported } : {}) };
     } catch (error) {
       cancelPromptRun();

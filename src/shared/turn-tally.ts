@@ -7,11 +7,11 @@
 
 import type { ProjectedEntry } from "../protocol.ts";
 import { joinReceipts, type ToolReceipt } from "./receipts.ts";
+import { DAY_MS } from "./step-time.ts";
 import { joinTriggerLines, type TriggerLine } from "./system-trigger.ts";
 
 /** The message a turn answers counts as its start only this close to its first reply; an older one is of another time. */
 const MAX_ASKED_GAP_MS = 15 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface TurnTally {
   /** When what the turn answers was stored: the message or notice before it, or the first of the wake-ups folded into it. */

@@ -14,6 +14,7 @@ import type { AttentionRow, AttentionStore } from "./attention/store.ts";
 import type { ConversationHost } from "./conversations.ts";
 import type { AnswerItem, Command, PendingDecisionFact, PendingDecisionQuestion, ServerMessage } from "./protocol.ts";
 import { CONFIRMATION_FACT_CHARS, normalizeAskQuestions } from "./shared/ask-questions.ts";
+import { DAY_MS } from "./shared/step-time.ts";
 import type { ConversationRow, Store } from "./store.ts";
 
 /** What an in-turn `ask_user` call gets back. */
@@ -153,6 +154,16 @@ function askedAgain(store: Store, card: AttentionRow): AskOutcome {
   if (details?.kind === "answer") return { status: "answered", answers: details.answers, ...(details.note ? { note: details.note } : {}) };
   if (card.resolution === "superseded") return { status: "superseded" };
   return { status: card.resolvedAt === null ? "awaiting_owner_response" : "cancelled" };
+}
+
+/**
+ * When the turn that rests on this very card is taken to have begun, if the command answers it: with the card, since the
+ * apps leave out the time it waited. They hear of no wait over a day (src/shared/step-time.ts), so that is left out here.
+ */
+export function goesOnFrom(attention: Pick<AttentionStore, "get">, restsOn: string | undefined, command: Command, now = Date.now()): number | undefined {
+  if (command.type !== "answer" || restsOn !== command.request) return undefined;
+  const askedAt = attention.get(restsOn)?.createdAt;
+  return askedAt !== undefined && now - askedAt > DAY_MS ? now : askedAt;
 }
 
 /** Whether run `startedAt` asked its person something that they can still answer: it waits, whatever became of its agent. */

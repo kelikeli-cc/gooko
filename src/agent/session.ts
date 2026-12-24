@@ -74,8 +74,8 @@ interface Run {
   readonly stop: AbortController;
   /** Durable is at work on it. */
   busy: boolean;
-  /** It rested, was over for everyone, and only has to end. */
-  quiet?: true;
+  /** It rested, was over for everyone, and only has to end: resolves then. */
+  quiet?: PromiseWithResolvers<void>;
   /** Steers handed over between two requests. */
   readonly asked: { readonly submission: Submission; readonly input: Input }[];
 }
@@ -167,7 +167,6 @@ export class Session {
       resting: () => this.restsOn !== undefined,
       rest: (callId) => this.#rest(callId),
       goesOn: () => this.#rests.goesOn(),
-      answeredAt: () => this.#core.lastMessage("assistant")?.timestamp ?? Date.now(),
     });
     this.#instructions = new Instructions(core, options.cwd, this.#loadout, (sections) => this.#install(sections));
     this.#instructions.prepare();
@@ -192,11 +191,11 @@ export class Session {
       onBroken: (error) => !opened.isClosing && options.onBroken(error),
     });
     const { harness, root } = store;
-    opened.#queue.restore((await harness.snapshot(WaitingDoc, root.id, ctx))?.items ?? []);
+    opened.#queue.restore(await harness.snapshot(WaitingDoc, root.id, ctx));
     const live = await harness.snapshot(LiveDoc, root.id, ctx);
     const callId = restsOn(live);
-    if (callId === undefined) await endLeftover(harness, opened.#core);
-    else opened.#restAgain(callId, live!.run!.inputs);
+    if (callId !== undefined) opened.#restAgain(callId, live!.run!.inputs);
+    else if (live?.run) await endLeftover(harness, opened.#core);
     harness.resume();
     return opened;
   }
@@ -371,6 +370,7 @@ export class Session {
     }
     this.#run = undefined;
     this.#calls.endRound();
+    for (const note of this.#atTurnEnd.splice(0)) void this.#writeAfterCalls(note).catch(this.#core.onProblem);
     this.#answers.settled();
     // The extensions hear nothing: to them the turn is still going on.
     this.#core.emit({ type: "agent_end", messages: [], willRetry: false });
@@ -404,18 +404,18 @@ export class Session {
     const run = this.#rests.leave();
     if (!run) return;
     this.#settling = true;
-    run.quiet = true;
+    run.quiet = Promise.withResolvers();
     this.#run = run;
     this.#calls.goOn();
     await this.#rests.wake(false);
-    await this.#rests.over;
+    await run.quiet.promise;
   }
 
-  #endQuietly(): void {
+  #endQuietly({ quiet }: Run): void {
     this.#calls.endRun();
     this.#run = undefined;
     this.#settling = false;
-    this.#rests.ended();
+    quiet?.resolve();
     // What came meanwhile goes after what ended the turn, which begins now.
     setImmediate(() => {
       for (const next of this.#afterSettling.splice(0)) void next();
@@ -451,13 +451,17 @@ export class Session {
 
   async #sendCustom(message: CustomMessage, options: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" } = {}): Promise<void> {
     if (options.deliverAs === "nextTurn") this.#forNextTurn.push(message);
-    else if (this.#run && options.triggerTurn !== false) this.#queue.push({ mode: options.deliverAs ?? "steer", custom: message });
     else if (options.triggerTurn && this.#settling) await this.#later(() => this.#sendCustom(message, options));
+    else if (this.#run && options.triggerTurn !== false) this.#queue.push({ mode: options.deliverAs ?? "steer", custom: message });
     else if (options.triggerTurn) await this.#start({ messageType: "custom", message });
     else if (this.#run) this.#atTurnEnd.push(message);
-    // Not between a call and its result: Durable places it once the call has one.
-    else if (this.restsOn) await this.#core.root.submit({ type: "write", entry: entryDraft(customEntry(message), this.transcript) }, ctx);
+    else if (this.restsOn) await this.#writeAfterCalls(message);
     else this.#core.write(customEntry(message));
+  }
+
+  /** Not between a call and its result: Durable stores it now, and places it once the call has one. */
+  #writeAfterCalls(note: CustomMessage): Promise<unknown> {
+    return this.#core.root.submit({ type: "write", entry: entryDraft(customEntry(note), this.transcript) }, ctx);
   }
 
   async clearQueue(): Promise<QueuedId[]> {
@@ -526,7 +530,7 @@ export class Session {
       this.#instructions.end();
       this.#writeNotes();
       await this.#core.written;
-      if (run.quiet) this.#endQuietly();
+      if (run.quiet) this.#endQuietly(run);
       else await this.#settle();
     }
   }
@@ -635,8 +639,7 @@ export class Session {
     if (!run) return undefined;
     if (!run.quiet) await this.#boundaries.turnOver(this.#answered);
     // The calls ended by themselves when the run was stopped; now the run does.
-    if (this.#stopped || run.quiet) void this.#core.root.abort(ctx).catch(this.#core.onProblem);
-    if (this.#stopped || run.quiet) return undefined;
+    if (this.#stopped || run.quiet) return void this.#core.root.abort(ctx).catch(this.#core.onProblem);
     this.#writeNotes();
     await this.#core.written;
     const input = await this.#dequeue(["steer"], () => this.#beforeNextRequest());
