@@ -1147,7 +1147,7 @@
   "routines.cadenceWeekly": "每{days} {time}",
   "routines.cadenceMonthly": "每月 {day} 日 {time}",
   "routines.cadenceManual": "手动运行",
-  "routines.dayListSep": "、",
+  "routines.listSep": "、",
   "routines.cronExpr": "Cron 表达式（分 时 日 月 周）",
   "routines.timezone": "时区",
   "routines.runAt": "执行时间",
