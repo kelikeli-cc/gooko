@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ContextMenu } from "@/components/ui/Menu";
 import { sx } from "@/components/ui/sx";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowDownWall, IconCrossMedium, IconFolderOpen, IconSquareArrowTopRight } from "@/icons/central";
+import { IconArrowDownWall, IconCrossMedium, IconFinder, IconSquareArrowTopRight } from "@/icons/central";
 import { type GookoClient, useClient } from "../client.ts";
 import { type FileSource, sourceUrls } from "../files/fileSource.ts";
 import { useFileActions } from "../files/useFileActions.tsx";
@@ -42,7 +42,7 @@ export function VideoViewer({ client, source, onClose }: { client: GookoClient; 
 
   const buttons = [
     { icon: IconArrowDownWall, label: t("media.downloadVideo"), action: "download" as const, on: true },
-    { icon: IconFolderOpen, label: t("media.revealInFinder"), action: "reveal" as const, on: actions.canReveal },
+    { icon: IconFinder, label: t("media.revealInFinder"), action: "reveal" as const, on: actions.canReveal },
     { icon: IconSquareArrowTopRight, label: t("media.openInApp"), action: "openDefault" as const, on: actions.canOpenByDefault },
   ].filter((button) => button.on);
 

@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import type { MenuItem } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toaster";
-import { IconArrowDownWall, IconFolderOpen, IconImages, IconPlugin1, IconSquareArrowTopRight, IconSquareBehindSquare1 } from "@/icons/central";
+import { IconApps, IconArrowDownWall, IconFinder, IconImages, IconSquareArrowTopRight, IconSquareBehindSquare1 } from "@/icons/central";
 import { extensionOf } from "../../../../src/shared/file-preview.ts";
 import blockedOpenExts from "../../electron/blocked-open-exts.json";
 import type { FileAppInfo } from "../../electron/file-apps.ts";
@@ -142,7 +142,7 @@ export function useFileActions(
       case "download":
         return { label: t(kind === "image" ? "media.download" : "media.downloadFile"), icon: IconArrowDownWall, onSelect: () => void run("download") };
       case "openWith":
-        return { label: t("media.openWith"), icon: IconPlugin1, items: openItemsOf(row.rows) };
+        return { label: t("media.openWith"), icon: IconApps, items: openItemsOf(row.rows) };
       case "openDefault":
         return { label: t("media.openInApp"), icon: IconSquareArrowTopRight, onSelect: () => void run("openDefault") };
       case "app":
@@ -155,7 +155,7 @@ export function useFileActions(
             ),
         };
       case "reveal":
-        return { label: t("media.revealInFinder"), icon: IconFolderOpen, onSelect: () => void run("reveal") };
+        return { label: t("media.revealInFinder"), icon: IconFinder, onSelect: () => void run("reveal") };
       case "copyPath":
         return { label: t("media.copyPath"), icon: IconSquareBehindSquare1, onSelect: () => void run("copyPath") };
     }
