@@ -355,9 +355,12 @@ export class Session {
     });
   }
 
-  /** Something else comes first: the question's call ends as unanswered, and the turn with it. */
-  async #endRest(): Promise<void> {
-    if (!this.restsOn) return;
+  /**
+   * Something else comes first: the question's call ends as unanswered, and the turn with it. False when that was
+   * stopped: what was to come next is stopped too, as the person saw one turn only.
+   */
+  async #endRest(): Promise<boolean> {
+    if (!this.restsOn) return true;
     this.#settling = true;
     // The call may have to ask the server what to end with, which it does only in a run that is not stopped.
     const run = this.#leaveRest();
@@ -371,12 +374,14 @@ export class Session {
     setImmediate(() => {
       for (const next of this.#afterSettling.splice(0)) void next();
     });
+    return !run.stop.signal.aborted;
   }
 
   /** A `/compact` the person sent. */
   async #compactByHand(instructions: string): Promise<void> {
-    await this.#endRest();
+    const goesOn = await this.#endRest();
     await this.#endLeft();
+    if (!goesOn) return this.#becameIdle();
     if (!this.#compactor.running) await this.#compactor.byHand(instructions || undefined).catch(() => undefined);
   }
 
@@ -445,8 +450,9 @@ export class Session {
 
   /** `takesUp`: goes on with that run where its agent left it, instead of saying `trigger` to the model. */
   async #start(trigger: Trigger, onStarted?: () => void, takesUp?: LeftRun): Promise<void> {
-    if (this.restsOn) await this.#endRest();
+    const goesOn = !this.restsOn || (await this.#endRest());
     const run = newRun(false);
+    if (!goesOn) run.stop.abort();
     this.#run = run;
     this.#retries.reset();
     this.#goesOn = false;

@@ -184,6 +184,38 @@ test("Stop ends a turn that went on with an answer", async () => {
   assert.equal(lab.session.restsOn, undefined);
 });
 
+for (const sent of ["just use main", "/compact"])
+  test(`Stop while ${sent === "/compact" ? sent : "a message"} still ends a question's turn stops that too`, async () => {
+    const late = Promise.withResolvers<void>();
+    let calls = 0;
+    const lab = await agentLab({
+      replies: [ASK],
+      extension: (pi) =>
+        pi.registerTool({
+          name: "ask_user",
+          label: "Ask",
+          description: "Asks",
+          parameters: { type: "object", properties: {} } as never,
+          // Called again to say what the question ends with.
+          execute: async () => {
+            calls += 1;
+            if (calls > 1) await late.promise;
+            return waits("no answer yet");
+          },
+        }),
+    });
+    void lab.send("which branch?");
+    await until(() => settled(lab) === 1);
+    const { over } = lab.send(sent);
+    await until(() => calls === 2);
+    const stopped = lab.session.stop();
+    late.resolve();
+    await Promise.all([over, stopped]);
+    assert.equal(lab.requests.length, 1);
+    assert.equal(lab.events.filter(({ type }) => type === "compaction_start").length, 0);
+    assert.equal(lab.session.isStreaming, false);
+  });
+
 test("a message that waits when a question runs out of time is answered at once", async () => {
   const late = Promise.withResolvers<void>();
   const { asked, extension } = asking([], late.promise);
