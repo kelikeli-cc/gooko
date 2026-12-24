@@ -14,7 +14,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/en/chat-dark.png">
-    <img src=".github/readme/en/chat-light.png" alt="Gooko on the Mac: the assistants and tasks on the left, a conversation with a launch plan on the right" width="960">
+    <img src=".github/readme/en/chat-light.png" alt="Gooko on the Mac: the assistants and tasks on the left, a conversation with a fixed bug and a message from home on the right" width="960">
   </picture>
 </p>
 -->
@@ -49,7 +49,7 @@ still running stays out of the way, and the rest can wait until the day you choo
 
 <!-- Waiting for its picture, see .github/readme/README.md
 <p align="center">
-  <img src=".github/readme/en/tasks.png" alt="The task list: three things waiting for an answer or a review, one new reply, one session running" width="800">
+  <img src=".github/readme/en/tasks.png" alt="The task list: three things waiting for an answer or a review, one new reply, two suggestions, one session running" width="800">
 </p>
 -->
 
