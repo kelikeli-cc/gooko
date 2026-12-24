@@ -557,7 +557,7 @@
         },
         {
           "params": "same",
-          "system": "0744d7f07867",
+          "system": "a354b7b7802b",
           "tools": [
             "read",
             "bash",
