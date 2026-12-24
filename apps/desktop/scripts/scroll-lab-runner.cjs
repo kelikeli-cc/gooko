@@ -9,7 +9,7 @@ const SCENARIO_MS = 120_000;
 
 async function run(name) {
   const win = new BrowserWindow({
-    show: false,
+    show: process.platform === "linux",
     width: 1180,
     height: 820,
     useContentSize: true,

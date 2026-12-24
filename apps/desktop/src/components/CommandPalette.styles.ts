@@ -89,7 +89,7 @@ export const styles = stylex.create({
       default: "transparent",
       ":hover": colors.chipHover,
     },
-    fontSize: 12.5,
+    fontSize: 12,
     color: {
       default: colors.muted,
       ":hover": colors.ink,
@@ -130,6 +130,7 @@ export const styles = stylex.create({
     color: colors.muted,
   },
   row: {
+    "--icon-stroke": 1.75,
     display: "flex",
     alignItems: "center",
     gap: 10,
@@ -159,8 +160,8 @@ export const styles = stylex.create({
     marginTop: 1,
   },
   brandIcon: {
-    width: 15,
-    height: 15,
+    width: 16,
+    height: 16,
     flexShrink: 0,
   },
   rowBody: {
@@ -201,7 +202,7 @@ export const styles = stylex.create({
     flexShrink: 1,
   },
   rowSnippet: {
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 1.48,
     color: colors.ink,
     display: "-webkit-box",
@@ -223,7 +224,7 @@ export const styles = stylex.create({
     gap: 2,
   },
   rowMeta: {
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
     whiteSpace: "nowrap",
     fontVariantNumeric: "tabular-nums",
@@ -240,7 +241,7 @@ export const styles = stylex.create({
     borderTopStyle: "solid",
     borderTopColor: colors.line,
     backgroundColor: colors.tray,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
   },
   footerGroup: {

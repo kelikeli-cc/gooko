@@ -1,6 +1,6 @@
-// Create or edit a specialist assistant: name, avatar, description, SOUL.md persona, optional model override, and delete.
+// Create or edit a specialist assistant: name, avatar, description, SOUL.md persona, optional model and thinking level, and delete.
 import * as stylex from "@stylexjs/stylex";
-import { type KeyboardEvent, useMemo, useState } from "react";
+import { type KeyboardEvent, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { AlertDialog, Dialog } from "@/components/ui/Dialog";
 import { Select } from "@/components/ui/Select";
@@ -12,7 +12,7 @@ import type { AssistantInfo, GookoClient } from "../client.ts";
 import { type AvatarDraft, avatarForSave, sameAvatar } from "../components/AvatarPicker.tsx";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { useT } from "../i18n.ts";
-import type { ModelChoices } from "../models.ts";
+import { assistantChoices, type ModelChoices } from "../models.ts";
 import { homeIdOf } from "../navigation.ts";
 import { AssistantLookPicker } from "./AssistantLookPicker.tsx";
 
@@ -37,26 +37,19 @@ export function AssistantDialog({ client, models, editing, onClose, onSaved, onD
   const [color, setColor] = useState(editing?.color);
   const [soul, setSoul] = useState(editing?.soul ?? "");
   const [model, setModel] = useState(editing?.model ?? "");
+  const [thinking, setThinking] = useState(editing?.thinking ?? "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  // What it uses without a model of its own: Models → Assistants, else the default model.
-  const defaultModelId = models.assistantFallback ?? models.fallback;
-  const defaultModelName = useMemo(() => {
-    const found = models.models.find((m) => m.id === defaultModelId);
-    return found?.name ?? defaultModelId?.split("/").pop();
-  }, [models.models, defaultModelId]);
-
-  const modelOptions = useMemo(
-    () => [
-      { value: "", label: defaultModelName ? t("assistants.modelDefaultNamed", { model: defaultModelName }) : t("assistants.modelDefault") },
-      ...models.models.map((m) => ({ value: m.id, label: m.name, icon: m.icon })),
-      ...(model && !models.models.some((m) => m.id === model) ? [{ value: model, label: model }] : []),
-    ],
-    [models.models, model, defaultModelName, t],
-  );
+  const choices = assistantChoices(models, t);
+  const thinkingLevels = choices.thinkingOptions(model, thinking);
+  const chooseModel = (next: string) => {
+    const change = choices.switchTo(next, thinking);
+    setModel(change.model);
+    setThinking(change.thinking);
+  };
 
   const save = async () => {
     const trimmedName = name.trim();
@@ -74,7 +67,8 @@ export function AssistantDialog({ client, models, editing, onClose, onSaved, onD
         ...(avatarChanged ? { avatar: await avatarForSave(client, uploadTo, avatar) } : {}),
         ...(color !== editing?.color ? { color: color ?? null } : {}),
         soul,
-        model: model || "",
+        model,
+        thinking,
       });
       onSaved(res.assistant, !isEdit);
     } catch (reason) {
@@ -107,7 +101,8 @@ export function AssistantDialog({ client, models, editing, onClose, onSaved, onD
     !sameAvatar(avatar, editing?.avatar) ||
     color !== editing?.color ||
     soul !== (editing?.soul ?? "") ||
-    model !== (editing?.model ?? "");
+    model !== (editing?.model ?? "") ||
+    thinking !== (editing?.thinking ?? "");
 
   const onFormKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
@@ -171,10 +166,19 @@ export function AssistantDialog({ client, models, editing, onClose, onSaved, onD
                 placeholder={t("assistants.namePlaceholder")}
               />
             </div>
+          </div>
+
+          <div {...stylex.props(styles.formRow)}>
             <div {...stylex.props(styles.formField, styles.formFieldGrow)}>
               <span {...stylex.props(styles.fieldLabel)}>{t("assistants.model")}</span>
-              <Select aria-label={t("assistants.model")} value={model} options={modelOptions} onChange={setModel} />
+              <Select aria-label={t("assistants.model")} value={model} options={choices.modelOptions(model)} onChange={chooseModel} />
             </div>
+            {thinkingLevels.length > 0 && (
+              <div {...stylex.props(styles.formField, styles.formFieldGrow)}>
+                <span {...stylex.props(styles.fieldLabel)}>{t("settings.defaultThinking")}</span>
+                <Select aria-label={t("settings.defaultThinking")} value={thinking} options={thinkingLevels} onChange={setThinking} />
+              </div>
+            )}
           </div>
 
           <div {...stylex.props(styles.formField)}>
@@ -253,7 +257,7 @@ const styles = stylex.create({
     minWidth: 200,
   },
   fieldLabel: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: 500,
     color: colors.strong,
   },

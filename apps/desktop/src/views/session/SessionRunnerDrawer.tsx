@@ -97,7 +97,7 @@ export const SessionRunnerDrawer = memo(function SessionRunnerDrawer({
         )}
         <div {...stylex.props(sessionStyles.runnerDrawerBtns)}>
           {runnerRunning ? (
-            <Button size="sm" variant="secondary" loading={script.isPending} icon={<Icon icon={IconStop} size={12} />} onClick={() => script.mutate("stop")}>
+            <Button size="sm" variant="secondary" loading={script.isPending} icon={<Icon icon={IconStop} />} onClick={() => script.mutate("stop")}>
               {t("nav.stop")}
             </Button>
           ) : (
@@ -106,7 +106,7 @@ export const SessionRunnerDrawer = memo(function SessionRunnerDrawer({
               variant="primary"
               loading={script.isPending}
               disabled={setup !== "ready"}
-              icon={<Icon icon={IconPlay} size={12} />}
+              icon={<Icon icon={IconPlay} />}
               onClick={() => script.mutate("start")}
             >
               {t("session.runnerStart")}
@@ -124,7 +124,7 @@ export const SessionRunnerDrawer = memo(function SessionRunnerDrawer({
             return (
               <a key={rawUrl} {...stylex.props(sessionStyles.runnerUrl)} href={href} target="_blank" rel="noreferrer" title={href}>
                 <span {...stylex.props(sharedStyles.mono, sessionStyles.runnerUrlText)}>{href.replace(/^https?:\/\//, "")}</span>
-                <Icon icon={IconSquareArrowTopRight} size={11} className={stylex.props(sessionStyles.runnerUrlIcon).className} />
+                <Icon icon={IconSquareArrowTopRight} />
               </a>
             );
           })}

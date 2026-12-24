@@ -31,6 +31,8 @@ export interface ModelLoginView {
   error?: string;
   warning?: string;
   refreshing?: boolean;
+  /** How many of its models this sign-in turned on. */
+  turnedOn?: number;
 }
 
 export interface PiLinkState {

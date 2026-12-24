@@ -1,7 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { colors, layout, radii } from "@/theme/tokens.stylex";
-
-const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
+import { colors, radii } from "@/theme/tokens.stylex";
 
 export const routineStyles = stylex.create({
   proStack: {
@@ -129,7 +127,7 @@ export const routineStyles = stylex.create({
     width: 148,
   },
   fieldLabel: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: 500,
     color: colors.strong,
   },
@@ -168,14 +166,6 @@ export const routineStyles = stylex.create({
       default: null,
       ":focus-visible": -2,
     },
-  },
-  foldChevron: {
-    transitionProperty: { default: "rotate", [REDUCED_MOTION]: "none" },
-    transitionDuration: "200ms",
-    transitionTimingFunction: layout.ease,
-  },
-  foldChevronOpen: {
-    rotate: "180deg",
   },
   // Rows like the card above, under a hairline from the toggle.
   foldBody: {

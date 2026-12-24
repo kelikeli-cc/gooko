@@ -4,7 +4,7 @@
 // few seconds. A bad message or socket error only ever closes that one connection.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { type WebSocket, WebSocketServer } from "ws";
+import { type RawData, type WebSocket, WebSocketServer } from "ws";
 import { authorize, ownsConversation, scopeResult } from "./access.ts";
 import { readUserContext } from "./assistant.ts";
 import { type ClientLanguage, clientError, clientLanguage, errorText, pick } from "./client-errors.ts";
@@ -165,6 +165,8 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     },
   });
   const live = new Map<WebSocket, MutableClientContext>();
+  /** Every connection that showed a device's token: the apps' (`live`) and the machines' (src/machines/link.ts). */
+  const signedIn = new Map<WebSocket, { readonly id: string; readonly userId: string }>();
   let listeners: Listeners | undefined;
   /** The address listened on now (src/server-listen.ts). */
   const listeningAddress = () => listeners?.address() ?? options.bind;
@@ -310,18 +312,20 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     }
   };
 
-  const disconnectDevice = (targetDeviceId: string) => {
+  /** Closes every connection of these devices, the ones of their machines too. */
+  const disconnectDevices = (gone: ReadonlySet<string>) => {
     const users: string[] = [];
-    for (const [socket, ctx] of [...live.entries()]) {
-      if (ctx.deviceId !== targetDeviceId) continue;
-      live.delete(socket);
-      users.push(ctx.userId);
+    for (const [socket, device] of [...signedIn]) {
+      if (!gone.has(device.id)) continue;
+      signedIn.delete(socket);
+      if (live.delete(socket)) users.push(device.userId);
       socket.close(4403, "device revoked");
     }
     if (users.length === 0) return;
     broadcastPresence();
     presenceChanged(users);
   };
+  const disconnectDevice = (id: string) => disconnectDevices(new Set([id]));
 
   /**
    * Before a link for a device that is not this Mac (the host's own app pairs with `pair_local`): an owner's request
@@ -359,7 +363,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   };
   /** Drops every live socket of a person who was just disabled. */
   const disconnectUser = (userId: string) => {
-    for (const [socket, ctx] of [...live.entries()]) if (ctx.userId === userId) socket.close(4403, "disabled");
+    for (const [socket, device] of [...signedIn]) if (device.userId === userId) socket.close(4403, "disabled");
     options.gooko?.stopPerson(userId);
     options.gooko?.push.cleanupUser(userId);
   };
@@ -397,21 +401,10 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     }
   }, HEARTBEAT_MS);
   const revocations = setInterval(() => {
-    if (live.size === 0) return;
-    const revoked = new Set(options.store.revokedAmong([...new Set([...live.values()].map((c) => c.deviceId))]));
+    const revoked = new Set(options.store.revokedAmong([...new Set([...signedIn.values()].map(({ id }) => id))]));
     if (revoked.size === 0) return;
-    const users: string[] = [];
-    for (const [socket, ctx] of [...live.entries()]) {
-      if (!revoked.has(ctx.deviceId)) continue;
-      live.delete(socket);
-      users.push(ctx.userId);
-      socket.close(4403, "device revoked");
-    }
-    if (users.length > 0) {
-      options.gooko?.push.sweepOrphans();
-      broadcastPresence();
-      presenceChanged(users);
-    }
+    options.gooko?.push.sweepOrphans();
+    disconnectDevices(revoked);
   }, REVOCATION_POLL_MS);
 
   // Native binary HTTPS routes (`/v1/files`, `/v1/files/:id`, `/v1/conversations/:id/files`, `/v1/fs`, `/v1/export`) plus loopback `/local/update`.
@@ -450,8 +443,23 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     alive.add(socket);
     socket.on("pong", () => alive.add(socket));
 
+    // The other connection of a desktop app: from its first message on it carries only what src/machines/link.ts says.
+    const machine = ({ token, on }: Extract<ClientMessage, { t: "machine" }>) => {
+      const device = options.store.deviceByToken(token);
+      if (!device || !gooko) return socket.close(4401, "unauthorized");
+      clearTimeout(authTimer);
+      socket.off("message", onMessage);
+      signedIn.set(socket, device);
+      // A pong may wait behind the file it is sending.
+      socket.on("message", () => alive.add(socket));
+      if (on) return gooko.machines.attach(socket, device);
+      gooko.machines.detach(device);
+      socket.close(1000, "noted");
+    };
+
     const handle = async (message: ClientMessage) => {
       if (!clientCtx) {
+        if (message.t === "machine") return machine(message);
         if (pairing(message)) return;
         const device = message.t === "hello" ? options.store.deviceByToken(message.token) : undefined;
         const user = device && options.store.accounts.user(device.userId);
@@ -478,6 +486,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           canNotify: !(message.t === "hello" && message.canNotify === false),
         };
         live.set(socket, clientCtx);
+        signedIn.set(socket, device);
         noteClientLanguage(options.store, user.id, clientCtx.language);
         // Kept for the pushes that go out while no device is connected (src/time-zone.ts).
         notePersonTimeZone(options.store, user.id, hello?.timeZone);
@@ -665,7 +674,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       }
     };
 
-    socket.on("message", (data) => {
+    const onMessage = (data: RawData) => {
       const message = parseMessage(data);
       if (!message) {
         // A command or request we could not accept still gets its keyed answer, so the sender is not left waiting.
@@ -683,9 +692,11 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
         console.error("request failed:", error);
         send({ t: "error", message: "internal error" });
       });
-    });
+    };
+    socket.on("message", onMessage);
     socket.on("close", () => {
       clearTimeout(authTimer);
+      signedIn.delete(socket);
       const hadAuth = live.delete(socket);
       for (const unsubscribe of subscriptions.values()) unsubscribe();
       if (hadAuth && clientCtx) {

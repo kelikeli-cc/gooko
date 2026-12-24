@@ -11,7 +11,7 @@ const labels = {
   once: (time: string) => `一次 ${time}`,
   watch: (until: string) => `跟进到 ${until}`,
   manual: "手动",
-  dayList: (days: readonly string[]) => days.join("、"),
+  list: (items: readonly string[]) => items.join("、"),
 };
 const cron = (cronExpr: string) => ({ kind: "cron" as const, cronExpr });
 /** A Mac that writes 24 hours and starts its week on Monday. */
@@ -22,6 +22,9 @@ test("simple cron reads as words; anything else stays as written", () => {
   assert.equal(describeCadence(cron("0 10 * * 1-5"), labels, "zh-CN", h23Monday), "工作日 10:00");
   assert.equal(describeCadence(cron("0 20 * * 0,3"), labels, "zh-CN", h23Monday), "每周三、周日 20:00");
   assert.equal(describeCadence(cron("0 10 28 * *"), labels, "zh-CN", h23Monday), "每月 28 日 10:00");
+  // The built-in daytime check runs at three hours of the day.
+  assert.equal(describeCadence(cron("10 19,11,15 * * *"), labels, "zh-CN", h23Monday), "每天 11:10、15:10、19:10");
+  assert.equal(describeCadence(cron("0 9,18 * * 0,3"), labels, "zh-CN", h23Monday), "每周三、周日 09:00、18:00");
   assert.equal(describeCadence(cron("*/15 9-18 * * 1-5"), labels, "zh-CN", h23Monday), "*/15 9-18 * * 1-5");
   assert.equal(describeCadence({ kind: "manual" }, labels, "zh-CN", h23Monday), "手动");
 });
@@ -30,9 +33,12 @@ test("the picker round-trips what it can express and keeps other cron untouched"
   for (const expr of ["45 9 * * *", "0 10 * * 1-5", "0 20 * * 0,3", "0 10 28 * *"]) {
     assert.deepEqual(cadenceFields(cadenceForm(cron(expr))), { kind: "cron", cronExpr: expr });
   }
-  const custom = cadenceForm(cron("*/15 9-18 * * 1-5"));
-  assert.equal(custom.frequency, "custom");
-  assert.deepEqual(cadenceFields(custom), { kind: "cron", cronExpr: "*/15 9-18 * * 1-5" });
+  // The picker has one time of day: a routine with several keeps them all when it is edited.
+  for (const expr of ["*/15 9-18 * * 1-5", "10 11,15,19 * * *"]) {
+    const custom = cadenceForm(cron(expr));
+    assert.equal(custom.frequency, "custom");
+    assert.deepEqual(cadenceFields(custom), { kind: "cron", cronExpr: expr });
+  }
   assert.deepEqual(cadenceFields(cadenceForm({ kind: "manual" })), { kind: "manual" });
   assert.deepEqual(cadenceFields({ ...cadenceForm(undefined), frequency: "once", runAt: "" }), { kind: "once", runAt: undefined });
 });
@@ -93,7 +99,7 @@ test("a schedule reads with this Mac's clock and in the order its week runs", ()
     ...labels,
     daily: (time: string) => `Daily ${time}`,
     weekly: (days: string, time: string) => `${days} ${time}`,
-    dayList: (days: readonly string[]) => days.join(", "),
+    list: (items: readonly string[]) => items.join(", "),
   };
   assert.equal(describeCadence(cron("45 9 * * *"), en, "en", sundayH12), "Daily 9:45 AM");
   assert.equal(describeCadence(cron("45 9 * * *"), en, "en", h23Monday), "Daily 09:45");

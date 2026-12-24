@@ -65,7 +65,7 @@ const local = stylex.create({
   },
   time: {
     flexShrink: 0,
-    fontSize: 11.5,
+    fontSize: 12,
     fontVariantNumeric: "tabular-nums",
     color: colors.muted,
   },

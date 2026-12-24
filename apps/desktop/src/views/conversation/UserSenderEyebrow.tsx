@@ -12,7 +12,7 @@ const styles = stylex.create({
     display: "inline-flex",
     alignItems: "center",
     gap: 5,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: 500,
     color: colors.muted,
     paddingBlock: 2,

@@ -15,17 +15,11 @@ struct PasteableComposerTextView: UIViewRepresentable {
         Coordinator(parent: self)
     }
 
-    private static func composerFont() -> UIFont {
-        UIFontMetrics(forTextStyle: .callout).scaledFont(
-            for: .systemFont(ofSize: 16), maximumPointSize: 26
-        )
-    }
-
     func makeUIView(context: Context) -> PasteableUITextView {
         let view = PasteableUITextView()
         view.delegate = context.coordinator
         view.backgroundColor = .clear
-        view.font = Self.composerFont()
+        view.font = PasteableUITextView.composerFont()
         view.adjustsFontForContentSizeCategory = true
         view.textColor = .label
         view.tintColor = .label
@@ -145,7 +139,7 @@ final class PasteableUITextView: UITextView {
 
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
-        placeholderLabel.font = Self.scaledComposerFont()
+        placeholderLabel.font = Self.composerFont()
         placeholderLabel.adjustsFontForContentSizeCategory = true
         placeholderLabel.textColor = .tertiaryLabel
         placeholderLabel.numberOfLines = 1
@@ -161,14 +155,14 @@ final class PasteableUITextView: UITextView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    private static func scaledComposerFont() -> UIFont {
+    static func composerFont() -> UIFont {
         UIFontMetrics(forTextStyle: .callout).scaledFont(
             for: .systemFont(ofSize: 16), maximumPointSize: 26
         )
     }
 
     func syncTypographyMetrics() {
-        let targetFont = Self.scaledComposerFont()
+        let targetFont = Self.composerFont()
         if font != targetFont {
             font = targetFont
         }
@@ -183,7 +177,7 @@ final class PasteableUITextView: UITextView {
     }
 
     func maxComposerHeight() -> CGFloat {
-        let lineH = (font ?? Self.scaledComposerFont()).lineHeight
+        let lineH = (font ?? Self.composerFont()).lineHeight
         return ceil(lineH * 6 + textContainerInset.top + textContainerInset.bottom)
     }
 
@@ -204,7 +198,7 @@ final class PasteableUITextView: UITextView {
         placeholderLabel.font = font
         let left = textContainerInset.left + textContainer.lineFragmentPadding
         let right = textContainerInset.right + textContainer.lineFragmentPadding
-        let lineHeight = ceil((font ?? Self.scaledComposerFont()).lineHeight)
+        let lineHeight = ceil((font ?? Self.composerFont()).lineHeight)
         placeholderLabel.frame = CGRect(
             x: left,
             y: textContainerInset.top,

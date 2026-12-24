@@ -48,7 +48,7 @@ const styles = stylex.create({
     alignItems: "center",
     gap: 6,
     minWidth: 0,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
   },
   repo: {
@@ -110,7 +110,7 @@ const styles = stylex.create({
     borderTopWidth: 1,
     borderTopStyle: "solid",
     borderTopColor: colors.line,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
   },
   branchBtn: {
@@ -227,7 +227,7 @@ export function HeaderPrPill({
               {branch ? (
                 <Tooltip content={t("session.copyBranch")} side="top">
                   <button type="button" {...stylex.props(styles.branchBtn)} onClick={() => void branchCopy.copy(branch)}>
-                    <Icon icon={branchCopy.copied ? IconCheckmark1 : IconBranch} size={11} />
+                    <Icon icon={branchCopy.copied ? IconCheckmark1 : IconBranch} size={branchCopy.copied ? 12 : 14} />
                     <span {...stylex.props(styles.branchText)}>{base ? `${branch} → ${base}` : branch}</span>
                   </button>
                 </Tooltip>
@@ -246,7 +246,7 @@ export function HeaderPrPill({
         aria-label={t("session.openPr", { number: pr.number, state: t(prStateKey(tone)) })}
         onClick={() => openPr(pr.url)}
       >
-        <PrMark number={pr.number} tone={tone} size="md" />
+        <PrMark number={pr.number} tone={tone} />
       </button>
     </HoverCard>
   );

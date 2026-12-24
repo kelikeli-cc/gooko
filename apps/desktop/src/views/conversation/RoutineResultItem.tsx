@@ -70,7 +70,7 @@ const styles = stylex.create({
     padding: 0,
     borderWidth: 0,
     backgroundColor: "transparent",
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: "18px",
     color: colors.muted,
   },

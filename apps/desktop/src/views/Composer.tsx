@@ -719,7 +719,7 @@ export const Composer = memo(function Composer({
                       onClick={onStop}
                       aria-label={t("composer.stop")}
                     >
-                      <Icon icon={IconStopFill} size={14} />
+                      <Icon icon={IconStopFill} />
                     </button>
                   </Tooltip>
                 )}
@@ -741,14 +741,14 @@ export const Composer = memo(function Composer({
                       {busy ? (
                         <>
                           <span {...stylex.props(composerStyles.sendBusyArrow)}>
-                            <Icon icon={IconArrowUp} size={16} />
+                            <Icon icon={IconArrowUp} />
                           </span>
                           <span {...stylex.props(composerStyles.sendBusySpinner)}>
                             <Spinner size={14} />
                           </span>
                         </>
                       ) : (
-                        <Icon icon={IconArrowUp} size={actions.queues ? 14 : 16} />
+                        <Icon icon={IconArrowUp} />
                       )}
                       {actions.queues && <span>{t("composer.queue")}</span>}
                     </button>

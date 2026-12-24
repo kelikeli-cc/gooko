@@ -39,7 +39,7 @@ function CommitRow({ commit: c, last, open, onToggle }: { commit: SessionCommitI
       {!last && <span aria-hidden="true" {...stylex.props(styles.rail)} />}
       <button type="button" aria-expanded={open} aria-controls={panel} {...stylex.props(styles.row, open && styles.rowOpen)} onClick={onToggle}>
         <span aria-hidden="true" {...stylex.props(styles.mark)}>
-          <Icon icon={IconCheckmark2} size={11} />
+          <Icon icon={IconCheckmark2} size={12} />
         </span>
         <span {...stylex.props(styles.subject)}>{subject}</span>
         <time dateTime={new Date(c.timestamp).toISOString()} {...stylex.props(styles.ago)}>
@@ -139,9 +139,9 @@ const styles = stylex.create({
   subject: { flex: 1, minWidth: 0, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", fontSize: 13 },
   ago: { flex: "none", fontSize: 12, color: colors.muted, fontVariantNumeric: "tabular-nums" },
   detail: { display: "grid", gap: 4, paddingTop: 6, paddingBottom: 10, paddingInlineStart: 8 + MARK + 10, paddingInlineEnd: 8 },
-  meta: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, fontSize: 12.5, lineHeight: "22px", color: colors.muted },
+  meta: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, fontSize: 12, lineHeight: "22px", color: colors.muted },
   hash: { fontFamily: typography.mono, fontSize: 12 },
   added: { color: colors.ok, fontVariantNumeric: "tabular-nums" },
   removed: { color: colors.danger, fontVariantNumeric: "tabular-nums" },
-  body: { margin: 0, marginTop: 2, fontSize: 12.5, lineHeight: "19px", color: colors.text, whiteSpace: "pre-line", overflowWrap: "anywhere" },
+  body: { margin: 0, marginTop: 2, fontSize: 13, lineHeight: "19px", color: colors.text, whiteSpace: "pre-line", overflowWrap: "anywhere" },
 });

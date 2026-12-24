@@ -7,11 +7,12 @@ import { isAbsolute, join } from "node:path";
 import { writeFileAtomic } from "./atomic-write.ts";
 import { clientError } from "./client-errors.ts";
 import type { GookoHome } from "./home.ts";
+import { type SavedMachines, savedMachines } from "./machines/saved.ts";
 import { collectHostLanAddresses, isLoopbackBind, isMeshVpnAddress } from "./pairing.ts";
 import { personDir } from "./people.ts";
 import type { AutomationControlSettings, KeepAwakeMode, MacAppId, McpRoleScope, PersonPushSettings, QuietHoursSettings, TrustedShortcut } from "./protocol.ts";
 import { normalizeServerUrl } from "./shared/pairing-text.ts";
-import { supportedThinkingLevels, THINKING_LEVELS } from "./shared/thinking.ts";
+import { supportedThinkingLevels, THINKING_LEVELS, USUAL_THINKING_LEVEL } from "./shared/thinking.ts";
 import { wallClockMinutes } from "./time-zone.ts";
 
 export { supportedThinkingLevels, THINKING_LEVELS };
@@ -27,8 +28,9 @@ export interface Settings {
   readonly browseRoots: readonly string[];
   /** provider/model for new sessions (and everything that names no model of its own). */
   readonly model: string;
-  /** Optional provider/model override for the main Gooko assistant (omitted = follow the assistants' default). */
+  /** provider/model and thinking of the main Gooko assistant, each on its own (omitted: the assistants' default). */
   readonly mainModel?: string;
+  readonly mainThinkingLevel?: string;
   readonly thinkingLevel?: string;
   /**
    * provider/model and thinking of Gooko and the specialist assistants that name none of their own. Omitted: the
@@ -103,6 +105,21 @@ export function assistantDefaults(settings: Pick<Settings, "model" | "thinkingLe
   const thinking = settings.assistantThinkingLevel === "default" ? undefined : (settings.assistantThinkingLevel ?? settings.thinkingLevel);
   return { model: settings.assistantModel ?? settings.model, ...(thinking ? { thinking } : {}) };
 }
+
+/**
+ * What an assistant runs on: its own choice, else its person's defaults. Always a level, as a running Pi keeps the last
+ * one until told another: where nobody chose, the usual one.
+ */
+export function assistantUses(
+  settings: Parameters<typeof assistantDefaults>[0],
+  own: { readonly model?: string; readonly thinking?: string } = {},
+): { readonly model: string; readonly thinking: string } {
+  const defaults = assistantDefaults(settings);
+  return { model: own.model ?? defaults.model, thinking: own.thinking ?? defaults.thinking ?? USUAL_THINKING_LEVEL };
+}
+
+/** What a person's own Gooko runs on. */
+export const mainUses = (settings: Settings) => assistantUses(settings, { model: settings.mainModel, thinking: settings.mainThinkingLevel });
 
 export const DEFAULT_MCP_SCOPE: McpRoleScope = { main: true, session: true, run: false };
 export const DEFAULT_AUTOMATION_CONTROL: AutomationControlSettings = { enabled: true, scopes: { main: true, session: true, run: false } };
@@ -249,6 +266,7 @@ export function loadSettings(home: Pick<GookoHome, "root">, env: NodeJS.ProcessE
       : [expandPath("~/Code")],
     model: env.GOOKO_MODEL ?? text("model") ?? "anthropic/claude-sonnet-5-5",
     mainModel: text("mainModel") || undefined,
+    mainThinkingLevel: text("mainThinkingLevel") || undefined,
     thinkingLevel: text("thinkingLevel") || undefined,
     assistantModel: text("assistantModel") || undefined,
     assistantThinkingLevel: text("assistantThinkingLevel") || undefined,
@@ -493,6 +511,7 @@ export function saveSettings(home: GookoHome, patch: Partial<Record<keyof Settin
   const next: Record<string, unknown> = { ...raw, ...normalizedPatch };
   if (next.thinkingLevel === "") delete next.thinkingLevel;
   if (next.mainModel === "") delete next.mainModel;
+  if (next.mainThinkingLevel === "") delete next.mainThinkingLevel;
   if (next.assistantModel === "") delete next.assistantModel;
   if (next.assistantThinkingLevel === "") delete next.assistantThinkingLevel;
   writeFileAtomic(file, `${JSON.stringify(next, null, 2)}\n`, 0o600);
@@ -501,7 +520,7 @@ export function saveSettings(home: GookoHome, patch: Partial<Record<keyof Settin
 }
 
 /** The model defaults a person may set for themselves over the instance's (the owner's). */
-export const PERSONAL_MODEL_KEYS = ["model", "mainModel", "thinkingLevel", "assistantModel", "assistantThinkingLevel"] as const;
+export const PERSONAL_MODEL_KEYS = ["model", "mainModel", "mainThinkingLevel", "thinkingLevel", "assistantModel", "assistantThinkingLevel"] as const;
 export type PersonalModelKey = (typeof PERSONAL_MODEL_KEYS)[number];
 
 /** One person's own settings (`users/<id>/settings.json`, docs/multi-user.md §4.2). */
@@ -526,6 +545,8 @@ export interface PersonSettings {
   readonly autoFollowPrs: boolean;
   /** Personal iOS push notification preferences. */
   readonly push: PersonPushSettings;
+  /** The computers their agents may work on, beside the one Gooko runs on (src/machines). */
+  readonly machines: SavedMachines;
 }
 
 const personSettingsFile = (home: Pick<GookoHome, "root">, userId: string) => join(personDir(home, userId), "settings.json");
@@ -547,6 +568,7 @@ export function loadPersonSettings(home: Pick<GookoHome, "root">, userId: string
     aiTimeSensitive: raw.aiTimeSensitive !== false,
     autoFollowPrs: raw.autoFollowPrs === true,
     push: parsePersonPush(raw.push),
+    machines: savedMachines(raw.machines),
   };
 }
 
@@ -571,13 +593,13 @@ export function settingsFor(home: Pick<GookoHome, "root">, userId: string): Sett
   // A model off the list goes, and the thinking level chosen for it with it.
   for (const [model, thinking] of [
     ["model", "thinkingLevel"],
-    ["mainModel", undefined],
+    ["mainModel", "mainThinkingLevel"],
     ["assistantModel", "assistantThinkingLevel"],
   ] as const) {
     const chosen = own[model];
     if (chosen && !offeredModel(settings, chosen)) {
       delete own[model];
-      if (thinking) delete own[thinking];
+      delete own[thinking];
     }
   }
   return { ...settings, ...own };

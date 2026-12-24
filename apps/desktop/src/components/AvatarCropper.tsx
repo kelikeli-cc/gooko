@@ -188,8 +188,8 @@ const styles = stylex.create({
     outlineOffset: -2,
     borderRadius: VIEW / 4,
   },
-  failed: { paddingInline: 16, fontSize: 12.5, color: colors.muted, textAlign: "center" },
+  failed: { paddingInline: 16, fontSize: 12, color: colors.muted, textAlign: "center" },
   side: { display: "flex", flexDirection: "column", gap: 12, flex: 1, minWidth: 0 },
-  hint: { fontSize: 12.5, lineHeight: "17px", color: colors.muted },
+  hint: { fontSize: 12, lineHeight: "17px", color: colors.muted },
   actions: { display: "flex", justifyContent: "flex-end", gap: 8 },
 });

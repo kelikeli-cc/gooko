@@ -70,7 +70,7 @@ export const signInStyles = stylex.create({
     transitionDuration: motion.fast,
     transitionTimingFunction: layout.ease,
   },
-  more: { display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" },
+  more: { display: "flex", flexDirection: "column" },
   moreRow: {
     display: "flex",
     flexShrink: 0,

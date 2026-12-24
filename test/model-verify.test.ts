@@ -7,7 +7,7 @@ import type { ModelLoginView, ModelProvider } from "../apps/desktop/src/views/se
 import { findNewlyPairedDeviceId } from "../apps/desktop/src/views/settings/pairDeviceDiff.ts";
 import { featuredSignIns } from "../apps/desktop/src/views/setup/featuredSignIns.ts";
 import { modelStage, toVisibleStep, visibleSetupSteps } from "../apps/desktop/src/views/setup/modelStage.ts";
-import { everydayModel, recommendedModel } from "../src/shared/recommended-model.ts";
+import { everydayModel, recommendedModel, recommendedModels } from "../src/shared/recommended-model.ts";
 
 test("visibleSetupSteps collapses server model + test into one Model stepper item in canonical order", () => {
   assert.deepEqual(visibleSetupSteps(["git", "network", "model", "test"]), ["git", "network", "model"]);
@@ -64,6 +64,25 @@ test("the model filled in after a sign-in is the provider's newest everyday one,
   // A provider with none of those lines keeps its first model; no models, nothing to fill in.
   assert.equal(recommendedModel(of("groq", "llama", "qwen"))?.id, "llama");
   assert.equal(recommendedModel([]), undefined);
+});
+
+test("a provider's main models are the newest of each family, without variants, previews and old generations", () => {
+  const of = (...ids: string[]) => recommendedModels(ids.map((id) => ({ provider: "p", id }))).map((m) => m.id);
+  assert.deepEqual(
+    of("claude-haiku-4-5", "claude-haiku-4-5-20251001", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-6", "claude-opus-5-10", "claude-sonnet-5-6"),
+    ["claude-haiku-4-5", "claude-opus-5-10", "claude-sonnet-5-6"],
+  );
+  assert.deepEqual(of("chat-latest", "gpt-4o", "gpt-4o-2024-11-20", "gpt-5.4", "gpt-5.4-mini", "gpt-6-sol", "gpt-6.2-sol", "gpt-6.2-sol-healthcare"), [
+    "gpt-5.4",
+    "gpt-6.2-sol",
+  ]);
+  assert.deepEqual(
+    of("gemini-2.5-pro", "gemini-3.1-pro-preview", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-4-neon", "gemini-helium"),
+    ["gemini-3.8-flash", "gemini-4-neon", "gemini-helium"],
+  );
+  // A gateway's hundreds: only the leading families, whoever is named before the model.
+  const others = Array.from({ length: 20 }, (_, i) => `maker${i}/model${String.fromCharCode(97 + i)}`);
+  assert.deepEqual(of(...others, "anthropic/claude-opus-5.6", "anthropic/claude-opus-5.6:free", "z-ai/glm-5.4"), ["anthropic/claude-opus-5.6", "z-ai/glm-5.4"]);
 });
 
 test("the accounts offered by name are the ones this host's Pi can sign in to that way, one row a plan", () => {

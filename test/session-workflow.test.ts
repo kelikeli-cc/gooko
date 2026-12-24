@@ -63,6 +63,14 @@ afterEach(async () => {
 });
 
 describe("session workflow & git/PR helpers", () => {
+  it("shows a changed file's lines also when git is set up to colour diffs or to show them with another tool", async () => {
+    const repo = initGitRepo();
+    writeFileSync(join(repo, "README.md"), "# Demo\nline two\n");
+    gitSync(repo, ["config", "color.ui", "always"]);
+    gitSync(repo, ["config", "diff.external", "echo"]);
+    assert.match((await sessionDiff(repo, undefined, "working")).patch ?? "", /^@@ .*\n # Demo\n-line 2\n\+line two$/m);
+  });
+
   it("sanitizes custom branch names and applies branchPrefix only to bare names", () => {
     assert.equal(sanitizeBranchName("", "alice/"), undefined);
     assert.equal(sanitizeBranchName("   ", "alice/"), undefined);

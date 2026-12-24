@@ -117,12 +117,12 @@ export function ImageLightboxDock({
 
         <Tooltip content={t("media.copyImage")} shortcut="⌘C" side="top">
           <button type="button" {...stylex.props(styles.btn)} disabled={copying} onClick={onCopy} aria-label={t("media.copyImage")}>
-            <Icon icon={copied ? IconCheckmark1 : IconSquareBehindSquare1} size={15} />
+            <Icon icon={copied ? IconCheckmark1 : IconSquareBehindSquare1} />
           </button>
         </Tooltip>
         <Tooltip content={t("media.download")} side="top">
           <button type="button" {...stylex.props(styles.btn)} onClick={onDownload} aria-label={t("media.download")}>
-            <Icon icon={IconArrowDownWall} size={15} />
+            <Icon icon={IconArrowDownWall} />
           </button>
         </Tooltip>
         {more.length > 0 && (
@@ -134,7 +134,7 @@ export function ImageLightboxDock({
             onOpenChange={onMenuOpenChange}
             trigger={({ triggerProps }) => (
               <button {...triggerProps} type="button" {...stylex.props(styles.btn)} title={t("session.more")} aria-label={t("session.more")}>
-                <Icon icon={IconDotGrid1x3Horizontal} size={15} />
+                <Icon icon={IconDotGrid1x3Horizontal} />
               </button>
             )}
           />
@@ -151,12 +151,12 @@ export function ImageLightboxNav({ canPrev, canNext, onStep }: { canPrev: boolea
     <>
       <Tooltip content={t("media.prevImage")} shortcut="←" side="right" disabled={!canPrev}>
         <button type="button" {...stylex.props(styles.navBtn, styles.navPrev)} disabled={!canPrev} aria-label={t("media.prevImage")} onClick={() => onStep(-1)}>
-          <Icon icon={IconChevronLeftMedium} size={18} />
+          <Icon icon={IconChevronLeftMedium} size={20} />
         </button>
       </Tooltip>
       <Tooltip content={t("media.nextImage")} shortcut="→" side="left" disabled={!canNext}>
         <button type="button" {...stylex.props(styles.navBtn, styles.navNext)} disabled={!canNext} aria-label={t("media.nextImage")} onClick={() => onStep(1)}>
-          <Icon icon={IconChevronRightMedium} size={18} />
+          <Icon icon={IconChevronRightMedium} size={20} />
         </button>
       </Tooltip>
     </>

@@ -4,10 +4,11 @@
 import * as stylex from "@stylexjs/stylex";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Fold } from "@/components/ui/Fold";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
-import { colors, layout } from "@/theme/tokens.stylex";
+import { colors } from "@/theme/tokens.stylex";
 import type { PersonPushSettings, QuietHoursSettings } from "../../../../../src/protocol.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 import { useClock } from "../../clock.ts";
@@ -171,15 +172,9 @@ export function NotificationsSettingsSection({
             />
           </div>
         </div>
-        <div
-          {...stylex.props(styles.barReveal, quietHours.enabled && styles.barRevealOpen, !animateBar && styles.barRevealInstant)}
-          inert={!quietHours.enabled}
-          aria-hidden={!quietHours.enabled || undefined}
-        >
-          <div {...stylex.props(styles.barRevealClip)}>
-            <QuietHoursBar start={quietHours.start} end={quietHours.end} showNow={isLocal} live={quietHours.enabled} />
-          </div>
-        </div>
+        <Fold open={quietHours.enabled} xstyle={!animateBar && styles.instant}>
+          <QuietHoursBar start={quietHours.start} end={quietHours.end} showNow={isLocal} live={quietHours.enabled} />
+        </Fold>
         {snapshot && (
           <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
             <span {...stylex.props(settingsStyles.label)}>
@@ -248,8 +243,6 @@ export function NotificationsSettingsSection({
   );
 }
 
-const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
-
 const styles = stylex.create({
   timeRange: {
     display: "inline-flex",
@@ -264,30 +257,8 @@ const styles = stylex.create({
     color: colors.faint,
     userSelect: "none",
   },
-  barReveal: {
-    display: "grid",
-    gridTemplateRows: "0fr",
-    opacity: 0,
-    visibility: "hidden",
-    transitionProperty: { default: "grid-template-rows, opacity, visibility", [REDUCED_MOTION]: "none" },
-    transitionDuration: "200ms, 160ms, 0s",
-    transitionDelay: "0s, 0s, 200ms",
-    transitionTimingFunction: `${layout.ease}, ease, linear`,
-  },
-  barRevealOpen: {
-    gridTemplateRows: "1fr",
-    opacity: 1,
-    visibility: "visible",
-    transitionDelay: "0s, 0s, 0s",
-  },
-  barRevealInstant: {
-    transitionProperty: "none",
-    transitionDelay: "0s",
-  },
-  barRevealClip: {
-    minHeight: 0,
-    overflow: "hidden",
-  },
+  // As it was when the page opened: only a press on the switch moves it.
+  instant: { transitionProperty: "none" },
 });
 
 /** Every half hour of the day (stored as "HH:mm", 24 h; shown as this Mac writes it), plus `current` when it falls between them. */

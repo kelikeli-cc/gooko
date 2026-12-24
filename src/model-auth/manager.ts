@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { type ClientLanguage, clientError, type LocalText, pick } from "../client-errors.ts";
 import { type GookoHome, piEnv, proxyFor } from "../home.ts";
 import { jsonLines } from "../jsonl.ts";
+import { offerModels } from "./offer.ts";
 import { repairPiLink } from "./pi-link.ts";
 import type { LoginPrompt, ModelLoginView, WorkerOutput, WorkerProvider } from "./types.ts";
 
@@ -76,6 +77,7 @@ interface Login {
   cancelled: boolean;
   /** Signed in; the worker is still fetching the provider's model list. */
   refreshing: boolean;
+  turnedOn: number;
   /** Woken on every change, for a request that waits for the next step. */
   waiters: (() => void)[];
 }
@@ -164,6 +166,7 @@ export class ModelAuthManager {
       messages: [],
       cancelled: false,
       refreshing: false,
+      turnedOn: 0,
       waiters: [],
     };
     login.timer.unref();
@@ -330,6 +333,7 @@ export class ModelAuthManager {
     } else if (message.t === "done") {
       login.refreshing = false;
       login.warning = message.warning;
+      login.turnedOn = this.#offer(login.provider, message.models ?? []);
       // The fetched model list is new to the conversations' processes too.
       if (!message.warning) this.#changed({ provider: login.provider });
     } else if (message.t === "error") {
@@ -337,6 +341,16 @@ export class ModelAuthManager {
       return;
     }
     this.#wake(login);
+  }
+
+  /** Before the app hears that the login is through, so the lists it then asks for have them. */
+  #offer(provider: string, models: readonly string[]): number {
+    try {
+      return offerModels(this.#home, provider, models);
+    } catch (error) {
+      console.error(`${new Date().toISOString()} models of ${provider}:`, error instanceof Error ? error.message : error);
+      return 0;
+    }
   }
 
   #fail(login: Login, error: string | LocalText | undefined): void {
@@ -380,6 +394,7 @@ export class ModelAuthManager {
       ...(login.error ? { error: typeof login.error === "string" ? login.error : pick(login.error, language) } : {}),
       ...(login.warning ? { warning: login.warning } : {}),
       ...(login.refreshing ? { refreshing: true } : {}),
+      ...(login.turnedOn ? { turnedOn: login.turnedOn } : {}),
     };
   }
 }

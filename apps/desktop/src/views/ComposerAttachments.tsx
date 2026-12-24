@@ -58,7 +58,7 @@ export function ComposerAttachments({
                     )}
                     {item.status !== "uploading" && (
                       <span {...stylex.props(composerStyles.thumbPlay)} aria-hidden="true">
-                        <Icon icon={IconPlay} size={10} />
+                        <Icon icon={IconPlay} size={12} />
                       </span>
                     )}
                   </>
@@ -87,7 +87,7 @@ export function ComposerAttachments({
                   aria-label={t("composer.removeAttachment", { name: item.name })}
                   onClick={() => onRemove(item.id)}
                 >
-                  <Icon icon={IconCrossMedium} size={11} />
+                  <Icon icon={IconCrossMedium} size={12} />
                 </button>
               </div>
             );

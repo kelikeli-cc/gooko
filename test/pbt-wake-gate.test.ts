@@ -288,7 +288,7 @@ test("AttentionStore onUnblocked integrates with BackgroundPump to unblock defer
   const attn = new AttentionStore(new MemoryAttentionBackend(), { scheduleTimer: false });
   const gate = new WakeGate({
     isArchived: () => false,
-    awaitingOwnerInput: (id) => attn.hasOpen(id),
+    awaitingOwnerInput: (id) => attn.hasBlocking(id),
     isBusy: () => false,
     isRunning: () => false,
   });
@@ -332,7 +332,7 @@ test("AttentionStore expires due request_update cards and unblocks WakeGate", ()
   const attn = new AttentionStore(new MemoryAttentionBackend(), { now: () => now, scheduleTimer: false });
   const gate = new WakeGate({
     isArchived: () => false,
-    awaitingOwnerInput: (id) => attn.hasOpen(id),
+    awaitingOwnerInput: (id) => attn.hasBlocking(id),
     isBusy: () => false,
     isRunning: () => false,
   });

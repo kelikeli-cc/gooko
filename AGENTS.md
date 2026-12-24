@@ -2,7 +2,8 @@
 
 An agent workstation on Pi: a server (`src/`), an Electron app (`apps/desktop`) and an iOS app (`apps/ios`).
 If `AGENTS.local.md` exists next to this file, read it too: it holds the maintainer's own machines and deploy steps
-and is not in git. Reviewing a change: `REVIEW.md`.
+and is not in git. Reviewing a change: `REVIEW.md`. Working without a Mac, as in a cloud container:
+`.agents/skills/gooko-cloud/SKILL.md`, first.
 
 ## Done means
 
@@ -17,6 +18,8 @@ and is not in git. Reviewing a change: `REVIEW.md`.
   grows, so do not add one that reads source text, that pins wording nothing parses (a prompt sentence, a label, a
   default), or that holds again at another level what a test already holds.
 - Test files and titles say what they test, never a plan's numbering (`-p5`, `P0-1`, `D16`): the plan is gone later.
+- Commits and pull requests are in English; a commit is `type: description`, without a tool's attribution or a link to a
+  session (`scripts/commit-msg.mjs`), whatever your tool adds by default.
 
 ## Guardrails
 
@@ -26,7 +29,7 @@ Before changing one of these, read its page in `docs/guardrails/`: the invariant
 | --- | --- |
 | `src/protocol.ts`, `src/entry-projection.ts`, a client's history cache or merge | `docs/guardrails/protocol-and-projection.md` |
 | `src/files/`, the desktop file proxy or OS bridge, the iOS file cache | `docs/guardrails/files-and-security.md` |
-| `src/conversation-runs.ts`, `src/attention/`, `src/background/`, `src/jobs/`, `src/gooko/wake-gate.ts` | `docs/guardrails/runs-and-attention.md` |
+| `src/conversation-runs.ts`, `src/agent/`, `src/attention/`, `src/background/`, `src/jobs/`, `src/gooko/wake-gate.ts` | `docs/guardrails/runs-and-attention.md` |
 | `src/push/`, desktop presence, the iOS notification service extension | `docs/guardrails/push-and-presence.md` |
 | `apps/desktop/src/views/Conversation.tsx`, the iOS chat list | `docs/guardrails/scroll-and-chat-list.md` |
 | `apps/desktop/electron/`, `src/update/`, `scripts/launchd.sh` | `docs/guardrails/electron-and-updater.md` |
@@ -42,3 +45,4 @@ Before changing one of these, read its page in `docs/guardrails/`: the invariant
   server sends itself (git, gh, updates, APNs) when the owner set `httpProxyScope` to `all`.
 - **Generic code:** no names of people, machines, home networks, employers or their projects in tracked files
   (`scripts/guard.mjs`); examples use `alice`, `acme/app`, `/Users/me`, `host.local`, `192.168.1.x`, `@example.com`.
+- **Skills:** those for work on this repository are in `.agents/skills/`; `skills/` is what Gooko's own assistants load.

@@ -1,0 +1,4 @@
+Option,Offline,Cost at 5000 people a month,Note
+Self-hosted tiles,yes,about $20,needs one small server
+Hosted (pay per tile),yes (capped),about $140,billed per tile
+Hosted (free tier),no,$0,offline use not allowed

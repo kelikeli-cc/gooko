@@ -12,7 +12,7 @@ const styles = stylex.create({
     display: "flex",
     flexDirection: "column",
     gap: "6px",
-    fontSize: "12.5px",
+    fontSize: "13px",
     lineHeight: "19px",
     color: colors.text,
     overflowWrap: "anywhere",
@@ -20,7 +20,7 @@ const styles = stylex.create({
   heading: {
     margin: 0,
     marginTop: "4px",
-    fontSize: "12.5px",
+    fontSize: "13px",
     fontWeight: 600,
     color: colors.strong,
   },

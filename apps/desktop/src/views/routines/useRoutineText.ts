@@ -21,7 +21,7 @@ export function useRoutineText() {
       once: (time) => t("routines.onceAt", { time }),
       watch: (until) => t("routines.watchUntilAt", { until }),
       manual: t("routines.cadenceManual"),
-      dayList: (days) => days.join(t("routines.dayListSep")),
+      list: (items) => items.join(t("routines.listSep")),
     }),
     [t],
   );

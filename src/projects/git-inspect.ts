@@ -398,7 +398,8 @@ async function synthesizeUntrackedPatch(cwd: string, relPath: string): Promise<{
 /** Streams `git diff` up to `MAX_DIFF_BYTES + 1` bytes so huge diffs truncate cleanly instead of hitting maxBuffer. */
 function runBoundedGitDiff(cwd: string, diffRange: readonly string[], paths: readonly string[]): Promise<{ patch: string; truncated: boolean }> {
   return new Promise((resolvePromise) => {
-    const child = spawn("git", ["-C", cwd, "diff", ...diffRange, "--", ...paths], { stdio: ["ignore", "pipe", "ignore"] });
+    // The apps read a plain unified diff: not in the person's colours, nor from the diff tool their git config names.
+    const child = spawn("git", ["-C", cwd, "diff", "--no-color", "--no-ext-diff", ...diffRange, "--", ...paths], { stdio: ["ignore", "pipe", "ignore"] });
     const chunks: Buffer[] = [];
     let bytes = 0;
     let truncated = false;

@@ -30,7 +30,7 @@ export function ModelLoginDialog({
   /** This provider (sign in again): picked in the list, or its one way in started right away; none: choose one first. */
   initial?: ModelProvider;
   onClose: () => void;
-  onSignedIn: () => void;
+  onSignedIn: (provider: string) => void;
 }) {
   const t = useT();
   const hasOthers = useHasOtherPeople(client);

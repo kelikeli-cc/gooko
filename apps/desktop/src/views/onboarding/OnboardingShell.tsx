@@ -48,7 +48,7 @@ export function OnboardingShell({ children, preview, stage, shotId, mark, onBack
                 <div {...stylex.props(shellStyles.over)}>
                   {onBack ? (
                     <button type="button" {...stylex.props(shellStyles.back)} disabled={backDisabled} onClick={onBack}>
-                      <Icon icon={IconChevronLeftMedium} size={14} />
+                      <Icon icon={IconChevronLeftMedium} />
                       {t("settings.back")}
                     </button>
                   ) : (

@@ -71,6 +71,7 @@ import { Jobs } from "./jobs/jobs.ts";
 import { KeepAwakeController } from "./keep-awake.ts";
 import { LeaseManager } from "./lease.ts";
 import { MacApps } from "./mac-apps/helper.ts";
+import { Machines } from "./machines/machines.ts";
 import { createMcpLive, type McpLive } from "./mcp/live.ts";
 import { devicesSnapshot } from "./members.ts";
 import { ModelAuthLive } from "./model-auth/live.ts";
@@ -132,7 +133,7 @@ import { PrFollower, refreshPrBadge } from "./sessions/pr-follow.ts";
 import { sessionFolderHooks, setupAction } from "./sessions/revive.ts";
 import { SessionRunner } from "./sessions/runner.ts";
 import { WarmPool } from "./sessions/warm-pool.ts";
-import { assistantDefaults, loadPersonSettings, loadSettings, pinFolderDefaults, settingsFor, THINKING_LEVELS } from "./settings.ts";
+import { assistantUses, loadPersonSettings, loadSettings, mainUses, pinFolderDefaults, settingsFor, THINKING_LEVELS } from "./settings.ts";
 import type { ConversationRow, NoteDetails, NotePriority, Store } from "./store.ts";
 import { TaskWatch } from "./tasks/watch.ts";
 import { SecretVaults } from "./vault/vaults.ts";
@@ -156,6 +157,7 @@ export class Gooko {
   readonly #browsers: Browsers;
   readonly #computer: ComputerController;
   readonly #macApps: MacApps;
+  readonly machines: Machines;
   readonly hostActivity = new HostActivity();
   readonly #keepAwake = new KeepAwakeController();
   readonly #secrets: SecretVaults;
@@ -230,13 +232,14 @@ export class Gooko {
       },
     );
     this.#macApps = new MacApps(home);
+    this.machines = new Machines({ home, store, recycle: (id) => this.#host.recycle(id) });
     cleanFilesTmpDir(home);
     this.#secrets = options.secrets ?? new SecretVaults(home, store);
     // Retire pre-restart `update` cards before clients connect or timers arm (callbacks wire after boot init).
     store.attention.retireUpdatesOnBoot();
     this.#wakeGate = new WakeGate({
       isArchived: (id) => !store.conversation(id) || store.conversation(id)?.status === "archived" || store.tasks.finishedByPerson(id),
-      awaitingOwnerInput: (id) => this.#store.attention.hasOpen(id),
+      awaitingOwnerInput: (id) => this.#store.attention.hasBlocking(id),
       isRunning: (id) => host.isRunning(id),
       sessionSlotFree: (id) => host.sessionSlotFree(id),
       isBusy: (id) => host.isBusy(id) || this.#syncingSessions.has(id),
@@ -343,17 +346,12 @@ export class Gooko {
       active = activePeople();
       for (const row of store.listConversations()) void host.recycle(row.id).catch(() => undefined);
     });
-    // Each on their person's defaults (settingsFor: the instance's, with their own on top).
-    const defaultsOf = (userId: string) => {
-      const settings = settingsFor(home, userId);
-      return { ...assistantDefaults(settings), main: settings.mainModel ?? assistantDefaults(settings).model };
-    };
+    // Each on what it names, else its person's defaults (settingsFor: the instance's, with their own on top).
     for (const userId of people) {
       const id = mainOf(userId);
-      const assistantDefault = defaultsOf(userId);
-      const desiredMainModel = assistantDefault.main;
+      const desired = mainUses(settingsFor(home, userId));
       const row = store.conversation(id);
-      if (row && row.model !== desiredMainModel) store.setModel(id, desiredMainModel, row.thinking ?? assistantDefault.thinking ?? null);
+      if (row && row.model !== desired.model) store.setModel(id, desired.model, row.thinking ?? desired.thinking);
     }
     // Sync specialist assistant directories on disk into active conversations.
     const specialistList = listAssistants(home);
@@ -362,8 +360,7 @@ export class Gooko {
       const convId = assistant.conversationId;
       activeSpecialistConvIds.add(convId);
       const dir = assistantDir(home, assistant.userId, assistant.id);
-      const desiredModel = assistant.model ?? defaultsOf(assistant.userId).model;
-      const desiredThinking = assistant.thinking ?? defaultsOf(assistant.userId).thinking;
+      const desired = assistantUses(settingsFor(home, assistant.userId), assistant);
       const existing = store.conversation(convId);
       if (!existing) {
         store.upsertConversation({
@@ -375,13 +372,12 @@ export class Gooko {
           ownerConversation: mainOf(assistant.userId),
           origin: "owner",
           status: "ready",
-          model: desiredModel,
-          thinking: desiredThinking,
+          ...desired,
         });
       } else {
         if (existing.title !== assistant.name) store.setTitle(convId, assistant.name);
         if (existing.status === "archived") store.setStatus(convId, "ready");
-        if (existing.model !== desiredModel) store.setModel(convId, desiredModel, existing.thinking ?? desiredThinking ?? null);
+        if (existing.model !== desired.model) store.setModel(convId, desired.model, existing.thinking ?? desired.thinking);
       }
       store.reconcileNotes(convId);
       store.releaseClaims(convId);
@@ -415,7 +411,7 @@ export class Gooko {
         return undefined;
       },
       ownMessage: (row, message) => this.tasks.personWrote(row, message),
-      dialog: (row, method, payload) => this.#dialog(row, method, payload),
+      dialog: (...call) => this.#dialog(...call),
       settled: (row, run) => this.#settled(row, run),
       stored: (row, entries) => this.#stored(row, entries),
       enrich: (row) => this.#enrichConversation(row),
@@ -536,7 +532,7 @@ export class Gooko {
     const row = this.#store.conversation(id);
     if (!row || row.kind === "run" || row.status === "archived") return;
     const runStartedAt = this.#host.runStartedAt(id);
-    const askingInTurn = this.#host.askWaiting(id) !== undefined;
+    const askingInTurn = runStartedAt !== undefined && (this.#host.askWaiting(id) !== undefined || this.#store.attention.asksWhileWorking(id));
     const input = { running: runStartedAt !== undefined, runStartedAt, askingInTurn, openAttention: this.#store.attention.openKinds(id) };
     this.#status.recompute(id, input, () => this.#host.listChanged());
   }
@@ -644,8 +640,7 @@ export class Gooko {
         modelAuth: this.#modelAuth.manager,
         modelsReady: () => this.#firstModel.changed(),
         firstModel: this.#firstModel,
-        browser: this.#browsers.for(client.userId),
-        ...{ computer: this.#computer, macApps: this.#macApps },
+        ...{ browser: this.#browsers.for(client.userId), computer: this.#computer, macApps: this.#macApps, machines: this.machines },
         keepAwake: this.#keepAwake,
         secrets: this.#secrets.for(client.userId),
         syncingSessions: this.#syncingSessions,
@@ -871,6 +866,7 @@ export class Gooko {
     this.#mcp.login.stop();
     this.#modelAuth.stop();
     this.#keepAwake.stop();
+    this.machines.close();
     this.push.close();
     this.hostActivity.stop();
     await Promise.allSettled([
@@ -934,10 +930,8 @@ export class Gooko {
       throw clientError(`Invalid thinking level: ${input.thinking}`, `无效的思考深度：${input.thinking}`);
     }
     const { assistant, created, dir } = saveAssistant(this.#home, input);
-    const settings = settingsFor(this.#home, assistant.userId);
     const convId = assistant.conversationId;
-    const targetModel = assistant.model ?? assistantDefaults(settings).model;
-    const targetThinking = assistant.thinking ?? assistantDefaults(settings).thinking;
+    const uses = assistantUses(settingsFor(this.#home, assistant.userId), assistant);
     this.#store.upsertConversation({
       id: convId,
       kind: "assistant",
@@ -947,16 +941,15 @@ export class Gooko {
       ownerConversation: mainOf(assistant.userId),
       origin: "owner",
       status: "ready",
-      model: targetModel,
-      thinking: targetThinking,
+      ...uses,
     });
     this.#store.setStatus(convId, "ready");
-    this.#store.setModel(convId, targetModel, targetThinking ?? null);
+    this.#store.setModel(convId, uses.model, uses.thinking);
     if (input.avatar !== undefined) syncAvatarRef(this.#home, this.#store, convId, assistant.avatar);
     this.#host.unretire(convId);
     // Apply live model change when running, or recycle idle child so SOUL, MCP allowlist, model, and automation switches take effect on its next turn.
     if (this.#host.isRunning(convId)) {
-      void this.#host.setModel(convId, targetModel, targetThinking).catch(() => undefined);
+      void this.#host.setModel(convId, uses.model, uses.thinking).catch(() => undefined);
     } else {
       void this.#host.recycle(convId).catch(() => undefined);
     }
@@ -1049,7 +1042,7 @@ export class Gooko {
           activeRunSchedule: (runId) => this.#activeRuns.get(runId)?.schedule,
           sessionPort: (id) => this.#store.sessionPort(id, PORT_SPAN),
           projectSecrets: (userId, projectId) => this.#secrets.for(userId).projectGrants(projectId),
-          ...{ store: this.#store, macApps: this.#macApps },
+          ...{ store: this.#store, macApps: this.#macApps, machines: this.machines },
         },
         row,
       )
@@ -1116,12 +1109,11 @@ export class Gooko {
     if (runs.length > 0) notifyPushForStored({ home: this.#home, store: this.#store, push: this.push, row, runs });
   }
 
-  async #dialog(row: ConversationRow, method: string, payload: unknown): Promise<unknown> {
+  async #dialog(row: ConversationRow, ...call: [method: string, payload: unknown, signal: AbortSignal]): Promise<unknown> {
     return handleGookoDialog(
       {
         ...{ home: this.#home, store: this.#store, host: this.#host, computer: this.#computer, scheduler: this.#scheduler, activeRuns: this.#activeRuns },
-        ...{ browser: this.#browsers.for(row.userId), macApps: this.#macApps },
-        secrets: this.#secrets.for(row.userId),
+        ...{ browser: this.#browsers.for(row.userId), macApps: this.#macApps, machines: this.machines, secrets: this.#secrets.for(row.userId) },
         dreams: this.#upkeep.dreams,
         maxRunningSessions: this.#maxRunningSessions,
         wakeClaim: (id, piIdle) => this.#pump.handleWakeClaim(id, piIdle),
@@ -1141,8 +1133,7 @@ export class Gooko {
         onAssistantSent: (sender, target) => this.#batches.replied(sender, target),
       },
       row,
-      method,
-      payload,
+      ...call,
     );
   }
 }

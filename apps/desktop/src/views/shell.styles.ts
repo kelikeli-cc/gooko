@@ -192,7 +192,7 @@ export const shellStyles = stylex.create({
     borderRadius: radii.md,
     backgroundColor: colors.chip,
     color: colors.ink,
-    fontSize: 12.5,
+    fontSize: 13,
   },
   bannerDismiss: { flexShrink: 0 },
 });

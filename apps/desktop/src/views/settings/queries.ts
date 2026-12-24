@@ -25,6 +25,9 @@ export const settingsKeys = {
   setup: ["settings", "setup"],
   doctor: ["settings", "doctor"],
   dataExport: ["settings", "data-export"],
+  /** The computers this person's assistants may use, and whether this one is (kept by the app, not the server). */
+  machines: ["settings", "machines"],
+  machineAccess: ["settings", "machine-access"],
   /** How the server on this Mac was installed. */
   localInstall: ["settings", "local-install"],
   /** This Mac's own desktop notifications switch (kept by the app, not the server). */

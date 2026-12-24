@@ -35,6 +35,8 @@ const SERVER_PARTS = ["src", "extensions", "skills", "templates", "package.json"
 
 /** What a bundle is built for, by Node's names, and what its native files are (`binaryKind`). */
 const NATIVE = { "darwin-arm64": "macho-arm64", "linux-x64": "elf-x64", "linux-arm64": "elf-arm64" };
+/** What Gooko's agents can work on over SSH: the server sends pi-env's daemon there, so these stay in every bundle. */
+const DAEMONS = new Set(Object.keys(NATIVE).map((target) => `pi-env-${target}`));
 export const HOST_TARGET = `${process.platform}-${process.arch}`;
 
 /** Pi's search tools (Pi would otherwise download the latest from GitHub on first use). */
@@ -345,8 +347,14 @@ function bundleDependencies(repoRoot, server) {
   rmSync(join(modules, ".pnpm"), { recursive: true, force: true });
   rmSync(join(modules, ".modules.yaml"), { force: true });
   let removed = pruneRedundantServerPackages(modules);
+  const daemons = join(modules, "@earendil-works", "pi-env", "bin");
+  for (const name of readdirSync(daemons)) {
+    if (DAEMONS.has(name)) continue;
+    removed += dirBytes(join(daemons, name));
+    rmSync(join(daemons, name), { recursive: true });
+  }
   for (const { path, entry } of [...walk(modules)]) {
-    if (!existsSync(path)) continue;
+    if (!existsSync(path) || path.startsWith(daemons)) continue;
     // `.bin` links (Pi's CLI runs as `node <entry>`), source maps, type declarations.
     if (entry.isSymbolicLink() || /\.(map|d\.ts|d\.mts|d\.cts)$/.test(entry.name)) {
       removed += entry.isSymbolicLink() ? 0 : statSync(path).size;
@@ -457,6 +465,12 @@ export async function bundleServer({ repoRoot, resources, release, cacheDir }) {
   for (const entry of smokeEntries) {
     execFileSync(node, ["--input-type=module", "-e", `await import(${JSON.stringify(entry)})`], { stdio: "inherit" });
   }
+  // Read by the server only once an agent works on another computer; the app runs the daemon of its own kind (electron/machine-access.ts).
+  const daemon = `const { Connection, localDaemon } = await import("@earendil-works/pi-env");
+    const connection = new Connection({ command: [localDaemon()] });
+    await connection.info();
+    await connection.close();`;
+  execFileSync(node, ["--input-type=module", "-e", daemon], { cwd: server, stdio: "inherit" });
   const smokePiDir = join(tmpdir(), `gooko-bundle-smoke-${process.pid}`);
   rmSync(smokePiDir, { recursive: true, force: true });
   mkdirSync(smokePiDir, { recursive: true });

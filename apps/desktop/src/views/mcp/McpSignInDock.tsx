@@ -48,7 +48,7 @@ export function McpSignInDock({ client, conversationId, notices }: { client: Goo
         <div key={notice.server} {...stylex.props(conversationStyles.decisionDock)}>
           <div {...stylex.props(styles.line)} role="status">
             <span {...stylex.props(styles.icon)}>
-              <Icon icon={IconKey1} size={14} />
+              <Icon icon={IconKey1} />
             </span>
             <span {...stylex.props(styles.text)}>{t(notice.resumes ? "mcp.signInResumes" : "mcp.signInNeeded", { name: notice.server })}</span>
             <Button size="sm" variant="secondary" loading={starting === notice.server} onClick={() => void signIn(notice.server)}>
@@ -85,7 +85,7 @@ const styles = stylex.create({
   text: {
     flex: 1,
     minWidth: 0,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: "18px",
     color: colors.text,
     overflow: "hidden",

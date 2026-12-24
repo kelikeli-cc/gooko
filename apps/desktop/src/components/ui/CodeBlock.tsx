@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
-import { UiIcon } from "@/icon";
+import { Icon } from "@/icon";
 import { IconCheckmark1, IconSquareBehindSquare1 } from "@/icons/central";
 import { colors, layout, radii, typography } from "@/theme/tokens.stylex";
 import { useUi } from "@/uiText";
@@ -94,10 +94,10 @@ export function CodeBlock({
               onClick={copy}
             >
               <span {...stylex.props(styles.copyIcon, copied && styles.copyIconOut)}>
-                <UiIcon icon={IconSquareBehindSquare1} size={15} />
+                <Icon icon={IconSquareBehindSquare1} />
               </span>
               <span {...stylex.props(styles.copyIcon, !copied && styles.copyIconOut)}>
-                <UiIcon icon={IconCheckmark1} size={15} />
+                <Icon icon={IconCheckmark1} />
               </span>
             </button>
           )}

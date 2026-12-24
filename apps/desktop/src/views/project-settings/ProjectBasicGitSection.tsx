@@ -233,7 +233,7 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
       <section {...stylex.props(settingsStyles.card)} aria-label={t("project.sourceFolders")}>
         {detail.folders.map((folder) => (
           <div key={folder.path} {...stylex.props(sharedStyles.sourceFolderRow)}>
-            <Icon icon={IconFolder1} size={15} className={stylex.props(sharedStyles.sourceFolderRowIcon).className} />
+            <Icon icon={IconFolder1} className={stylex.props(sharedStyles.sourceFolderRowIcon).className} />
             <span {...stylex.props(sharedStyles.sourceFolderRowInfo)}>
               <span {...stylex.props(sharedStyles.sourceFolderRowName)} title={folder.path}>
                 <span {...stylex.props(sharedStyles.sourceFolderRowLabel)}>{folder.name}</span>
@@ -286,7 +286,7 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
           disabled={folderBusy}
           onClick={() => setAddFolderOpen((v) => !v)}
         >
-          <Icon icon={IconFolderAddRight} size={14} />
+          <Icon icon={IconFolderAddRight} />
           <span>{t("project.addFolder")}</span>
         </button>
         {addFolderOpen && (
@@ -297,7 +297,7 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
                 autoFocus
                 aria-label={t("project.search")}
                 placeholder={t("project.search")}
-                prefix={<Icon icon={IconMagnifyingGlass} size={14} />}
+                prefix={<Icon icon={IconMagnifyingGlass} />}
                 value={folderQuery}
                 onChange={(e) => setFolderQuery(e.target.value)}
                 clearable
@@ -480,7 +480,7 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
             </section>
           ) : (
             <p {...stylex.props(settingsStyles.noteBox)}>
-              <Icon icon={IconCircleInfo} size={15} className={stylex.props(settingsStyles.noteBoxIcon).className} />
+              <Icon icon={IconCircleInfo} className={stylex.props(settingsStyles.noteBoxIcon).className} />
               <span>{t("project.notGit")}</span>
             </p>
           )}

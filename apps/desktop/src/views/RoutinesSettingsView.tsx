@@ -6,9 +6,10 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { FoldChevron } from "@/components/ui/Fold";
 import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
-import { IconChevronDownMedium, IconClock, IconPlusLarge } from "@/icons/central";
+import { IconClock, IconPlusLarge } from "@/icons/central";
 import type { AssistantInfo, GookoClient, ProjectInfo, ScheduleInfo, ScheduleRunInfo } from "../client.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { Icon } from "../icon.tsx";
@@ -196,7 +197,7 @@ export function RoutinesSettingsView({
         title={t("routines.title")}
         action={
           items.length > 0 ? (
-            <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setEditor({})}>
+            <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} />} onClick={() => setEditor({})}>
               {t("routines.add")}
             </Button>
           ) : undefined
@@ -224,7 +225,7 @@ export function RoutinesSettingsView({
           text={t("routines.emptyHint", { name: own.name })}
           xstyle={settingsStyles.empty}
           action={
-            <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setEditor({})}>
+            <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} />} onClick={() => setEditor({})}>
               {t("routines.add")}
             </Button>
           }
@@ -267,7 +268,7 @@ export function RoutinesSettingsView({
                 <button type="button" {...stylex.props(styles.endedToggle)} aria-expanded={endedOpen} onClick={() => setEndedOpen((open) => !open)}>
                   <span>{t("routines.ended")}</span>
                   <span {...stylex.props(styles.endedCount)}>{ended.length}</span>
-                  <Icon icon={IconChevronDownMedium} size={14} className={stylex.props(styles.foldChevron, endedOpen && styles.foldChevronOpen).className} />
+                  <FoldChevron open={endedOpen} down />
                 </button>
                 {endedOpen && <ScheduleList label={t("routines.ended")}>{ended.map((item) => row(item, false))}</ScheduleList>}
               </div>

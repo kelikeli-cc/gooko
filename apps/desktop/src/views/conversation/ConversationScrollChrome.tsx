@@ -71,7 +71,7 @@ export const ConversationScrollChrome = memo(function ConversationScrollChrome({
       )}
       {anchorHasNewer ? (
         <button type="button" {...stylex.props(styles.anchorReturnPill)} onClick={onScrollToBottom}>
-          <Icon icon={IconArrowDown} size={14} />
+          <Icon icon={IconArrowDown} />
           <span>{t("search.backToLatest")}</span>
           {streaming && <span {...stylex.props(styles.jumpBottomDot)} aria-hidden="true" />}
         </button>
@@ -86,7 +86,7 @@ export const ConversationScrollChrome = memo(function ConversationScrollChrome({
             inert={!away}
             onClick={onScrollToBottom}
           >
-            <Icon icon={IconArrowDown} size={15} />
+            <Icon icon={IconArrowDown} />
             {streaming && <span {...stylex.props(styles.jumpBottomDot)} aria-hidden="true" />}
           </button>
         </Tooltip>

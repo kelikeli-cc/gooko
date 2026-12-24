@@ -15,7 +15,7 @@ import { type Accepted, AgentProcess, NoAnswer } from "./agent/process.ts";
 import { applyInputToAttention, applyPersistedEntriesToAttention, markAttentionKeyApplied } from "./attention/rules.ts";
 import { clientError, errorText, type LocalText, pick } from "./client-errors.ts";
 import { failedAck, REFUSALS, RoomFull, refusalError } from "./command-refusals.ts";
-import { type AskOutcome, goesOnFrom, InTurnAsks, personWrites, waitsForAnswer } from "./conversation-asks.ts";
+import { type AskOutcome, answeredCall, goesOnFrom, InTurnAsks, personWrites, waitsForAnswer } from "./conversation-asks.ts";
 import {
   type CommandActor,
   composeLiveDraft,
@@ -46,9 +46,10 @@ import { projectEntries } from "./entry-projection-batch.ts";
 import { fitProjectedEntry, fitProjectedPage } from "./entry-projection-fit.ts";
 import { loadPiImagesForFiles } from "./files/ingest.ts";
 import { FileProjectionScanner } from "./files/projection.ts";
-import { conversationMark, conversationSessionDir, type GookoHome, piEnv, userEnv } from "./home.ts";
+import { conversationMark, conversationSessionDir, type GookoHome, piEnv } from "./home.ts";
 import { jobsDir } from "./jobs/jobs.ts";
 import { LiveDeltaCoalescer } from "./live-coalesce.ts";
+import { userEnv } from "./login-path.ts";
 import { mainOf, personHome } from "./people.ts";
 import type {
   ClientContext,
@@ -130,6 +131,8 @@ export class ConversationHost {
   }
   /** The `ask_user` call waiting in the conversation's turn, if one is. */
   readonly askWaiting = (id: string): string | undefined => this.#asks.waiting(id);
+  /** A card its agent goes on without (`keepWorking`) was opened: its person is told if it stays open. */
+  readonly askedMeanwhile = (id: string, callId: string): void => void this.#asks.pushLater(id, callId);
   /** The command `key` is on its way to the agent now. */
   readonly isHandedOver = (id: string, key: string): boolean => this.#runtimes.get(id)?.inFlight?.item.commandKey === key;
   /** An update holds new work: cards waiting in their turns are parked, and later ones park at once. */
@@ -231,8 +234,9 @@ export class ConversationHost {
           this.#store.setModel(id, runtime.model, chosen ?? null);
           this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
         } else {
-          const known = await this.availableModels();
-          if (!known.some((m) => `${m.provider}/${m.id}` === model)) throw clientError(`Model not found: ${model}`, `找不到这个模型：${model}`);
+          // Asking for the list may start a Pi: not to change only how much it thinks.
+          const known = model === row.model ? undefined : await this.availableModels();
+          if (known && !known.some((m) => `${m.provider}/${m.id}` === model)) throw clientError(`Model not found: ${model}`, `找不到这个模型：${model}`);
           this.#store.setModel(id, model, chosen ?? null);
           // Listing the models may have started this very conversation (main): apply it now; otherwise show it.
           const started = runtime.agent;
@@ -601,6 +605,7 @@ export class ConversationHost {
         this.#inFlight.delete(key);
         runtime.pending -= 1;
         if (runtime.handoff.release(key)) this.broadcastDock(id);
+        if (command.type === "answer") this.#hooks.runningChanged?.(id); // its card needs nobody now, or is open again
         // Handed over (a run it started counts as starting now) or not: either way its slot is let go.
         const releasedSlot = runtime.slotHeld;
         runtime.slotHeld = false;
@@ -823,7 +828,7 @@ export class ConversationHost {
       runtime.inFlight = inFlight;
       try {
         const queue = { id: tracked.id, mode: agentMode(tracked.mode), shown: tracked };
-        const answers = command.type === "answer" ? command.request : undefined;
+        const answers = answeredCall(this.#store.attention, command);
         const body = { type: "prompt", message: tracked.rawMessage, ...(images.length > 0 ? { images } : {}), queue, answers } as const;
         disposition = await agent.prompt(body, () => runtime.stopEpoch === stopEpoch, this.#options.compactionWaitMs);
       } finally {
@@ -863,7 +868,7 @@ export class ConversationHost {
       // The person wrote while a card waits in the turn: it gives way now, or the message would wait behind it.
       const writesPast = disposition === "queued" && this.#asks.waiting(id) && personWrites(prepared);
       if (writesPast && markAttentionKeyApplied(runtime.appliedAttentionKeys, key))
-        applyInputToAttention(this.#store.attention, { conversationId: id, commandKey: key, origin: "owner", intent: prepared.intent });
+        applyInputToAttention(this.#store.attention, { conversationId: id, commandKey: key, origin: "owner", intent: prepared.intent, joinsTurn: true });
       if (disposition === "queued" && isUnmarkedOwnerChat(tracked)) runtime.queuedUnmarkedOwnerChats += 1;
       // No message of its own is stored for an answer its turn went on with: "handled", as when the turn waited for it.
       this.#store.setCommandState(key, "sent", undefined, disposition === "resumed" ? "handled" : disposition);
@@ -887,17 +892,16 @@ export class ConversationHost {
     }
   }
 
-  /** Restarts the idle countdown of a conversation (throttled so streaming tokens do not churn timers). */
+  /** Restarts the idle countdown of a conversation: not for every token of an answer, nor does each of them ask the store. */
   #touch(id: string): void {
     const runtime = this.#runtime(id);
-    const kind = this.#store.conversation(id)?.kind;
-    const idleMs =
-      kind === "main" || kind === "assistant" ? (this.#options.longTermIdleMs ?? this.#options.idleMs ?? 65 * 60_000) : (this.#options.idleMs ?? 30 * 60_000);
     const now = Date.now();
-    if (runtime.idleTimer && now - runtime.lastActive < Math.min(30_000, Math.floor(idleMs / 4))) return;
+    const { idleMs = 30 * 60_000, longTermIdleMs = this.#options.idleMs ?? 65 * 60_000 } = this.#options;
+    if (runtime.idleTimer && now - runtime.lastActive < Math.min(30_000, idleMs / 4, longTermIdleMs / 4)) return;
+    const kind = this.#store.conversation(id)?.kind;
     runtime.lastActive = now;
     clearTimeout(runtime.idleTimer);
-    runtime.idleTimer = setTimeout(() => void this.#reclaim(id), idleMs);
+    runtime.idleTimer = setTimeout(() => void this.#reclaim(id), kind === "main" || kind === "assistant" ? longTermIdleMs : idleMs);
     runtime.idleTimer.unref();
   }
 
@@ -1112,10 +1116,10 @@ export class ConversationHost {
         ...this.#options.env,
       },
       ...(this.#options.prepare ? { prepare: this.#options.prepare } : {}),
-      onHostCall: async (method, payload) => {
+      onHostCall: async (method, payload, signal) => {
         if (!current() || !this.#hooks.dialog) return undefined;
         try {
-          return (await this.#hooks.dialog(this.#store.conversation(id) ?? row, method, payload)) ?? null;
+          return (await this.#hooks.dialog(this.#store.conversation(id) ?? row, method, payload, signal)) ?? null;
         } catch (error) {
           return { error: error instanceof Error ? error.message : String(error) };
         }

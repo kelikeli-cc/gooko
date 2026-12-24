@@ -32,10 +32,9 @@ const reportsBack = (store: Store, owner: string, sessionId: string) => store.pe
  * was cut before it answered) makes its error and its to-do line stale.
  */
 function lastWord(store: Store, id: string, afterSeq = 0) {
-  const entries = store.entries(id, 30);
-  const messages = entries.filter((entry) => (entry.entry as { type?: string }).type === "message");
-  const lastRole = (messages.at(-1)?.entry as { message?: { role?: string } } | undefined)?.message?.role;
-  return lastRole === "user" ? undefined : lastAssistantFromEntries(entries, afterSeq);
+  const seq = store.lastReplySeq(id);
+  // With the two entries before it: its `wrap_up` and that call's result (`replyWrapUp`).
+  return seq === undefined ? undefined : lastAssistantFromEntries(store.entries(id, 3, seq + 1), afterSeq);
 }
 
 /** What the server knows about a session now, as a task's state needs it. */
@@ -45,17 +44,20 @@ export function sessionFactsOf(store: Store, host: Pick<Host, "conversationInfo"
   const info = host.conversationInfo(id);
   // A turn that is settling has not said where it stopped yet (its to-do line is written once it has settled): still
   // running, not idle, so nothing reads it as stopped with nothing open (a merged pull request would mark it ready).
-  // A turn waiting on its `ask_user` card waits on its person (src/conversation-asks.ts), as a parked one does.
-  const running = (host.isRunning(id) && host.askWaiting?.(id) === undefined) || host.isSettling?.(id) === true;
+  // A turn waiting on its `ask_user` card waits on its person (src/conversation-asks.ts), as a parked one does. One that
+  // goes on without the answer needs it too: the sooner it comes, the less is left waiting for it.
+  const works = host.isRunning(id) && host.askWaiting?.(id) === undefined;
+  const jobs = info?.runningJobs ?? 0;
+  const asksMeanwhile = (works || jobs > 0) && store.attention.asksWhileWorking(id);
+  const running = (works && !asksMeanwhile) || host.isSettling?.(id) === true;
   const preparing = row.status === "preparing";
-  const runningJobs = info?.runningJobs ?? 0;
+  const runningJobs = asksMeanwhile ? 0 : jobs;
   if (running || preparing || runningJobs > 0) return sessionFacts({ exists: true, running, preparing, runningJobs });
   // Its own words for what went wrong when it left some; else that much, in the person's language (a card shows it).
   if (row.status === "failed") {
     const lastError = row.error || say(clientUiLanguage(store, row.userId), "Setup failed", "初始化失败");
     return sessionFacts({ exists: true, running: false, setupFailed: true, lastError });
   }
-  const last = lastWord(store, id);
   const askQuestions = store.attention.questionSummaries(id);
   const secret = store.attention.firstOpenSecret(id);
   const secretLabel = secret?.label || secret?.name;
@@ -65,6 +67,8 @@ export function sessionFactsOf(store: Store, host: Pick<Host, "conversationInfo"
       : secretLabel
         ? [say(clientUiLanguage(store, row.userId), `Authorize secret “${secretLabel}”`, `授权密钥「${secretLabel}」`)]
         : [];
+  // A question comes before an error (`sessionFacts`): then the entries need not be read.
+  const last = pendingQuestions.length > 0 ? undefined : lastWord(store, id);
   return sessionFacts({
     exists: true,
     running: false,
@@ -127,11 +131,11 @@ export class TaskWatch {
   readonly #store: Store;
   readonly #host: Host;
   readonly #notify: (event: PushNotifyEvent) => void;
-  /** The sessions seen running at the last list change, to tell a turn's start and end. */
   /** Whether a session has a pull request open that its badge does not show (PrFollower.hasOpenPr): the cleanup leaves it then. */
   hasOpenPr?: (sessionId: string) => Promise<boolean>;
   /** Stops what a finished session left running: its commands, its start script. */
   stopWork?: (sessionId: string) => void;
+  /** The sessions seen running at the last list change, to tell a turn's start and end. */
   readonly #running = new Set<string>();
   /** Finished sessions whose folder is being put away, and the ones where that just failed. */
   readonly #puttingAway = new Set<string>();
@@ -420,8 +424,9 @@ export class TaskWatch {
   #settleParks(userId: string): TaskView[] {
     const woke: TaskView[] = [];
     const now = Date.now();
-    for (const task of this.tasks.list(userId)) {
-      if (!task.parkedAt || task.doneAt) continue;
+    for (const row of this.#store.tasks.list(userId)) {
+      if (!row.parkedAt) continue;
+      const task = this.tasks.view(row);
       if (task.status.attention === "blocked") {
         this.tasks.needsPerson(task.id);
         continue;

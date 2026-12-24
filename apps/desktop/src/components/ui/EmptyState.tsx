@@ -26,7 +26,7 @@ export function EmptyState({ title, text, action, icon = IconFileText, bare, tal
       {hasIcon && (
         <span {...stylex.props(styles.icon)} aria-hidden="true">
           <span {...stylex.props(styles.glyph)}>
-            <Glyph icon={icon} />
+            <Glyph icon={icon} size={20} />
           </span>
         </span>
       )}
@@ -68,7 +68,7 @@ const styles = stylex.create({
     backgroundColor: colors.chip,
     color: colors.muted,
   },
-  glyph: { display: "grid", width: 18, height: 18 },
+  glyph: { display: "grid", width: 20, height: 20 },
   title: { maxWidth: "100%", margin: 0, fontWeight: 500, color: colors.strong, overflowWrap: "anywhere" },
   titleAfterIcon: { marginTop: 16 },
   text: { maxWidth: 430, marginTop: 4, marginBottom: 0, marginInline: 0, color: colors.muted, textWrap: "balance", overflowWrap: "anywhere" },

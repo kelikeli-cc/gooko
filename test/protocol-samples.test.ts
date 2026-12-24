@@ -1055,6 +1055,17 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
                 ],
               },
             },
+            {
+              id: "ask-4",
+              kind: "question",
+              createdAt: 1_765_000_000_001,
+              inTurn: true,
+              payload: {
+                callId: "ask-4",
+                questions: [{ id: "ask-4:0", callId: "ask-4", index: 0, question: "Release today?", kind: "approval", multiSelect: false, options: [] }],
+                keepsWorking: true,
+              },
+            },
           ],
           notices: [],
         },

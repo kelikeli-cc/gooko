@@ -4,6 +4,8 @@ struct PendingMarkRead {
     var inFlight: Int
     var baselineUpdatedAt: Double
     var generation: UInt64
+    /// It was unread, here or as the host sent it meanwhile: only then does a failed request make it unread again.
+    var wasUnread: Bool
 }
 
 extension AppState {
@@ -32,18 +34,22 @@ extension AppState {
         let gen = markReadGeneration
         for id in uniqueIds {
             var baseline: Double = 0
+            var wasUnread = false
             if let idx = conversations.firstIndex(where: { $0.id == id }) {
                 baseline = conversations[idx].updatedAt
                 if conversations[idx].unread {
+                    wasUnread = true
                     conversations[idx].unread = false
                 }
             }
             if var existing = pendingMarkReads[id], existing.generation == gen {
                 existing.inFlight += 1
                 existing.baselineUpdatedAt = max(existing.baselineUpdatedAt, baseline)
+                existing.wasUnread = existing.wasUnread || wasUnread
                 pendingMarkReads[id] = existing
             } else {
-                pendingMarkReads[id] = PendingMarkRead(inFlight: 1, baselineUpdatedAt: baseline, generation: gen)
+                pendingMarkReads[id] = PendingMarkRead(
+                    inFlight: 1, baselineUpdatedAt: baseline, generation: gen, wasUnread: wasUnread)
             }
         }
 
@@ -85,6 +91,7 @@ extension AppState {
             guard conv.unread, let entry = pendingMarkReads[conv.id], conv.updatedAt <= entry.baselineUpdatedAt else {
                 return conv
             }
+            pendingMarkReads[conv.id]?.wasUnread = true
             var copy = conv
             copy.unread = false
             return copy
@@ -99,7 +106,7 @@ extension AppState {
             return
         }
         pendingMarkReads.removeValue(forKey: id)
-        if failed, connectionStatus == .connected,
+        if failed, entry.wasUnread, connectionStatus == .connected,
             let idx = conversations.firstIndex(where: { $0.id == id }),
             conversations[idx].updatedAt <= entry.baselineUpdatedAt,
             !conversations[idx].unread

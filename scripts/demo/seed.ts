@@ -2,23 +2,31 @@
 // Git repositories and worktrees, and what `gh` is to answer. It uses the server's own functions, so the demo keeps up
 // with how Gooko stores things.
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Cron } from "croner";
 import { saveAssistant, saveUserContext } from "../../src/assistant.ts";
 import { designAvatars } from "../../src/avatar.ts";
+import { memberMessage } from "../../src/gooko/dialog-access.ts";
+import { saveIdentity } from "../../src/gooko/identity.ts";
 import { ensurePersonPiDir } from "../../src/gooko/person.ts";
 import { gookoHome, prepareHome } from "../../src/home.ts";
+import { pick } from "../../src/local-text.ts";
 import { mainOf } from "../../src/people.ts";
 import { saveProject } from "../../src/projects.ts";
 import type { AvatarSpec } from "../../src/protocol.ts";
-import { nextCronTime } from "../../src/routines/scheduler.ts";
+import { BUILTIN_SCHEDULES } from "../../src/routines/builtins.ts";
+import { DEFAULT_TIMEZONE } from "../../src/routines/cron.ts";
+import { validateScheduleInput } from "../../src/routines/scheduler.ts";
+import { notesHeadline } from "../../src/sessions/news.ts";
+import { runResultCard } from "../../src/sessions/result-cards.ts";
 import { savePersonSettings, saveSettings } from "../../src/settings.ts";
 import { extractAskQuestionsFromCall } from "../../src/shared/ask-questions.ts";
-import { Store } from "../../src/store.ts";
+import { type NoteDetails, Store } from "../../src/store.ts";
 import { TaskStore } from "../../src/tasks/store.ts";
 import { CONVERSATION_HEADER } from "./model.ts";
-import { type DemoLanguage, FILES, type Line, type Story, storyFiles } from "./story.ts";
+import { type DemoLanguage, FILES, type Line, MORNING_BRIEF, type Story } from "./story.ts";
 
 const MODEL = "anthropic/claude-sonnet-5-5";
 const MINUTE = 60_000;
@@ -81,8 +89,27 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
   // Gooko's own working folder, where the apps may open files from.
   const files = join(home.root, "users", owner, "gooko");
   mkdirSync(files, { recursive: true });
-  for (const [name, text] of Object.entries(storyFiles(language))) writeFileSync(join(files, name), text);
-  for (const name of readdirSync(join(here, "files"))) copyFileSync(join(here, "files", name), join(files, name));
+  for (const from of ["shared", language]) cpSync(join(here, "files", from), files, { recursive: true });
+
+  // The other person here: a member with a phone of their own.
+  const partner = store.accounts.createMember(story.partner.name).id;
+  store.redeemPairingCode(store.createPairingCode(partner), story.partner.device);
+  saveIdentity(home, partner, { name: story.partner.gooko });
+
+  const brief = BUILTIN_SCHEDULES.find((routine) => routine.id === MORNING_BRIEF)!;
+  const routines = [
+    { ...brief, name: pick(brief.name, language), description: pick(brief.description, language), cronExpr: brief.cronExpr!, delivery: "findings" as const },
+    ...story.routines.map((routine) => ({
+      ...routine,
+      builtin: undefined,
+      kind: "cron" as const,
+      prompt: routine.description,
+      delivery: "conversation" as const,
+    })),
+  ];
+  /** When a routine last ran before `before`. */
+  const lastRun = (cronExpr: string, before: number) =>
+    new Cron(cronExpr, { timezone: DEFAULT_TIMEZONE, paused: true }).previousRuns(1, new Date(before))[0]!.getTime();
 
   let count = 0;
   const message = (at: number, value: Record<string, unknown>): Entry => ({
@@ -104,34 +131,44 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
     display: true,
     details,
   });
-  const lastReply = (id: string) => {
-    const line = story.sessions.find((session) => session.id === id)?.lines.findLast((item) => "reply" in item);
-    return line && "reply" in line ? line : undefined;
-  };
-
   const write = (conversation: string, lines: readonly Line[]) => {
     let at = now - 60 * MINUTE;
-    const entries = lines.flatMap((line): Entry[] => {
+    const entries = lines.flatMap((written, index): Entry[] => {
+      const line = JSON.parse(JSON.stringify(written).replaceAll(FILES, files)) as Line;
       at = line.minutesAgo === undefined ? at + 6_000 : now - line.minutesAgo * MINUTE;
-      const place = (text: string) => text.replaceAll(FILES, files);
+      const notes = (text: string, details: Record<string, unknown>) =>
+        custom(at, "gooko-notes", `[Gooko notes]\n${text}`, { mode: "wake", noteIds: [1], ...details });
+      const headed = (text: string, details: NoteDetails) => notes(text, { ...notesHeadline([{ text, details }]) });
       if ("user" in line) return [message(at, { role: "user", content: [{ type: "text", text: line.user }] })];
-      if ("routine" in line) return [custom(at, "gooko-routine-result", `[Routine] ${line.routine}\n\n${line.body}`, { name: line.routine })];
+      if ("routine" in line) {
+        const { name, cronExpr, delivery } = routines.find((routine) => routine.id === line.routine)!;
+        const next = lines.slice(index + 1).find((later) => later.minutesAgo !== undefined)?.minutesAgo ?? 0;
+        at = lastRun(cronExpr, now - next * MINUTE);
+        return [
+          delivery === "conversation"
+            ? custom(at, "gooko-routine-result", `Routine result: ${name}\n\n${line.says}`, { name })
+            : headed(line.says, { kind: "routine", routine: name }),
+        ];
+      }
+      if ("fromPartner" in line) {
+        const { name: person, gooko } = story.partner;
+        return [headed(memberMessage(person, gooko, line.fromPartner), { kind: "member", person, assistant: gooko })];
+      }
       if ("card" in line) {
-        const session = story.sessions.find((item) => item.id === line.card)!;
-        const card = { kind: "session", conversationId: session.id, title: session.title, state: "done", at, reply: lastReply(session.id)?.reply ?? "" };
-        return [custom(at, "gooko-notes", `[Gooko notes]\n${session.title}`, { noteIds: [1], cards: [card] })];
+        const { id: conversationId, title } = story.sessions.find((session) => session.id === line.card)!;
+        const run = { kind: "session", conversationId, title, state: "done", fromSeq: 0, toSeq: store.lastSeq(conversationId) } as const;
+        return [notes(title, { cards: [runResultCard(store, run, at)] })];
       }
       const call = `call${++count}`;
       if ("tool" in line) {
         const started = at;
         at += (line.seconds ?? 2) * 1000;
-        const args = JSON.parse(place(JSON.stringify(line.args))) as unknown;
         return [
-          assistant(started, [{ type: "toolCall", id: call, name: line.tool, arguments: args }], "toolUse"),
-          result(at, call, line.tool, place(line.result)),
+          assistant(started, [{ type: "toolCall", id: call, name: line.tool, arguments: line.args }], "toolUse"),
+          result(at, call, line.tool, line.result),
         ];
       }
-      const text = { type: "text", text: place(line.reply) };
+      const text = { type: "text", text: line.reply };
       if (!line.todo && !line.next) return [assistant(at, [text], "stop")];
       const wrapUp = { ...(line.todo ? { todo: line.todo } : {}), replies: (line.next ?? []).map((label) => ({ label })) };
       return [
@@ -215,7 +252,7 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
     if (session.question) {
       const id = `ask-${session.id}`;
       const call = { id, name: "ask_user", arguments: { questions: [session.question] } };
-      const at = now - 117 * MINUTE;
+      const at = repliedAt + MINUTE;
       store.appendEntries(session.id, [
         assistant(at, [{ type: "toolCall", ...call }], "toolUse"),
         result(at + 1000, id, "ask_user", '{"status":"awaiting_owner_response"}'),
@@ -270,23 +307,19 @@ export async function seedDemo(root: string, story: Story, language: DemoLanguag
     store.setUnread(id, unread ?? false);
   }
 
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  for (const { id, name, description, cron } of story.routines) {
-    const nextRunAt = nextCronTime(cron, timezone, now);
-    store.upsertSchedule({
-      id,
+  for (const routine of routines) {
+    const { builtin } = routine;
+    store.upsertSchedule({ ...validateScheduleInput({ ...routine, userId: owner }, now), ...(builtin ? { builtin } : {}) });
+    store.updateScheduleAfterRun(routine.id, { lastRunAt: lastRun(routine.cronExpr, now), lastStatus: "ok" });
+  }
+  for (const { project, ...suggestion } of story.suggestions) {
+    store.suggestions.suggest({
+      ...suggestion,
       userId: owner,
-      name,
-      description,
-      enabled: true,
-      kind: "cron",
-      cronExpr: cron,
-      timezone,
-      prompt: description,
-      secrets: [],
-      delivery: "conversation",
-      timeoutMinutes: 10,
-      nextRunAt,
+      list: main,
+      sourceKind: "routine",
+      routineId: MORNING_BRIEF,
+      ...(project ? { projectId: projects.get(project)!.id } : {}),
     });
   }
   const { token } = store.registerDevice("Demo");

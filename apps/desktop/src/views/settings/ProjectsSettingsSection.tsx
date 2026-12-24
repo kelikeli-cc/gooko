@@ -171,7 +171,7 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
         description={isLocal ? undefined : t("project.onHost", { host })}
         action={
           projects.length > 0 ? (
-            <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={onAddProject}>
+            <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} />} onClick={onAddProject}>
               {t("nav.addProject")}
             </Button>
           ) : undefined
@@ -184,7 +184,7 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
           title={t("settings.projectListEmpty")}
           xstyle={settingsStyles.empty}
           action={
-            <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={onAddProject}>
+            <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} />} onClick={onAddProject}>
               {t("nav.addProject")}
             </Button>
           }
@@ -206,7 +206,7 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
             >
               <span {...stylex.props(settingsStyles.rowMain)}>
                 <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                  <Icon icon={IconFolder1} size={15} />
+                  <Icon icon={IconFolder1} />
                 </span>
                 <span {...stylex.props(settingsStyles.label)}>
                   <b {...stylex.props(settingsStyles.labelTitle)}>{p.title}</b>
@@ -215,7 +215,7 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
               </span>
               <span {...stylex.props(settingsStyles.control)}>
                 {!p.git && <StatusText dot={false}>{t("project.folder")}</StatusText>}
-                <Icon icon={IconChevronRightMedium} size={14} className={stylex.props(settingsStyles.rowChevron).className} />
+                <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(settingsStyles.rowChevron).className} />
               </span>
             </button>
           ))}
@@ -286,7 +286,7 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
                   <Button
                     size="sm"
                     variant="secondary"
-                    icon={<Icon icon={IconPlusLarge} size={14} />}
+                    icon={<Icon icon={IconPlusLarge} />}
                     onClick={() => {
                       setAddingRoot(true);
                       setRootError("");
@@ -305,7 +305,7 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
                 xstyle={settingsStyles.empty}
                 action={
                   owner ? (
-                    <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setAddingRoot(true)}>
+                    <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} />} onClick={() => setAddingRoot(true)}>
                       {t("settings.addRoot")}
                     </Button>
                   ) : undefined
@@ -317,7 +317,7 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
                   <div key={root} {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
                     <span {...stylex.props(settingsStyles.rowMain)}>
                       <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                        <Icon icon={IconFolder1} size={15} />
+                        <Icon icon={IconFolder1} />
                       </span>
                       <span {...stylex.props(settingsStyles.label)}>
                         <b {...stylex.props(sharedStyles.mono, settingsStyles.labelTitle)}>{shortHome(root)}</b>

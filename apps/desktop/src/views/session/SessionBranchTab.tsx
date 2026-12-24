@@ -5,6 +5,7 @@ import { memo, useLayoutEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/Card";
+import { FoldChevron } from "@/components/ui/Fold";
 import { IconButton } from "@/components/ui/IconButton";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
@@ -14,7 +15,6 @@ import {
   IconArrowRotateClockwise,
   IconBranch,
   IconCheckCircle2,
-  IconChevronDownMedium,
   IconClock,
   IconCommits,
   IconExclamationTriangle,
@@ -195,7 +195,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
             <Card xstyle={[sessionStyles.branchCard, sessionStyles.prCard]}>
               <div {...stylex.props(sessionStyles.prCardMeta)}>
                 <span {...stylex.props(sessionStyles.prCardId)} data-tone={pr.tone}>
-                  {pr.tone ? <PrMark number={pr.number} tone={pr.tone} size="md" /> : <span {...stylex.props(sharedStyles.mono)}>#{pr.number}</span>}
+                  {pr.tone ? <PrMark number={pr.number} tone={pr.tone} /> : <span {...stylex.props(sharedStyles.mono)}>#{pr.number}</span>}
                   {prState && (
                     <Badge size="sm" tone={PR_BADGE_TONE[prState]}>
                       {t(prStateKey(prState))}
@@ -204,7 +204,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                 </span>
                 <Tooltip content="GitHub" side="top">
                   <a {...stylex.props(sessionStyles.prCardExt)} href={pr.url} target="_blank" rel="noreferrer" aria-label={`PR #${pr.number}`}>
-                    <Icon icon={IconSquareArrowTopRight} size={13} />
+                    <Icon icon={IconSquareArrowTopRight} />
                   </a>
                 </Tooltip>
               </div>
@@ -236,11 +236,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                               ? t("session.checksPending", { count: pr.checks.pending })
                               : t("session.checksPassed", { count: pr.checks.passed })}
                         </span>
-                        <Icon
-                          icon={IconChevronDownMedium}
-                          size={11}
-                          className={stylex.props(sessionStyles.prSignalChev, checksOpen && sessionStyles.prSignalChevOpen).className}
-                        />
+                        <FoldChevron open={checksOpen} down xstyle={sessionStyles.prSignalChev} />
                       </button>
                     )}
                     {pr.reviewDecision === "APPROVED" && (
@@ -268,13 +264,8 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                         <li key={`${chk.name}-${idx}`} {...stylex.props(sessionStyles.prChecksItem)} data-status={chk.status}>
                           <Icon
                             icon={chk.status === "pass" ? IconCheckCircle2 : chk.status === "fail" ? IconExclamationTriangle : IconClock}
-                            size={13}
                             className={
-                              stylex.props(
-                                sessionStyles.prChecksIcon,
-                                chk.status === "pass" && sessionStyles.toneSuccess,
-                                chk.status === "fail" && sessionStyles.toneWarning,
-                              ).className
+                              stylex.props(chk.status === "pass" && sessionStyles.toneSuccess, chk.status === "fail" && sessionStyles.toneWarning).className
                             }
                           />
                           {chk.url ? (
@@ -325,7 +316,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
             <Card xstyle={[sessionStyles.branchCard, sessionStyles.prCard]}>
               <CardHeader
                 xstyle={sessionStyles.prCardEmptyHead}
-                icon={<Icon icon={IconPullRequest} size={15} />}
+                icon={<Icon icon={IconPullRequest} />}
                 title={<span {...stylex.props(sessionStyles.prCardEmptyTitle)}>{t("session.noPr")}</span>}
                 description={
                   aheadCount > 0
@@ -350,7 +341,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
       {trailCommits.length > 0 && (
         <section {...stylex.props(sessionStyles.inspectorSection)}>
           <div {...stylex.props(sessionStyles.inspectorLabel)}>
-            <Icon icon={IconCommits} size={13} />
+            <Icon icon={IconCommits} />
             <span>{t("session.tabCommits")}</span>
             <span {...stylex.props(sessionStyles.inspectorCount)}>{trailCommits.length}</span>
           </div>
@@ -362,7 +353,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
 
       <section {...stylex.props(sessionStyles.inspectorSection)}>
         <div {...stylex.props(sessionStyles.inspectorLabel)}>
-          <Icon icon={IconBranch} size={13} />
+          <Icon icon={IconBranch} />
           <span>{t("session.workspace")}</span>
         </div>
         {!data && loading ? (
@@ -409,7 +400,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                     <span {...stylex.props(sessionStyles.inspectorValIcons)}>
                       <Tooltip content={t("session.syncBase")} side="top">
                         <IconButton
-                          icon={<Icon icon={IconArrowRotateClockwise} size={14} className={stylex.props(syncingBase && sessionStyles.spinIcon).className} />}
+                          icon={<Icon icon={IconArrowRotateClockwise} className={stylex.props(syncingBase && sessionStyles.spinIcon).className} />}
                           size="sm"
                           label={t("session.syncBase")}
                           title=""
@@ -489,7 +480,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
       {(data?.availableRepos?.length ?? 0) > 0 && info.setup === "ready" && (
         <section {...stylex.props(sessionStyles.inspectorSection)}>
           <div {...stylex.props(sessionStyles.inspectorLabel)}>
-            <Icon icon={IconBranch} size={13} />
+            <Icon icon={IconBranch} />
             <span>{t("session.otherRepos")}</span>
           </div>
           <Card xstyle={[sessionStyles.branchCard, sessionStyles.branchCardKv]}>
@@ -518,7 +509,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
       {standaloneExtraDirs.length > 0 && (
         <section {...stylex.props(sessionStyles.inspectorSection)}>
           <div {...stylex.props(sessionStyles.inspectorLabel)}>
-            <Icon icon={IconFolderOpen} size={13} />
+            <Icon icon={IconFolderOpen} />
             <span>{t("session.extraDirs")}</span>
           </div>
           <Card xstyle={[sessionStyles.branchCard, sessionStyles.branchCardKv]}>
@@ -536,15 +527,11 @@ export const SessionBranchTab = memo(function SessionBranchTab({
           <Card xstyle={[sessionStyles.branchCard, sessionStyles.branchCardKv]}>
             <button type="button" {...stylex.props(sessionStyles.inspectorDisclosure)} aria-expanded={setupLogOpen} onClick={() => setSetupLogOpen((v) => !v)}>
               <span {...stylex.props(sessionStyles.inspectorDisclosureTitle)}>
-                <Icon icon={IconFileText} size={13} />
+                <Icon icon={IconFileText} />
                 <span>{t("session.setupLog")}</span>
                 <span {...stylex.props(sharedStyles.mono, sessionStyles.inspectorMuted)}>prepare.log</span>
               </span>
-              <Icon
-                icon={IconChevronDownMedium}
-                size={13}
-                className={stylex.props(sessionStyles.inspectorDisclosureChev, setupLogOpen && sessionStyles.inspectorDisclosureChevOpen).className}
-              />
+              <FoldChevron open={setupLogOpen} down xstyle={sessionStyles.inspectorDisclosureChev} />
             </button>
             {setupLogOpen && (
               <div {...stylex.props(sessionStyles.inspectorDisclosureBody)}>

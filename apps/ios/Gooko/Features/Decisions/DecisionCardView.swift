@@ -264,6 +264,7 @@ public struct DecisionSheetView: View {
             }
             .onChange(of: batch.callId) { _, _ in
                 currentIndex = 0
+                isSubmitting = false
                 submitError = nil
                 updateError = nil
                 singleSelections = [:]
@@ -486,12 +487,15 @@ public struct DecisionSheetView: View {
             }
             return (q, .choice(option: singleSelections[q.id], text: note.isEmpty ? nil : note))
         }
+        // Once this one is on its way the next card may take its place here: the answer is not about that one.
+        let sent = batch.callId
         if let request = batch.updateRequest, let onApproveUpdate, pairs.contains(where: { $0.answer == .approve }) {
             guard !isSubmitting else { return }
             isSubmitting = true
             (submitError, updateError) = (nil, nil)
             Task {
                 let error = await onApproveUpdate(request)
+                guard batch.callId == sent else { return }
                 isSubmitting = false
                 if let error { updateError = error } else { dismiss() }
             }
@@ -503,6 +507,7 @@ public struct DecisionSheetView: View {
         (submitError, updateError) = (nil, nil)
         Task {
             let error = await onSubmit(items)
+            guard batch.callId == sent else { return }
             isSubmitting = false
             // Not sent: the answers stay here to send again.
             if let error { submitError = error } else { dismiss() }

@@ -275,7 +275,7 @@ export function ProjectSettingsView({
             <b {...stylex.props(settingsStyles.labelTitle)}>{t("project.removeTitle", { project: detail.title })}</b>
             <small {...stylex.props(settingsStyles.labelDesc)}>{t("project.removeBody")}</small>
           </span>
-          <Button size="sm" variant="secondary" icon={<Icon icon={IconTrashCan} size={14} />} onClick={() => setConfirmRemove(true)}>
+          <Button size="sm" variant="secondary" icon={<Icon icon={IconTrashCan} />} onClick={() => setConfirmRemove(true)}>
             {t("project.remove")}
           </Button>
         </div>

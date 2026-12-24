@@ -18,7 +18,7 @@ export const sessionStyles = stylex.create({
   details: {
     display: "flex",
     flexDirection: "column",
-    fontSize: 12.5,
+    fontSize: 13,
     width: "100%",
     height: "100%",
     overflow: "hidden",
@@ -171,7 +171,7 @@ export const sessionStyles = stylex.create({
     borderWidth: 1,
     borderStyle: "solid",
     borderColor: colors.line,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.accent,
     textDecoration: "none",
     backgroundColor: {
@@ -184,9 +184,6 @@ export const sessionStyles = stylex.create({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-  },
-  runnerUrlIcon: {
-    flexShrink: 0,
   },
 
   // Branch tab (SessionBranchTab)
@@ -341,12 +338,6 @@ export const sessionStyles = stylex.create({
   },
   prSignalChev: {
     color: colors.hint,
-    transitionProperty: "transform",
-    transitionDuration: "150ms",
-    transitionTimingFunction: "ease",
-  },
-  prSignalChevOpen: {
-    transform: "rotate(180deg)",
   },
   prChecksList: {
     listStyle: "none",
@@ -358,7 +349,7 @@ export const sessionStyles = stylex.create({
     display: "flex",
     flexDirection: "column",
     gap: 4,
-    fontSize: 11.5,
+    fontSize: 12,
   },
   prChecksItem: {
     display: "flex",
@@ -366,9 +357,6 @@ export const sessionStyles = stylex.create({
     gap: 6,
     minWidth: 0,
     color: colors.text,
-  },
-  prChecksIcon: {
-    flexShrink: 0,
   },
   prChecksName: {
     flex: 1,
@@ -413,12 +401,13 @@ export const sessionStyles = stylex.create({
     gap: 6,
   },
   inspectorLabel: {
+    "--icon-stroke": 1.75,
     display: "flex",
     alignItems: "center",
     gap: 6,
     paddingBlock: 0,
     paddingInline: 2,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: 500,
     color: colors.muted,
   },
@@ -436,7 +425,7 @@ export const sessionStyles = stylex.create({
     paddingBlock: 7,
     paddingInline: 12,
     minHeight: 34,
-    fontSize: 12.5,
+    fontSize: 13,
   },
   inspectorRowBorder: {
     borderTopWidth: 1,
@@ -521,7 +510,7 @@ export const sessionStyles = stylex.create({
     display: "inline-flex",
     alignItems: "center",
     gap: 4,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
   },
@@ -542,27 +531,21 @@ export const sessionStyles = stylex.create({
     justifyContent: "space-between",
     gap: 8,
     color: colors.ink,
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: 500,
     transitionProperty: "background-color",
     transitionDuration: "120ms",
     transitionTimingFunction: "ease",
   },
   inspectorDisclosureTitle: {
+    "--icon-stroke": 1.75,
     display: "inline-flex",
     alignItems: "center",
     gap: 6,
     minWidth: 0,
   },
   inspectorDisclosureChev: {
-    flexShrink: 0,
     color: colors.muted,
-    transitionProperty: "transform",
-    transitionDuration: "160ms",
-    transitionTimingFunction: "ease",
-  },
-  inspectorDisclosureChevOpen: {
-    transform: "rotate(180deg)",
   },
   inspectorDisclosureBody: {
     paddingTop: 0,
@@ -605,7 +588,7 @@ export const sessionStyles = stylex.create({
     display: "inline-flex",
     alignItems: "center",
     gap: 5,
-    fontSize: 11.5,
+    fontSize: 12,
   },
   diffTotalsAdd: {
     color: colors.ok,
@@ -643,7 +626,7 @@ export const sessionStyles = stylex.create({
     borderRadius: radii.xs,
     fontFamily: typography.mono,
     fontSize: 11,
-    fontWeight: 600,
+    fontWeight: 500,
     lineHeight: 1,
   },
   fileStat: {
@@ -663,7 +646,7 @@ export const sessionStyles = stylex.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
   },
   diffSectionPath: {

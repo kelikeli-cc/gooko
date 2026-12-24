@@ -98,7 +98,7 @@ export const styles = stylex.create({
     gap: 8,
     paddingBlock: 12,
     paddingInline: 0,
-    fontSize: 12.5,
+    fontSize: 12,
     color: colors.muted,
   },
   statusRow: {
@@ -143,7 +143,7 @@ export const styles = stylex.create({
     borderRadius: radii.md,
     backgroundColor: colors.tray,
     boxShadow: `0 0 0 0.5px ${colors.line}`,
-    fontSize: 12.5,
+    fontSize: 13,
     color: colors.ink,
     overflowWrap: "anywhere",
   },
@@ -207,7 +207,7 @@ export const styles = stylex.create({
     textAlign: "end",
   },
   confirmCode: {
-    fontSize: 12.5,
+    fontSize: 13,
     color: colors.strong,
     overflowWrap: "anywhere",
   },
@@ -220,7 +220,7 @@ export const styles = stylex.create({
     minWidth: 0,
   },
   urlWhy: {
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.ink,
   },
   // The main action first, then the others beside it as text; they wrap in a language that needs the room.
@@ -253,33 +253,11 @@ export const styles = stylex.create({
     transitionTimingFunction: layout.ease,
   },
   devFoldChevron: {
-    flexShrink: 0,
     color: colors.hint,
-    transitionProperty: "transform",
-    transitionDuration: motion.fast,
-    transitionTimingFunction: layout.ease,
-  },
-  devFoldChevronOpen: {
-    transform: "rotate(90deg)",
   },
   fold: {
-    display: "grid",
-    gridTemplateRows: "0fr",
-    opacity: 0,
     // It hangs from its column, over the ground that drags the window: what it holds is pressed, not dragged.
     WebkitAppRegion: "no-drag",
-    transitionProperty: "grid-template-rows, opacity",
-    transitionDuration: { default: motion.base, "@media (prefers-reduced-motion: reduce)": "0s" },
-    transitionTimingFunction: layout.ease,
-  },
-  foldOpen: {
-    gridTemplateRows: "1fr",
-    opacity: 1,
-  },
-  /** The fold's one child: a grid row that closes to nothing. */
-  remoteGuideBody: {
-    minHeight: 0,
-    overflow: "hidden",
   },
   remoteGuideRows: {
     display: "grid",
@@ -299,6 +277,6 @@ export const styles = stylex.create({
     backgroundColor: colors.chip,
     color: colors.ink,
     fontFamily: typography.mono,
-    fontSize: 11.5,
+    fontSize: 12,
   },
 });

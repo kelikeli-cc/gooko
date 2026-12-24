@@ -4,6 +4,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { Spinner } from "@/components/ui/Spinner";
 import type { XStyle } from "@/components/ui/sx";
 import { TextField } from "@/components/ui/TextField";
@@ -122,7 +123,7 @@ export function ModelLoginSteps({ flow, action }: { flow: ModelLoginFlow; action
             <span {...stylex.props(styles.accountStatus)}>{t(status)}</span>
           </span>
           {step === "done" && !login?.refreshing ? (
-            <Icon icon={IconCheckCircle2} size={18} className={stylex.props(styles.ok).className} />
+            <Icon icon={IconCheckCircle2} size={20} className={stylex.props(styles.ok).className} />
           ) : (
             <Spinner size={14} />
           )}
@@ -130,7 +131,7 @@ export function ModelLoginSteps({ flow, action }: { flow: ModelLoginFlow; action
       )}
       {step === "failed" && (
         <div {...stylex.props(styles.alert)} role="alert">
-          <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
+          <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
           <span {...stylex.props(styles.alertText)}>
             {t(login?.state === "cancelled" ? "modelAuth.cancelled" : "modelAuth.failed")}
             {reason && <small {...stylex.props(styles.detail)}>{inWords(errorWords, reason)}</small>}
@@ -138,6 +139,7 @@ export function ModelLoginSteps({ flow, action }: { flow: ModelLoginFlow; action
         </div>
       )}
       {step === "done" && login?.warning && <small {...stylex.props(styles.note)}>{t("modelAuth.refreshFailed", { reason: login.warning })}</small>}
+      {step === "done" && login?.turnedOn !== undefined && <small {...stylex.props(styles.note)}>{t("modelAuth.turnedOn", { count: login.turnedOn })}</small>}
       {step === "device" && deviceCode && (
         <TextField
           size="lg"
@@ -230,15 +232,13 @@ function Fallback({ startOpen, hangs, children }: { startOpen: boolean; hangs: b
     <div>
       <button type="button" aria-expanded={open} aria-controls="model-auth-fallback" {...stylex.props(styles.toggle)} onClick={() => setOpen((was) => !was)}>
         {t("modelAuth.pageBroken")}
-        <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.chevron, open && styles.chevronOpen).className} />
+        <FoldChevron open={open} xstyle={styles.chevron} />
       </button>
       <div {...stylex.props(hangs && styles.hangs)}>
-        <div id="model-auth-fallback" inert={!open} {...stylex.props(styles.fold, open && styles.foldOpen)}>
-          <div {...stylex.props(styles.foldInner)}>
-            <p {...stylex.props(styles.note, styles.fallbackNote)}>{t("modelAuth.pasteAddress")}</p>
-            <div {...stylex.props(styles.fallbackRow)}>{children}</div>
-          </div>
-        </div>
+        <Fold id="model-auth-fallback" open={open} xstyle={styles.fold} clip={styles.foldInner}>
+          <p {...stylex.props(styles.note, styles.fallbackNote)}>{t("modelAuth.pasteAddress")}</p>
+          <div {...stylex.props(styles.fallbackRow)}>{children}</div>
+        </Fold>
       </div>
     </div>
   );
@@ -252,7 +252,7 @@ function WayCard({ label, hint, disabled, onClick }: { label: string; hint?: str
         <span {...stylex.props(styles.accountName)}>{label}</span>
         {hint && <span {...stylex.props(styles.accountStatus)}>{hint}</span>}
       </span>
-      <Icon icon={IconChevronRightMedium} size={14} className={stylex.props(styles.chevron).className} />
+      <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.chevron).className} />
     </button>
   );
 }
@@ -300,8 +300,8 @@ const styles = stylex.create({
   },
   alertIcon: { flexShrink: 0, marginTop: 2, color: colors.warn },
   alertText: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, overflowWrap: "anywhere" },
-  detail: { fontSize: 11.5, lineHeight: "18px", opacity: 0.85 },
-  note: { margin: 0, fontSize: 12.5, lineHeight: "18px", color: colors.muted, overflowWrap: "anywhere" },
+  detail: { fontSize: 12, lineHeight: "18px", opacity: 0.85 },
+  note: { margin: 0, fontSize: 12, lineHeight: "18px", color: colors.muted, overflowWrap: "anywhere" },
   bad: { color: colors.ink },
   ways: { display: "flex", flexDirection: "column", gap: 8 },
   way: {
@@ -344,28 +344,12 @@ const styles = stylex.create({
     transitionDuration: motion.fast,
     transitionTimingFunction: layout.ease,
   },
-  chevron: {
-    flexShrink: 0,
-    color: colors.hint,
-    transitionProperty: "transform",
-    transitionDuration: motion.fast,
-    transitionTimingFunction: layout.ease,
-  },
-  chevronOpen: { transform: "rotate(90deg)" },
-  fold: {
-    display: "grid",
-    gridTemplateRows: "0fr",
-    opacity: 0,
-    // Hung from a page that drags the window (`hangs`): what it holds is pressed, not dragged.
-    WebkitAppRegion: "no-drag",
-    transitionProperty: "grid-template-rows, opacity",
-    transitionDuration: { default: motion.base, "@media (prefers-reduced-motion: reduce)": "0s" },
-    transitionTimingFunction: layout.ease,
-  },
+  chevron: { flexShrink: 0, color: colors.hint },
+  // Hung from a page that drags the window (`hangs`): what it holds is pressed, not dragged.
+  fold: { WebkitAppRegion: "no-drag" },
   hangs: { height: 0 },
-  foldOpen: { gridTemplateRows: "1fr", opacity: 1 },
   // Room for the field's focus ring, which the fold would cut.
-  foldInner: { minHeight: 0, overflow: "hidden", marginInline: -4, paddingInline: 4, paddingBottom: 4 },
+  foldInner: { marginInline: -4, paddingInline: 4, paddingBottom: 4 },
   fallbackNote: { paddingTop: 6, paddingBottom: 10 },
   fallbackRow: { display: "grid", gridTemplateColumns: "1fr auto", alignItems: "start", gap: 8 },
   fallbackSend: { height: 36, paddingInline: 14, borderRadius: 8 },

@@ -240,7 +240,7 @@ const styles = stylex.create({
     backgroundColor: colors.tray,
     whiteSpace: "pre-wrap",
     overflowWrap: "anywhere",
-    fontSize: 12.5,
+    fontSize: 13,
     color: colors.text,
   },
   failedMessageHead: {
@@ -248,7 +248,7 @@ const styles = stylex.create({
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 4,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
   },
   foot: {

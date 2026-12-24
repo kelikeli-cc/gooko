@@ -179,7 +179,7 @@ export function ConversationHistory({
           xstyle={styles.field}
           prefix={
             <span {...stylex.props(styles.fieldIcon)}>
-              <Icon icon={IconMagnifyingGlass} size={14} />
+              <Icon icon={IconMagnifyingGlass} />
             </span>
           }
           suffix={found.stale ? <Spinner size={12} /> : undefined}

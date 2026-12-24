@@ -357,6 +357,54 @@ struct ConversationReducerTests {
         #expect(Set(ids).count == ids.count)
     }
 
+    @Test("An entry the snapshot had already is shown once, and the draft it was streamed in goes")
+    @MainActor
+    func entryAlreadyInSnapshotIsShownOnce() {
+        let vm = ConversationViewModel(id: "s1")
+        let user = ProjectedEntry.user(ProjectedUserEntry(seq: 1, id: "u1", text: "go"))
+        let reply = ProjectedEntry.assistant(
+            ProjectedAssistantEntry(seq: 2, id: "a1", parts: [.text(text: "done")]))
+        // Stored on the host, then a snapshot, then sent.
+        vm.applySnapshot(
+            SnapshotPayload(
+                conversation: "s1", epoch: 1, seq: 4, entries: [user, reply], total: 2,
+                state: ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil),
+                draft: LiveDraft(parts: [DraftPart(type: "text", text: "done")]), unsent: []))
+        let shown = vm.displayItems
+        vm.applyEntry(reply)
+        #expect(vm.displayItems == shown)
+        #expect(vm.draftSegments.isEmpty)
+        vm.applyEntry(user)
+        #expect(vm.displayItems == shown)
+        // The turn goes on: the next reply joins it.
+        vm.applyEntry(.assistant(ProjectedAssistantEntry(seq: 3, id: "a2", parts: [.text(text: "and more")])))
+        #expect(vm.displayItems.map(\.id) == ["u1", "a1"])
+        #expect(vm.total == 3)
+    }
+
+    @Test("A message with nothing to show still ends the turn before it, live as after opening the chat again")
+    @MainActor
+    func emptyMessageEndsTurn() {
+        let entries: [ProjectedEntry] = [
+            .user(ProjectedUserEntry(seq: 1, id: "u1", text: "go")),
+            .assistant(ProjectedAssistantEntry(seq: 2, id: "a1", parts: [.text(text: "one")])),
+            .user(ProjectedUserEntry(seq: 3, id: "u2", text: "")),
+            .assistant(ProjectedAssistantEntry(seq: 4, id: "a2", parts: [.text(text: "two")])),
+        ]
+        func opened(_ entries: [ProjectedEntry]) -> ConversationViewModel {
+            let vm = ConversationViewModel(id: "s1")
+            vm.applySnapshot(
+                SnapshotPayload(
+                    conversation: "s1", epoch: 1, seq: 0, entries: entries, total: entries.count, state: .idle,
+                    draft: .empty, unsent: []))
+            return vm
+        }
+        let live = opened([entries[0]])
+        for entry in entries.dropFirst() { live.applyEntry(entry) }
+        #expect(live.displayItems.map(\.id) == ["u1", "a1", "a2"])
+        #expect(live.displayItems == opened(entries).displayItems)
+    }
+
     @Test("A reconnect's delta snapshot with a stored reply keeps the answer being streamed")
     @MainActor
     func deltaSnapshotKeepsStreamingDraft() async throws {

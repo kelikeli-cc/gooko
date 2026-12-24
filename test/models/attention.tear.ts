@@ -3,7 +3,7 @@
 //
 // Invariants verified across arbitrary interleavings of tool opens, owner/peer/background inputs,
 // two-device concurrent answers, handoff failures, Stop aborts, server restarts, and TTL expirations:
-// 1. While any open attention item exists, background sources (job, pr_follow, notes_wake) NEVER deliver to Pi.
+// 1. While anything is open that the conversation stands still on, background sources (job, pr_follow, notes_wake) NEVER deliver to Pi.
 // 2. Every attention item resolves at most once, with an explicit resolution reason, and emits at most one dock event on resolution.
 // 3. Across server restart, open `question` and `secret` sets are identical; all open `update` items are resolved (`retired`).
 // 4. Only owner inputs (`chat`, `handover`, `answer`), Stop (`cancelled`), new `question`/`update` (`superseded`),
@@ -13,12 +13,14 @@
 // In-turn cards (src/conversation-asks.ts): a call waits only on a card that is
 // open; an owner message entering the queue always lets the waiting call go (no deadlock behind it); a waiting call is
 // answered at most once; the conversation waits on its person, not works, while its run waits.
+// Questions the agent goes on without: any number may be open; another card, a peer or a message that joins the running
+// turn never closes one, and they alone do not hold background deliveries off.
 
 import { assert, type Choice, choice, expect, host, test } from "@anomaly/tear/mbt";
 import { MemoryAttentionBackend } from "../../src/attention/backend.ts";
 import { applyInputToAttention } from "../../src/attention/rules.ts";
 import { computeConversationStatus } from "../../src/attention/status.ts";
-import { type AttentionRow, AttentionStore } from "../../src/attention/store.ts";
+import { type AttentionRow, AttentionStore, keepsWorking } from "../../src/attention/store.ts";
 import { InTurnAsks } from "../../src/conversation-asks.ts";
 import type { AttentionResolution } from "../../src/protocol.ts";
 
@@ -33,7 +35,8 @@ export type Act =
   | { op: "open_question" }
   | { op: "open_update" }
   | { op: "open_secret"; name: "API_KEY" | "DB_PASS" }
-  | { op: "owner_chat"; accepted: boolean }
+  | { op: "ask_meanwhile" }
+  | { op: "owner_chat"; accepted: boolean; joins?: true }
   | { op: "owner_handover"; accepted: boolean }
   | { op: "owner_answer"; device: "d1" | "d2"; accepted: boolean }
   | { op: "peer_send"; peer: typeof PEER_A | typeof PEER_B; accepted: boolean }
@@ -61,6 +64,8 @@ interface Snap {
   readonly stuckClaimAfterRestart: boolean;
   readonly waitingCall: string | undefined;
   readonly inTurnViolation: string | undefined;
+  readonly keptViolation: string | undefined;
+  readonly blockingAsks: number;
 }
 
 class AttentionModelApp {
@@ -84,6 +89,7 @@ class AttentionModelApp {
   stuckClaimAfterRestart = false;
   asks!: InTurnAsks;
   inTurnViolation: string | undefined;
+  keptViolation: string | undefined;
 
   constructor(bug?: string) {
     this.bug = bug;
@@ -113,22 +119,32 @@ class AttentionModelApp {
     return `${prefix}-${this.seq}`;
   }
 
+  /** The questions the agent goes on without. */
+  #kept(): string[] {
+    return this.store.openRows(CONV).flatMap((row) => (keepsWorking(row) ? [row.id] : []));
+  }
+
+  #ask(how: { keepsWorking?: true } = {}): string {
+    const id = this.#nextId("q");
+    const question = { id: `${id}:0`, callId: id, index: 0, question: "Which?", kind: "decision", multiSelect: false, options: [] } as const;
+    this.store.open({ id, conversationId: CONV, kind: "question", payload: { callId: id, questions: [question], ...how } });
+    return id;
+  }
+
   step(act: Act): void {
+    const stays = act.op === "open_question" || act.op === "open_update" || act.op === "peer_send" || act.op === "ask_in_turn" || act.op === "bg_attempt";
+    const before = this.#kept();
+    this.#step(act);
+    if (stays && this.#kept().length !== before.length) this.keptViolation = `${act.op} closed one of ${before}`;
+  }
+
+  #step(act: Act): void {
     this.dockEventsThisStep = 0;
     this.resolvedThisStep = 0;
 
     switch (act.op) {
       case "open_question": {
-        const id = this.#nextId("q");
-        this.store.open({
-          id,
-          conversationId: CONV,
-          kind: "question",
-          payload: {
-            callId: id,
-            questions: [{ id: `${id}:0`, callId: id, index: 0, question: "Proceed?", kind: "approval", multiSelect: false, options: [] }],
-          },
-        });
+        this.#ask();
         break;
       }
       case "open_update": {
@@ -153,8 +169,16 @@ class AttentionModelApp {
         });
         break;
       }
+      case "ask_meanwhile": {
+        const before = this.#kept();
+        const id = this.#ask({ keepsWorking: true });
+        if (this.#kept().length !== before.length + 1) this.keptViolation = `${id} took another's place`;
+        break;
+      }
       case "owner_chat":
       case "owner_handover": {
+        const joins = act.op === "owner_chat" && act.joins === true;
+        const kept = this.#kept();
         const beforeIds = new Set(this.store.openRows(CONV).map((r) => r.id));
         const key = this.#nextId("k");
         if (act.accepted) {
@@ -163,7 +187,10 @@ class AttentionModelApp {
             commandKey: key,
             origin: "owner",
             intent: act.op === "owner_chat" ? "chat" : "handover",
+            ...(joins ? { joinsTurn: true } : {}),
           });
+          if (this.#kept().length !== (joins ? kept.length : 0))
+            this.keptViolation = `a message that ${joins ? "joined" : "began"} a turn left ${this.#kept()}`;
           if (resolved.length > 0 && this.dockEventsThisStep > 1) this.extraDockEventsOnResolve += 1;
           // Entered the queue while a card waited in the turn: the call must be let go, or the message waits on it.
           if (this.asks.waiting(CONV)) this.inTurnViolation = `owner ${act.op} left ${this.asks.waiting(CONV)} waiting`;
@@ -205,7 +232,7 @@ class AttentionModelApp {
         break;
       }
       case "peer_send": {
-        const openQBefore = this.store.openRows(CONV).find((r) => r.kind === "question");
+        const openQBefore = this.store.openRows(CONV).find((r) => r.kind === "question" && !keepsWorking(r));
         const wasHeld = openQBefore ? openQBefore.heldFor.includes(act.peer) : false;
         const held = this.bug === BUG ? undefined : this.store.checkPeerHold(CONV, act.peer, false);
         if (held) {
@@ -239,9 +266,8 @@ class AttentionModelApp {
         break;
       }
       case "bg_attempt": {
-        const hasOpen = this.store.hasOpen(CONV);
-        if (hasOpen) {
-          // Gate MUST block background delivery while any open attention item exists (Invariant #1).
+        if (this.store.hasBlocking(CONV)) {
+          // Gate MUST block background delivery while anything the conversation stands still on is open (Invariant #1).
           const status = computeConversationStatus({ running: false, openAttention: this.store.openKinds(CONV) });
           if (status.phase !== "waiting") this.illegalBgDelivery = true;
           break;
@@ -277,14 +303,7 @@ class AttentionModelApp {
       case "ask_in_turn": {
         // One card waits at a time: the dialog refuses a second.
         if (this.asks.waiting(CONV)) break;
-        const id = this.#nextId("q");
-        this.store.open({
-          id,
-          conversationId: CONV,
-          kind: "question",
-          payload: { callId: id, questions: [{ id: `${id}:0`, callId: id, index: 0, question: "Which?", kind: "decision", multiSelect: false, options: [] }] },
-        });
-        void this.asks.wait(CONV, id);
+        void this.asks.wait(CONV, this.#ask());
         break;
       }
       case "answer_in_turn": {
@@ -360,6 +379,8 @@ class AttentionModelApp {
       stuckClaimAfterRestart: this.stuckClaimAfterRestart,
       waitingCall,
       inTurnViolation: this.inTurnViolation,
+      keptViolation: this.keptViolation,
+      blockingAsks: open.filter((r) => r.kind !== "secret" && !keepsWorking(r)).length,
     };
   }
 }
@@ -407,6 +428,8 @@ export default test<Act, { step: number }, { att: typeof attentionHost }>({
       choice<Act>({ op: "advance_time", ms: 25 * 60 * 60_000 }, 1),
       choice<Act>({ op: "restart" }, 2),
       choice<Act>({ op: "ask_in_turn" }, 3),
+      choice<Act>({ op: "ask_meanwhile" }, 3),
+      choice<Act>({ op: "owner_chat", accepted: true, joins: true }, 2),
       choice<Act>({ op: "pi_exit" }, 1),
     ];
     if (snap.waitingCall) {
@@ -431,7 +454,7 @@ export default test<Act, { step: number }, { att: typeof attentionHost }>({
 
   check(w) {
     const snap = w.snapshots.att;
-    assert(snap.openQuestionIds.length + snap.openUpdateIds.length <= 1, "d5-single-question-or-update", "at most one open question/update");
+    assert(snap.blockingAsks <= 1, "d5-single-question-or-update", "at most one open question/update the conversation stands still on");
     assert(snap.illegalBgDelivery === false, "inv1-bg-blocked-by-attention", "background source delivered while attention open");
     assert(snap.doubleResolvedId === undefined, "inv2-single-resolve", `item resolved more than once: ${snap.doubleResolvedId}`);
     assert(snap.extraDockEventsOnResolve === 0, "inv2-single-dock-event", `extra dock events on resolve: ${snap.extraDockEventsOnResolve}`);
@@ -440,6 +463,7 @@ export default test<Act, { step: number }, { att: typeof attentionHost }>({
     assert(snap.illegalQuestionResolution === undefined, "inv4-question-resolution-authority", `illegal resolution: ${snap.illegalQuestionResolution}`);
     assert(snap.failedInputResolvedId === undefined, "inv9-unaccepted-input-no-resolve", `unaccepted input resolved: ${snap.failedInputResolvedId}`);
     assert(snap.inTurnViolation === undefined, "in-turn-ask", `in-turn card: ${snap.inTurnViolation}`);
+    assert(snap.keptViolation === undefined, "keep-working-ask", `a question the agent goes on without: ${snap.keptViolation}`);
     const hasAny = snap.openQuestionIds.length + snap.openUpdateIds.length + snap.openSecretIds.length > 0;
     expect(snap.statusPhase, "d17-status-phase").toEqual(hasAny ? "waiting" : "idle");
   },

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { agentLab, copyStore, until } from "./fixtures/agent-lab.ts";
 import { scratch } from "./temp.ts";
 
@@ -12,21 +12,24 @@ const ASK = { calls: [{ id: "ask", name: "ask_user", arguments: {} }] };
 const HANGS = { calls: [{ id: "slow", name: "bash", arguments: { command: "sleep 30" } }] };
 const waits = (text: string) => ({ content: [{ type: "text" as const, text }], details: {}, terminate: true, waits: true });
 
+/** The question tool; what it does when called is the test's. */
+const askTool = (execute: ToolDefinition["execute"]) => (pi: ExtensionAPI) =>
+  pi.registerTool({
+    name: "ask_user",
+    label: "Ask",
+    description: "Asks",
+    parameters: { type: "object", properties: {} } as never,
+    execute,
+  });
+
 /** A question that nobody answers in time (`late`), until `answers` has something. */
 function asking(answers: string[] = [], late?: Promise<void>) {
   const asked = Promise.withResolvers<void>();
-  const extension = (pi: ExtensionAPI) =>
-    pi.registerTool({
-      name: "ask_user",
-      label: "Ask",
-      description: "Asks",
-      parameters: { type: "object", properties: {} } as never,
-      execute: async () => {
-        asked.resolve();
-        await late;
-        return answers.length > 0 ? { content: [{ type: "text", text: answers.join() }], details: {} } : waits("no answer yet");
-      },
-    });
+  const extension = askTool(async () => {
+    asked.resolve();
+    await late;
+    return answers.length > 0 ? { content: [{ type: "text", text: answers.join() }], details: {} } : waits("no answer yet");
+  });
   return { answers, asked: asked.promise, extension };
 }
 
@@ -182,6 +185,64 @@ test("Stop ends a turn that went on with an answer", async () => {
   await lab.session.stop();
   assert.equal(lab.said().at(-1), "assistant: Request was aborted");
   assert.equal(lab.session.restsOn, undefined);
+});
+
+for (const [sent, what] of [
+  ["just use main", "a message"],
+  ["/compact", "/compact"],
+  [undefined, "an extension's compaction"],
+] as const)
+  test(`Stop while ${what} still ends a question's turn stops that too`, async () => {
+    const late = Promise.withResolvers<void>();
+    let calls = 0;
+    const lab = await agentLab({
+      replies: [ASK],
+      // Called again to say what the question ends with.
+      extension: askTool(async () => {
+        calls += 1;
+        if (calls > 1) await late.promise;
+        return waits("no answer yet");
+      }),
+    });
+    void lab.send("which branch?");
+    await until(() => settled(lab) === 1);
+    const over = sent === undefined ? assert.rejects(lab.session.compact(), /cancelled/) : lab.send(sent).over;
+    await until(() => calls === 2);
+    const stopped = lab.session.stop();
+    late.resolve();
+    await Promise.all([over, stopped]);
+    assert.equal(lab.requests.length, 1);
+    assert.equal(lab.events.filter(({ type }) => type === "compaction_start").length, 0);
+    assert.equal(lab.session.isStreaming, false);
+  });
+
+test("Stop leaves a follow-up waiting when two steers in a row each ended a question", async () => {
+  const open = new Map<string, () => void>();
+  const question = (id: string) => ({ calls: [{ id, name: "ask_user", arguments: {} }] });
+  const lab = await agentLab({
+    replies: [question("first"), question("second"), { hangs: true }],
+    // Called again to say what the question ends with.
+    extension: askTool(async (id) => {
+      if (!open.has(id)) await new Promise<void>((resolve) => open.set(id, resolve));
+      return waits("no answer yet");
+    }),
+  });
+  const { over } = lab.send("which branch?");
+  await until(() => open.has("first"));
+  await lab.send("then tell me").became;
+  for (const [id, text] of [
+    ["first", "use main"],
+    ["second", "no, use dev"],
+  ] as const) {
+    await until(() => open.has(id));
+    await lab.send(text, { queue: { id: text, mode: "steer" } }).became;
+    open.get(id)!();
+  }
+  await until(() => lab.requests.length === 3);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await lab.session.stop();
+  await over;
+  assert.deepEqual(await lab.session.clearQueue(), [{ id: "then tell me", mode: "followUp" }]);
 });
 
 test("a message that waits when a question runs out of time is answered at once", async () => {

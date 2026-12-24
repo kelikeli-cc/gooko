@@ -14,12 +14,13 @@ import type { PushService } from "../push/service.ts";
 import { runningRelease } from "../release.ts";
 import { saveReplyLanguage } from "../reply-language.ts";
 import {
-  assistantDefaults,
+  assistantUses,
   HOST_SWITCHES,
   hostSwitchPatch,
   listenAddress,
   loadPersonSettings,
   loadSettings,
+  mainUses,
   networkOpening,
   normalizeClockHHMM,
   offeredModel,
@@ -95,7 +96,7 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
   const patch: Record<string, unknown> = {};
   for (const name of ["branchPrefix", "worktreeRoot", ...PERSONAL_MODEL_KEYS]) if (str(name) !== undefined) patch[name] = str(name);
   if (typeof patch.branchPrefix === "string") patch.branchPrefix = validateBranchPrefix(patch.branchPrefix);
-  for (const key of ["thinkingLevel", "assistantThinkingLevel"] as const) {
+  for (const key of ["thinkingLevel", "mainThinkingLevel", "assistantThinkingLevel"] as const) {
     const thinking = str(key);
     if (thinking === undefined || thinking === "" || (key === "assistantThinkingLevel" && thinking === "default")) continue;
     if (!(THINKING_LEVELS as readonly string[]).includes(thinking)) throw clientError(`Invalid thinking level: ${thinking}`, `无效的思考深度：${thinking}`);
@@ -251,20 +252,14 @@ export async function saveDefaultModel(ctx: DefaultsContext & Pick<GookoRequestC
 
 type DefaultsContext = Pick<GookoRequestContext, "host" | "store" | "assistants">;
 
-/** Moves Gooko and the assistants that name no model of their own to their person's new defaults, where these changed. */
+/** Moves Gooko and the assistants to their person's new defaults, where what they run on changed with them. */
 async function followDefaults(ctx: DefaultsContext, changes: readonly (readonly [string, Settings, Settings])[]): Promise<void> {
-  const uses = (d: { model: string; thinking?: string }, own: { model?: string; thinking?: string }) =>
-    `${own.model ?? d.model} ${own.thinking ?? d.thinking ?? ""}`;
-  const follow = (id: string, { model, thinking }: { model: string; thinking?: string | undefined }) =>
-    ctx.host.setModel(id, model, thinking).catch(() => undefined);
+  const follow = async (id: string, was: ReturnType<typeof assistantUses>, now: ReturnType<typeof assistantUses>) => {
+    if (now.model !== was.model || now.thinking !== was.thinking) await ctx.host.setModel(id, now.model, now.thinking).catch(() => undefined);
+  };
   for (const [userId, was, now] of changes) {
-    const [before, after] = [assistantDefaults(was), assistantDefaults(now)];
-    if (uses(after, { model: now.mainModel }) !== uses(before, { model: was.mainModel })) {
-      await follow(mainOf(userId), { model: now.mainModel ?? after.model, thinking: after.thinking });
-    }
-    for (const a of ctx.assistants().filter((a) => a.userId === userId)) {
-      if (uses(after, a) !== uses(before, a)) await follow(a.conversationId, { model: a.model ?? after.model, thinking: a.thinking ?? after.thinking });
-    }
+    await follow(mainOf(userId), mainUses(was), mainUses(now));
+    for (const a of ctx.assistants().filter((a) => a.userId === userId)) await follow(a.conversationId, assistantUses(was, a), assistantUses(now, a));
   }
 }
 

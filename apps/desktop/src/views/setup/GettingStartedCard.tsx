@@ -6,10 +6,11 @@ import * as stylex from "@stylexjs/stylex";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Card, CardHeader } from "@/components/ui/Card";
+import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { Tick } from "@/components/ui/floating";
 import { IconButton } from "@/components/ui/IconButton";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconCheckCircle2, IconChevronDownMedium, IconChevronRightMedium, IconCrossMedium } from "@/icons/central";
+import { IconCheckCircle2, IconChevronRightMedium, IconCrossMedium } from "@/icons/central";
 import { rowHoverMarker } from "@/theme/markers.stylex";
 import { colors, layout, motion, radii } from "@/theme/tokens.stylex";
 import { type GookoClient, useClient } from "../../client.ts";
@@ -54,9 +55,9 @@ const styles = stylex.create({
     fontWeight: "inherit",
     textAlign: "start",
   },
-  chevron: { flexShrink: 0, color: colors.hint },
+  chevron: { color: colors.hint },
   doneIcon: { flexShrink: 0, color: colors.ok },
-  count: { fontSize: 11.5, fontWeight: 400, color: colors.muted, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
+  count: { fontSize: 12, fontWeight: 400, color: colors.muted, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
   track: { height: 3, borderRadius: radii.pill, backgroundColor: colors.chip, overflow: "hidden" },
   fill: {
     height: "100%",
@@ -67,23 +68,9 @@ const styles = stylex.create({
     transitionDuration: motion.panel,
     transitionTimingFunction: layout.ease,
   },
-  fold: {
-    display: "grid",
-    gridTemplateRows: "0fr",
-    opacity: 0,
-    // Closed, it takes no room: not even the card's gap before it.
-    marginTop: -8,
-    transitionProperty: "grid-template-rows, opacity",
-    transitionDuration: motion.panel,
-    transitionTimingFunction: layout.ease,
-  },
-  foldOpen: {
-    gridTemplateRows: "1fr",
-    opacity: 1,
-    marginTop: 0,
-  },
+  // Closed, it takes no room: not even the card's gap before it.
+  foldClosed: { marginTop: -8 },
   foldInner: {
-    overflow: "hidden",
     display: "flex",
     flexDirection: "column",
     gap: 8,
@@ -101,7 +88,7 @@ const styles = stylex.create({
     borderRadius: radii.sm,
     backgroundColor: { default: "transparent", ":hover": colors.hover },
     color: colors.text,
-    fontSize: 12.5,
+    fontSize: 13,
     textAlign: "start",
     transitionProperty: "background-color",
     transitionDuration: motion.fast,
@@ -142,7 +129,7 @@ const styles = stylex.create({
   },
   nextMark: { marginTop: 2 },
   nextText: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flex: 1 },
-  nextTitle: { fontSize: 12.5, fontWeight: 500, color: colors.strong },
+  nextTitle: { fontSize: 13, fontWeight: 500, color: colors.strong },
   nextWhy: { fontSize: 12, lineHeight: 1.4, color: colors.muted },
   nextChevron: { marginTop: 3 },
   mark: {
@@ -173,7 +160,7 @@ const styles = stylex.create({
     borderTopStyle: "solid",
     borderTopColor: colors.line,
   },
-  optionalHead: { paddingInline: 6, paddingBottom: 2, fontSize: 11.5, color: colors.muted },
+  optionalHead: { paddingInline: 6, paddingBottom: 2, fontSize: 12, color: colors.muted },
 });
 
 interface Props {
@@ -250,7 +237,7 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
             >
               <span {...stylex.props(styles.mark, styles.markOptional)} aria-hidden="true" />
               <span {...stylex.props(styles.label)}>{t(item.label)}</span>
-              <Icon icon={IconChevronRightMedium} size={11} className={stylex.props(styles.rowChevron).className} />
+              <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.rowChevron).className} />
             </button>
           </li>
         ))}
@@ -266,13 +253,13 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
           allDone ? (
             // Nothing left to open: the title says so, and closing is all there is to do.
             <span {...stylex.props(styles.toggle)}>
-              <Icon icon={IconCheckCircle2} size={13} className={stylex.props(styles.doneIcon).className} />
+              <Icon icon={IconCheckCircle2} className={stylex.props(styles.doneIcon).className} />
               <span>{t("guide.done")}</span>
               <span {...stylex.props(styles.count)}>{t("guide.progress", { done, total: steps.length })}</span>
             </span>
           ) : (
             <button type="button" aria-expanded={open} {...stylex.props(styles.toggle)} onClick={toggle}>
-              <Icon icon={open ? IconChevronDownMedium : IconChevronRightMedium} size={11} className={stylex.props(styles.chevron).className} />
+              <FoldChevron open={open} xstyle={styles.chevron} />
               <span>{t("guide.title")}</span>
               <span {...stylex.props(styles.count)}>{t("guide.progress", { done, total: steps.length })}</span>
             </button>
@@ -301,43 +288,41 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
             <span {...stylex.props(styles.nextTitle)}>{stepLabel(nextId)}</span>
             <span {...stylex.props(styles.nextWhy)}>{t(STEP_WHY[nextId], { name })}</span>
           </span>
-          <Icon icon={IconChevronRightMedium} size={11} className={stylex.props(styles.rowChevron, styles.chevronShown, styles.nextChevron).className} />
+          <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.rowChevron, styles.chevronShown, styles.nextChevron).className} />
         </button>
       )}
       {!allDone && (
-        <div {...stylex.props(styles.fold, open && styles.foldOpen)} inert={!open || undefined} aria-hidden={!open || undefined}>
-          <div {...stylex.props(styles.foldInner)}>
-            <ul {...stylex.props(styles.list)}>
-              {steps.map((step) => (
-                <li key={step.id}>
-                  <button
-                    type="button"
-                    disabled={step.done}
-                    {...stylex.props(styles.row, !step.done && rowHoverMarker, step.done && styles.rowDone, step.id === nextId && styles.rowNext)}
-                    onClick={go[step.id]}
-                  >
-                    <span {...stylex.props(styles.mark, step.done && styles.markDone, step.id === nextId && styles.markNext)} aria-hidden="true">
-                      {step.done && (
-                        <span {...stylex.props(styles.tick)}>
-                          <Tick />
-                        </span>
-                      )}
-                    </span>
-                    <span {...stylex.props(styles.label)}>{stepLabel(step.id)}</span>
-                    {!step.done && (
-                      <Icon
-                        icon={IconChevronRightMedium}
-                        size={11}
-                        className={stylex.props(styles.rowChevron, step.id === nextId && styles.chevronShown).className}
-                      />
+        <Fold open={open} xstyle={!open && styles.foldClosed} clip={styles.foldInner}>
+          <ul {...stylex.props(styles.list)}>
+            {steps.map((step) => (
+              <li key={step.id}>
+                <button
+                  type="button"
+                  disabled={step.done}
+                  {...stylex.props(styles.row, !step.done && rowHoverMarker, step.done && styles.rowDone, step.id === nextId && styles.rowNext)}
+                  onClick={go[step.id]}
+                >
+                  <span {...stylex.props(styles.mark, step.done && styles.markDone, step.id === nextId && styles.markNext)} aria-hidden="true">
+                    {step.done && (
+                      <span {...stylex.props(styles.tick)}>
+                        <Tick />
+                      </span>
                     )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {optionalLinks}
-          </div>
-        </div>
+                  </span>
+                  <span {...stylex.props(styles.label)}>{stepLabel(step.id)}</span>
+                  {!step.done && (
+                    <Icon
+                      icon={IconChevronRightMedium}
+                      size={12}
+                      className={stylex.props(styles.rowChevron, step.id === nextId && styles.chevronShown).className}
+                    />
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {optionalLinks}
+        </Fold>
       )}
       {allDone && optionalLinks}
       {pickingProject && mainId && (

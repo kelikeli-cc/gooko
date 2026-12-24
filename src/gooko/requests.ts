@@ -18,6 +18,8 @@ import type { Jobs } from "../jobs/jobs.ts";
 import type { KeepAwakeController } from "../keep-awake.ts";
 import type { MacApps } from "../mac-apps/helper.ts";
 import { handleMacAppsRequest } from "../mac-apps/requests.ts";
+import type { Machines } from "../machines/machines.ts";
+import { handleMachineRequest } from "../machines/requests.ts";
 import type { McpLive } from "../mcp/live.ts";
 import { handleMcpRequest } from "../mcp/requests.ts";
 import type { McpLoginManager } from "../mcp.ts";
@@ -44,7 +46,7 @@ import type { AddedSessionWorktree, AddSessionWorktreeOptions } from "../session
 import type { PrFollower } from "../sessions/pr-follow.ts";
 import { handleSessionRequest } from "../sessions/requests.ts";
 import type { SessionRunner } from "../sessions/runner.ts";
-import { assistantDefaults, settingsFor, supportedThinkingLevels } from "../settings.ts";
+import { assistantUses, settingsFor, supportedThinkingLevels } from "../settings.ts";
 import { METHODS, type MethodArea, type MethodsIn, MUTATING_METHODS } from "../shared/methods.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { handleTaskRequest } from "../tasks/requests.ts";
@@ -73,6 +75,7 @@ export interface GookoRequestContext {
   readonly browser: BrowserController;
   readonly computer: Pick<ComputerController, "install" | "grant">;
   readonly macApps: MacApps;
+  readonly machines: Machines;
   readonly keepAwake: KeepAwakeController;
   readonly secrets: SecretVault;
   readonly syncingSessions: Set<string>;
@@ -126,6 +129,7 @@ const AREAS: { readonly [A in Exclude<MethodArea, "connection">]: AreaHandler<A>
   mcp: (ctx, method, { params, client }) => handleMcpRequest(ctx, method, params, client),
   settings: handleSettingsRequest,
   macApps: handleMacAppsRequest,
+  machines: handleMachineRequest,
   push: handlePushRequest,
   secrets: (ctx, method, { params, key, client }) => handleSecretRequest(ctx, method, params, key, client),
 };
@@ -200,8 +204,14 @@ async function handleCoreRequest(ctx: GookoRequestContext, method: MethodsIn<"co
         ...m,
         thinkingLevels: supportedThinkingLevels(m),
       }));
-      // `assistantDefault`: what an assistant without a model of its own uses (Models → Assistants).
-      const defaults = { default: settings.model, assistantDefault: assistantDefaults(settings).model, thinking: settings.thinkingLevel };
+      // `assistantDefault`, `assistantThinking`: what an assistant that names none of its own uses (Models → Assistants).
+      const forAssistants = assistantUses(settings);
+      const defaults = {
+        default: settings.model,
+        assistantDefault: forAssistants.model,
+        assistantThinking: forAssistants.thinking,
+        thinking: settings.thinkingLevel,
+      };
       if (bool("all")) return { models: usable, ...defaults };
       // The owner's list, in its order (and the default models even if they are not on it).
       const pinned = [...new Set([...settings.models, settings.model, ...(settings.assistantModel ? [settings.assistantModel] : [])])];
@@ -214,12 +224,15 @@ async function handleCoreRequest(ctx: GookoRequestContext, method: MethodsIn<"co
       const updated = ctx.store.renameDevice(id, name);
       if (!updated) throw clientError("Device not found, or it has already been removed", "找不到这台设备，或设备已被移除");
       ctx.renameDevice(id, updated.name);
+      ctx.machines.renamed(updated);
       return { device: updated, devices: ctx.devicesSnapshot() };
     }
     case "revoke_device": {
       const id = need("id");
-      if (!ctx.store.revokeDevice(id)) throw clientError("Device not found, or it has already been removed", "找不到这台设备，或设备已被移除");
+      const device = ctx.store.listDevices().find((one) => one.id === id);
+      if (!device || !ctx.store.revokeDevice(id)) throw clientError("Device not found, or it has already been removed", "找不到这台设备，或设备已被移除");
       ctx.push.unregister(id);
+      ctx.machines.revoked(device);
       ctx.disconnectDevice(id);
       return { devices: ctx.devicesSnapshot() };
     }

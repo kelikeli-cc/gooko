@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { colors, layout, radii, shadows, typography } from "@/theme/tokens.stylex";
+import { colors, radii, shadows, typography } from "@/theme/tokens.stylex";
 
 const spinAnim = stylex.keyframes({
   to: { transform: "rotate(360deg)" },
@@ -178,6 +178,12 @@ export const settingsStyles = stylex.create({
     flexShrink: 0,
     width: 112,
   },
+  // Its first option names the level it follows ("Default (Extra high)").
+  selectThinkingNamed: {
+    flexShrink: { default: 0, [MOBILE]: 1 },
+    width: 156,
+    minWidth: 0,
+  },
   // In a narrow window the model select takes what the thinking select leaves. Elsewhere it keeps its width (a `null`
   // default would drop the 248 and let the model's name size it, so it jumped when the names loaded).
   selectModelBeside: {
@@ -208,21 +214,13 @@ export const settingsStyles = stylex.create({
     boxShadow: `inset 0 0 0 0.5px ${colors.line}`,
     color: colors.ink,
   },
-  logoSvg: {
-    width: 15,
-    height: 15,
-  },
   mark: {
     display: "grid",
     flexShrink: 0,
     placeItems: "center",
-    width: 15,
-    height: 15,
+    width: 16,
+    height: 16,
     color: colors.ink,
-  },
-  markSvg: {
-    width: "100%",
-    height: "100%",
   },
   barHeader: {
     display: "flex",
@@ -274,33 +272,25 @@ export const settingsStyles = stylex.create({
     fontSize: 13,
     fontWeight: 500,
   },
-  providerChevron: {
-    flexShrink: 0,
-    color: colors.faint,
-    transitionProperty: { default: "rotate", [REDUCED_MOTION]: "none" },
-    transitionDuration: "240ms",
-    transitionTimingFunction: layout.ease,
-  },
-  providerChevronOpen: {
-    rotate: "180deg",
-  },
-  providerBody: {
-    display: "grid",
-    gridTemplateRows: "0fr",
-    transitionProperty: { default: "grid-template-rows", [REDUCED_MOTION]: "none" },
-    transitionDuration: "280ms",
-    transitionTimingFunction: layout.ease,
-  },
-  providerBodyOpen: {
-    gridTemplateRows: "1fr",
-  },
-  providerBodyClip: {
-    minHeight: 0,
-    overflow: "hidden",
-  },
+  providerChevron: { color: colors.faint },
   modelRow: {
     minHeight: 56,
     boxShadow: `inset 0 0.5px 0 ${colors.line}`,
+  },
+  moreModels: {
+    display: "block",
+    width: "100%",
+    minHeight: 40,
+    paddingInline: 16,
+    borderWidth: 0,
+    backgroundColor: { default: "transparent", ":hover": colors.hover },
+    boxShadow: `inset 0 0.5px 0 ${colors.line}`,
+    fontSize: 12,
+    textAlign: "start",
+    color: { default: colors.muted, ":hover": colors.ink },
+  },
+  headSearch: {
+    width: 220,
   },
   empty: {
     marginTop: 12,
@@ -314,7 +304,7 @@ export const settingsStyles = stylex.create({
   },
   usageNum: {
     fontSize: 20,
-    fontWeight: 600,
+    fontWeight: 500,
     color: colors.strong,
     fontVariantNumeric: "tabular-nums",
   },
@@ -343,7 +333,7 @@ export const settingsStyles = stylex.create({
     marginBottom: 12,
   },
   usageEmpty: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: colors.muted,
     paddingTop: 4,
     paddingBottom: 2,
@@ -369,7 +359,7 @@ export const settingsStyles = stylex.create({
     borderRadius: radii.md,
     backgroundColor: colors.tray,
     boxShadow: `inset 0 0 0 0.5px ${colors.line}`,
-    fontSize: 12.5,
+    fontSize: 12,
     lineHeight: "18px",
     color: colors.muted,
   },
@@ -385,7 +375,7 @@ export const settingsStyles = stylex.create({
     marginTop: 12,
   },
   mutedVal: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: colors.muted,
   },
   rowBtn: {

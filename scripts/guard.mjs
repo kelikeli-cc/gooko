@@ -3,7 +3,7 @@
 //   node scripts/guard.mjs --staged     # only staged files (fast pre-commit hook)
 //   node scripts/guard.mjs --scope ios  # only apps/ios + cross-boundary iOS contracts
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { isVersion } from "../src/shared/version.ts";
@@ -35,6 +35,8 @@ if (cli.staged) {
     .split("\0")
     .filter((path) => path && existsSync(path));
 }
+// A link to a folder (.claude/skills/) has no text of its own to check.
+activeFiles = activeFiles.filter((path) => statSync(path).isFile());
 if (scope === "ios") {
   activeFiles = activeFiles.filter((path) => path.startsWith("apps/ios/"));
 }
@@ -314,12 +316,18 @@ if (isFullRepo) {
 }
 
 // Type (docs/design-system.md §4): the sizes and weights of the scale, so a new one is a decision and not a typo.
-const TYPE_SIZES = new Set(["0", "11", "11.5", "12", "12.5", "13", "14", "16", "20"]);
+const TYPE_SIZES = new Set(["0", "11", "12", "13", "14", "16", "20"]);
 const TYPE_WEIGHTS = new Set(["400", "500", "600"]);
 for (const path of activeFiles) {
   if (!/^apps\/desktop\/src\/.*\.(ts|tsx)$/.test(path)) continue;
   for (const [, name, value] of readFileSync(path, "utf8").matchAll(/\b(fontSize|fontWeight): (\d+(?:\.\d+)?)/g)) {
     if (!(name === "fontSize" ? TYPE_SIZES : TYPE_WEIGHTS).has(value)) fail(`${path}: ${name} ${value} is not in the type scale (docs/design-system.md §4)`);
+  }
+}
+for (const path of activeFiles) {
+  if (!/^apps\/desktop\/src\/.*\.css$/.test(path)) continue;
+  for (const [, value] of readFileSync(path, "utf8").matchAll(/\bfont(?:-size)?:[^;\n]*?(\d+(?:\.\d+)?)px/g)) {
+    if (!TYPE_SIZES.has(value)) fail(`${path}: font size ${value}px is not in the type scale (docs/design-system.md §4)`);
   }
 }
 
@@ -454,13 +462,14 @@ for (const path of activeFiles) {
     fail(`${path}: name plans docs/plans/YYYY-MM-DD-<slug>.md`);
 }
 
-// Guardrails (docs/guardrails/): one short page of invariants per module. The index names every page, every link
-// between them resolves, and a page stays short enough to read whole before a change.
+// Guardrails (docs/guardrails/): one short page of invariants per module. AGENTS.md says which files call for which page,
+// the index links every page, every link between them resolves, and a page stays short enough to read whole before a change.
 const GUARDRAIL_MAX_LINES = 180;
-if (touchesAny((p) => p.startsWith("docs/guardrails/"))) {
+if (touchesAny((p) => p.startsWith("docs/guardrails/") || p === "AGENTS.md")) {
   const pages = tracked.filter((p) => /^docs\/guardrails\/[^/]+\.md$/.test(p));
   const index = "docs/guardrails/README.md";
   const indexText = trackedSet.has(index) ? readFileSync(index, "utf8") : "";
+  const agentsText = readFileSync("AGENTS.md", "utf8");
   if (pages.length && !indexText) fail(`${index}: missing; it lists every guardrail`);
   for (const page of pages) {
     const text = readFileSync(page, "utf8");
@@ -468,13 +477,22 @@ if (touchesAny((p) => p.startsWith("docs/guardrails/"))) {
     if (page !== index) {
       const lines = text.split("\n").length;
       if (lines > GUARDRAIL_MAX_LINES) fail(`${page}: ${lines} lines (allowed ${GUARDRAIL_MAX_LINES}); keep only invariants a compiler cannot check`);
-      if (!indexText.includes(`](./${name})`)) fail(`${index}: does not link to ./${name}; add its row`);
+      if (!indexText.includes(`](./${name})`)) fail(`${index}: does not link to ./${name}; add it`);
+      if (!agentsText.includes(`\`${page}\``)) fail(`AGENTS.md: the Guardrails table does not name ${page}; add its row`);
     }
     for (const [, target] of text.matchAll(/\]\((\.{1,2}\/[^)#\s]+\.md)(?:#[^)]*)?\)/g)) {
       const resolved = new URL(target, `file:///${page}`).pathname.slice(1);
       if (!trackedSet.has(resolved)) fail(`${page}: links to ${target}, which does not exist`);
     }
   }
+}
+
+// Claude Code reads a repository's skills from .claude/skills/ only, other agents from .agents/skills/: a skill without
+// its link there is one Claude Code never hears of.
+for (const path of activeFiles) {
+  const name = path.match(/^\.agents\/skills\/([^/]+)\/SKILL\.md$/)?.[1];
+  if (name && !trackedSet.has(`.claude/skills/${name}`))
+    fail(`${path}: has no link for Claude Code; ln -s ../../.agents/skills/${name} .claude/skills/${name}`);
 }
 
 // A plan whose status line says it is finished belongs in docs/history/. Only a status that is finished as a whole

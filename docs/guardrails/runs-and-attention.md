@@ -22,6 +22,7 @@ and teardown code in `src/gooko.ts`.
   (`src/agent/rests.ts`). For the server and the apps the turn is over; the answer, however late and in whichever
   process, becomes the call's result and the turn goes on (`answers` of the `prompt` that hands it over). When other calls of the round still run, or
   messages wait, the call ends with `awaiting_owner_response` and the answer is a new turn's input.
+- **A question the agent goes on without** (`keepWorking`). The call returns at once; the answer is a message, steered or a new turn.
 - **`WakeGate`** (`src/gooko/wake-gate.ts`): five questions, always in this order: `archived`, `awaiting`, `running`,
   `no_slot`, `transient_busy`. Only the last one carries a retry delay (`busyRetryMs`, default 500 ms, floor 50 ms).
 - **`BackgroundPump`** (`src/background/pump.ts`): one claim, confirm and release loop for the `job`, `pr_follow` and
@@ -36,10 +37,9 @@ and teardown code in `src/gooko.ts`.
   run out again (`cancelStartingRun`, `takeActiveRunForExit`). A leaked one holds the conversation as running and keeps a
   session slot forever.
 - **I3 Status priority.** `computeConversationStatus` (`src/attention/status.ts`): `running` wins over `waiting`, except
-  a run waiting on its `ask_user` card (`askingInTurn`), which is `waiting`; `waiting.on` is always ordered
-  `["question", "update", "secret"]`. `buildConversationDock` shows no attention while a run is `streaming` but the
-  card that run waits on (marked `inTurn`), and while one is `starting` only the items that are `submitting` and not a
-  `secret`.
+  a run waiting on its `ask_user` card, or beside an open one it goes on without (`askingInTurn`), which is `waiting`;
+  `waiting.on` is always ordered `["question", "update", "secret"]`. `buildConversationDock` shows no attention while a
+  run is `streaming` but those cards (marked `inTurn`), and while one is `starting` also what is `submitting` and no `secret`.
 - **I4 Attention is resolved when the input takes effect.** `applyInputToAttention` runs once Pi has accepted the input
   or its entry is stored, never earlier. `markAttentionKeyApplied` keeps the last 200 keys so one input is not applied
   on both paths. A refused or cancelled input resolves nothing and must release its answer claim
@@ -49,7 +49,9 @@ and teardown code in `src/gooko.ts`.
   conversation. Opening a `secret` supersedes only an open `secret` with the same `name`. Owner `chat` and `handover`
   resolve `question` and `update`; a `peer` message does so only for an assistant listed in the item's `heldFor`.
   None of them resolves a `secret`, and background wakes resolve nothing. A second `ask_user` while a card waits in the
-  turn is refused, not superseding: the first one's own turn still waits on it.
+  turn is refused, not superseding: the first one's own turn still waits on it. A question the agent goes on without
+  supersedes no card nor is superseded, stays open when the running turn takes the owner's message (`joinsTurn`), and
+  holds off no wake, peer's message or resuming of a turn (`hasBlocking`).
 - **I6 Expiry and restart.** An `update` card expires after one hour (`REQUEST_TTL_MS` in `src/update/service.ts`), a
   secret request after 24 hours (`PENDING_REQUEST_TTL_MS` in `src/vault/secrets.ts`). On boot `retireUpdatesOnBoot()`
   retires open `update` items only. `question` and `secret` items survive a restart. A yes a tool call waits for
@@ -173,5 +175,5 @@ and teardown code in `src/gooko.ts`.
 - `pnpm test:tear`: `test/models/attention.tear.ts`, `test/models/wake-gate.tear.ts`,
   `test/models/background-pump.tear.ts`, `test/models/conversation-runs.tear.ts`,
   `test/models/message-queue.tear.ts`
-- `pnpm test:e2e`: `test/e2e/queue.test.ts`, `test/e2e/in-turn-ask.test.ts`, `test/e2e/jobs.test.ts`
+- `pnpm test:e2e`: `test/e2e/queue.test.ts`, `test/e2e/in-turn-ask.test.ts`, `test/e2e/ask-keep-working.test.ts`, `test/e2e/jobs.test.ts`
 - `pnpm test:parity`, when `src/agent/` or the start, stop or queue code changed

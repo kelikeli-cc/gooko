@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { DateField } from "@/components/ui/DateField";
 import { Dialog } from "@/components/ui/Dialog";
+import { FoldChevron } from "@/components/ui/Fold";
 import { DropdownMenu } from "@/components/ui/Menu";
 import { NumberInput } from "@/components/ui/NumberInput";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -12,7 +13,7 @@ import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { TextArea } from "@/components/ui/TextArea";
 import { TextField } from "@/components/ui/TextField";
-import { IconChevronDownMedium, IconFolder1, IconKey1, IconRobot2 } from "@/icons/central";
+import { IconFolder1, IconKey1, IconRobot2 } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { AssistantInfo, GookoClient, ProjectInfo, ScheduleDelivery, ScheduleInfo } from "../../client.ts";
 import { ClockField } from "../../components/ClockField.tsx";
@@ -20,7 +21,7 @@ import { CodeEditor } from "../../components/CodeEditor.tsx";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { dayOf } from "../../days.ts";
 import { Icon } from "../../icon.tsx";
-import type { ModelChoices } from "../../models.ts";
+import { type ModelChoices, thinkingFor, thinkingOptions } from "../../models.ts";
 import {
   type CadenceForm,
   cadenceFields,
@@ -57,7 +58,7 @@ function Fold({ title, open, onToggle, children }: { title: string; open: boolea
     <div {...stylex.props(styles.foldWrap)}>
       <button type="button" {...stylex.props(styles.foldToggle)} aria-expanded={open} onClick={onToggle}>
         <span>{title}</span>
-        <Icon icon={IconChevronDownMedium} size={14} className={stylex.props(styles.foldChevron, open && styles.foldChevronOpen).className} />
+        <FoldChevron open={open} down />
       </button>
       {open && <div {...stylex.props(styles.foldBody)}>{children}</div>}
     </div>
@@ -156,38 +157,15 @@ export function RoutineEditor({
     ...(model && !models.models.some((m) => m.id === model) ? [{ value: model, label: model }] : []),
   ];
   // The levels the model its runs will use takes (this routine's, else its assistant's, else the default).
-  const runModelId = model || assistants.find((a) => a.id === assistant)?.model || models.assistantFallback || models.fallback;
-  const runModel = models.models.find((m) => m.id === runModelId);
-  const levels = runModel ? [...(runModel.canDisableThinking ? ["off"] : []), ...(runModel.efforts ?? [])] : [];
-  const levelLabels: Record<string, string> = {
-    off: t("settings.thinkingOff"),
-    minimal: t("settings.thinkingMinimal"),
-    low: t("settings.thinkingLow"),
-    medium: t("settings.thinkingMedium"),
-    high: t("settings.thinkingHigh"),
-    xhigh: t("settings.thinkingXhigh"),
-    max: t("settings.thinkingMax"),
+  const runModel = (own: string) => {
+    const id = own || assistants.find((a) => a.id === assistant)?.model || models.assistantFallback || models.fallback;
+    return models.models.find((m) => m.id === id);
   };
-  const thinkingOptions = [
-    { value: "", label: t("routines.modelDefault") },
-    ...levels.map((level) => ({ value: level, label: levelLabels[level] ?? level })),
-    ...(thinking && !levels.includes(thinking) ? [{ value: thinking, label: levelLabels[thinking] ?? thinking }] : []),
-  ];
-  // A model that does not think has nothing to choose (a level set before stays until changed).
-  const showThinking = levels.some((level) => level !== "off") || Boolean(thinking);
+  const levels = thinkingOptions(runModel(model), thinking, t("routines.modelDefault"), t);
   const chooseModel = (next: string) => {
     setModel(next);
     // A level the new model does not take goes back to following the assistant.
-    const nextModel = models.models.find(
-      (m) => m.id === (next || assistants.find((a) => a.id === assistant)?.model || models.assistantFallback || models.fallback),
-    );
-    if (
-      thinking &&
-      nextModel &&
-      !(thinking === "off" ? nextModel.canDisableThinking : (nextModel.efforts as readonly string[] | undefined)?.includes(thinking))
-    ) {
-      setThinking("");
-    }
+    setThinking(thinkingFor(runModel(next), thinking));
   };
   // Named in the saved prompt or script but not ticked here: ticking is the same switch as in the menu below.
   const missingSecrets = (editing?.missingSecrets ?? []).filter((secret) => !secrets.includes(secret));
@@ -406,10 +384,7 @@ export function RoutineEditor({
                   aria-label={t("routines.assistant")}
                   value={assistant}
                   onChange={setAssistant}
-                  options={[
-                    { value: "", label: own.name },
-                    ...assistants.map((a) => ({ value: a.id, label: a.name, icon: <Icon icon={IconRobot2} size={14} /> })),
-                  ]}
+                  options={[{ value: "", label: own.name }, ...assistants.map((a) => ({ value: a.id, label: a.name, icon: <Icon icon={IconRobot2} /> }))]}
                 />
               </div>
             </Row>
@@ -498,7 +473,7 @@ export function RoutineEditor({
                 onChange={setProject}
                 options={[
                   { value: "", label: t("routines.projectAll") },
-                  ...projects.map((p) => ({ value: p.id, label: p.title, icon: <Icon icon={IconFolder1} size={14} /> })),
+                  ...projects.map((p) => ({ value: p.id, label: p.title, icon: <Icon icon={IconFolder1} /> })),
                 ]}
               />
             </div>
@@ -510,10 +485,10 @@ export function RoutineEditor({
               </div>
             </Row>
           )}
-          {mode === "agent" && showThinking && (
+          {mode === "agent" && levels.length > 0 && (
             <Row label={t("picker.effort")}>
               <div {...stylex.props(styles.fieldNarrow)}>
-                <Select aria-label={t("picker.effort")} value={thinking} onChange={setThinking} options={thinkingOptions} />
+                <Select aria-label={t("picker.effort")} value={thinking} onChange={setThinking} options={levels} />
               </div>
             </Row>
           )}
@@ -550,7 +525,7 @@ export function RoutineEditor({
               }))}
               empty={t("routines.secretsEmpty")}
               trigger={({ triggerProps }) => (
-                <Button size="lg" variant="secondary" icon={<Icon icon={IconKey1} size={14} />} title={t("routines.secretsHint")} {...triggerProps}>
+                <Button size="lg" variant="secondary" icon={<Icon icon={IconKey1} />} title={t("routines.secretsHint")} {...triggerProps}>
                   {secretsText}
                 </Button>
               )}

@@ -11,7 +11,7 @@ The full specification is in `docs/i18n.md` and the canonical machine-readable g
 ## Where interface copy lives
 
 - **Desktop renderer:** `apps/desktop/src/locales/en.json` (source of truth), `apps/desktop/src/locales/zh-CN.json`
-  (kept 100% complete), and generated `apps/desktop/src/locales/params.d.ts` (`pnpm i18n:gen`). In React components call
+  (kept 100% complete), and generated `apps/desktop/src/locales/params.d.ts` (`pnpm i18n gen`). In React components call
   `useT()` (from `apps/desktop/src/i18n.ts`) so language switches re-render and `{param}` names are type-checked; inside
   `apps/desktop/src/components/ui/` call `useUi()` (from `apps/desktop/src/uiText.ts`); in Settings screens use
   `<SettingsPageHeader>` / `<SettingsSectionHeader>` (`apps/desktop/src/views/settings/SettingsHeader.tsx`).
@@ -62,10 +62,10 @@ The full specification is in `docs/i18n.md` and the canonical machine-readable g
 ## Workflow & verification
 
 - Adding or editing desktop keys: update `en.json` and `zh-CN.json` (and `glossary.json` `areas`/`notes` if introducing a
-  new prefix or ambiguous short label), then run `pnpm i18n:gen && pnpm i18n:sort && pnpm i18n:check`.
+  new prefix or ambiguous short label), then run `pnpm i18n gen && pnpm i18n sort && pnpm i18n check`.
 - Batch translating a new language: `node scripts/i18n.mjs missing <lang> --json` emits the AI-friendly glossary batch
   with `rules`, `doNotTranslate`, `terms` + `avoid`, and per-item `placeholders`; merge back with
-  `pnpm i18n:merge <lang> <file>`.
+  `pnpm i18n merge <lang> <file>`.
 - Before finishing: run `pnpm verify:changed` once. It runs `pnpm verify` (TypeScript, Biome incl.
   `scripts/biome/visible-text.grit`, `scripts/guard.mjs`, `scripts/i18n.mjs check`, and all tests) and what the changed
   paths call for, such as the iOS tests.

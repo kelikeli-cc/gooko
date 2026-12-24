@@ -1,7 +1,7 @@
 import { NumberField } from "@base-ui/react/number-field";
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useRef } from "react";
-import { UiIcon } from "@/icon";
+import { Icon } from "@/icon";
 import { IconMinusMedium, IconPlusMedium } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
 import { useUi } from "@/uiText";
@@ -53,10 +53,10 @@ export function NumberInput({ value, onValueChange, min, max, step = 1, unit, si
         {unit != null && <span {...stylex.props(styles.unit)}>{unit}</span>}
         <span {...stylex.props(styles.steps)}>
           <NumberField.Decrement aria-label={labels.decrease} className={sx(fieldStyles.action, disabled && styles.stepAsField)}>
-            <UiIcon icon={IconMinusMedium} size={14} />
+            <Icon icon={IconMinusMedium} />
           </NumberField.Decrement>
           <NumberField.Increment aria-label={labels.increase} className={sx(fieldStyles.action, disabled && styles.stepAsField)}>
-            <UiIcon icon={IconPlusMedium} size={14} />
+            <Icon icon={IconPlusMedium} />
           </NumberField.Increment>
         </span>
       </NumberField.Group>

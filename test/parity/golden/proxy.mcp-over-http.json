@@ -82,7 +82,8 @@
     "the proxy saw": [
       "CONNECT mcp.lab.example.com",
       "CONNECT model.lab.example.com",
-      "CONNECT stream.lab.example.com"
+      "CONNECT stream.lab.example.com",
+      "POST mcp.lab.example.com"
     ]
   },
   "conversations": {

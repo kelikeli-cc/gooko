@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -17,6 +18,15 @@ process.env.GOOKO_VAULT_KEY ??= randomBytes(32).toString("hex");
 
 /** Where throwaway folders go: the test file's own (temp.ts). */
 export const tmpRoot = () => tmpdir();
+
+/** A port of this computer nobody listens on. */
+export async function freePort(): Promise<number> {
+  const probe = createServer();
+  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
+  const { port } = probe.address() as { port: number };
+  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  return port;
+}
 
 /** `promise`, or a rejection after `ms`; the timer never outlives it (a pending one would hold the test file open). */
 export async function within<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {

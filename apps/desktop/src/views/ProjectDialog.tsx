@@ -163,7 +163,7 @@ export function ProjectDialog({
       >
         <TextField
           label={t("project.nameOptional")}
-          prefix={<Icon icon={IconFolder1} size={14} />}
+          prefix={<Icon icon={IconFolder1} />}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder={primaryName || "my-app"}
@@ -178,7 +178,7 @@ export function ProjectDialog({
           <div {...stylex.props(sharedStyles.sourceFoldersCard)}>
             {selected.map((folder, index) => (
               <div key={folder.path} {...stylex.props(sharedStyles.sourceFolderRow)}>
-                <Icon icon={IconFolder1} size={14} className={stylex.props(sharedStyles.sourceFolderRowIcon).className} />
+                <Icon icon={IconFolder1} className={stylex.props(sharedStyles.sourceFolderRowIcon).className} />
                 <span {...stylex.props(sharedStyles.sourceFolderRowInfo)}>
                   <span {...stylex.props(sharedStyles.sourceFolderRowName)} title={folder.path}>
                     {folder.name}
@@ -200,7 +200,7 @@ export function ProjectDialog({
               </div>
             ))}
             <button type="button" {...stylex.props(sharedStyles.sourceFolderAddRow)} aria-expanded={pickerOpen} onClick={() => setPickerOpen((v) => !v)}>
-              <Icon icon={IconFolderAddRight} size={14} />
+              <Icon icon={IconFolderAddRight} />
               <span>{t("project.addFolder")}</span>
             </button>
           </div>
@@ -212,7 +212,7 @@ export function ProjectDialog({
               autoFocus
               aria-label={t("project.search")}
               placeholder={t("project.search")}
-              prefix={<Icon icon={IconMagnifyingGlass} size={14} />}
+              prefix={<Icon icon={IconMagnifyingGlass} />}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               clearable

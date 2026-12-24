@@ -4,10 +4,9 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { IconChevronDownMedium } from "@/icons/central";
+import { FoldChevron } from "@/components/ui/Fold";
 import { MentionText } from "../../components/MentionChip.tsx";
 import { useT } from "../../i18n.ts";
-import { Icon } from "../../icon.tsx";
 import { mightNeedUserMessageCollapse, shouldCollapseUserMessageHeight } from "../../turnFolding.ts";
 import { conversationStyles as styles } from "./conversation.styles.ts";
 import { usePersistedOpen } from "./expandState.tsx";
@@ -86,7 +85,7 @@ export const CollapsibleUserBubble = memo(function CollapsibleUserBubble({ text,
         fromAssistant && styles.msgUserToggleFromAssistant,
       )}
     >
-      <Icon icon={IconChevronDownMedium} size={14} className={stylex.props(styles.msgUserToggleIcon, expanded && styles.msgUserToggleIconOpen).className} />
+      <FoldChevron open={expanded} down xstyle={styles.msgUserToggleIcon} />
     </button>
   );
 

@@ -1,5 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ComponentPropsWithRef, MouseEvent } from "react";
+import { Icon } from "@/icon";
+import { IconChevronRightMedium } from "@/icons/central";
 import { colors, radii } from "@/theme/tokens.stylex";
 import { useUi } from "@/uiText";
 import { withClass, type XStyle } from "./sx.ts";
@@ -27,19 +29,7 @@ export function Breadcrumb({ items, className, xstyle, "aria-label": ariaLabel, 
             <li key={`${i}-${item.label}`} {...stylex.props(styles.item, current && styles.itemCurrent)}>
               {i > 0 && (
                 <span {...stylex.props(styles.sep)} aria-hidden="true">
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    width={14}
-                    height={14}
-                  >
-                    <path d="M9 6s6 4.42 6 6-6 6-6 6" />
-                  </svg>
+                  <Icon icon={IconChevronRightMedium} size={12} />
                 </span>
               )}
               {current ? (

@@ -16,7 +16,7 @@ export function LanguageSelect({ xstyle, size, labeled, onChange }: { xstyle?: X
       size={size}
       aria-label={t("settings.language")}
       value={lang}
-      icon={labeled ? undefined : <Icon icon={IconGlobe2} size={15} />}
+      icon={labeled ? undefined : <Icon icon={IconGlobe2} />}
       options={[{ value: "system", label: t("settings.languageSystem") }, ...Object.entries(LANGUAGES).map(([value, { name }]) => ({ value, label: name }))]}
       onChange={(value) => {
         const next = value as LanguageSetting;

@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
+import { globSync } from "node:fs";
+import { basename } from "node:path";
 import test from "node:test";
 
 type CiJobs = Record<"macos_tests" | "desktop_app" | "ios", boolean>;
 
-const { checksFor }: { checksFor(files: readonly string[], options?: { pullRequest?: boolean }): { local: string[]; ci: CiJobs } } = await import(
-  new URL("../scripts/verify-changed.mjs", import.meta.url).href
-);
+const {
+  checksFor,
+  parityAreas,
+  PARITY,
+}: {
+  checksFor(files: readonly string[], options?: { pullRequest?: boolean }): { local: string[]; ci: CiJobs };
+  parityAreas(files: readonly string[]): string[];
+  PARITY: Record<string, string[]>;
+} = await import(new URL("../scripts/verify-changed.mjs", import.meta.url).href);
 
 const none: CiJobs = { ios: false, macos_tests: false, desktop_app: false };
 
@@ -68,4 +76,19 @@ test("a pull request takes a Mac only for what the iOS tests read or what makes 
     [".github/actions/mac-plan/action.yml", { ios: true, macos_tests: true, desktop_app: true }],
   ];
   for (const [file, ci] of cases) assert.deepEqual(checksFor([file], { pullRequest: true }).ci, { ...none, ...ci }, file);
+});
+
+test("a change to the engine runs the behaviour scenarios it is about, another Pi or what they share all of them", () => {
+  const every = globSync("test/parity/*.test.ts").map((path) => basename(path, ".test.ts"));
+  // An area the table leaves out, or a part of the engine under an old name, would quietly never be checked.
+  assert.deepEqual(Object.keys(PARITY).sort(), every.sort());
+  for (const part of Object.values(PARITY).flat()) assert.equal(globSync(part).length, 1, part);
+
+  assert.deepEqual(parityAreas(["src/agent/session.ts"]), ["turns", "queue", "stop"]);
+  assert.deepEqual(parityAreas(["src/agent/images.ts", "src/server.ts"]), ["turns", "queue", "stop", "files"]);
+  assert.deepEqual(parityAreas(["test/parity/again.ts", "test/parity/old/worked.jsonl"]), ["old-session", "recovery"]);
+  assert.deepEqual(parityAreas(["test/parity/ask.test.ts", "test/parity/golden/old-session.goes-on.json"]), ["ask", "old-session"]);
+  for (const all of ["@earendil-works/", "src/agent/a-new-part.ts", "test/parity/transcript.ts", "test/parity/accepted.ts"])
+    assert.deepEqual(parityAreas([all]), Object.keys(PARITY), all);
+  assert.deepEqual(checksFor(["package.json", "@earendil-works/"]).local, ["verify", "e2e", "parity", "macos"]);
 });

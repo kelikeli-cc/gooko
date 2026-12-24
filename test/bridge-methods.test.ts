@@ -65,10 +65,13 @@ const registered = (env: Record<string, string>): Set<string> => inspectBridge(e
 /** Reminders and Calendar turned on (they are off by default, and never a member's: test/mac-apps.test.ts). */
 const MAC_APPS = { GOOKO_MAC_APPS: "reminders,calendar,shortcuts" };
 
+/** Another computer the person's agents may use (none by default: test/machines.test.ts). */
+const MACHINES = { GOOKO_MACHINES: JSON.stringify([{ id: "there", name: "Laptop" }]) };
+
 const LAUNCH: Record<BridgeAudience, Record<string, string>> = {
-  main: { ...MAC_APPS, GOOKO_KIND: "main", GOOKO_MEMBERS: JSON.stringify([{ name: "Bob", assistant: "Gooko" }]) },
-  assistant: { ...MAC_APPS, GOOKO_KIND: "assistant" },
-  session: { ...MAC_APPS, GOOKO_KIND: "session", GOOKO_PROJECT: "app" },
+  main: { ...MAC_APPS, ...MACHINES, GOOKO_KIND: "main", GOOKO_MEMBERS: JSON.stringify([{ name: "Bob", assistant: "Gooko" }]) },
+  assistant: { ...MAC_APPS, ...MACHINES, GOOKO_KIND: "assistant" },
+  session: { ...MAC_APPS, ...MACHINES, GOOKO_KIND: "session", GOOKO_PROJECT: "app" },
   run: { ...MAC_APPS, GOOKO_KIND: "run", GOOKO_ROUTINE_SECRETS: "1" },
 };
 
@@ -118,6 +121,11 @@ test("subagents: a person's conversations have them, explore gets the read-only 
     "list_mcp_servers",
     "list_reminders",
     "list_shortcuts",
+    "machine_bash",
+    "machine_copy",
+    "machine_edit",
+    "machine_read",
+    "machine_write",
     "mark_time_sensitive",
     "note_project",
     "notify_owner",

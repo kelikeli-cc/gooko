@@ -220,15 +220,19 @@ public struct PendingUpdateCard: Codable, Sendable, Equatable {
 public struct QuestionAttentionPayload: Codable, Sendable, Equatable {
     public let callId: String
     public let questions: [AskQuestion]
+    /// The agent goes on with what does not depend on the answer: nothing waits on the card.
+    public let keepsWorking: Bool?
 
-    public init(callId: String, questions: [AskQuestion]) {
+    public init(callId: String, questions: [AskQuestion], keepsWorking: Bool? = nil) {
         self.callId = callId
         self.questions = questions
+        self.keepsWorking = keepsWorking
     }
 }
 
 public enum AttentionItem: Codable, Sendable, Equatable, Identifiable {
     /// `inTurn`: its running turn waits on it (protocol 14): shown while the turn runs, its answer the call's result.
+    /// Also set on a card the turn goes on without (`payload.keepsWorking`), whose answer is a message.
     case question(
         id: String, createdAt: Double, submitting: Bool, inTurn: Bool = false, payload: QuestionAttentionPayload)
     case update(id: String, createdAt: Double, expiresAt: Double?, submitting: Bool, payload: PendingUpdateCard)
@@ -414,7 +418,8 @@ public struct Dock: Codable, Sendable, Equatable {
             switch item {
             case .question(_, _, let submitting, let inTurn, let payload) where !payload.questions.isEmpty:
                 return PendingDecisionBatch(
-                    callId: payload.callId, questions: payload.questions, submitting: submitting, inTurn: inTurn)
+                    callId: payload.callId, questions: payload.questions, submitting: submitting, inTurn: inTurn,
+                    keepsWorking: payload.keepsWorking == true)
             case .update(let id, _, _, let submitting, let payload):
                 return PendingDecisionBatch.update(callId: id, card: payload, submitting: submitting)
             default:

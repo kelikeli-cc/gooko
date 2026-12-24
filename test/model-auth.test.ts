@@ -7,6 +7,7 @@ import { jsonLines } from "../src/jsonl.ts";
 import { failingSignIns, ModelAuthLive } from "../src/model-auth/live.ts";
 import { ModelAuthManager } from "../src/model-auth/manager.ts";
 import { hostPiAuth, linkPiAuth, piLinkState, repairPiLink, unlinkPiAuth } from "../src/model-auth/pi-link.ts";
+import { loadSettings, saveSettings } from "../src/settings.ts";
 import { scratch, TEST_MAIN, testHome, testStore, zhError } from "./helpers.ts";
 
 const authFile = (piDir: string) => join(piDir, "auth.json");
@@ -44,6 +45,31 @@ test("an API key login asks for the key, stores it in Gooko's Pi directory and c
   assert.deepEqual(changes, ["deepseek", "deepseek"]);
   assert.equal(readAuth(home.piDir).deepseek, undefined);
   await assert.rejects(auth.logout("../x"), zhError(/没有这个模型服务商/));
+});
+
+test("signing in to a provider with nothing on the owner's model list puts its main models there; one with a model on keeps the choice", async () => {
+  const home = testHome(scratch("model-auth-offer"));
+  const auth = new ModelAuthManager(home, () => undefined);
+  const signIn = async () => {
+    const { loginId, prompt } = await auth.start("deepseek", "api_key");
+    await auth.answer(loginId, prompt!.id, "sk-test-key");
+    await until(() => !auth.status(loginId).refreshing, "the model list fetch");
+    return auth.status(loginId).turnedOn;
+  };
+  // Without a list every model is offered: signing in must not start one.
+  assert.equal(await signIn(), undefined);
+  assert.deepEqual(loadSettings(home).models, []);
+
+  saveSettings(home, { model: "anthropic/claude-opus-5-6", models: ["anthropic/claude-opus-5-6"] });
+  const turnedOn = await signIn();
+  const [first, ...added] = loadSettings(home).models;
+  assert.equal(first, "anthropic/claude-opus-5-6");
+  assert.equal(turnedOn, added.length);
+  assert.ok(added.length > 0 && added.every((ref) => ref.startsWith("deepseek/")));
+
+  saveSettings(home, { models: ["anthropic/claude-opus-5-6", added[0]] });
+  assert.equal(await signIn(), undefined);
+  assert.deepEqual(loadSettings(home).models, ["anthropic/claude-opus-5-6", added[0]]);
 });
 
 test("what a sign-in asks the person to do is told apart from its progress lines", async () => {

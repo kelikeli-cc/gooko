@@ -312,17 +312,20 @@ export function buildConversationDock(
   store: Store,
   id: string,
   notices: readonly DockNotice[],
-  /** The `ask_user` call waiting in the running turn (src/conversation-asks.ts): its card shows while the turn runs. */
+  /** The `ask_user` call waiting in the running turn (src/conversation-asks.ts): its card shows while the turn runs, as do those it goes on without. */
   inTurnCall?: string,
 ): Dock {
   const queue = runtime ? toPublicQueue(runtime.queuedItems) : [];
   const handoff = runtime ? runtime.handoff.toPublic(runtime.queuedItems) : [];
   const notes = fitPendingNotes(store.pendingNotes(id), isLongTermId(id));
   const rawAttention = store.attention.openItems(id);
-  const attention = hasStreamingRun(runtime?.runs)
-    ? rawAttention.flatMap((item) => (item.kind === "question" && item.id === inTurnCall ? [{ ...item, inTurn: true as const }] : []))
-    : hasStartingRun(runtime?.runs)
-      ? rawAttention.filter((item) => item.kind !== "secret" && item.submitting)
+  const starting = hasStartingRun(runtime?.runs);
+  const attention =
+    starting || hasStreamingRun(runtime?.runs)
+      ? rawAttention.flatMap((item) => {
+          if (item.kind === "question" && (item.payload.keepsWorking || item.id === inTurnCall)) return [{ ...item, inTurn: true as const }];
+          return starting && item.kind !== "secret" && item.submitting ? [item] : [];
+        })
       : rawAttention;
   const next = dockNext(runtime, store, id, queue.length + handoff.length + rawAttention.length);
   return { queue, handoff, notes, attention, notices, ...(next ? { next } : {}) };
