@@ -135,10 +135,6 @@
   opacity: 0.38;
   pointer-events: none;
 }
-.gooko-prose [data-streamdown="code-block-copy-button"] svg {
-  width: 14px;
-  height: 14px;
-}
 .gooko-prose [data-streamdown="code-block"] > div:has(> [data-streamdown="code-block-actions"]) {
   position: absolute;
   top: 3px;
@@ -235,10 +231,6 @@
   background: color-mix(in srgb, var(--ink) 5%, var(--tray));
   color: var(--ink);
 }
-.gooko-prose [data-streamdown="mermaid-block-actions"] svg {
-  width: 14px;
-  height: 14px;
-}
 .gooko-prose [data-streamdown="mermaid-block"] > div:last-child {
   background: var(--card);
   border-top: 0.5px solid var(--line);
@@ -295,9 +287,9 @@
 .gooko-prose [data-streamdown="mermaid"] button:disabled {
   opacity: 0.35;
 }
-.gooko-prose [data-streamdown="mermaid"] button svg {
-  width: 13px;
-  height: 13px;
+.gooko-prose :is([data-streamdown="code-block-copy-button"], [data-streamdown="mermaid-block-actions"], [data-streamdown="mermaid"] button) svg {
+  width: 16px;
+  height: 16px;
 }
 .gooko-prose [data-streamdown="mermaid"] svg {
   max-width: 100%;

@@ -214,9 +214,9 @@ const sizeStyles = stylex.create({
 const padStart = stylex.create({ sm: { paddingInlineStart: 6 }, md: { paddingInlineStart: 8 }, lg: { paddingInlineStart: 10 } });
 const padEnd = stylex.create({ sm: { paddingInlineEnd: 6 }, md: { paddingInlineEnd: 8 }, lg: { paddingInlineEnd: 10 } });
 const iconOnlyStyles = stylex.create({
-  sm: { width: 24, paddingInline: 0 },
-  md: { width: 28, paddingInline: 0 },
-  lg: { width: 32, paddingInline: 0 },
+  sm: { "--icon-stroke": 1.5, width: 24, paddingInline: 0 },
+  md: { "--icon-stroke": 1.5, width: 28, paddingInline: 0 },
+  lg: { "--icon-stroke": 1.5, width: 32, paddingInline: 0 },
 });
 
 const variantStyles = stylex.create({

@@ -208,10 +208,6 @@ export const settingsStyles = stylex.create({
     boxShadow: `inset 0 0 0 0.5px ${colors.line}`,
     color: colors.ink,
   },
-  logoSvg: {
-    width: 16,
-    height: 16,
-  },
   mark: {
     display: "grid",
     flexShrink: 0,
@@ -219,10 +215,6 @@ export const settingsStyles = stylex.create({
     width: 16,
     height: 16,
     color: colors.ink,
-  },
-  markSvg: {
-    width: "100%",
-    height: "100%",
   },
   barHeader: {
     display: "flex",

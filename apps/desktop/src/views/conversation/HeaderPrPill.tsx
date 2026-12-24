@@ -246,7 +246,7 @@ export function HeaderPrPill({
         aria-label={t("session.openPr", { number: pr.number, state: t(prStateKey(tone)) })}
         onClick={() => openPr(pr.url)}
       >
-        <PrMark number={pr.number} tone={tone} size="md" />
+        <PrMark number={pr.number} tone={tone} />
       </button>
     </HoverCard>
   );

@@ -12,7 +12,7 @@ import {
   type StreamdownTranslations,
 } from "streamdown";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { IconPullRequest } from "@/icons/central";
+import { IconArrowRotateClockwise, IconCheckmark1, IconMinusMedium, IconPlusMedium, IconPullRequest, IconSquareBehindSquare1 } from "@/icons/central";
 import { mergeStylexClass } from "@/theme/shared.styles";
 import { colors } from "@/theme/tokens.stylex";
 import type { FileObject, PrTone } from "../../../../src/protocol.ts";
@@ -91,6 +91,14 @@ const CONTROLS = {
   code: { copy: true, download: false },
   mermaid: { copy: true, download: false, fullscreen: false, panZoom: true },
 } as const;
+/** Its buttons with the app's icons; markdown.css sizes them. */
+const ICONS: StreamdownProps["icons"] = {
+  CheckIcon: IconCheckmark1,
+  CopyIcon: IconSquareBehindSquare1,
+  RotateCcwIcon: IconArrowRotateClockwise,
+  ZoomInIcon: IconPlusMedium,
+  ZoomOutIcon: IconMinusMedium,
+};
 
 interface MdastNode {
   type?: string;
@@ -560,6 +568,7 @@ export const Markdown = memo(function Markdown({
           isAnimating={Boolean(streaming)}
           data-theme={needsMermaid ? (mermaidState.isDark ? "dark" : "light") : undefined}
           controls={CONTROLS}
+          icons={ICONS}
           translations={translations}
           linkSafety={LINKS}
           plugins={plugins}
@@ -582,6 +591,7 @@ const styles = stylex.create({
     gap: 4,
     verticalAlign: "-2px",
     fontWeight: 500,
+    "--icon-stroke": 1.75,
   },
   prIcon: {
     flexShrink: 0,

@@ -342,7 +342,6 @@ export const conversationStyles = stylex.create({
     },
   },
   msgAnswerDdSkipped: {
-    fontSize: 13,
     fontWeight: 400,
     color: bubbleColors.muted,
   },
@@ -473,10 +472,8 @@ export const conversationStyles = stylex.create({
     fontSize: 13,
     lineHeight: "18px",
     fontWeight: 500,
+    "--icon-stroke": 1.75,
     color: colors.warn,
-  },
-  interruptedIcon: {
-    flexShrink: 0,
   },
   interruptedActions: {
     display: "inline-flex",
@@ -808,7 +805,6 @@ export const conversationStyles = stylex.create({
     overflowWrap: "anywhere",
   },
   decisionReceiptDdSkipped: {
-    fontSize: 13,
     fontWeight: 400,
     color: colors.muted,
   },
@@ -1015,6 +1011,7 @@ export const conversationStyles = stylex.create({
     minWidth: 0,
     fontSize: 12,
     fontWeight: 500,
+    "--icon-stroke": 1.75,
     color: colors.text,
   },
   receiptPreviewPathIcon: {
@@ -1124,6 +1121,7 @@ export const conversationStyles = stylex.create({
     color: colors.strong,
     fontSize: 13,
     fontWeight: 500,
+    "--icon-stroke": 1.75,
     boxShadow: shadows.card,
     transitionProperty: "background-color, border-color",
     transitionDuration: "120ms",

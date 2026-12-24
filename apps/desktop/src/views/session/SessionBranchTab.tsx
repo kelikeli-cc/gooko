@@ -195,7 +195,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
             <Card xstyle={[sessionStyles.branchCard, sessionStyles.prCard]}>
               <div {...stylex.props(sessionStyles.prCardMeta)}>
                 <span {...stylex.props(sessionStyles.prCardId)} data-tone={pr.tone}>
-                  {pr.tone ? <PrMark number={pr.number} tone={pr.tone} size="md" /> : <span {...stylex.props(sharedStyles.mono)}>#{pr.number}</span>}
+                  {pr.tone ? <PrMark number={pr.number} tone={pr.tone} /> : <span {...stylex.props(sharedStyles.mono)}>#{pr.number}</span>}
                   {prState && (
                     <Badge size="sm" tone={PR_BADGE_TONE[prState]}>
                       {t(prStateKey(prState))}
@@ -269,11 +269,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                           <Icon
                             icon={chk.status === "pass" ? IconCheckCircle2 : chk.status === "fail" ? IconExclamationTriangle : IconClock}
                             className={
-                              stylex.props(
-                                sessionStyles.prChecksIcon,
-                                chk.status === "pass" && sessionStyles.toneSuccess,
-                                chk.status === "fail" && sessionStyles.toneWarning,
-                              ).className
+                              stylex.props(chk.status === "pass" && sessionStyles.toneSuccess, chk.status === "fail" && sessionStyles.toneWarning).className
                             }
                           />
                           {chk.url ? (

@@ -174,7 +174,7 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
             <div key={p.id} {...stylex.props(settingsStyles.row, embedded && embeddedStyles.row, i > 0 && settingsStyles.rowDivider)}>
               <span {...stylex.props(settingsStyles.rowMain)}>
                 <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                  <ProviderMark provider={p.id} {...stylex.props(settingsStyles.logoSvg)} />
+                  <ProviderMark provider={p.id} />
                 </span>
                 <span {...stylex.props(settingsStyles.label)}>
                   <b {...stylex.props(settingsStyles.labelTitle)}>{providerName(p)}</b>

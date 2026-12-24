@@ -185,9 +185,6 @@ export const sessionStyles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
-  runnerUrlIcon: {
-    flexShrink: 0,
-  },
 
   // Branch tab (SessionBranchTab)
   branchCard: {
@@ -366,9 +363,6 @@ export const sessionStyles = stylex.create({
     gap: 6,
     minWidth: 0,
     color: colors.text,
-  },
-  prChecksIcon: {
-    flexShrink: 0,
   },
   prChecksName: {
     flex: 1,

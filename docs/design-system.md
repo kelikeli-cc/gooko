@@ -145,7 +145,7 @@ else: in Chinese 600 is hardly heavier than 500. Next to its description a name 
   An icon with no text beside it is 16 in a button, 20 in an empty state, over a picture, or for the outcome of a step. A
   file's mark, a provider's logo and a favicon fill more of their box and are 16.
 - The line is not set where an icon is used: `icons/svg.tsx` draws 1.5. What has a medium label beside its icon (a
-  button, the current row, a tag) sets `"--icon-stroke": 1.75` in its own styles. An icon that stands alone, in an icon
+  button, a checked row, a tag) sets `"--icon-stroke": 1.75` in its own styles. An icon that stands alone, in an icon
   button or on a tile, stays at 1.5 whatever is near it.
 - Outlines, and one place for a solid icon (`solid`): the page one is on, in a navigation. It takes `colors.text`, not
   the ink of its label. A solid icon has 1.7 times the ink of an outline at line 2; seen through the eye's contrast

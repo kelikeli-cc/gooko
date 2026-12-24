@@ -312,6 +312,7 @@ export const composerStyles = stylex.create({
     paddingLeft: 9,
     fontSize: 13,
     fontWeight: 500,
+    "--icon-stroke": 1.75,
     lineHeight: 1,
     whiteSpace: "nowrap",
   },

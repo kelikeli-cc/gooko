@@ -62,7 +62,7 @@ export function UnsentStatus({
       <div {...stylex.props(styles.interrupted)} role="status">
         <div {...stylex.props(styles.interruptedHead)}>
           <span {...stylex.props(styles.interruptedTitle)}>
-            <Icon icon={IconExclamationTriangle} className={stylex.props(styles.interruptedIcon).className} />
+            <Icon icon={IconExclamationTriangle} />
             {title}
           </span>
           <div {...stylex.props(styles.interruptedActions)}>

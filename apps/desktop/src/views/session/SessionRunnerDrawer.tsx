@@ -124,7 +124,7 @@ export const SessionRunnerDrawer = memo(function SessionRunnerDrawer({
             return (
               <a key={rawUrl} {...stylex.props(sessionStyles.runnerUrl)} href={href} target="_blank" rel="noreferrer" title={href}>
                 <span {...stylex.props(sharedStyles.mono, sessionStyles.runnerUrlText)}>{href.replace(/^https?:\/\//, "")}</span>
-                <Icon icon={IconSquareArrowTopRight} className={stylex.props(sessionStyles.runnerUrlIcon).className} />
+                <Icon icon={IconSquareArrowTopRight} />
               </a>
             );
           })}

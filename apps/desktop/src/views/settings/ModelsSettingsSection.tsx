@@ -114,7 +114,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
       description: `${providerLabel(m.provider)}${m.contextWindow ? ` · ${t("picker.context", { size: Math.round(m.contextWindow / 1000) })}` : ""}`,
       icon: (
         <span {...stylex.props(settingsStyles.mark)}>
-          <ProviderMark provider={m.provider} {...stylex.props(settingsStyles.markSvg)} />
+          <ProviderMark provider={m.provider} />
         </span>
       ),
     }));
@@ -126,7 +126,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
         description: providerLabel(provider),
         icon: (
           <span {...stylex.props(settingsStyles.mark)}>
-            <ProviderMark provider={provider} {...stylex.props(settingsStyles.markSvg)} />
+            <ProviderMark provider={provider} />
           </span>
         ),
       });
@@ -400,7 +400,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
                       onClick={() => toggleProvider(group.provider)}
                     >
                       <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                        <ProviderMark provider={group.provider} {...stylex.props(settingsStyles.logoSvg)} />
+                        <ProviderMark provider={group.provider} />
                       </span>
                       <b {...stylex.props(settingsStyles.providerHeadTitle)}>{group.label}</b>
                       <StatusText dot={false}>

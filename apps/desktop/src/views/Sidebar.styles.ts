@@ -283,7 +283,6 @@ export const styles = stylex.create({
   navItemCurrent: {
     backgroundColor: colors.select,
     fontWeight: 500,
-    "--icon-stroke": 1.75,
     color: colors.strong,
   },
   navItemIcon: {

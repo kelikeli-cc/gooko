@@ -1,21 +1,18 @@
 // The app's icons: Central Icons (iconists), one style, only the ones in use, embedded in icons/central.tsx under the
 // owner's license (not this project's: see NOTICE). How thick their lines are drawn: icons/svg.tsx.
-import type { ComponentType, CSSProperties } from "react";
+import type { ComponentType } from "react";
 
-export type IconComponent = ComponentType<{ size?: number | string; solid?: boolean; className?: string; ariaHidden?: boolean; style?: CSSProperties }>;
+export type IconComponent = ComponentType<{ size?: number; solid?: boolean; className?: string }>;
 
-/** Beside 11 px text 14, beside 12 and 13 px 16, beside 14 px 18, beside 16 px and on its own 20; a chevron, a tick, a cross 12. Worked out in docs/design-system.md §4. */
+/** The size goes with the text beside the icon (docs/design-system.md §4); 12 is for a chevron, a tick or a cross. */
 export type IconSize = 12 | 14 | 16 | 18 | 20;
 
 /** An icon beside text or in a button. Its line is as thick as the strokes of the text beside it (`icons/svg.tsx`); `solid` is for the page one is on. */
 export const Icon = ({ icon: Glyph, size = 16, solid, className }: { icon: IconComponent; size?: IconSize; solid?: boolean; className?: string }) => (
-  <Glyph size={size} solid={solid} className={className} ariaHidden />
+  <Glyph size={size} solid={solid} className={className} />
 );
 
-/**
- * A solid bolt: the outlined style has no filled glyphs, and a mark this small (a worktree ready to go) reads better
- * solid. Drawn to the same 24-unit box as the others.
- */
+/** A solid bolt: a mark this small (a worktree ready to go) reads better solid. */
 export const IconBoltFill: IconComponent = ({ size = 24, className }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden="true" fill="currentColor">
     <path d="M13.5 2.5 4.5 14h7l-1 7.5 9-11.5h-7z" stroke="currentColor" strokeWidth={1.6} strokeLinejoin="round" />

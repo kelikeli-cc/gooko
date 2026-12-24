@@ -94,6 +94,7 @@ export const sharedStyles = stylex.create({
     flexDirection: "column",
   },
   sourceFolderRow: {
+    "--icon-stroke": 1.75,
     display: "flex",
     alignItems: "center",
     gap: 10,
@@ -132,7 +133,6 @@ export const sharedStyles = stylex.create({
     textOverflow: "ellipsis",
   },
   sourceFolderRowPath: {
-    fontSize: 12,
     color: colors.muted,
     overflow: "hidden",
     whiteSpace: "nowrap",

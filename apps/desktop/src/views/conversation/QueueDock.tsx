@@ -197,7 +197,7 @@ export const QueueDock = memo(function QueueDock({
                     </span>
                   </button>
                   {item.quote && (
-                    <QueueChip mark={<Icon icon={IconCloseQuote2} className={stylex.props(styles.attachmentIcon).className} />} title={item.quote.text}>
+                    <QueueChip mark={<Icon icon={IconCloseQuote2} />} title={item.quote.text}>
                       {item.quote.text}
                     </QueueChip>
                   )}

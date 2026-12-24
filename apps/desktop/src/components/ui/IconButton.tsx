@@ -39,6 +39,8 @@ const ENABLED_HOVER = ":hover:not(:disabled)";
 
 const styles = stylex.create({
   button: {
+    // An icon alone keeps the regular line in a row that sets another.
+    "--icon-stroke": 1.5,
     position: "relative",
     display: "inline-grid",
     placeItems: "center",
