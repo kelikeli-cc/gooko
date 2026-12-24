@@ -187,6 +187,20 @@ describe("SecretVault & output redaction", () => {
     assert.ok(!run.stderr?.includes(secretVal));
   });
 
+  it("cuts a command's long output between characters", async () => {
+    const vault = new SecretVault({ metaPath: join(dir, "secrets-long.json"), backend: makeMemoryKeychain() });
+    vault.saveTemporary({ conversationId: "main", name: "DEMO_SECRET", value: "gooko_secret_9876543210_xyz", scope: "session" });
+    const run = await vault.runWithSecrets({
+      conversationId: "main",
+      secrets: ["DEMO_SECRET"],
+      command: `printf x; head -c 20000 /dev/zero | sed 's/\\x00/你/g'`,
+      cwd: dir,
+      baseEnv: process.env,
+    });
+    assert.equal(run.truncated, true);
+    assert.match(run.stdout ?? "", /^x你+$/);
+  });
+
   it("tracks pending secret requests with saved-secret detection and clears on cancel/revoke", () => {
     const kc = makeMemoryKeychain();
     kc.set("EXISTING_KEY", "already-there-123456");

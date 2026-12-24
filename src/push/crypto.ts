@@ -4,6 +4,7 @@
 // localized fallback key.
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
 import { clientError } from "../client-errors.ts";
+import { clipUtf8 } from "../utf8.ts";
 
 export const PUSH_PROTOCOL_VERSION = 1;
 export const PUSH_KEY_BYTES = 32;
@@ -175,16 +176,7 @@ export function truncateUtf8(text: string, maxBytes: number): string {
   if (Buffer.byteLength(safe, "utf8") <= maxBytes) return safe;
   if (maxBytes <= 3) return "";
   const ellipsis = "…";
-  const limit = maxBytes - Buffer.byteLength(ellipsis, "utf8");
-  let bytes = 0;
-  let out = "";
-  for (const ch of safe) {
-    const len = Buffer.byteLength(ch, "utf8");
-    if (bytes + len > limit) break;
-    out += ch;
-    bytes += len;
-  }
-  return `${out.trimEnd()}${ellipsis}`;
+  return `${clipUtf8(safe, maxBytes - Buffer.byteLength(ellipsis, "utf8")).trimEnd()}${ellipsis}`;
 }
 
 const NOTIFICATION_TITLE_BYTES = 120;
