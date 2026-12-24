@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { colors, layout, radii, shadows, typography } from "@/theme/tokens.stylex";
+import { colors, radii, shadows, typography } from "@/theme/tokens.stylex";
 
 const spinAnim = stylex.keyframes({
   to: { transform: "rotate(360deg)" },
@@ -272,30 +272,7 @@ export const settingsStyles = stylex.create({
     fontSize: 13,
     fontWeight: 500,
   },
-  providerChevron: {
-    flexShrink: 0,
-    color: colors.faint,
-    transitionProperty: { default: "rotate", [REDUCED_MOTION]: "none" },
-    transitionDuration: "240ms",
-    transitionTimingFunction: layout.ease,
-  },
-  providerChevronOpen: {
-    rotate: "180deg",
-  },
-  providerBody: {
-    display: "grid",
-    gridTemplateRows: "0fr",
-    transitionProperty: { default: "grid-template-rows", [REDUCED_MOTION]: "none" },
-    transitionDuration: "280ms",
-    transitionTimingFunction: layout.ease,
-  },
-  providerBodyOpen: {
-    gridTemplateRows: "1fr",
-  },
-  providerBodyClip: {
-    minHeight: 0,
-    overflow: "hidden",
-  },
+  providerChevron: { color: colors.faint },
   modelRow: {
     minHeight: 56,
     boxShadow: `inset 0 0.5px 0 ${colors.line}`,

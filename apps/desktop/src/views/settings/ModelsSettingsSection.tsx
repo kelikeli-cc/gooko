@@ -6,12 +6,13 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { Select } from "@/components/ui/Select";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
-import { IconChevronDownMedium, IconMagnifyingGlass, IconProcessor } from "@/icons/central";
+import { IconMagnifyingGlass, IconProcessor } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { recommendedModels } from "../../../../../src/shared/recommended-model.ts";
 import { type GookoClient, useClient } from "../../client.ts";
@@ -387,57 +388,46 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
                       <StatusText dot={false}>
                         {group.onCount}/{group.total}
                       </StatusText>
-                      <Icon
-                        icon={IconChevronDownMedium}
-                        size={12}
-                        className={stylex.props(settingsStyles.providerChevron, isOpen && settingsStyles.providerChevronOpen).className}
-                      />
+                      <FoldChevron open={isOpen} down xstyle={settingsStyles.providerChevron} />
                     </button>
-                    <div {...stylex.props(settingsStyles.providerBody, isOpen && settingsStyles.providerBodyOpen)} inert={!isOpen}>
-                      <div {...stylex.props(settingsStyles.providerBodyClip)}>
-                        {group.models.map((m) => {
-                          const ref = refOf(m);
-                          const on = enabledSet.has(ref);
-                          const isDefault = ref === settings.model;
-                          const isAssistantDefault = ref === settings.assistantModel;
-                          const metaParts = [m.id];
-                          if (m.contextWindow) metaParts.push(t("picker.context", { size: Math.round(m.contextWindow / 1000) }));
-                          if (m.reasoning) metaParts.push(t("settings.modelReasoning"));
-                          return (
-                            <div key={ref} {...stylex.props(settingsStyles.row, settingsStyles.modelRow)} data-off={!on || undefined}>
-                              <span {...stylex.props(settingsStyles.label, !on && settingsStyles.labelOff)}>
-                                <b {...stylex.props(settingsStyles.labelTitle)}>
-                                  {m.name ?? m.id}
-                                  {(isDefault || isAssistantDefault) && (
-                                    <StatusText dot={false}>
-                                      {[isDefault && t("settings.modelDefaultBadge"), isAssistantDefault && t("settings.modelAssistantBadge")]
-                                        .filter(Boolean)
-                                        .join(" · ")}
-                                    </StatusText>
-                                  )}
-                                </b>
-                                <small {...stylex.props(settingsStyles.labelDesc, sharedStyles.mono)}>{metaParts.join(" · ")}</small>
-                              </span>
-                              <Switch
-                                aria-label={m.name ?? m.id}
-                                checked={on}
-                                disabled={member || !modelsFresh}
-                                onCheckedChange={() => void toggleModel(ref)}
-                              />
-                            </div>
-                          );
-                        })}
-                        {group.more > 0 && (
-                          <button
-                            type="button"
-                            {...stylex.props(settingsStyles.moreModels)}
-                            onClick={() => setUnfolded((prev) => new Set(prev).add(group.provider))}
-                          >
-                            {t("settings.modelsMore", { count: group.more })}
-                          </button>
-                        )}
-                      </div>
-                    </div>
+                    <Fold open={isOpen}>
+                      {group.models.map((m) => {
+                        const ref = refOf(m);
+                        const on = enabledSet.has(ref);
+                        const isDefault = ref === settings.model;
+                        const isAssistantDefault = ref === settings.assistantModel;
+                        const metaParts = [m.id];
+                        if (m.contextWindow) metaParts.push(t("picker.context", { size: Math.round(m.contextWindow / 1000) }));
+                        if (m.reasoning) metaParts.push(t("settings.modelReasoning"));
+                        return (
+                          <div key={ref} {...stylex.props(settingsStyles.row, settingsStyles.modelRow)} data-off={!on || undefined}>
+                            <span {...stylex.props(settingsStyles.label, !on && settingsStyles.labelOff)}>
+                              <b {...stylex.props(settingsStyles.labelTitle)}>
+                                {m.name ?? m.id}
+                                {(isDefault || isAssistantDefault) && (
+                                  <StatusText dot={false}>
+                                    {[isDefault && t("settings.modelDefaultBadge"), isAssistantDefault && t("settings.modelAssistantBadge")]
+                                      .filter(Boolean)
+                                      .join(" · ")}
+                                  </StatusText>
+                                )}
+                              </b>
+                              <small {...stylex.props(settingsStyles.labelDesc, sharedStyles.mono)}>{metaParts.join(" · ")}</small>
+                            </span>
+                            <Switch aria-label={m.name ?? m.id} checked={on} disabled={member || !modelsFresh} onCheckedChange={() => void toggleModel(ref)} />
+                          </div>
+                        );
+                      })}
+                      {group.more > 0 && (
+                        <button
+                          type="button"
+                          {...stylex.props(settingsStyles.moreModels)}
+                          onClick={() => setUnfolded((prev) => new Set(prev).add(group.provider))}
+                        >
+                          {t("settings.modelsMore", { count: group.more })}
+                        </button>
+                      )}
+                    </Fold>
                   </section>
                 );
               })}
