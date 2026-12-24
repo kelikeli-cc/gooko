@@ -98,6 +98,16 @@ for (const reopened of [false, true])
     assert.equal(settled(lab), reopened ? 1 : 2);
   });
 
+test("an answer to another question than the one a turn rests on is a message", async () => {
+  const lab = await agentLab({ replies: [ASK, { text: "noted" }], extension: asking().extension });
+  void lab.send("which branch?");
+  await until(() => settled(lab) === 1);
+  const { became, over } = lab.send("Replied: yes", { answers: "an earlier one" });
+  assert.equal(await became, "started");
+  await over;
+  assert.deepEqual(lab.said().slice(2), ["toolResult: no answer yet", "user: Replied: yes", "assistant: noted"]);
+});
+
 test("a note for a turn that rests comes after the answer, not between the question and it", async () => {
   const { answers, extension } = asking();
   let api: ExtensionAPI | undefined;
