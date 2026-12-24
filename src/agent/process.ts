@@ -7,13 +7,15 @@ import { jsonLines } from "../jsonl.ts";
 import type { AgentEvent, AgentOptions, AgentState, AnswerOf, CommandOf, CommandType, Disposition, FromAgent, ToAgent } from "./channel.ts";
 
 const START = fileURLToPath(new URL("./start.ts", import.meta.url));
+/** With Node's 16 MB it keeps up to 200 MB of garbage after a long run; it works no slower with this. */
+const NODE_FLAGS = ["--max-semi-space-size=4"];
 
 export interface AgentProcessOptions {
   readonly agent: AgentOptions;
   readonly cwd: string;
   /** The child's whole environment; nothing is inherited implicitly. */
   readonly env: Record<string, string>;
-  /** Wraps the node command, e.g. in a sandbox: gets `["node", entry, options]` and the env, returns what to run. */
+  /** Wraps the node command, e.g. in a sandbox: gets `["node", ...flags, entry, options]` and the env, returns what to run. */
   readonly prepare?: (argv: string[], env: Record<string, string>) => Promise<{ argv: string[]; env: Record<string, string> }>;
   /** Answers a call of Gooko's extensions (`undefined`: none). It gets no answer when this throws either. */
   readonly onHostCall?: (method: string, payload: unknown) => unknown;
@@ -72,7 +74,7 @@ export class AgentProcess {
     if (this.#child) throw new Error("agent process already started");
     // Node sends what the process asks for through the proxy of its environment.
     const base = {
-      argv: [process.execPath, START, JSON.stringify(this.#options.agent)],
+      argv: [process.execPath, ...NODE_FLAGS, START, JSON.stringify(this.#options.agent)],
       env: { ...this.#options.env, NODE_USE_ENV_PROXY: "1" },
     };
     const { argv, env } = this.#options.prepare ? await this.#options.prepare(base.argv, base.env) : base;

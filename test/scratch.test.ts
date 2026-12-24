@@ -46,7 +46,7 @@ test("every kind of conversation starts with the usual tools and a TMPDIR of its
     for (const kind of kinds) {
       const child = started.get(`c-${kind}`);
       assert.ok(child, `${kind} was started`);
-      const options = JSON.parse(child.argv[2]!) as AgentOptions;
+      const options = JSON.parse(child.argv.at(-1)!) as AgentOptions;
       assert.equal(options.tools, undefined, `${kind} has the usual tools`);
       const tmp = join(home.sessionsDir, `c-${kind}`, "tmp");
       assert.equal(child.env.TMPDIR, tmp, kind);
