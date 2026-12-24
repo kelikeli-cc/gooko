@@ -133,7 +133,7 @@ import { PrFollower, refreshPrBadge } from "./sessions/pr-follow.ts";
 import { sessionFolderHooks, setupAction } from "./sessions/revive.ts";
 import { SessionRunner } from "./sessions/runner.ts";
 import { WarmPool } from "./sessions/warm-pool.ts";
-import { assistantDefaults, loadPersonSettings, loadSettings, pinFolderDefaults, settingsFor, THINKING_LEVELS } from "./settings.ts";
+import { assistantUses, loadPersonSettings, loadSettings, mainUses, pinFolderDefaults, settingsFor, THINKING_LEVELS } from "./settings.ts";
 import type { ConversationRow, NoteDetails, NotePriority, Store } from "./store.ts";
 import { TaskWatch } from "./tasks/watch.ts";
 import { SecretVaults } from "./vault/vaults.ts";
@@ -346,17 +346,12 @@ export class Gooko {
       active = activePeople();
       for (const row of store.listConversations()) void host.recycle(row.id).catch(() => undefined);
     });
-    // Each on their person's defaults (settingsFor: the instance's, with their own on top).
-    const defaultsOf = (userId: string) => {
-      const settings = settingsFor(home, userId);
-      return { ...assistantDefaults(settings), main: settings.mainModel ?? assistantDefaults(settings).model };
-    };
+    // Each on what it names, else its person's defaults (settingsFor: the instance's, with their own on top).
     for (const userId of people) {
       const id = mainOf(userId);
-      const assistantDefault = defaultsOf(userId);
-      const desiredMainModel = assistantDefault.main;
+      const desired = mainUses(settingsFor(home, userId));
       const row = store.conversation(id);
-      if (row && row.model !== desiredMainModel) store.setModel(id, desiredMainModel, row.thinking ?? assistantDefault.thinking ?? null);
+      if (row && row.model !== desired.model) store.setModel(id, desired.model, row.thinking ?? desired.thinking);
     }
     // Sync specialist assistant directories on disk into active conversations.
     const specialistList = listAssistants(home);
@@ -365,8 +360,7 @@ export class Gooko {
       const convId = assistant.conversationId;
       activeSpecialistConvIds.add(convId);
       const dir = assistantDir(home, assistant.userId, assistant.id);
-      const desiredModel = assistant.model ?? defaultsOf(assistant.userId).model;
-      const desiredThinking = assistant.thinking ?? defaultsOf(assistant.userId).thinking;
+      const desired = assistantUses(settingsFor(home, assistant.userId), assistant);
       const existing = store.conversation(convId);
       if (!existing) {
         store.upsertConversation({
@@ -378,13 +372,12 @@ export class Gooko {
           ownerConversation: mainOf(assistant.userId),
           origin: "owner",
           status: "ready",
-          model: desiredModel,
-          thinking: desiredThinking,
+          ...desired,
         });
       } else {
         if (existing.title !== assistant.name) store.setTitle(convId, assistant.name);
         if (existing.status === "archived") store.setStatus(convId, "ready");
-        if (existing.model !== desiredModel) store.setModel(convId, desiredModel, existing.thinking ?? desiredThinking ?? null);
+        if (existing.model !== desired.model) store.setModel(convId, desired.model, existing.thinking ?? desired.thinking);
       }
       store.reconcileNotes(convId);
       store.releaseClaims(convId);
@@ -937,10 +930,8 @@ export class Gooko {
       throw clientError(`Invalid thinking level: ${input.thinking}`, `无效的思考深度：${input.thinking}`);
     }
     const { assistant, created, dir } = saveAssistant(this.#home, input);
-    const settings = settingsFor(this.#home, assistant.userId);
     const convId = assistant.conversationId;
-    const targetModel = assistant.model ?? assistantDefaults(settings).model;
-    const targetThinking = assistant.thinking ?? assistantDefaults(settings).thinking;
+    const uses = assistantUses(settingsFor(this.#home, assistant.userId), assistant);
     this.#store.upsertConversation({
       id: convId,
       kind: "assistant",
@@ -950,16 +941,15 @@ export class Gooko {
       ownerConversation: mainOf(assistant.userId),
       origin: "owner",
       status: "ready",
-      model: targetModel,
-      thinking: targetThinking,
+      ...uses,
     });
     this.#store.setStatus(convId, "ready");
-    this.#store.setModel(convId, targetModel, targetThinking ?? null);
+    this.#store.setModel(convId, uses.model, uses.thinking);
     if (input.avatar !== undefined) syncAvatarRef(this.#home, this.#store, convId, assistant.avatar);
     this.#host.unretire(convId);
     // Apply live model change when running, or recycle idle child so SOUL, MCP allowlist, model, and automation switches take effect on its next turn.
     if (this.#host.isRunning(convId)) {
-      void this.#host.setModel(convId, targetModel, targetThinking).catch(() => undefined);
+      void this.#host.setModel(convId, uses.model, uses.thinking).catch(() => undefined);
     } else {
       void this.#host.recycle(convId).catch(() => undefined);
     }

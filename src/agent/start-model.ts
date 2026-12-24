@@ -1,10 +1,10 @@
 // The model and thinking level a conversation starts with.
 import type { Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { type AgentSessionServices, resolveCliModel } from "@earendil-works/pi-coding-agent";
+import { USUAL_THINKING_LEVEL } from "../shared/thinking.ts";
 import type { AgentOptions } from "./channel.ts";
 import type { Session } from "./session.ts";
 
-const USUAL_THINKING_LEVEL: ModelThinkingLevel = "medium";
 const DISCOVERY_MS = 5000;
 
 type Named = { readonly provider: string; readonly modelId: string };

@@ -6,7 +6,7 @@ import { handleGookoRequest } from "../src/gooko/requests.ts";
 import { saveSettings } from "../src/settings.ts";
 import { scratch, TEST_USER, testHome } from "./helpers.ts";
 
-test("list_models names the default model and the one an assistant without its own uses", async () => {
+test("list_models names the default model, and the model and thinking an assistant without its own uses", async () => {
   const home = testHome(scratch("list-models"));
   mkdirSync(home.piDir, { recursive: true });
   writeFileSync(join(home.piDir, "auth.json"), JSON.stringify({ acme: {} }));
@@ -21,4 +21,8 @@ test("list_models names the default model and the one an assistant without its o
   assert.deepEqual([(await list()).default, (await list()).assistantDefault], ["acme/fast", "acme/fast"]);
   saveSettings(home, { assistantModel: "acme/deep" });
   assert.deepEqual([(await list()).default, (await list()).assistantDefault], ["acme/fast", "acme/deep"]);
+  saveSettings(home, { thinkingLevel: "high" });
+  assert.equal((await list()).assistantThinking, "high");
+  saveSettings(home, { assistantThinkingLevel: "low" });
+  assert.equal((await list()).assistantThinking, "low");
 });

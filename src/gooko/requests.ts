@@ -46,7 +46,7 @@ import type { AddedSessionWorktree, AddSessionWorktreeOptions } from "../session
 import type { PrFollower } from "../sessions/pr-follow.ts";
 import { handleSessionRequest } from "../sessions/requests.ts";
 import type { SessionRunner } from "../sessions/runner.ts";
-import { assistantDefaults, settingsFor, supportedThinkingLevels } from "../settings.ts";
+import { assistantUses, settingsFor, supportedThinkingLevels } from "../settings.ts";
 import { METHODS, type MethodArea, type MethodsIn, MUTATING_METHODS } from "../shared/methods.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { handleTaskRequest } from "../tasks/requests.ts";
@@ -204,8 +204,14 @@ async function handleCoreRequest(ctx: GookoRequestContext, method: MethodsIn<"co
         ...m,
         thinkingLevels: supportedThinkingLevels(m),
       }));
-      // `assistantDefault`: what an assistant without a model of its own uses (Models → Assistants).
-      const defaults = { default: settings.model, assistantDefault: assistantDefaults(settings).model, thinking: settings.thinkingLevel };
+      // `assistantDefault`, `assistantThinking`: what an assistant that names none of its own uses (Models → Assistants).
+      const forAssistants = assistantUses(settings);
+      const defaults = {
+        default: settings.model,
+        assistantDefault: forAssistants.model,
+        assistantThinking: forAssistants.thinking,
+        thinking: settings.thinkingLevel,
+      };
       if (bool("all")) return { models: usable, ...defaults };
       // The owner's list, in its order (and the default models even if they are not on it).
       const pinned = [...new Set([...settings.models, settings.model, ...(settings.assistantModel ? [settings.assistantModel] : [])])];

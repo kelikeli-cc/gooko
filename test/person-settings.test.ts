@@ -86,6 +86,40 @@ test("the owner's saves change the instance, not their own defaults; only a chan
   assert.equal(loadPersonSettings(home, bob.id).defaults.model, "a/one");
 });
 
+test("Gooko and an assistant think as much as was chosen for each; without a choice, as the assistants' default says", async () => {
+  const { home, store } = setup();
+  saveSettings(home, { model: "a/one", assistantModel: "a/one", assistantThinkingLevel: "high" });
+  const told: string[] = [];
+  const assistant = { id: "a1", conversationId: "asst_a1", userId: TEST_USER, thinking: "low" };
+  const ctx = {
+    home,
+    store,
+    host: {
+      setModel: async (id: string, model: string, thinking?: string) => void told.push([id, model, thinking].join(" ")),
+      availableModels: async () => [{ provider: "a", id: "one" }],
+    },
+    assistants: () => [assistant],
+    modelsReady: () => undefined,
+  } as never;
+  const save = async (patch: Record<string, string>) => {
+    told.length = 0;
+    await saveSettingsRequest(ctx, patch, client(TEST_USER, "owner"));
+    return told.filter((line) => line.startsWith(TEST_MAIN));
+  };
+  assert.deepEqual(await save({ mainThinkingLevel: "max" }), [`${TEST_MAIN} a/one max`]);
+  assert.deepEqual(await save({ assistantThinkingLevel: "medium" }), [], "its own choice stays");
+  assert.deepEqual(await save({ mainThinkingLevel: "" }), [`${TEST_MAIN} a/one medium`]);
+  await assert.rejects(() => save({ mainThinkingLevel: "a lot" }), zhError(/无效的思考深度/));
+  // A default that names no level: a running conversation would keep the last one, so it is told the usual one.
+  await save({ assistantThinkingLevel: "high" });
+  assert.deepEqual(await save({ assistantThinkingLevel: "default" }), [`${TEST_MAIN} a/one medium`]);
+  assert.equal(
+    told.some((line) => line.startsWith("asst_a1")),
+    false,
+    "the assistant's own choice never moved",
+  );
+});
+
 test("skills: shared ones everyone uses and only the owner changes; which are on is each person's own", () => {
   const { home, bob } = setup();
   const save = (who: never, scope: string, name: string) =>

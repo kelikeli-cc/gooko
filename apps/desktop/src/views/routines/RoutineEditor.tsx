@@ -21,7 +21,7 @@ import { CodeEditor } from "../../components/CodeEditor.tsx";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { dayOf } from "../../days.ts";
 import { Icon } from "../../icon.tsx";
-import type { ModelChoices } from "../../models.ts";
+import { type ModelChoices, thinkingFor, thinkingOptions } from "../../models.ts";
 import {
   type CadenceForm,
   cadenceFields,
@@ -157,38 +157,15 @@ export function RoutineEditor({
     ...(model && !models.models.some((m) => m.id === model) ? [{ value: model, label: model }] : []),
   ];
   // The levels the model its runs will use takes (this routine's, else its assistant's, else the default).
-  const runModelId = model || assistants.find((a) => a.id === assistant)?.model || models.assistantFallback || models.fallback;
-  const runModel = models.models.find((m) => m.id === runModelId);
-  const levels = runModel ? [...(runModel.canDisableThinking ? ["off"] : []), ...(runModel.efforts ?? [])] : [];
-  const levelLabels: Record<string, string> = {
-    off: t("settings.thinkingOff"),
-    minimal: t("settings.thinkingMinimal"),
-    low: t("settings.thinkingLow"),
-    medium: t("settings.thinkingMedium"),
-    high: t("settings.thinkingHigh"),
-    xhigh: t("settings.thinkingXhigh"),
-    max: t("settings.thinkingMax"),
+  const runModel = (own: string) => {
+    const id = own || assistants.find((a) => a.id === assistant)?.model || models.assistantFallback || models.fallback;
+    return models.models.find((m) => m.id === id);
   };
-  const thinkingOptions = [
-    { value: "", label: t("routines.modelDefault") },
-    ...levels.map((level) => ({ value: level, label: levelLabels[level] ?? level })),
-    ...(thinking && !levels.includes(thinking) ? [{ value: thinking, label: levelLabels[thinking] ?? thinking }] : []),
-  ];
-  // A model that does not think has nothing to choose (a level set before stays until changed).
-  const showThinking = levels.some((level) => level !== "off") || Boolean(thinking);
+  const levels = thinkingOptions(runModel(model), thinking, t("routines.modelDefault"), t);
   const chooseModel = (next: string) => {
     setModel(next);
     // A level the new model does not take goes back to following the assistant.
-    const nextModel = models.models.find(
-      (m) => m.id === (next || assistants.find((a) => a.id === assistant)?.model || models.assistantFallback || models.fallback),
-    );
-    if (
-      thinking &&
-      nextModel &&
-      !(thinking === "off" ? nextModel.canDisableThinking : (nextModel.efforts as readonly string[] | undefined)?.includes(thinking))
-    ) {
-      setThinking("");
-    }
+    setThinking(thinkingFor(runModel(next), thinking));
   };
   // Named in the saved prompt or script but not ticked here: ticking is the same switch as in the menu below.
   const missingSecrets = (editing?.missingSecrets ?? []).filter((secret) => !secrets.includes(secret));
@@ -508,10 +485,10 @@ export function RoutineEditor({
               </div>
             </Row>
           )}
-          {mode === "agent" && showThinking && (
+          {mode === "agent" && levels.length > 0 && (
             <Row label={t("picker.effort")}>
               <div {...stylex.props(styles.fieldNarrow)}>
-                <Select aria-label={t("picker.effort")} value={thinking} onChange={setThinking} options={thinkingOptions} />
+                <Select aria-label={t("picker.effort")} value={thinking} onChange={setThinking} options={levels} />
               </div>
             </Row>
           )}

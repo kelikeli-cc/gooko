@@ -10,7 +10,7 @@ import { readModelTest, testModel } from "../model-auth/test.ts";
 import type { ModelTest, WorkerProvider } from "../model-auth/types.ts";
 import type { AssistantInfo } from "../protocol.ts";
 import { greetingLanguage } from "../reply-language.ts";
-import { settingsFor } from "../settings.ts";
+import { assistantUses, mainUses, settingsFor } from "../settings.ts";
 import { skippedSteps } from "../setup/status.ts";
 import type { FirstModelView } from "../setup/types.ts";
 import { everydayModel, recommendedModel } from "../shared/recommended-model.ts";
@@ -95,8 +95,8 @@ export class FirstModel {
 
   /** The defaults: for the main conversation, assistants and tasks. */
   #chosen(): string[] {
-    const { mainModel, assistantModel, model } = settingsFor(this.#o.home, this.#o.store.accounts.owner().id);
-    return [mainModel ?? assistantModel ?? model, assistantModel ?? model, model];
+    const settings = settingsFor(this.#o.home, this.#o.store.accounts.owner().id);
+    return [mainUses(settings).model, assistantUses(settings).model, settings.model];
   }
 
   /** No account, or a choice only the person can make. */
