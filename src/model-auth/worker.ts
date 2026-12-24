@@ -100,7 +100,11 @@ async function login(runtime: ModelRuntime, providerId: string, type: "oauth" | 
   // Dynamic catalogs stay empty until the first signed-in refresh; a failure here leaves the login in place.
   const refreshed = await runtime.refresh({ providers: [providerId], signal: AbortSignal.timeout(15_000) }).catch(() => undefined);
   const refreshError = refreshed?.errors.get(providerId);
-  send({ t: "done", ...(refreshError ? { warning: refreshError.message } : {}) });
+  const models = runtime
+    .getAvailableSnapshot()
+    .filter((m) => m.provider === providerId)
+    .map((m) => m.id);
+  send({ t: "done", models, ...(refreshError ? { warning: refreshError.message } : {}) });
 }
 
 /** Resolves every stored subscription login, refreshing the ones about to expire: those that fail need signing in again. */

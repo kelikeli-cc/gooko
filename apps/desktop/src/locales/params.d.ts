@@ -229,6 +229,7 @@ export interface MessageParams {
   "members.metaDevices": { readonly count: number };
   "members.disableTitle": { readonly name: string | number };
   "settings.assistantDefaultHint": { readonly name: string | number };
+  "settings.modelsMore": { readonly count: number };
   "modelAuth.viaPlan": { readonly plan: string | number };
   "modelAuth.viaEnv": { readonly name: string | number };
   "modelAuth.signOutTitle": { readonly name: string | number };
@@ -240,6 +241,7 @@ export interface MessageParams {
   "modelAuth.deviceCode": { readonly url: string | number };
   "modelAuth.getKey": { readonly name: string | number };
   "modelAuth.refreshFailed": { readonly reason: string | number };
+  "modelAuth.turnedOn": { readonly count: number };
   "settings.modelsNoMatch": { readonly query: string | number };
   "settings.removeRoot": { readonly path: string | number };
   "settings.personToday": { readonly tokens: string | number };

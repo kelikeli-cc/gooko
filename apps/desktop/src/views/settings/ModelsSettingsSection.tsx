@@ -1,4 +1,4 @@
-// Models settings section: default model & thinking level, provider catalog filter/search, and enable/disable toggles.
+// Models settings section: sign-ins, default model & thinking level, and which of each provider's models are on.
 
 import * as stylex from "@stylexjs/stylex";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,7 +6,6 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
@@ -14,6 +13,7 @@ import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
 import { IconChevronDownMedium, IconMagnifyingGlass, IconProcessor } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
+import { recommendedModels } from "../../../../../src/shared/recommended-model.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { ProviderMark, providerLabel } from "../../components/ProviderMark.tsx";
@@ -21,10 +21,10 @@ import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { resolveThinkingLevels } from "../../models.ts";
 import { ModelSignIns } from "./ModelSignIns.tsx";
-import { providerOpen, toggledProvider } from "./modelGroups.ts";
+import { modelsOn, providerOpen, refOf, shownModels, stoodOn, switchedModels, toggledProvider } from "./modelGroups.ts";
 import { errorText, settingsKeys } from "./queries.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
-import { ModelCatalogSkeleton, ModelDefaultsSkeleton } from "./SettingsSkeletons.tsx";
+import { CardSkeleton, ModelDefaultsSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 import type { RawPiModel } from "./types.ts";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
@@ -65,10 +65,13 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
   const refetchModels = modelsQuery.refetch;
   // A list from the last visit is shown but not switched: turning one model off writes the whole list.
   const modelsFresh = modelsQuery.isFetchedAfterMount && !modelsQuery.isFetching && !modelsQuery.isError;
-  const [modelFilter, setModelFilter] = useState<"enabled" | "all">("enabled");
   const [modelQuery, setModelQuery] = useState("");
   // Each provider's switches start folded: the defaults above are what most people change.
   const [openProviders, setOpenProviders] = useState<ReadonlySet<string>>(() => new Set());
+  /** Providers whose models that are off are shown too. */
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
+  /** How each model switched on this visit stood before (`ModelSwitches`). */
+  const [before, setBefore] = useState<ReadonlyMap<string, boolean>>(() => new Map());
 
   const groupedModels = useMemo(() => {
     const map = new Map<string, RawPiModel[]>();
@@ -80,36 +83,30 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
     return [...map.entries()].map(([provider, models]) => ({ provider, label: providerLabel(provider), models }));
   }, [allModels]);
 
-  const allRefs = useMemo(() => (allModels ?? []).map((m) => `${m.provider}/${m.id}`), [allModels]);
+  const recommended = useMemo(() => new Set(groupedModels.flatMap((g) => recommendedModels(g.models))), [groupedModels]);
+
+  const allRefs = useMemo(() => (allModels ?? []).map(refOf), [allModels]);
   // A default the current sign-ins cannot reach (none yet, or its provider signed out): choose another.
   const modelGone = (ref: string | undefined) => Boolean(ref && allModels && !allRefs.includes(ref));
-  const enabledSet = useMemo(() => {
-    if (!settings) return new Set<string>();
-    if (settings.models.length === 0) return new Set(allRefs);
-    return new Set([...settings.models, settings.model, ...(settings.assistantModel ? [settings.assistantModel] : [])]);
-  }, [settings, allRefs]);
+  const enabledSet = useMemo(() => (settings ? modelsOn(settings, allRefs) : new Set<string>()), [settings, allRefs]);
 
   const toggleModel = (ref: string) =>
     enqueuePatch(async () => {
       const cur = snapshotRef.current?.settings;
       if (!cur) return false;
-      const curEnabled = cur.models.length === 0 ? new Set(allRefs) : new Set([...cur.models, cur.model]);
-      const isOn = curEnabled.has(ref);
+      const isOn = modelsOn(cur, allRefs).has(ref);
       if (isOn && (ref === cur.model || ref === cur.assistantModel)) {
         toast.info(t("settings.modelCantDisableDefault"));
         return false;
       }
-      const current = cur.models.length === 0 ? [...allRefs] : [...new Set([...cur.models, cur.model])];
-      const nextList = isOn ? current.filter((r) => r !== ref) : [...current, ref];
-      // If every available model is enabled, store empty list (= all models of logged-in providers).
-      const allEnabled = allRefs.length > 0 && allRefs.every((r) => nextList.includes(r));
-      return patchServer({ models: allEnabled ? [] : nextList }, undefined, true);
+      setBefore((prev) => (prev.has(ref) ? prev : new Map(prev).set(ref, isOn)));
+      return patchServer({ models: switchedModels(cur, allRefs, ref) }, undefined, true);
     });
 
   const defaultModelOptions = useMemo(() => {
-    const enabled = (allModels ?? []).filter((m) => enabledSet.has(`${m.provider}/${m.id}`));
+    const enabled = (allModels ?? []).filter((m) => enabledSet.has(refOf(m)));
     const opts = enabled.map((m) => ({
-      value: `${m.provider}/${m.id}`,
+      value: refOf(m),
       label: m.name ?? m.id,
       description: `${providerLabel(m.provider)}${m.contextWindow ? ` · ${t("picker.context", { size: Math.round(m.contextWindow / 1000) })}` : ""}`,
       icon: (
@@ -145,7 +142,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
       xhigh: t("settings.thinkingXhigh"),
       max: t("settings.thinkingMax"),
     };
-    const chosen = (allModels ?? []).find((m) => `${m.provider}/${m.id}` === ref);
+    const chosen = (allModels ?? []).find((m) => refOf(m) === ref);
     const levels = chosen ? resolveThinkingLevels(chosen) : ["off", "low", "medium", "high", "xhigh", "max"];
     const supported = levels.filter((lvl) => lvl in labelMap);
     if (supported.length <= 1 && supported[0] === "off") return [];
@@ -163,7 +160,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
   const saveModel = (key: "model" | "assistantModel", value: string, thinkingKey: "thinkingLevel" | "assistantThinkingLevel") =>
     void enqueuePatch(async () => {
       const cur = snapshotRef.current?.settings;
-      const target = (allModels ?? []).find((m) => `${m.provider}/${m.id}` === value);
+      const target = (allModels ?? []).find((m) => refOf(m) === value);
       const supported = target ? resolveThinkingLevels(target) : undefined;
       const level = thinkingKey === "assistantThinkingLevel" ? (cur?.assistantThinkingLevel ?? cur?.thinkingLevel) : cur?.thinkingLevel;
       const clear = Boolean(level && level !== "default" && supported && !supported.includes(level));
@@ -188,44 +185,30 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
 
   const query = modelQuery.trim().toLowerCase();
   const visibleGroups = useMemo(() => {
-    const order = new Map((settings?.models ?? []).map((ref, i) => [ref, i]));
+    const switches = { on: enabledSet, before };
     const dated = /-\d{8}$/;
     const rank = (m: RawPiModel) => {
-      const ref = `${m.provider}/${m.id}`;
+      const ref = refOf(m);
       if (ref === settings?.model || ref === settings?.assistantModel) return 0;
-      if (enabledSet.has(ref)) return 1;
-      if (!dated.test(m.id)) return 2;
-      return 3;
+      if (stoodOn(switches, ref)) return 1;
+      if (recommended.has(m)) return 2;
+      return dated.test(m.id) ? 4 : 3;
     };
-    const sortModels = (list: RawPiModel[]) =>
-      [...list].sort((a, b) => {
-        const ra = rank(a);
-        const rb = rank(b);
-        if (ra !== rb) return ra - rb;
-        if (ra === 1) {
-          const oa = order.get(`${a.provider}/${a.id}`) ?? 9999;
-          const ob = order.get(`${b.provider}/${b.id}`) ?? 9999;
-          if (oa !== ob) return oa - ob;
-        }
-        return (a.name ?? a.id).localeCompare(b.name ?? b.id);
-      });
+    const sortModels = (list: RawPiModel[]) => [...list].sort((a, b) => rank(a) - rank(b) || (a.name ?? a.id).localeCompare(b.name ?? b.id));
     return groupedModels
       .map((g) => {
-        const filtered = g.models.filter((m) => {
-          const ref = `${m.provider}/${m.id}`;
-          if (!query && modelFilter === "enabled" && !enabledSet.has(ref)) return false;
-          if (!query) return true;
-          return (
-            m.id.toLowerCase().includes(query) ||
-            (m.name ?? "").toLowerCase().includes(query) ||
-            g.provider.toLowerCase().includes(query) ||
-            g.label.toLowerCase().includes(query)
-          );
-        });
-        return { ...g, total: g.models.length, onCount: g.models.filter((m) => enabledSet.has(`${m.provider}/${m.id}`)).length, models: sortModels(filtered) };
+        const found = sortModels(g.models.filter((m) => [m.id, m.name ?? "", g.provider, g.label].some((text) => text.toLowerCase().includes(query))));
+        const shown = query || unfolded.has(g.provider) ? found : shownModels(found, switches);
+        return {
+          ...g,
+          total: g.models.length,
+          onCount: g.models.filter((m) => enabledSet.has(refOf(m))).length,
+          models: shown,
+          more: found.length - shown.length,
+        };
       })
       .filter((g) => g.models.length > 0);
-  }, [groupedModels, query, modelFilter, enabledSet, settings?.model, settings?.models, settings?.assistantModel]);
+  }, [groupedModels, recommended, query, enabledSet, before, unfolded, settings?.model, settings?.assistantModel]);
 
   const toggleProvider = (id: string) => setOpenProviders((prev) => toggledProvider(prev, id));
 
@@ -236,7 +219,9 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
       {!member && (
         <ModelSignIns
           client={client}
-          onChanged={() => {
+          onChanged={(signedIn) => {
+            // A sign-in turns models on (src/model-auth/offer.ts): its group shows which.
+            if (signedIn) setOpenProviders((prev) => new Set(prev).add(signedIn));
             void refetchModels();
             modelsChanged();
           }}
@@ -319,34 +304,26 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
             </div>
           </section>
 
-          <SettingsSectionHeader title={t("settings.modelList")} description={member ? t("settings.ownerManaged") : undefined} />
-
-          {(allModels?.length ?? 0) > 0 && (
-            <div {...stylex.props(settingsStyles.barHeader)}>
-              <SegmentedControl<"enabled" | "all">
-                variant="tray"
-                size="sm"
-                aria-label={t("settings.modelList")}
-                value={modelFilter}
-                onChange={setModelFilter}
-                options={[
-                  { value: "enabled", label: t("settings.modelsEnabled"), count: enabledSet.size },
-                  { value: "all", label: t("settings.modelsAll"), count: allRefs.length },
-                ]}
-              />
-              <TextField
-                xstyle={settingsStyles.search}
-                type="search"
-                prefix={<Icon icon={IconMagnifyingGlass} />}
-                value={modelQuery}
-                placeholder={t("settings.modelsSearch")}
-                aria-label={t("settings.modelsSearch")}
-                onChange={(e) => setModelQuery(e.target.value)}
-                clearable
-                onClear={() => setModelQuery("")}
-              />
-            </div>
-          )}
+          <SettingsSectionHeader
+            title={t("settings.modelList")}
+            description={t(member ? "settings.ownerManaged" : "settings.modelListHint")}
+            action={
+              (allModels?.length ?? 0) > 0 ? (
+                <TextField
+                  xstyle={settingsStyles.headSearch}
+                  size="sm"
+                  type="search"
+                  prefix={<Icon icon={IconMagnifyingGlass} />}
+                  value={modelQuery}
+                  placeholder={t("settings.modelsSearch")}
+                  aria-label={t("settings.modelsSearch")}
+                  onChange={(e) => setModelQuery(e.target.value)}
+                  clearable
+                  onClear={() => setModelQuery("")}
+                />
+              ) : undefined
+            }
+          />
 
           {/* A failed refresh keeps the last list on screen (its switches wait for a fresh one), with the error and a retry. */}
           {modelsError && (
@@ -363,7 +340,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
             </section>
           )}
           {allModels === undefined ? (
-            !modelsError && <ModelCatalogSkeleton label={t("chat.loading")} />
+            !modelsError && <CardSkeleton rows={2} variant="list" label={t("chat.loading")} />
           ) : allModels.length === 0 ? (
             <EmptyState
               icon={IconProcessor}
@@ -415,7 +392,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
                     <div {...stylex.props(settingsStyles.providerBody, isOpen && settingsStyles.providerBodyOpen)} inert={!isOpen}>
                       <div {...stylex.props(settingsStyles.providerBodyClip)}>
                         {group.models.map((m) => {
-                          const ref = `${m.provider}/${m.id}`;
+                          const ref = refOf(m);
                           const on = enabledSet.has(ref);
                           const isDefault = ref === settings.model;
                           const isAssistantDefault = ref === settings.assistantModel;
@@ -446,6 +423,15 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
                             </div>
                           );
                         })}
+                        {group.more > 0 && (
+                          <button
+                            type="button"
+                            {...stylex.props(settingsStyles.moreModels)}
+                            onClick={() => setUnfolded((prev) => new Set(prev).add(group.provider))}
+                          >
+                            {t("settings.modelsMore", { count: group.more })}
+                          </button>
+                        )}
                       </div>
                     </div>
                   </section>
