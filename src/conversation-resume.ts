@@ -7,7 +7,6 @@ import type { AgentProcess } from "./agent/process.ts";
 import { arrangeAs, isUnmarkedOwnerChat, type TrackedQueuedItem } from "./conversation-queue.ts";
 import { type Run, resumingRunOf } from "./conversation-runs.ts";
 import type { Runtime } from "./conversation-runtime.ts";
-import { endAbandonedCommands } from "./jobs/abandoned.ts";
 import type { Store } from "./store.ts";
 
 /** A turn that keeps losing its agent may be what kills it: after this many new ones it is left to its person. */
@@ -57,15 +56,13 @@ export interface Resume {
   readonly store: Store;
   /** The server is going down: the turn stays open for the next one. */
   readonly draining: () => boolean;
-  /** The folder its bash tool's commands log to. */
-  readonly jobsDir: string;
   readonly agent: () => Promise<AgentProcess>;
   /** It does not go on. `finished`: its answer was there already. */
   readonly over: (finished: boolean) => void;
 }
 
 /** Hands the turn to a new agent, or says that it is over. Ends once the agent has it, not once it is done. */
-export async function resumeTurn({ runtime, run, store, draining, jobsDir, agent, over }: Resume): Promise<void> {
+export async function resumeTurn({ runtime, run, store, draining, agent, over }: Resume): Promise<void> {
   // Whoever takes the run out meanwhile (archiving), or begins it (an agent whose answer was lost), has it from there.
   const giveUp = async () => {
     // What waits would begin the next turn by itself, and its person is about to have it back.
@@ -80,7 +77,6 @@ export async function resumeTurn({ runtime, run, store, draining, jobsDir, agent
     saveOpenTurn(store, runtime.id, run);
     if (time > 1) await delay(PAUSE_MS * (time - 1));
     try {
-      endAbandonedCommands(jobsDir);
       const next = await agent();
       if (resumingRunOf(runtime.runs) !== run || !mayResume(store, runtime.id, run)) continue;
       const said = rolesSince(store, runtime.id, run);

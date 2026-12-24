@@ -1011,7 +1011,6 @@ export class ConversationHost {
       .then(() =>
         resumeTurn({
           ...{ runtime, run, store: this.#store, draining: () => this.#draining, agent: () => this.#ensure(id) },
-          jobsDir: jobsDir(this.#home, this.#store.conversation(id)!.userId, id),
           over: (finished) => {
             runState.takeActiveRunForExit(runtime.runs);
             if (dropQueued(runtime, this.#store, id, runtime.queuedItems).length > 0) this.#sendSnapshot(id);

@@ -117,9 +117,9 @@ and teardown code in `src/gooko.ts`.
   else happens, by archiving, and when the turn is given up (`MAX_RESUMES`, counted before each try). A drain leaves it:
   the next server, or the end of the hold, goes on with it. So an agent that is ending never says `agent_settled`
   (`Session.close`). A turn of which nothing was stored is lost, not resumed: the agent would take up the one before it.
-  No call is run again (`endLeftover` in `src/agent/cut-off.ts`), and a command that outlived its agent is ended first
-  (`src/jobs/abandoned.ts`), except one that is a job, or a subagent's. A turn cut off while its card waits is over,
-  not lost: its question is parked and the turn rests.
+  No call is run again (`endLeftover` in `src/agent/cut-off.ts`). A command can outlive an agent that was killed: it is
+  left alone, and the model is told that it may still run (`goOnNote`).
+  A turn cut off while its card waits is over, not lost: its question is parked and the turn rests.
 - **I18 What waits is stored where it will go.** A person's waiting messages are in the conversation's own store
   (`WaitingDoc` in `src/agent/message-queue.ts`), with what the server shows of each (`shown`, opaque to the agent).
   A message leaves that document in the same transaction that adds it to the conversation, so a crash finds it in
@@ -159,7 +159,7 @@ and teardown code in `src/gooko.ts`.
 ## Tests
 
 - `pnpm verify`: `test/agent-session.test.ts`, `test/agent-rest.test.ts`, `test/attention.test.ts`, `test/background-pump.test.ts`, `test/bash-to-background.test.ts`, `test/conversation-runs.test.ts`,
-  `test/conversation-resume.test.ts`, `test/abandoned-commands.test.ts`,
+  `test/conversation-resume.test.ts`,
   `test/conversation-handoff.test.ts`, `test/jobs.test.ts`, `test/job-tools.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/pbt-wake-gate.test.ts`
 - `pnpm test:tear`: `test/models/attention.tear.ts`, `test/models/wake-gate.tear.ts`,
   `test/models/background-pump.tear.ts`, `test/models/conversation-runs.tear.ts`,
