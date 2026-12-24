@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { IconExclamationTriangle } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors, typography } from "@/theme/tokens.stylex";
-import type { RetryStatus } from "../../../../../src/protocol.ts";
+import type { QueuedMessage, RetryStatus } from "../../../../../src/protocol.ts";
 import { type ProcessStep, TurnProcess } from "../../components/TurnProcess.tsx";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
@@ -42,20 +42,19 @@ export function CompactionStatus({ gap, overflow }: { gap: number; overflow: boo
   );
 }
 
-export function InterruptedStatus({
+/** The person's own messages no agent got (`ConversationView.unsent`). */
+export function UnsentStatus({
   messages,
   gap,
   onRestore,
   onDismiss,
 }: {
-  messages: readonly string[];
+  messages: readonly QueuedMessage[];
   gap: number;
-  onRestore?: (text: string) => void;
+  onRestore?: () => void;
   onDismiss: () => void;
 }) {
   const t = useT();
-  const cleaned = messages.map((msg) => msg.trim());
-  const restoreText = cleaned.filter(Boolean).join("\n\n");
   const title = t("chat.interrupted", { count: messages.length });
   return (
     <>
@@ -67,8 +66,8 @@ export function InterruptedStatus({
             {title}
           </span>
           <div {...stylex.props(styles.interruptedActions)}>
-            {onRestore && restoreText && (
-              <button type="button" {...stylex.props(styles.interruptedAction)} onClick={() => onRestore(restoreText)}>
+            {onRestore && (
+              <button type="button" {...stylex.props(styles.interruptedAction)} onClick={onRestore}>
                 {t("chat.interruptedRestore")}
               </button>
             )}
@@ -78,9 +77,9 @@ export function InterruptedStatus({
           </div>
         </div>
         <div {...stylex.props(styles.interruptedList)}>
-          {cleaned.map((text, index) => (
-            <div key={`${index}-${text.slice(0, 32)}`} {...stylex.props(styles.interruptedItem)}>
-              {text || t("chat.interruptedAttachment")}
+          {messages.map((message) => (
+            <div key={message.id} {...stylex.props(styles.interruptedItem)}>
+              {message.text || message.files?.map((file) => file.name).join(", ")}
             </div>
           ))}
         </div>

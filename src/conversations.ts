@@ -4,7 +4,7 @@
 // Commands go through one dispatch queue per conversation: each waits for the child to be started and reconciled,
 // then hands its RPC to Pi and waits for Pi's reply (not for the model run) before the next one. Until Pi has a message,
 // every device shows it waiting (`conversation-handoff.ts`); one waiting out a compaction is answered at once. Accepted
-// commands are never replayed automatically after a crash: an accepted prompt that Pi did not store is reported as interrupted.
+// commands are never replayed automatically after a crash: an accepted prompt that Pi did not store is reported as unsent.
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,7 +20,7 @@ import {
   conversationLaunch,
   dedupeExtensionErrors,
   extensionErrorEntry,
-  fitInterrupted,
+  fitUnsent,
   holdToolTail,
   interruptUndelivered,
   isNestedToolEvent,
@@ -33,12 +33,13 @@ import {
 } from "./conversation-fit.ts";
 import { Handoff } from "./conversation-handoff.ts";
 import type { HostHooks, HostOptions, Launch } from "./conversation-hooks.ts";
-import type { CommandInputMeta, PreparedCommand } from "./conversation-input.ts";
+import type { CommandInputMeta, MessageCommand, PreparedCommand } from "./conversation-input.ts";
 import * as convInput from "./conversation-input.ts";
 import { executeQueueMutation, type QueueMutation, toPublicQueue } from "./conversation-queue.ts";
 import * as runState from "./conversation-runs.ts";
 import type { Listener, Runtime } from "./conversation-runtime.ts";
 import * as rt from "./conversation-runtime.ts";
+import { clearPiQueue, dropQueued, isGivenBack, stopTurn, UNSENT_SHOWN_AFTER_MS } from "./conversation-stop.ts";
 import { projectEntries } from "./entry-projection-batch.ts";
 import { fitProjectedEntry, fitProjectedPage } from "./entry-projection-fit.ts";
 import { loadPiImagesForFiles } from "./files/ingest.ts";
@@ -403,15 +404,27 @@ export class ConversationHost {
     const runtime = this.#runtime(id);
     const draft = composeLiveDraft(runtime.draft, this.#buildDock(id));
     const say: rt.SnapshotWords = { entries: (rows) => this.#project(id, rows), info: (row) => this.#toConversationInfo(row) };
-    return rt.buildSnapshotMessage(id, runtime, this.#store, this.#state(runtime), draft, fitInterrupted(this.#store.interruptedMessages(id)), say, since);
+    return rt.buildSnapshotMessage(id, runtime, this.#store, this.#state(runtime), draft, fitUnsent(this.#store.unsentMessages(id)), say, since);
   }
 
-  dismissInterrupted(id: string): void {
-    this.#store.dismissInterrupted(id);
+  dismissInterrupted(id: string, keys: readonly string[]): void {
+    this.#store.dismissInterrupted(id, keys);
+    this.#sendSnapshot(id);
+  }
+
+  /** What is unsent changed: whoever watches gets the conversation anew. */
+  #sendSnapshot(id: string): void {
     const runtime = this.#runtimes.get(id);
     if (!runtime || runtime.listeners.size === 0) return;
     const snap = this.snapshot(id);
     for (const listener of [...runtime.listeners]) listener(snap);
+  }
+
+  /** A Stop left messages of the person's unsent. The device that stopped takes them back at once: only what is left after a moment is shown. */
+  #showUnsentLeft(id: string): void {
+    setTimeout(() => {
+      if (!this.#draining && this.#store.unsentMessages(id).length > 0) this.#sendSnapshot(id);
+    }, UNSENT_SHOWN_AFTER_MS).unref();
   }
 
   /** Broadcasts updated pending notes / queue state to subscribed clients. */
@@ -443,6 +456,7 @@ export class ConversationHost {
         }
         runtime.mutatingQueue = true;
         const epoch = runtime.stopEpoch;
+        const held = runtime.queuedItems;
         try {
           const input = {
             home: this.#home,
@@ -461,9 +475,10 @@ export class ConversationHost {
             runtime.queuedKeys = res.queuedKeys;
             runtime.queuedUnmarkedOwnerChats = Math.max(0, runtime.queuedUnmarkedOwnerChats + res.unmarkedOwnerChatsDelta);
           } else {
-            runtime.queuedItems = [];
-            runtime.queuedKeys = [];
-            runtime.queuedUnmarkedOwnerChats = 0;
+            // Stop emptied Pi's queue while this held some of it, and put some of it back after.
+            runtime.queuedItems = res.queuedItems;
+            const left = await clearPiQueue(runtime, pi, undefined, this.#recover(id)).catch(() => res.queuedItems);
+            if (dropQueued(runtime, this.#store, id, [...left, ...(res.stopped ?? [])]).length > 0) this.#showUnsentLeft(id);
           }
           if (res.droppedKeys.length > 0) this.#store.attention.releaseAnswerClaimsByKeys(res.droppedKeys, { silentChanged: true });
           rt.bindQueueMutationRuns(runtime, this.#store, id, res.startedItems, runtime.stopEpoch === epoch ? res.queuedItems : [], () =>
@@ -474,6 +489,10 @@ export class ConversationHost {
           );
           const removed = res.removed ? { removed: res.removed } : {};
           return { ok: true as const, alreadySent: res.alreadySent, queue: toPublicQueue(runtime.queuedItems), ...removed };
+        } catch (error) {
+          // The Stop ended the child while this held them.
+          if (runtime.stopEpoch !== epoch && dropQueued(runtime, this.#store, id, held).length > 0) this.#showUnsentLeft(id);
+          throw error;
         } finally {
           runtime.mutatingQueue = false;
           this.broadcastDock(id);
@@ -589,18 +608,38 @@ export class ConversationHost {
       runtime.stopEpoch += 1;
       runState.markActiveRunAborted(runtime.runs, actor);
       runtime.pending += 1;
-      this.#turns.wake();
-      return this.#deliver(key, id, command, undefined, undefined, client, actor).finally(() => {
+      // A device has its messages back once the queue is empty: Pi answers only when the turn is over, minutes later at worst.
+      const { promise: answered, resolve: cleared } = Promise.withResolvers<ServerMessage>();
+      const over = stopTurn({
+        runtime,
+        store: this.#store,
+        id,
+        key,
+        language: client?.language,
+        timeoutMs: this.#options.stopTimeoutMs,
+        recover: this.#recover(id),
+        child: () => this.#ensure(id, false).finally(() => this.#touch(id)), // Stop is for the child there is
+        dockChanged: () => this.broadcastDock(id),
+        leftUnsent: () => this.#showUnsentLeft(id),
+        cleared,
+      }).finally(() => {
         this.#inFlight.delete(key);
         runtime.pending -= 1;
       });
+      // Until every Stop is through: a second one may end before the first.
+      const stopping = Promise.allSettled([runtime.stopping, over]).then(() => {
+        if (runtime.stopping === stopping) runtime.stopping = undefined;
+      });
+      runtime.stopping = stopping;
+      this.#turns.wake(); // what waited here for a slot was given back by now
+      return answerWhenHeld ? Promise.race([over, answered]) : over;
     }
     runtime.pending += 1;
     const epoch = runtime.stopEpoch;
     runtime.handoff.add(key, command, prepared!, runState.hasActiveRun(runtime.runs), this.#store.lastSeq(id), fromPerson);
     this.broadcastDock(id);
     const result = runtime.dispatch
-      .then(() => this.#deliver(key, id, command, prepared, epoch, client, actor))
+      .then(() => this.#deliver(key, id, command, prepared!, epoch, client, actor))
       .finally(() => {
         this.#inFlight.delete(key);
         runtime.pending -= 1;
@@ -613,16 +652,8 @@ export class ConversationHost {
       });
     runtime.dispatch = result.catch(() => undefined);
     if (!answerWhenHeld) return result;
-    return runtime.handoff.answer(key, runtime.process === "compacting" || runtime.awaitingSlot, result, (ack) => {
-      // Answered "accepted" while it waited out a compaction or for a session slot: a failure now, a Stop too, shows as interrupted (its text
-      // already left the sender's composer). Worded as after a reload (`Store.interruptedMessages`).
-      if (ack.t !== "ack" || ack.status !== "failed") return;
-      if (typeof answerWhenHeld === "function") answerWhenHeld(ack);
-      const fallback = convInput.interruptedFallbackText(prepared!);
-      if (!fallback) return;
-      this.#store.setCommandState(key, "interrupted", ack.error);
-      const messages = fitInterrupted([fallback]);
-      if (messages.length) this.#broadcast(id, (epoch, seq) => ({ t: "live", conversation: id, epoch, seq, event: { type: "gooko_interrupted", messages } }));
+    return runtime.handoff.answer(key, runtime.process === "compacting" || runtime.awaitingSlot || runtime.stopping !== undefined, result, (ack) => {
+      if (typeof answerWhenHeld === "function" && ack.t === "ack" && ack.status === "failed") answerWhenHeld(ack);
     });
   }
 
@@ -740,64 +771,60 @@ export class ConversationHost {
   async #deliver(
     key: string,
     id: string,
-    command: Command,
-    prepared?: PreparedCommand,
-    stopEpoch?: number,
-    client?: ClientContext,
-    actor: CommandActor = OWNER_ACTOR,
+    command: MessageCommand,
+    prepared: PreparedCommand,
+    stopEpoch: number,
+    client: ClientContext | undefined,
+    actor: CommandActor,
   ): Promise<ServerMessage> {
     const runtime = this.#runtime(id);
     const releaseClaim = (silent = false) =>
       command.type === "answer" ? this.#store.attention.releaseAnswerClaim(command.request, key, silent ? { silentChanged: true } : undefined) : false;
+    const fail = (state: "cancelled" | "failed" | "unknown", reason: string, disp?: "started" | "queued") => {
+      if (isGivenBack(this.#store, key)) return failedAck(key, reason);
+      // Its sender was told "accepted", so it left their composer: it shows as unsent.
+      const unsent = runtime.handoff.answered(key) && convInput.interruptedFallbackText(prepared) !== "";
+      this.#store.setCommandState(key, unsent ? "interrupted" : state, reason, disp);
+      if (unsent) this.#sendSnapshot(id);
+      return failedAck(key, reason);
+    };
     const failCancelled = (disp?: "started" | "queued") => {
       releaseClaim(runtime.handoff.item(key) !== undefined);
       this.#store.setCommandRunId(key, null);
-      const reason = pick(REFUSALS.stopped, client?.language);
-      this.#store.setCommandState(key, "cancelled", reason, disp);
-      return failedAck(key, reason);
+      return fail("cancelled", pick(REFUSALS.stopped, client?.language), disp);
     };
-    const failNotRunning = () => {
-      this.#store.setCommandState(key, "cancelled", "not_running");
-      return failedAck(key, "not_running");
-    };
+    const failNotRunning = () => fail("cancelled", "not_running");
+    // Pi takes no more from its queue in a turn it is stopping: what is sent meanwhile waits here, then starts the next.
+    while (runtime.stopping !== undefined) await runtime.stopping;
     // Stop was pressed after this was queued and before its turn: it is not handed over.
-    if (stopEpoch !== undefined && stopEpoch !== runtime.stopEpoch) return failCancelled();
-    if (prepared?.onlyIfRunning && !runState.hasActiveRun(runtime.runs)) return failNotRunning();
-    // Aborting an idle/stopped conversation never spawns a new Pi process; the stop still cancels open question/update.
-    if (command.type === "abort" && !runtime.pi?.running && !runtime.starting) {
-      this.#store.attention.resolveConversation(id, "cancelled", "stop", (r) => r.kind === "question" || r.kind === "update");
-      this.#store.setCommandState(key, "sent");
-      return { t: "ack", key, status: "accepted" };
-    }
+    if (stopEpoch !== runtime.stopEpoch) return failCancelled();
+    if (prepared.onlyIfRunning && !runState.hasActiveRun(runtime.runs)) return failNotRunning();
     // One that would start a session's run waits for a slot of its person's first (let go in `command`), unless one of these ends the wait.
     const row = this.#store.conversation(id);
-    const session = command.type !== "abort" && row?.kind === "session";
+    const session = row?.kind === "session";
     const userId = row?.userId ?? "";
     const slot = async (): Promise<ServerMessage | undefined> => {
       const why = await this.#turns.take(runtime, userId, () => {
+        if (stopEpoch !== runtime.stopEpoch) return REFUSALS.stopped;
         if (this.#draining) return REFUSALS.restarting;
         if (runtime.retired) return REFUSALS.archiving;
-        if (prepared?.onlyIfOpen && this.#store.tasks.finishedByPerson(id)) return REFUSALS.finished;
-        if (this.#store.accounts.user(userId)?.status === "disabled") return REFUSALS.disabled;
-        return stopEpoch === undefined || stopEpoch === runtime.stopEpoch ? undefined : REFUSALS.stopped;
+        if (prepared.onlyIfOpen && this.#store.tasks.finishedByPerson(id)) return REFUSALS.finished;
+        return this.#store.accounts.user(userId)?.status === "disabled" ? REFUSALS.disabled : undefined;
       });
       if (!why) return undefined;
+      if (why === REFUSALS.stopped) return failCancelled();
       releaseClaim();
-      const reason = pick(why, client?.language);
-      this.#store.setCommandState(key, why === REFUSALS.stopped ? "cancelled" : "failed", reason);
-      return { t: "ack", key, status: "failed", error: reason };
+      return fail("failed", pick(why, client?.language));
     };
     const refused = session && !runState.hasActiveRun(runtime.runs) ? await slot() : undefined;
     if (refused) return refused;
     let pi: PiProcess;
     try {
-      pi = await this.#ensure(id, command.type !== "abort"); // Stop is for the child there is
+      pi = await this.#ensure(id);
     } catch (error) {
       // Pi never got it: nothing ran.
       releaseClaim();
-      const reason = errorText(error, client?.language);
-      this.#store.setCommandState(key, "failed", reason);
-      return { t: "ack", key, status: "failed", error: reason, ...(error instanceof RoomFull ? { busy: true as const } : {}) };
+      return { ...fail("failed", errorText(error, client?.language)), ...(error instanceof RoomFull ? { busy: true as const } : {}) };
     }
     let promptRunId: string | undefined;
     const cancelPromptRun = () => {
@@ -808,12 +835,12 @@ export class ConversationHost {
     try {
       // Pi's own state decides how to hand it over: a steer or follow-up sent to an idle Pi would only be queued and
       // never start, so it becomes a prompt; a prompt while busy waits for the run (followUp).
-      const busy = command.type !== "abort" && (await pi.getState()).isStreaming;
-      if (prepared?.onlyIfRunning && !busy && !runState.hasActiveRun(runtime.runs)) return failNotRunning();
+      const busy = (await pi.getState()).isStreaming;
+      if (prepared.onlyIfRunning && !busy && !runState.hasActiveRun(runtime.runs)) return failNotRunning();
       // Its run settled while this got here: it starts one after all, so it needs a slot too.
       const late = session && !busy && !runtime.slotHeld && !runState.hasActiveRun(runtime.runs) ? await slot() : undefined;
       if (late) return late;
-      if (command.type !== "abort" && !runState.hasActiveRun(runtime.runs)) {
+      if (!runState.hasActiveRun(runtime.runs)) {
         const opened = runState.beginStartingRun(runtime.runs, "prompt", this.#store.lastSeq(id));
         if (opened) {
           promptRunId = opened.id;
@@ -823,106 +850,80 @@ export class ConversationHost {
       }
       this.#touch(id);
       let disposition: string | undefined;
-      let dropped: QueuedMessage[] | undefined;
-      if (command.type === "abort") {
-        dropped = await rt.clearQueueAndCancelForAbort(runtime, this.#store, pi, id, this.#options.stopTimeoutMs, this.#recover(id), () =>
-          this.broadcastDock(id),
-        );
+      // One prompt RPC: Pi decides idle vs busy when it handles it (a separate steer could arrive just after the run
+      // settled and only be queued). Idle: it starts a run; busy: steered into it or queued after it.
+      const streamingBehavior = command.type === "steer" ? "steer" : "followUp";
+      // Stop may have come in while this was starting Pi or asking its state: checked again right before the hand-off.
+      if (stopEpoch !== runtime.stopEpoch) {
+        cancelPromptRun();
+        return failCancelled();
+      }
+      if (client) runtime.lastClient = client;
+      const images = loadPiImagesForFiles(this.#home, prepared.files ?? []);
+      const tracked = runtime.handoff.item(key) ?? Handoff.track(key, command, prepared, actor.kind === "owner" && !actor.continuation && Boolean(client));
+      const sentDuringRunId = promptRunId ? undefined : runState.activeRunOf(runtime.runs)?.id;
+      const sentAgainst = rt.sendInFlight(runtime, tracked, promptRunId, sentDuringRunId);
+      try {
+        const body = { type: "prompt", message: tracked.rawMessage, ...(images.length > 0 ? { images } : {}), streamingBehavior } as const;
+        disposition = await pi.prompt(body, () => runtime.stopEpoch === stopEpoch, this.#options.compactionWaitMs);
+      } finally {
+        promptRunId = promptRunId ?? runtime.inFlightPromptRunId;
+        rt.clearInFlight(runtime);
+      }
+      if (disposition === "started") {
+        rt.resolveStartedPromptRun(runtime, this.#store, id, key, promptRunId, () => this.#hooks.runningChanged?.(id));
+        // Effective moment #1: Pi accepted this starting input -> apply input-vs-attention rules once.
+        if (markAttentionKeyApplied(runtime.appliedAttentionKeys, key)) {
+          applyInputToAttention(this.#store.attention, {
+            conversationId: id,
+            commandKey: key,
+            origin: prepared.origin,
+            intent: prepared.intent,
+            ...(command.type === "answer" ? { request: command.request } : {}),
+          });
+        }
       } else {
-        // One prompt RPC: Pi decides idle vs busy when it handles it (a separate steer could arrive just after the run
-        // settled and only be queued). Idle: it starts a run; busy: steered into it or queued after it.
-        const streamingBehavior = command.type === "steer" ? "steer" : "followUp";
-        const deliveredStopEpoch = stopEpoch ?? runtime.stopEpoch;
-        // Stop may have come in while this was starting Pi or asking its state: checked again right before the hand-off.
-        if (stopEpoch !== undefined && stopEpoch !== runtime.stopEpoch) {
-          cancelPromptRun();
-          return failCancelled();
+        cancelPromptRun();
+        const currentId = disposition === "queued" ? (sentDuringRunId ?? runState.activeRunOf(runtime.runs)?.id) : undefined;
+        this.#store.setCommandRunId(key, currentId ?? null);
+      }
+      if (disposition === undefined) {
+        return failCancelled();
+      }
+      // If a Stop arrived while this prompt RPC was in flight and Pi queued it, drop it cleanly instead of recording sent/queued.
+      if (disposition === "queued" && runtime.stopEpoch !== stopEpoch) {
+        const cleared = await clearPiQueue(runtime, pi, undefined, this.#recover(id)).catch(() => []);
+        // This one's sender hears that it was not sent and still has it.
+        const others = cleared.filter((item) => item.commandKey !== key);
+        if (dropQueued(runtime, this.#store, id, others).length > 0) this.#showUnsentLeft(id);
+        return failCancelled(disposition);
+      }
+      // The person wrote while a card waits in the turn: it gives way now, or the message would wait behind it.
+      const writesPast = disposition === "queued" && this.#asks.waiting(id) && personWrites(prepared);
+      if (writesPast && markAttentionKeyApplied(runtime.appliedAttentionKeys, key))
+        applyInputToAttention(this.#store.attention, { conversationId: id, commandKey: key, origin: "owner", intent: prepared.intent });
+      if (disposition === "queued") {
+        runtime.queuedKeys.push(key);
+        if (prepared.origin === "owner" && prepared.intent === "chat" && !prepared.rawMessage.includes("<!--gooko:cmd")) {
+          runtime.queuedUnmarkedOwnerChats += 1;
         }
-        if (client) runtime.lastClient = client;
-        const images = loadPiImagesForFiles(this.#home, prepared!.files ?? []);
-        const tracked = runtime.handoff.item(key) ?? Handoff.track(key, command, prepared!, actor.kind === "owner" && !actor.continuation && Boolean(client));
-        const sentDuringRunId = promptRunId ? undefined : runState.activeRunOf(runtime.runs)?.id;
-        const sentAgainst = rt.sendInFlight(runtime, tracked, promptRunId, sentDuringRunId);
-        try {
-          const body = { type: "prompt", message: tracked.rawMessage, ...(images.length > 0 ? { images } : {}), streamingBehavior } as const;
-          disposition = await pi.prompt(body, () => runtime.stopEpoch === deliveredStopEpoch, this.#options.compactionWaitMs);
-        } finally {
-          promptRunId = promptRunId ?? runtime.inFlightPromptRunId;
-          rt.clearInFlight(runtime);
-        }
-        if (disposition === "started") {
-          rt.resolveStartedPromptRun(runtime, this.#store, id, key, promptRunId, () => this.#hooks.runningChanged?.(id));
-          // Effective moment #1: Pi accepted this starting input -> apply input-vs-attention rules once.
-          if (markAttentionKeyApplied(runtime.appliedAttentionKeys, key)) {
-            applyInputToAttention(this.#store.attention, {
-              conversationId: id,
-              commandKey: key,
-              origin: prepared!.origin,
-              intent: prepared!.intent,
-              ...(command.type === "answer" ? { request: command.request } : {}),
-            });
-          }
-        } else {
-          cancelPromptRun();
-          const currentId = disposition === "queued" ? (sentDuringRunId ?? runState.activeRunOf(runtime.runs)?.id) : undefined;
-          this.#store.setCommandRunId(key, currentId ?? null);
-        }
-        if (disposition === undefined) {
-          return failCancelled();
-        }
-        // If a Stop arrived while this prompt RPC was in flight and Pi queued it, drop it cleanly instead of recording sent/queued.
-        if (disposition === "queued" && runtime.stopEpoch !== deliveredStopEpoch) {
-          await pi.call({ type: "clear_queue" }).catch(() => undefined);
-          runtime.queuedItems = [];
-          runtime.queuedUnmarkedOwnerChats = 0;
-          return failCancelled(disposition);
-        }
-        // The person wrote while a card waits in the turn: it gives way now, or the message would wait behind it.
-        const writesPast = disposition === "queued" && this.#asks.waiting(id) && personWrites(prepared!);
-        if (writesPast && markAttentionKeyApplied(runtime.appliedAttentionKeys, key))
-          applyInputToAttention(this.#store.attention, { conversationId: id, commandKey: key, origin: "owner", intent: prepared!.intent });
-        if (disposition === "queued") {
-          runtime.queuedKeys.push(key);
-          if (prepared!.origin === "owner" && prepared!.intent === "chat" && !prepared!.rawMessage.includes("<!--gooko:cmd")) {
-            runtime.queuedUnmarkedOwnerChats += 1;
-          }
-          if (rt.settleQueuedPrompt(runtime, tracked, sentAgainst)) this.broadcastDock(id);
-        }
+        if (rt.settleQueuedPrompt(runtime, tracked, sentAgainst)) this.broadcastDock(id);
       }
       this.#store.setCommandState(key, "sent", undefined, disposition);
       // A message the owner (or the first-message sender) handed over replaces a first message left unsent.
-      if (command.type !== "abort" && this.#store.clearFirstMessage(id)) this.listChanged();
+      if (this.#store.clearFirstMessage(id)) this.listChanged();
       const reported = convInput.ackDispositionOf(disposition, command.type);
-      return { t: "ack", key, status: "accepted", ...(reported ? { disposition: reported } : {}), ...(dropped ? { dropped } : {}) };
+      return { t: "ack", key, status: "accepted", ...(reported ? { disposition: reported } : {}) };
     } catch (error) {
-      if (command.type !== "abort") {
-        cancelPromptRun();
-        this.#store.setCommandRunId(key, null);
-      }
+      cancelPromptRun();
+      this.#store.setCommandRunId(key, null);
       const hasHandoff = runtime.handoff.item(key) !== undefined;
       const released = releaseClaim(hasHandoff);
-      if (command.type !== "abort" && !released && !hasHandoff && !runState.hasStreamingRun(runtime.runs) && this.#store.attention.hasOpen(id))
-        this.broadcastDock(id);
+      if (!released && !hasHandoff && !runState.hasStreamingRun(runtime.runs) && this.#store.attention.hasOpen(id)) this.broadcastDock(id);
       // Pi answered with an error: refused. The child died or did not answer: we cannot tell whether it ran.
       const refused = pi.running && !/did not answer/.test(String(error));
-      // Stop means stop: a child that does not answer it is ended, or the run would show as running until a restart.
-      if (command.type === "abort" && !refused && pi.running) {
-        // What was still queued is dropped with it: cancelled, never reported as interrupted later.
-        const droppedKeys = this.#runtime(id)
-          .queuedItems.map((queued) => queued.commandKey)
-          .filter(Boolean);
-        for (const k of droppedKeys) this.#store.setCommandState(k, "cancelled");
-        runtime.queuedItems = [];
-        runtime.queuedKeys = [];
-        runtime.queuedUnmarkedOwnerChats = 0;
-        this.#store.attention.releaseAnswerClaimsByKeys(droppedKeys, { silentChanged: true });
-        this.#store.attention.resolveConversation(id, "cancelled", "stop", (r) => r.kind === "question" || r.kind === "update");
-        pi.kill("SIGKILL");
-      }
       const detail = errorText(error, client?.language);
-      const replyError = refused ? detail : pick(REFUSALS.lostAgent(detail), client?.language);
-      this.#store.setCommandState(key, refused ? "failed" : "unknown", replyError);
-      return failedAck(key, replyError);
+      return refused ? fail("failed", detail) : fail("unknown", pick(REFUSALS.lostAgent(detail), client?.language));
     }
   }
 
@@ -1179,8 +1180,7 @@ export class ConversationHost {
       if (state.sessionFile && state.sessionFile !== row.sessionFile) this.#store.setSessionFile(id, state.sessionFile);
       // Anything Pi stored that the projection has not seen (a crash between the two) is copied in first.
       await this.#queueSync(id);
-      const messages = interruptUndelivered(this.#store, id, this.#inFlight);
-      if (messages.length) this.#broadcast(id, (epoch, seq) => ({ t: "live", conversation: id, epoch, seq, event: { type: "gooko_interrupted", messages } }));
+      if (interruptUndelivered(this.#store, id, this.#inFlight)) this.#sendSnapshot(id);
       if (!pi.running || !current()) throw refusalError(REFUSALS.startExited(id));
       runtime.process = (startCompacting ?? Boolean(state.isCompacting)) ? "compacting" : "ready";
       this.#touch(id);

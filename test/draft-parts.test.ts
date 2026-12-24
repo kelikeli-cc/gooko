@@ -7,7 +7,7 @@ import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { reduceClientLiveEvent } from "../apps/desktop/src/clientLive.ts";
 import type { ConversationView } from "../apps/desktop/src/clientTypes.ts";
 import { assembleTurnBase, mergeTurnDraft, runningToolsOf } from "../apps/desktop/src/turnAssembly.ts";
-import { extensionErrorEntry, fitDraft, fitInterrupted, projectLiveEvent, reduceLiveDraft, reduceRetryStatus } from "../src/conversation-fit.ts";
+import { extensionErrorEntry, fitDraft, fitUnsent, projectLiveEvent, reduceLiveDraft, reduceRetryStatus } from "../src/conversation-fit.ts";
 import { toPublicQueue } from "../src/conversation-queue.ts";
 import type { DraftPart, DraftToolCall, LiveDraft, ProjectedEntry } from "../src/protocol.ts";
 import { normalizeAskQuestions } from "../src/shared/ask-questions.ts";
@@ -43,7 +43,7 @@ const emptyView = (): ConversationView => ({
   total: 0,
   state: { running: true, streaming: true },
   draft: { parts: [] },
-  interrupted: [],
+  unsent: [],
   loadingHistory: false,
 });
 
@@ -218,7 +218,7 @@ test("what is cut for the wire never ends or starts on half of an emoji: a lone 
     const streamed = fitDraft({ parts: [{ type: "text", text: long(256 * 1024) }] }).parts[0];
     assert.ok(streamed?.type === "text" && streamed.text.length <= 256 * 1024 + 2);
     whole(streamed);
-    whole(fitInterrupted([long(2000)]));
+    whole(fitUnsent([{ id: "k1", mode: "follow_up", text: long(64 * 1024), createdAt: 0 }]));
     whole(reduceRetryStatus(undefined, { type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 1, errorMessage: long(2000) } as never));
     whole(extensionErrorEntry({ type: "extension_error", extensionPath: long(1024), event: long(128), error: long(2000) }));
     whole(toPublicQueue([{ id: "q1", mode: "followUp", text: long(8000) } as never]));

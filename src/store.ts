@@ -26,6 +26,7 @@ import type {
   InputOrigin,
   PrBadge,
   PrInfo,
+  QueuedMessage,
   ScheduleInfo,
   ScheduleRunInfo,
   ScheduleRunStatus,
@@ -44,12 +45,12 @@ import {
   queryCommandMetaBatch,
   queryCommandsForRun,
   queryConversationCommandMessage,
-  queryInterruptedMessages,
   queryOwnerWrote,
   queryPersistedBackgroundIds,
   queryQueuedCommands,
   queryToolResultRead,
   queryUndeliveredCommands,
+  queryUnsentMessages,
   setCommandRunIdRow,
   updateQueuedCommandRow,
 } from "./store-commands.ts";
@@ -1043,9 +1044,9 @@ export class Store {
     return queryUndeliveredCommands(this.#db, conversationId, inFlight);
   }
 
-  /** Messages reported as interrupted and not dismissed yet (they stay in the conversation's snapshot). */
-  interruptedMessages(conversationId: string): string[] {
-    return queryInterruptedMessages(this.#db, conversationId);
+  /** The person's own messages no agent got, until a device takes them back or dismisses them (they stay in the conversation's snapshot). */
+  unsentMessages(conversationId: string): QueuedMessage[] {
+    return queryUnsentMessages(this.#db, conversationId);
   }
 
   /** Stop dropped these queued messages (the texts Pi's clear_queue returned): the matching queued commands, once each. */
@@ -1067,19 +1068,10 @@ export class Store {
   toolResultRead(conversationId: string, callId: string): boolean {
     return queryToolResultRead(this.#db, conversationId, callId);
   }
-  dismissInterrupted(conversationId: string): void {
-    this.#db.exec("BEGIN IMMEDIATE");
-    try {
-      const keys = this.#db.prepare("SELECT key FROM commands WHERE conversation_id = ? AND state = 'interrupted'").all(conversationId) as { key: string }[];
-      this.#db.prepare("UPDATE commands SET state = 'dismissed' WHERE conversation_id = ? AND state = 'interrupted'").run(conversationId);
-      for (const row of keys) {
-        this.#stmt("DELETE FROM file_refs WHERE conversation_id = ? AND entry_id = ?").run(conversationId, `__cmd:${row.key}`);
-      }
-      this.#db.exec("COMMIT");
-    } catch (error) {
-      this.#db.exec("ROLLBACK");
-      throw error;
-    }
+  /** These unsent messages (by their command's key) are back with their person, or not wanted any more. */
+  dismissInterrupted(conversationId: string, keys: readonly string[]): void {
+    const unsent = this.#stmt("SELECT 1 FROM commands WHERE key = ? AND conversation_id = ? AND state = 'interrupted'");
+    for (const key of keys) if (unsent.get(key, conversationId)) this.setCommandState(key, "dismissed");
   }
 
   kvGet(key: string): string | undefined {

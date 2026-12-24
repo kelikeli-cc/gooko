@@ -383,8 +383,8 @@ public struct ChatView: View {
                     ChatJobsPill(
                         appState: appState, conversationId: conversationId,
                         running: isReadOnly ? 0 : conversationInfo?.runningJobs ?? 0, isTyping: isInputFocused)
-                    if !viewModel.interrupted.isEmpty {
-                        interruptedBanner
+                    if !viewModel.unsent.isEmpty {
+                        unsentBanner
                             .padding(.horizontal, 16)
                     }
                     if let sendError {
@@ -806,20 +806,24 @@ public struct ChatView: View {
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    private var interruptedBanner: some View {
+    private var unsentBanner: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Label(L10n.t("chat.undeliveredSteer"), systemImage: "exclamationmark.circle")
                     .font(GookoFont.metaSemibold)
                     .foregroundStyle(AlertTone.waiting.ink)
                 Spacer()
+                if !isReadOnly {
+                    Button(L10n.t("chat.unsentRestore")) { takeBack(viewModel.unsent) }
+                        .font(GookoFont.metaMedium)
+                }
                 Button(L10n.t("common.dismiss")) {
-                    appState.dismissInterrupted(conversation: conversationId)
+                    appState.dismissUnsent(viewModel.unsent.map(\.id), conversation: conversationId)
                 }
                 .font(GookoFont.metaMedium)
             }
-            ForEach(viewModel.interrupted, id: \.self) { msg in
-                Text(msg)
+            ForEach(viewModel.unsent) { message in
+                Text(message.text.isEmpty ? (message.files ?? []).map(\.name).joined(separator: ", ") : message.text)
                     .font(GookoFont.meta)
                     .foregroundStyle(.secondary)
                     .lineLimit(3)
@@ -873,12 +877,13 @@ public struct ChatView: View {
         scrollToBottomTick += 1
         let putBack = {
             viewModel.removeSending(key: key)
-            // Whatever was typed meanwhile stays; the failed message comes back only into an empty composer.
-            if store.text(for: conversationId).isEmpty || store.text(for: conversationId) == rawDraft {
-                store.setText(rawDraft, for: conversationId)
-                if draftText.isEmpty { draftText = rawDraft }
-                if store.quote(for: conversationId) == nil { store.setQuote(quote, for: conversationId) }
-            }
+            if queueEditor.putBackAside(text: rawDraft, attachments: readyItems, quote: quote) { return }
+            // Before whatever was typed or came back meanwhile. (Left meanwhile, the draft is in the store alone.)
+            let since = store.text(for: conversationId)
+            let text = since == rawDraft ? rawDraft : ComposerDraftStore.joined(rawDraft, since)
+            store.setText(text, for: conversationId)
+            draftText = text
+            if store.quote(for: conversationId) == nil { store.setQuote(quote, for: conversationId) }
             let current = store.attachments(for: conversationId)
             let missing = readyItems.filter { item in !current.contains { $0.id == item.id } }
             let room = appState.uploadLimits.maxFiles - current.count
@@ -1006,15 +1011,25 @@ public struct ChatView: View {
         }
     }
 
+    /// Messages no agent got go back into the input.
+    private func takeBack(_ messages: [QueuedMessage]) {
+        queueEditor.takeBack(
+            messages, appState: appState, conversationId: conversationId,
+            draftText: $draftText, stagedAttachments: $stagedAttachments)
+    }
+
     private func performAbort() async {
         warningHapticTick += 1
+        // A queued message open for editing comes back with the rest of the queue.
+        if queueEditor.isEditing {
+            queueEditor.cancelEdit(
+                appState: appState, conversationId: conversationId, draftText: $draftText,
+                stagedAttachments: $stagedAttachments)
+        }
         let key = UUID().uuidString
         let result = await appState.sendCommand(conversation: conversationId, command: .abort, key: key)
         // What was still waiting went with the run: back into the input, not lost.
-        queueEditor.restoreStopped(
-            appState.takeDropped(byStop: key), appState: appState, conversationId: conversationId,
-            draftText: $draftText, stagedAttachments: $stagedAttachments
-        )
+        takeBack(appState.takeDropped(byStop: key))
         if case .failed(let reason) = result {
             sendError = L10n.t("error.abortFailed", reason)
             errorHapticTick += 1

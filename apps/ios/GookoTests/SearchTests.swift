@@ -166,7 +166,7 @@ struct SearchTests {
             total: 200,
             state: .idle,
             draft: .empty,
-            interrupted: []
+            unsent: []
         )
         vm.applySnapshot(liveSnap)
         #expect(vm.earliestSeq == 10)

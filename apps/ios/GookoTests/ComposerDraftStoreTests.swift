@@ -210,5 +210,14 @@ struct ComposerDraftStoreTests {
 
         let relaunched = ComposerDraftStore(defaults: defaults, storageURL: fileURL, cloudDebounceMs: 0)
         #expect(relaunched.text(for: "main") == "新版草稿")
+
+        // The host lets go of a message put back right after: it is on disk by then, and one with no room is not taken.
+        let file = FileObject(id: String(repeating: "1", count: 64), name: "shot.png", mediaType: "image/png", size: 12)
+        let back = QueuedMessage(id: "k1", mode: "follow_up", text: "one more thing", files: [file, file])
+        let long = QueuedMessage(id: "k2", mode: "follow_up", text: String(repeating: "x", count: 64 * 1024))
+        #expect(relaunched.putBack([back, long], for: "main").map(\.id) == ["k1"])
+        let again = ComposerDraftStore(defaults: defaults, storageURL: fileURL, cloudDebounceMs: 0)
+        #expect(again.text(for: "main") == "新版草稿\n\none more thing")
+        #expect(again.attachments(for: "main").count == 1)
     }
 }

@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
-import { createDraftStore, DRAFT_TTL_MS, type StorageLike } from "../apps/desktop/src/drafts.ts";
+import { createDraftStore, DRAFT_TTL_MS, type StorageLike, withUnsent } from "../apps/desktop/src/drafts.ts";
 import { unsentTextFallback } from "../apps/desktop/src/views/useUnsentFirstMessage.ts";
 import type { DraftRecord, MessageQuote } from "../src/protocol.ts";
 import { TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
@@ -79,6 +79,52 @@ describe("Desktop composer draftStore", () => {
     store.subscribeRemote("main", (text) => shown.push(text));
     store.clearSubmitted("main", "on its way", new Set());
     assert.deepEqual(shown, [""], "the sent text stays in the composer, one Enter from going twice");
+  });
+
+  it("puts back what a Stop returned behind what is there, on disk at once and shown by an open composer", () => {
+    const storage = memoryStorage();
+    const store = createDraftStore({ storage, debounceMs: 60_000, cloudDebounceMs: 0, attachWindowListeners: false });
+    const ref = { id: "1".repeat(64), name: "shot.png", size: 12, mediaType: "image/png" };
+    const shown: string[] = [];
+    store.setText("main", "typed meanwhile");
+    store.subscribeRemote("main", (text, putBack) => shown.push(`${putBack}: ${text}`));
+    store.putBack("main", [
+      { text: "first", files: [ref] },
+      { text: "second", files: [ref], quote: { text: "that" } },
+    ]);
+    assert.deepEqual(shown, ["true: typed meanwhile\n\nfirst\n\nsecond"]);
+    assert.deepEqual(
+      store.getAttachments("main").map((item) => item.uploaded?.id),
+      [ref.id],
+    );
+    assert.equal(store.getQuote("main")?.text, "that");
+    // The host lets go of them now: an app that quits in this moment must still have them.
+    const reopened = createDraftStore({ storage, attachWindowListeners: false });
+    assert.equal(reopened.getText("main"), "typed meanwhile\n\nfirst\n\nsecond");
+    assert.equal(reopened.getAttachments("main").length, 1);
+  });
+
+  it("keeps what came back behind a message on its way, and not that message once it is sent", () => {
+    const store = createDraftStore({ storage: memoryStorage(), debounceMs: 0, cloudDebounceMs: 0, attachWindowListeners: false });
+    const shown: string[] = [];
+    store.setText("main", "hello ");
+    store.subscribeRemote("main", (text) => shown.push(text));
+    store.putBack("main", [{ text: "queued" }]);
+    store.clearSubmitted("main", "hello ", new Set());
+    assert.equal(store.getText("main"), "queued");
+    assert.equal(shown.at(-1), "queued", "the sent text stays in the composer, one Enter from going twice");
+
+    // Not sent: it is there once, also when its words are part of what was typed since.
+    assert.equal(withUnsent("hello ", "hello\n\nqueued"), "hello\n\nqueued");
+    assert.equal(withUnsent("ok", "look at this"), "ok\n\nlook at this");
+  });
+
+  it("takes back only what the draft has room for: the host is told to let go of nothing else", () => {
+    const store = createDraftStore({ storage: memoryStorage(), debounceMs: 0, cloudDebounceMs: 0, attachWindowListeners: false });
+    const long = "x".repeat(40 * 1024);
+    store.setText("main", long);
+    assert.deepEqual(store.putBack("main", [{ text: "short" }, { text: long }]), [{ text: "short" }]);
+    assert.equal(store.getText("main"), `${long}\n\nshort`);
   });
 
   it("clears a sent message with its files in one cloud save", () => {

@@ -189,9 +189,48 @@ public final class ComposerDraftStore {
         revision &+= 1
     }
 
-    /// Puts files already on the host back in the tray (a queued message a Stop returned).
-    public func appendUploaded(_ refs: [FileObject], for key: String) {
-        for ref in refs { appendAttachment(Self.staged(ref), for: key) }
+    /// One text under another in the same draft.
+    public static func joined(_ first: String, _ second: String) -> String {
+        let blank = { (text: String) in text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if blank(first) { return second }
+        if blank(second) { return first }
+        var head = first[...]
+        while head.last?.isWhitespace == true { head.removeLast() }
+        return "\(head)\n\n\(second)"
+    }
+
+    /// Messages no agent got go back behind what the draft has: words, files, and the first quote if it has none. On
+    /// disk when it returns, as the host is told to let go of them next. Returns the ones that fit.
+    public func putBack(_ items: [QueuedMessage], for key: String) -> [QueuedMessage] {
+        var words = text(for: key)
+        let taken = Array(
+            items.prefix { item in
+                let next = Self.joined(words, item.text.trimmingCharacters(in: .whitespacesAndNewlines))
+                guard next.count <= Self.maxDraftChars else { return false }
+                words = next
+                return true
+            })
+        guard !taken.isEmpty else { return [] }
+        var tray = attachments(for: key)
+        for file in taken.flatMap({ $0.files ?? [] }) where !tray.contains(where: { $0.uploadedFile?.id == file.id }) {
+            tray.append(Self.staged(file))
+        }
+        stagedAttachments[key] = tray.isEmpty ? nil : tray
+        let refs = tray.compactMap { $0.error == nil ? $0.uploadedFile : nil }
+        edit(key) {
+            $0.text = words
+            $0.files = refs.isEmpty ? nil : refs
+            $0.quote = $0.quote ?? taken.compactMap(\.quote).first
+        }
+        previewCache.removeValue(forKey: key)
+        enforceLimit()
+        quoteRevision &+= 1
+        revision &+= 1
+        listPreviewRevision &+= 1
+        dirty = true
+        flush()
+        scheduleCloudPush(key: key, immediate: true)
+        return taken
     }
 
     public func updateAttachment(id: UUID, for key: String, mutate: (inout StagedAttachment) -> Void) {

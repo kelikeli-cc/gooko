@@ -7,7 +7,7 @@
 //   only when attachments are removed, sent, evicted, or cleared on archive/unpair.
 import { useCallback, useSyncExternalStore } from "react";
 import { parseQuote } from "../../../src/shared/message-quote.ts";
-import type { DraftRecord, FileObject, MessageQuote } from "./client.ts";
+import type { DraftRecord, FileObject, MessageQuote, QueuedMessage } from "./client.ts";
 import { isRenderableInlineImageMime, isSvgMime, isVideoMime } from "./files/resolver.ts";
 
 export interface DraftAttachment {
@@ -97,6 +97,19 @@ function revokeBlobUrl(url?: string): void {
   }
 }
 
+/** One text under another in the same draft. */
+export const joinDraft = (first: string, second: string) => (!first.trim() ? second : !second.trim() ? first : `${first.trimEnd()}\n\n${second}`);
+
+/** What a draft has besides `sent`, a message on its way that it still holds at its start; undefined when it does not. */
+const besidesSent = (text: string, sent: string) => {
+  if (text === sent) return "";
+  const head = `${sent.trimEnd()}\n\n`;
+  return sent.trim() && text.startsWith(head) ? text.slice(head.length) : undefined;
+};
+
+/** The draft with a message that could not be sent back in front of what has come since, unless it still has it. */
+export const withUnsent = (sent: string, since: string) => (besidesSent(since, sent) === undefined ? joinDraft(sent, since) : since);
+
 /** An attachment leaves the composer: its picture is let go of, and an upload still going stops. */
 export function release(item: DraftAttachment): void {
   item.cancel?.();
@@ -106,6 +119,8 @@ export function release(item: DraftAttachment): void {
 export interface DraftStore {
   getText(key: string): string;
   setText(key: string, text: string): void;
+  /** Messages that were sent and reached no agent go back behind what the draft has: words, files, and the first quote if it has none. Returns the ones that fit. */
+  putBack<M extends Pick<QueuedMessage, "text" | "files" | "quote">>(key: string, messages: readonly M[]): readonly M[];
   restoreUnsent(key: string, text: string, files: readonly FileObject[]): (() => void) | undefined;
   getQuote(key: string): MessageQuote | undefined;
   /** What the draft replies to: a new quote takes the place of the last, undefined takes it out. */
@@ -124,7 +139,8 @@ export interface DraftStore {
   applyRemoteSnapshot(remoteDrafts: Readonly<Record<string, DraftRecord>>): void;
   applyRemoteDraft(conversation: string, text: string, updatedAt: number, files?: readonly FileObject[], quote?: MessageQuote): void;
   subscribe(listener: () => void, ignoreKey?: string): () => void;
-  subscribeRemote(key: string, listener: (text: string) => void): () => void;
+  /** The draft's text changed from outside its composer: another device's (`putBack` false), or messages put back into it. */
+  subscribeRemote(key: string, listener: (text: string, putBack: boolean) => void): () => void;
   version(): number;
 }
 
@@ -139,7 +155,7 @@ export function createDraftStore(
   const recoveredDrafts = new WeakSet<StoredTextDraft>();
   const attachmentMap = new Map<string, DraftAttachment[]>();
   const listeners = new Map<() => void, string | undefined>();
-  const remoteListeners = new Map<string, Set<(text: string) => void>>();
+  const remoteListeners = new Map<string, Set<(text: string, putBack: boolean) => void>>();
   const cloudTimers = new Map<string, ReturnType<typeof setTimeout>>();
   let cloudPusher: CloudDraftPusher | undefined;
   let rev = 0;
@@ -200,10 +216,10 @@ export function createDraftStore(
     }
   }
 
-  function emitRemote(key: string, text: string): void {
+  function emitRemote(key: string, text: string, putBack = false): void {
     const subs = remoteListeners.get(key);
     if (!subs) return;
-    for (const listener of subs) listener(text);
+    for (const listener of subs) listener(text, putBack);
   }
 
   function enforceLimit(): void {
@@ -376,6 +392,36 @@ export function createDraftStore(
       return currentDraft(key)?.text ?? "";
     },
 
+    putBack(key, messages) {
+      const before = currentDraft(key);
+      let text = before?.text ?? "";
+      const taken = [];
+      for (const message of messages) {
+        const next = joinDraft(text, message.text.trim());
+        if (next.length > MAX_DRAFT_CHARS) break;
+        text = next;
+        taken.push(message);
+      }
+      if (taken.length === 0) return taken;
+      const items = [...(attachmentMap.get(key) ?? [])];
+      for (const file of taken.flatMap((message) => message.files ?? [])) if (!items.some((item) => item.uploaded?.id === file.id)) items.push(fromFile(file));
+      if (items.length > 0) attachmentMap.set(key, items);
+      const refs = items.flatMap((item) => (item.status === "ready" && item.uploaded ? [item.uploaded] : []));
+      const next = edit(key, {
+        text,
+        files: refs.length ? refs : undefined,
+        quote: before?.quote ?? taken.find((message) => message.quote)?.quote,
+      });
+      enforceLimit();
+      // Kept here before the host is told to let go of them.
+      dirty = true;
+      flush();
+      scheduleCloudPush(key, next.text, next.updatedAt, true);
+      emitRemote(key, next.text, true);
+      emit();
+      return taken;
+    },
+
     restoreUnsent(key, text, files) {
       if (hasContent(currentDraft(key)) || attachmentMap.get(key)?.length || !files.length) return;
       const entry = { text: text.slice(0, MAX_DRAFT_CHARS), updatedAt: now(), files };
@@ -499,14 +545,16 @@ export function createDraftStore(
       const stored = textMap.get(key);
       // The quote goes with the message sent; one picked meanwhile is for the next.
       const quoteSent = Boolean(quote && sameQuote(stored?.quote, quote));
-      if (stored && (quoteSent || stored.text === expectedText)) {
-        const text = stored.text === expectedText ? "" : stored.text;
-        if (isCloudKey(key)) edit(key, { text, ...(quoteSent ? { quote: undefined } : {}) });
+      // Messages put back while it was on its way went behind it: they stay.
+      const left = stored && besidesSent(stored.text, expectedText);
+      if (stored && (quoteSent || left !== undefined)) {
+        const text = left ?? stored.text;
+        if (text || isCloudKey(key)) edit(key, { text, ...(quoteSent ? { quote: undefined } : {}) });
         else textMap.delete(key);
         scheduleSave();
         push = true;
         // A composer opened while it was on its way shows the text again from here: it goes from there too.
-        if (!text) emitRemote(key, "");
+        if (left !== undefined) emitRemote(key, text, text !== "");
         changed = true;
       }
       const entry = textMap.get(key);
@@ -662,7 +710,7 @@ export function createDraftStore(
       return () => listeners.delete(listener);
     },
 
-    subscribeRemote(key: string, listener: (text: string) => void): () => void {
+    subscribeRemote(key: string, listener: (text: string, putBack: boolean) => void): () => void {
       let set = remoteListeners.get(key);
       if (!set) {
         set = new Set();

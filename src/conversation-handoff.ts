@@ -1,7 +1,7 @@
 // Messages Gooko took for a conversation that its Pi child does not have yet (docs/architecture.md, "Client protocol"): every device shows
 // them waiting (`HandoffMessage`) from the moment a command is recorded until Pi queued it, handled it, or stored the
 // message of the run it started. A hand-off that waits out a compaction (Pi refuses prompts during one, for a minute or
-// two) or for a free session slot is answered at once, so the sender's composer is free again; if it then fails, it is
+// two), for a free session slot or for a stopped turn to end is answered at once, so the sender's composer is free again; if it then fails, it is
 // reported as interrupted.
 
 import type { PreparedCommand } from "./conversation-input.ts";
@@ -16,6 +16,8 @@ interface Held {
   readonly afterSeq: number;
   /** Pi started a run with it: it leaves once that run's user message is stored. */
   started: boolean;
+  /** Its sender was told it is accepted before Pi had it: it no longer keeps the message. */
+  answered: boolean;
 }
 
 export class Handoff {
@@ -46,11 +48,16 @@ export class Handoff {
     const item = Handoff.track(key, command, prepared, fromPerson);
     // Behind another message Gooko holds, it queues too: that one starts the run.
     const queues = busy || this.#held.length > 0;
-    this.#held.push({ item, mode: !queues ? "prompt" : command.type === "steer" ? "steer" : "follow_up", afterSeq, started: false });
+    this.#held.push({ item, mode: !queues ? "prompt" : command.type === "steer" ? "steer" : "follow_up", afterSeq, started: false, answered: false });
   }
 
   item(key: string): TrackedQueuedItem | undefined {
     return this.#held.find((held) => held.item.commandKey === key)?.item;
+  }
+
+  /** Whether its sender was told it is accepted, and so no longer keeps it. */
+  answered(key: string): boolean {
+    return this.#held.some((held) => held.answered && held.item.commandKey === key);
   }
 
   /** Pi started a run with it: shown until that run's user message is stored (`landed`). */
@@ -64,6 +71,16 @@ export class Handoff {
     const before = this.#held.length;
     this.#held = this.#held.filter((held) => held.started || held.item.commandKey !== key);
     return this.#held.length !== before;
+  }
+
+  /**
+   * A Stop: the person's own messages that wait here and that their sender no longer keeps, to be given back; they leave.
+   * Not the one `handing` names: Pi may be taking it right now.
+   */
+  takeAnswered(handing?: string): TrackedQueuedItem[] {
+    const back = this.#held.filter((held) => held.answered && !held.started && held.item.fromPerson && held.item.commandKey !== handing);
+    this.#held = this.#held.filter((held) => !back.includes(held));
+    return back.map((held) => held.item);
   }
 
   /** User messages were stored: they are the started ones, in order. True if any left. */
@@ -94,8 +111,8 @@ export class Handoff {
   }
 
   /**
-   * A client's command's answer: its hand-off's, or "accepted" once it waits for something slow (`slow`: a compaction or
-   * a session slot now; `holdAll`: one that starts before Pi has it). `late` gets the hand-off's own answer when the
+   * A client's command's answer: its hand-off's, or "accepted" once it waits for something slow (`slow`: a compaction,
+   * a session slot or a turn being stopped now; `holdAll`: one that starts before Pi has it). `late` gets the hand-off's own answer when the
    * sender already heard back.
    */
   answer(key: string, slow: boolean, delivery: Promise<ServerMessage>, late: (ack: ServerMessage) => void): Promise<ServerMessage> {
@@ -104,6 +121,7 @@ export class Handoff {
     const early = new Promise<ServerMessage>((resolve) => {
       hold = () => {
         held = true;
+        for (const one of this.#held) if (one.item.commandKey === key) one.answered = true;
         resolve({ t: "ack", key, status: "accepted" });
       };
     });

@@ -27,7 +27,7 @@ import { modalIsOpen } from "../components/focusTrap.ts";
 import { ImageLightbox, type LightboxImage } from "../components/LazyImageLightbox.tsx";
 import { ModelPicker } from "../components/ModelPicker.tsx";
 import { textToSend } from "../composerMarkdown.ts";
-import { type DraftAttachment, draftStore, isHeicFile, isImageFile, release } from "../drafts.ts";
+import { type DraftAttachment, draftStore, isHeicFile, isImageFile, joinDraft, release, withUnsent } from "../drafts.ts";
 import { fileResolver, isRenderableInlineImageMime, isVideoMime, type UploadOptions } from "../files/resolver.ts";
 import { useT } from "../i18n.ts";
 import { Icon, IconStopFill } from "../icon.tsx";
@@ -207,6 +207,16 @@ export const Composer = memo(function Composer({
     dropEditItems();
   }, [draftKey, dropEditItems]);
 
+  // The queued message left the queue with edits not saved: they stay, under the draft that was set aside.
+  const keepEdited = useCallback(() => {
+    const kept = joinDraft(savedDraftTextRef.current ?? "", textRef.current);
+    savedDraftTextRef.current = null;
+    draftStore.setText(draftKey, kept);
+    textRef.current = kept;
+    setTextState(kept);
+    toast.info(t("queue.alreadySentKept"));
+  }, [draftKey, t]);
+
   useEffect(() => {
     const prev = prevEditingItemRef.current;
     if (!editingQueueItem) {
@@ -219,9 +229,7 @@ export const Composer = memo(function Composer({
         if (currentTrimmed === prev.text.trim()) {
           restoreSavedDraft();
         } else if (currentTrimmed) {
-          savedDraftTextRef.current = null;
-          draftStore.setText(draftKey, textRef.current);
-          toast.info(t("queue.alreadySentKept"));
+          keepEdited();
         } else {
           restoreSavedDraft();
         }
@@ -247,16 +255,23 @@ export const Composer = memo(function Composer({
     dropEditItems();
     setEditItems(seeded);
     requestAnimationFrame(() => input.current?.focus(true));
-  }, [draftKey, dropEditItems, editingQueueItem, restoreSavedDraft, t]);
+  }, [dropEditItems, editingQueueItem, keepEdited, restoreSavedDraft]);
 
-  // Reflect cloud draft updates from other devices live when this box is not actively mid-keystroke.
-  useEffect(() => {
-    if (isEditingQueue) return;
-    return draftStore.subscribeRemote(draftKey, (remoteText) => {
-      if (input.current?.focused() && Date.now() - lastLocalEditAtRef.current < 1500) return;
-      setTextState(remoteText);
-    });
-  }, [draftKey, isEditingQueue]);
+  // Reflect cloud draft updates from other devices live when this box is not actively mid-keystroke. Messages put back
+  // are always taken: they hold what was typed here too, and the next keystroke would write over them.
+  useEffect(
+    () =>
+      draftStore.subscribeRemote(draftKey, (remoteText, putBack) => {
+        if (isEditingQueue) {
+          if (putBack) savedDraftTextRef.current = remoteText;
+          return;
+        }
+        if (!putBack && input.current?.focused() && Date.now() - lastLocalEditAtRef.current < 1500) return;
+        textRef.current = remoteText;
+        setTextState(remoteText);
+      }),
+    [draftKey, isEditingQueue],
+  );
 
   // The draft store keeps the draft's own attachments; what was added to a queued message goes with the box.
   useEffect(() => {
@@ -481,11 +496,7 @@ export const Composer = memo(function Composer({
         prevEditingItemRef.current = null;
         dropEditItems();
         if (editedTrimmed && editedTrimmed !== origTrimmed) {
-          savedDraftTextRef.current = null;
-          draftStore.setText(draftKey, editedRaw);
-          textRef.current = editedRaw;
-          setTextState(editedRaw);
-          toast.info(t("queue.alreadySentKept"));
+          keepEdited();
         } else {
           restoreSavedDraft();
           toast.info(t("queue.alreadySent"));
@@ -528,12 +539,16 @@ export const Composer = memo(function Composer({
       if (sent) {
         draftStore.clearSubmitted(draftKey, raw, submittedIds, draftQuote);
       } else {
-        // Put back only into an empty composer (anything typed meanwhile stays), and into the draft store too, so it is
-        // there even if the conversation was left meanwhile.
-        if (!draftStore.getText(draftKey)) draftStore.setText(draftKey, raw);
-        if (mountedRef.current && !textRef.current) {
-          textRef.current = raw;
-          setTextState(raw);
+        // Put back before anything typed or put back meanwhile, and into the draft store too, so it is there even if
+        // the conversation was left meanwhile. A queued message open for editing meanwhile is not the draft.
+        const editing = mountedRef.current && prevEditingItemRef.current !== null;
+        const since = editing ? (savedDraftTextRef.current ?? "") : mountedRef.current ? textRef.current : draftStore.getText(draftKey);
+        const restored = withUnsent(raw, since);
+        draftStore.setText(draftKey, restored);
+        if (editing) savedDraftTextRef.current = restored;
+        else if (mountedRef.current) {
+          textRef.current = restored;
+          setTextState(restored);
         }
       }
     } finally {

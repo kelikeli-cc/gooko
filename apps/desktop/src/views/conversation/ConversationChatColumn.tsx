@@ -30,6 +30,7 @@ import { useT } from "../../i18n.ts";
 import type { ModelChoices } from "../../models.ts";
 import { isRunConversation } from "../../navigation.ts";
 import { takesQuotes } from "../../olderServer.ts";
+import { stopConversation, takeBack } from "../../takeBack.ts";
 import { useIsDark } from "../../theme.ts";
 import { Composer, type ComposerHandle, type SendHow } from "../Composer.tsx";
 import { Conversation, type ConversationHandle } from "../Conversation.tsx";
@@ -237,39 +238,6 @@ export function ConversationChatColumn({
     [busyQueueId, client, editingQueueItem?.id, id, t],
   );
 
-  const restoreItemsToDraft = useCallback(
-    (
-      items: readonly { readonly id: string; readonly text: string; readonly files?: readonly FileObject[]; readonly quote?: MessageQuote }[],
-      prefix: string,
-    ) => {
-      // One draft replies to one passage: the one it has, or the first that comes back.
-      if (!draftStore.getQuote(id)) draftStore.setQuote(id, items.find((item) => item.quote)?.quote);
-      for (const item of items) {
-        for (const [idx, file] of (item.files ?? []).entries()) {
-          draftStore.appendAttachment(id, {
-            id: `${prefix}-${item.id}-${idx}`,
-            name: file.name,
-            size: file.size,
-            isImage: isRenderableInlineImageMime(file.mediaType),
-            ...(isVideoMime(file.mediaType) ? { isVideo: true } : {}),
-            status: "ready",
-            uploaded: file,
-          });
-        }
-      }
-      const words = items
-        .map((item) => item.text.trim())
-        .filter(Boolean)
-        .join("\n\n");
-      if (activeIdRef.current === id && composerRef.current) composerRef.current.appendText(words);
-      else if (words) {
-        const before = draftStore.getText(id).trimEnd();
-        draftStore.setText(id, before ? `${before}\n\n${words}` : words);
-      }
-    },
-    [id],
-  );
-
   const handleQueueClearAll = useCallback(() => {
     if (busyQueueId) return;
     setBusyQueueId("__all__");
@@ -289,7 +257,7 @@ export function ConversationChatColumn({
           const stillRunning = liveView.state.streaming || Boolean(liveInfo?.running);
           // If the turn already settled (or is waiting on a decision card), restore to composer draft instead of starting an unintended turn.
           if (!stillRunning || dockDecisionOf(liveView.draft.dock)) {
-            restoreItemsToDraft(cleared, "undo");
+            draftStore.putBack(id, cleared);
             return;
           }
           for (const item of cleared) {
@@ -316,7 +284,7 @@ export function ConversationChatColumn({
       .finally(() => {
         setBusyQueueId(null);
       });
-  }, [busyQueueId, client, id, restoreItemsToDraft, t]);
+  }, [busyQueueId, client, id, t]);
 
   const handleEditLastQueued = useCallback(() => {
     const last = [...followUps].reverse().find((item) => !item.sender);
@@ -419,7 +387,7 @@ export function ConversationChatColumn({
   );
 
   // An empty conversation says it in the middle of the page, with the button; once there is anything, above the composer.
-  const blank = outgoing.length === 0 && view.interrupted.length === 0 && !view.entries.some((e) => e.kind !== "hidden");
+  const blank = outgoing.length === 0 && view.unsent.length === 0 && !view.entries.some((e) => e.kind !== "hidden");
   const connectFirst = !hasModels && !readOnly && blank;
 
   const sendStateRef = useRef({
@@ -533,18 +501,12 @@ export function ConversationChatColumn({
   const onStop = useCallback(() => {
     // A queued message being edited goes with the run, and comes back below as it was queued.
     if (editingQueueItem) composerRef.current?.cancelQueueEdit();
-    void client.command(id, { type: "abort" }).then((result) => {
-      if (result.status === "failed" || result.status === "unknown") {
-        client.showError(result.error);
-        return;
-      }
-      // What was still waiting went with the run: back into this conversation's input, words and attachments, also when
-      // another conversation is open by now.
-      const dropped = ("dropped" in result && result.dropped) || [];
-      if (dropped.length === 0) return;
-      restoreItemsToDraft(dropped, "stopped");
+    void stopConversation(client, id).then((back) => {
+      if (back.length === 0) return;
+      setSendingAll((prev) => prev.filter((item) => !back.some((message) => message.id === item.key)));
+      if (activeIdRef.current === id) composerRef.current?.focus();
     });
-  }, [client, editingQueueItem, id, restoreItemsToDraft]);
+  }, [client, editingQueueItem, id]);
 
   const handleSetupAction = async (action: "retry" | "skip" | "cancel") => {
     if (setupBusy) return;
@@ -680,11 +642,11 @@ export function ConversationChatColumn({
               onRevealDecision={onRevealDecision}
               onOpenSettings={onOpenSettings}
               onSelectConversation={onSelectConversation}
-              onRestoreInterrupted={
+              onRestoreUnsent={
                 !readOnly
-                  ? (text) => {
-                      composerRef.current?.appendText(text);
-                      client.dismissInterrupted(id);
+                  ? () => {
+                      takeBack(client, id, view.unsent);
+                      composerRef.current?.focus();
                     }
                   : undefined
               }

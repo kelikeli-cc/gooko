@@ -1,4 +1,4 @@
-// Size fitting for projected entries, pages, anchor windows, live drafts, live events, and interrupted messages.
+// Size fitting for projected entries, pages, anchor windows, live drafts, live events, and unsent messages.
 import { randomUUID } from "node:crypto";
 import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { stripCommandKeyMarker } from "./gooko/input-format.ts";
@@ -6,7 +6,7 @@ import type { GookoHome } from "./home.ts";
 import type { PiEvent, PiProcess } from "./pi/rpc.ts";
 import { projectResources } from "./project.ts";
 import { BASE_RULES } from "./prompt.ts";
-import type { DraftToolCall, LiveDraft, LiveEvent, RetryStatus } from "./protocol.ts";
+import type { DraftToolCall, LiveDraft, LiveEvent, QueuedMessage, RetryStatus } from "./protocol.ts";
 import { withScratch } from "./scratch.ts";
 import { endedTool, isBlockIndex, runningParts, startedTool, streamedParts, tailedTool } from "./shared/draft-parts.ts";
 import { safeSlice } from "./shared/message-format.ts";
@@ -51,11 +51,11 @@ export function reduceRetryStatus(retry: RetryStatus | undefined, event: JsonAge
   return event.type === "auto_retry_end" || event.type === "agent_settled" || (event.type === "agent_end" && !event.willRetry) ? undefined : retry;
 }
 
-/** Accepted commands missing from Pi's session are reported, not replayed automatically. */
-export function interruptUndelivered(store: Store, id: string, inFlight: ReadonlySet<string>): string[] {
+/** Accepted commands missing from Pi's session are reported (`Store.unsentMessages`), not replayed automatically. True if there are any. */
+export function interruptUndelivered(store: Store, id: string, inFlight: ReadonlySet<string>): boolean {
   const lost = store.undeliveredCommands(id, inFlight);
   for (const command of lost) store.setCommandState(command.key, "interrupted");
-  return fitInterrupted(lost.map((command) => command.message));
+  return lost.length > 0;
 }
 
 export async function readPiEntries(pi: PiProcess, since?: string): Promise<readonly { id: string }[]> {
@@ -232,13 +232,12 @@ export function composeLiveDraft(base: LiveDraft, dock: NonNullable<LiveDraft["d
   });
 }
 
-/** Interrupted messages as shown: at most 20, each cut to 2000 characters (the full text is in the owner's history). */
-export function fitInterrupted(messages: readonly string[]): string[] {
-  return messages
-    .slice(-20)
-    .map((m) => stripCommandKeyMarker(m))
-    .filter(Boolean)
-    .map((m) => (m.length > 2000 ? `${safeSlice(m, 0, 2000)}…` : m));
+/** As much text as a composer's draft keeps (`MAX_DRAFT_CHARS`, apps/desktop/src/drafts.ts). */
+const UNSENT_TEXT_CHARS = 64 * 1024;
+
+/** Unsent messages for the wire: the newest 20, the rest once those are taken back. Their text goes back into a composer, so it is not cut short. */
+export function fitUnsent(messages: readonly QueuedMessage[]): QueuedMessage[] {
+  return messages.slice(-20).map((m) => (m.text.length > UNSENT_TEXT_CHARS ? { ...m, text: safeSlice(m.text, 0, UNSENT_TEXT_CHARS) } : m));
 }
 
 /**

@@ -18,7 +18,7 @@ public struct ConversationViewState: Sendable, Equatable {
     public var total: Int
     public var state: ConversationState
     public var draft: LiveDraft
-    public var interrupted: [String]
+    public var unsent: [QueuedMessage]
     public var loadingHistory: Bool
 
     public init(
@@ -29,7 +29,7 @@ public struct ConversationViewState: Sendable, Equatable {
         total: Int,
         state: ConversationState,
         draft: LiveDraft,
-        interrupted: [String],
+        unsent: [QueuedMessage],
         loadingHistory: Bool
     ) {
         self.loaded = loaded
@@ -39,7 +39,7 @@ public struct ConversationViewState: Sendable, Equatable {
         self.total = total
         self.state = state
         self.draft = draft
-        self.interrupted = interrupted
+        self.unsent = unsent
         self.loadingHistory = loadingHistory
     }
 
@@ -51,7 +51,7 @@ public struct ConversationViewState: Sendable, Equatable {
         total: 0,
         state: .idle,
         draft: .empty,
-        interrupted: [],
+        unsent: [],
         loadingHistory: false
     )
 }
@@ -67,7 +67,7 @@ public enum ConversationReducer {
             total: payload.total,
             state: payload.state,
             draft: payload.draft,
-            interrupted: payload.interrupted,
+            unsent: payload.unsent ?? [],
             loadingHistory: false
         )
     }
@@ -141,18 +141,15 @@ public enum ConversationReducer {
     public struct LiveEventChanges: Sendable, Equatable {
         public let draftChanged: Bool
         public let stateChanged: Bool
-        public let interruptedChanged: Bool
         public let dockChanged: Bool
 
         public init(
             draftChanged: Bool,
             stateChanged: Bool,
-            interruptedChanged: Bool,
             dockChanged: Bool = false
         ) {
             self.draftChanged = draftChanged
             self.stateChanged = stateChanged
-            self.interruptedChanged = interruptedChanged
             self.dockChanged = dockChanged
         }
     }
@@ -169,7 +166,7 @@ public enum ConversationReducer {
         -> LiveEventChanges
     {
         guard let type = event["type"]?.stringValue else {
-            return LiveEventChanges(draftChanged: false, stateChanged: false, interruptedChanged: false)
+            return LiveEventChanges(draftChanged: false, stateChanged: false)
         }
 
         switch type {
@@ -177,16 +174,16 @@ public enum ConversationReducer {
             if event["message"]?["role"]?.stringValue == "assistant" {
                 let changed = view.draft.hasWritten
                 if changed { view.draft.dropWritten() }
-                return LiveEventChanges(draftChanged: changed, stateChanged: false, interruptedChanged: false)
+                return LiveEventChanges(draftChanged: changed, stateChanged: false)
             }
-            return LiveEventChanges(draftChanged: false, stateChanged: false, interruptedChanged: false)
+            return LiveEventChanges(draftChanged: false, stateChanged: false)
 
         case "message_update":
             guard let update = event["assistantMessageEvent"],
                 let updateType = update["type"]?.stringValue,
                 let contentIndex = update["contentIndex"]?.intValue,
                 contentIndex >= 0
-            else { return LiveEventChanges(draftChanged: false, stateChanged: false, interruptedChanged: false) }
+            else { return LiveEventChanges(draftChanged: false, stateChanged: false) }
 
             let kind: String
             if updateType.hasPrefix("thinking") {
@@ -194,7 +191,7 @@ public enum ConversationReducer {
             } else if updateType.hasPrefix("text") {
                 kind = "text"
             } else {
-                return LiveEventChanges(draftChanged: false, stateChanged: false, interruptedChanged: false)
+                return LiveEventChanges(draftChanged: false, stateChanged: false)
             }
 
             // A running tool is no block of the message being written: the blocks are counted without them.
@@ -217,7 +214,7 @@ public enum ConversationReducer {
                 changed = true
             }
             guard let at else {
-                return LiveEventChanges(draftChanged: changed, stateChanged: false, interruptedChanged: false)
+                return LiveEventChanges(draftChanged: changed, stateChanged: false)
             }
             if view.draft.parts[at].type != kind {
                 view.draft.parts[at].type = kind
@@ -232,12 +229,12 @@ public enum ConversationReducer {
                 view.draft.parts[at].text.append(delta)
                 changed = true
             }
-            return LiveEventChanges(draftChanged: changed, stateChanged: false, interruptedChanged: false)
+            return LiveEventChanges(draftChanged: changed, stateChanged: false)
 
         case "tool_execution_start":
             guard let toolCallId = event["toolCallId"]?.stringValue,
                 let toolName = event["toolName"]?.stringValue
-            else { return LiveEventChanges(draftChanged: false, stateChanged: false, interruptedChanged: false) }
+            else { return LiveEventChanges(draftChanged: false, stateChanged: false) }
             let started = DraftPart(
                 callId: toolCallId,
                 tool: DraftTool(
@@ -252,24 +249,24 @@ public enum ConversationReducer {
             } else {
                 view.draft.parts.append(started)
             }
-            return LiveEventChanges(draftChanged: true, stateChanged: false, interruptedChanged: false)
+            return LiveEventChanges(draftChanged: true, stateChanged: false)
 
         case "tool_execution_update":
             guard let toolCallId = event["toolCallId"]?.stringValue, let tail = event["tail"]?.stringValue,
                 let index = view.draft.parts.firstIndex(where: { $0.callId == toolCallId }),
                 view.draft.parts[index].tool?.tail != tail
-            else { return LiveEventChanges(draftChanged: false, stateChanged: false, interruptedChanged: false) }
+            else { return LiveEventChanges(draftChanged: false, stateChanged: false) }
             view.draft.parts[index].tool?.tail = tail
-            return LiveEventChanges(draftChanged: true, stateChanged: false, interruptedChanged: false)
+            return LiveEventChanges(draftChanged: true, stateChanged: false)
 
         case "tool_execution_end":
             guard let toolCallId = event["toolCallId"]?.stringValue,
                 let index = view.draft.parts.firstIndex(where: { $0.callId == toolCallId })
             else {
-                return LiveEventChanges(draftChanged: false, stateChanged: false, interruptedChanged: false)
+                return LiveEventChanges(draftChanged: false, stateChanged: false)
             }
             view.draft.parts.remove(at: index)
-            return LiveEventChanges(draftChanged: true, stateChanged: false, interruptedChanged: false)
+            return LiveEventChanges(draftChanged: true, stateChanged: false)
 
         case "compaction_start":
             let nextState = ConversationState(
@@ -283,7 +280,7 @@ public enum ConversationReducer {
             )
             let stateChanged = view.state != nextState
             view.state = nextState
-            return LiveEventChanges(draftChanged: false, stateChanged: stateChanged, interruptedChanged: false)
+            return LiveEventChanges(draftChanged: false, stateChanged: stateChanged)
 
         case "compaction_end":
             let nextState = ConversationState(
@@ -297,29 +294,22 @@ public enum ConversationReducer {
             )
             let stateChanged = view.state != nextState
             view.state = nextState
-            return LiveEventChanges(draftChanged: false, stateChanged: stateChanged, interruptedChanged: false)
-
-        case "gooko_interrupted":
-            if let messages = event["messages"]?.arrayValue?.compactMap(\.stringValue), !messages.isEmpty {
-                view.interrupted.append(contentsOf: messages)
-                return LiveEventChanges(draftChanged: false, stateChanged: false, interruptedChanged: true)
-            }
-            return LiveEventChanges(draftChanged: false, stateChanged: false, interruptedChanged: false)
+            return LiveEventChanges(draftChanged: false, stateChanged: stateChanged)
 
         case "gooko_dock":
             guard let rawDock = event["dock"],
                 let data = try? JSONEncoder().encode(rawDock),
                 let decoded = try? JSONDecoder().decode(Dock.self, from: data)
             else {
-                return LiveEventChanges(draftChanged: false, stateChanged: false, interruptedChanged: false)
+                return LiveEventChanges(draftChanged: false, stateChanged: false)
             }
             let changed = view.draft.dock != decoded
             view.draft.dock = decoded
             return LiveEventChanges(
-                draftChanged: false, stateChanged: false, interruptedChanged: false, dockChanged: changed)
+                draftChanged: false, stateChanged: false, dockChanged: changed)
 
         default:
-            return LiveEventChanges(draftChanged: false, stateChanged: false, interruptedChanged: false)
+            return LiveEventChanges(draftChanged: false, stateChanged: false)
         }
     }
 

@@ -89,6 +89,14 @@ and teardown code in `src/gooko.ts`.
 - **I15 A wait holds nothing back.** `job_status` with `wait_seconds` ends when a command ends, a message waits in Pi's
   queue, the turn is over, its limit is up (`MAX_WAIT_SECONDS`) or Gooko holds new work (`Jobs.waitOver`: an update must
   not wait for it). It lives in memory only.
+- **I16 A person's message is never nowhere.** What a Stop keeps from the agent (`giveBack`, `dropQueued` in
+  `src/conversation-stop.ts`) is recorded `interrupted` in the same synchronous stretch that takes it out of the queue
+  or the hand-off, and stays in the snapshot's `unsent` until a device says it has it (`dismiss_interrupted` with its
+  key). The Stop's `dropped` only spares the device a look there: an answer may be late, lost or read by nobody, so
+  nothing may rest on it. A device writes its draft before it dismisses. A message sent while a turn is still stopping
+  waits at Gooko (`Runtime.stopping`): Pi takes nothing more from its queue in such a turn.
+  A queue change (`updateQueue`) holds messages outside Pi's queue while it sends them back: a Stop meanwhile leaves it
+  to give back what it holds. A device dismisses only what its draft had room for.
 
 ## Before you change it
 
