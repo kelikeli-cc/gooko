@@ -348,6 +348,11 @@ export class GookoClient {
     return (await this.#bridge?.macAppIcons?.()) ?? {};
   }
 
+  /** Whether the person's agents may work on this computer; `on` changes it. Null where they cannot. */
+  async machineAccess(on?: boolean): Promise<boolean | null> {
+    return (await this.#bridge?.machineAccess?.(on)) ?? null;
+  }
+
   /** Uploads a File over pinned-TLS binary HTTPS (`POST /v1/files`). */
   uploadFile(conversation: string, file: File, options?: UploadOptions): Promise<FileObject> {
     return uploadFileViaBridge(this.#bridge, conversation, file, options);

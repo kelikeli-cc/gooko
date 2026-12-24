@@ -23,6 +23,7 @@ import { createJobTools, tellEndedJobs } from "./job-tools.ts";
 import { stopLeakedToolCalls } from "./leaked-tool-call.ts";
 import { compactAfterRuns, setupLongTermMemory, thresholds } from "./long-term-memory.ts";
 import { createMacAppTools } from "./mac-app-tools.ts";
+import { createMachineTools } from "./machine-tools.ts";
 import { registerMcpLoadout } from "./mcp-loadout.ts";
 import { createMcpTools } from "./mcp-tools.ts";
 import { type HandedNotes, idleNotesMessage, readNotesOnOwnerTurns } from "./notes-delivery.ts";
@@ -763,6 +764,9 @@ export default function gookoBridge(pi: ExtensionAPI) {
   for (const [app, tools] of Object.entries(macAppTools)) {
     if (macApps.includes(app)) for (const tool of tools) if (allowed.includes(tool.name)) pi.registerTool(tool);
   }
+  // Their other computers (src/machines).
+  const machines = JSON.parse(process.env.GOOKO_MACHINES ?? "[]") as string[];
+  if (machines.length > 0) for (const tool of createMachineTools(host, json, machines)) if (allowed.includes(tool.name)) pi.registerTool(tool);
   // A person's own conversations; not background runs, which nobody watches.
   if (["main", "assistant", "session"].includes(process.env.GOOKO_KIND ?? "")) {
     setupSubagent(pi);

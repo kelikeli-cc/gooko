@@ -221,9 +221,16 @@ function classifyShellActivity(command: string): RunningToolActivity {
   return "command";
 }
 
+/** A tool that works on another computer (extensions/machine-tools.ts) does what the local one of its name does. */
+const localTool = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/^machine_/, "");
+
 /** Maps a running tool call (name + args) to a human-friendly live activity instead of raw technical names like "bash". */
 export function classifyRunningToolActivity(name: string, args: unknown): RunningToolActivity {
-  const lower = name.trim().toLowerCase();
+  const lower = localTool(name);
   const extractCmd = () => {
     const record = asRecord(args);
     if (record) return stringField(record, ["command", "cmd", "script"]) ?? "";
@@ -373,6 +380,7 @@ export function describeToolStep(name: string, args: unknown): ToolStepLabel {
   const record = asRecord(args);
   const path = record ? stringField(record, ["path", "file_path", "filePath", "file", "dir", "directory"]) : undefined;
 
+  if (lower.startsWith("machine_") && record) return describeMachineStep(lower, record);
   if (SHELL_NAMES.has(lower) || lower.endsWith("_bash")) {
     const command = record ? (stringField(record, ["command", "cmd", "script"]) ?? "") : typeof args === "string" ? args : "";
     const said = record ? stringField(record, ["description"]) : undefined;
@@ -405,6 +413,17 @@ export function describeToolStep(name: string, args: unknown): ToolStepLabel {
   }
   if (lower === "job_status" && Number(record?.wait_seconds) > 0) return { verb: "waitJobs" };
   return describeGookoTool(lower, record) ?? describeMcp(name.trim(), record) ?? { verb: "tool", subject: name.trim(), ...readableTarget(record) };
+}
+
+/** The step of the local tool, with the computer it is on said first. It joins no group: that would hide where it was. */
+function describeMachineStep(name: string, record: Record<string, unknown>): ToolStepLabel {
+  const machine = stringField(record, ["machine"]) ?? "?";
+  if (name === "machine_copy") {
+    const [from, to] = ["source", "destination"].map((key) => shortPath(stringField(record, [key]) ?? "?"));
+    return { verb: "say", target: record.direction === "from_machine" ? `${machine}: ${from} → ${to}` : `${from} → ${machine}: ${to}` };
+  }
+  const { group: _group, target, ...label } = describeToolStep(localTool(name), record);
+  return { ...label, target: target ? `${machine}: ${target}` : machine };
 }
 
 /** A step as it goes to the apps with its tool call: the label, and what kind of work it is while it runs. */

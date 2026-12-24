@@ -44,6 +44,7 @@ import { handleIpc, type IpcSenderEvent, onIpc, requireEveryChannel, sendIpcEven
 import { createLinkPreviewFetcher } from "./link-preview.ts";
 import { createServerPlace, inspectLocal, localDeviceName, localSecretFor, readLocalCredential } from "./local.ts";
 import { macAppIcons } from "./mac-app-icons.ts";
+import { createMachineAccess, piEnvDaemon } from "./machine-access.ts";
 import { say, setTextLanguage, textLanguage } from "./main-text.ts";
 import { createMediaOverlayController } from "./media-overlay.ts";
 import { createAppMenu } from "./menu.ts";
@@ -62,7 +63,7 @@ import * as realTransport from "./transport.ts";
 import { type Pairing, PROTOCOL_VERSION } from "./transport.ts";
 import { createDesktopUpdater } from "./updater.ts";
 import { registerWindowIpc } from "./window-ipc.ts";
-import { createWindowStateSaver, loadWindowState, MIN_HEIGHT, MIN_WIDTH, nextWindowState, resolveWindowBounds, type WindowState } from "./window-state.ts";
+import { createKeptWindowState, MIN_HEIGHT, MIN_WIDTH, resolveWindowBounds, type WindowState } from "./window-state.ts";
 
 /** What of Electron the main process uses. */
 export type MainElectron = Pick<
@@ -131,7 +132,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
 
   const pairingStore = createPairingStore(safeStorage, () => path.join(app.getPath("userData"), "pairing.bin"));
   const errorLog = createErrorLog(app);
-  const windowStateFile = () => path.join(app.getPath("userData"), "window-state.json");
   const historyCacheFile = () => path.join(app.getPath("userData"), "history-cache.sqlite");
   let historyCache: HistoryCache | undefined;
   let fileCache: FileDiskCache | undefined;
@@ -154,8 +154,10 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   let win: BrowserWindow | null = null;
   let quitting = false;
   let showCreatedWindow: (() => void) | undefined;
-  let windowState: WindowState = {};
-  let windowBoundsDirty = false;
+  const windowState = createKeptWindowState(
+    () => path.join(app.getPath("userData"), "window-state.json"),
+    () => win,
+  );
   let connection: MainConnection | undefined;
   // Until the stored pairing is read: not "unpaired", so the pairing screen does not flash on start.
   let status: ConnectionStatus = "connecting";
@@ -222,33 +224,20 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     if (shown) whenLoaded(shown, () => pendingSelect && toRenderer("gooko:select", pendingSelect));
   }
 
-  function captureWindowBounds() {
-    windowBoundsDirty = false;
-    if (!win || win.isDestroyed()) return;
-    windowState = nextWindowState(windowState, win);
-  }
+  const machineAccess = createMachineAccess({
+    ipcMain,
+    trusted,
+    daemon: () => piEnvDaemon(app),
+    isHere: () => place.isHere(),
+    saved: () => windowState.get().machine,
+    save: (machine) => windowState.remember({ machine }),
+  });
 
-  const windowStateSaver = createWindowStateSaver(
-    windowStateFile,
-    () => windowState,
-    () => {
-      if (windowBoundsDirty) captureWindowBounds();
-    },
-  );
-  const flushWindowStateSave = () => windowStateSaver.flush();
-  const scheduleWindowStateSave = () => windowStateSaver.schedule();
-
-  /** Keeps a choice of this Mac's (theme, notifications, quiet hours) for the next start. */
-  function rememberWindowState(patch: Partial<WindowState>): void {
-    windowState = { ...windowState, ...patch };
-    scheduleWindowStateSave();
-  }
-
-  const onTheme = (theme: WindowState["theme"]) => windowState.theme !== theme && rememberWindowState({ theme });
+  const onTheme = (theme: WindowState["theme"]) => windowState.get().theme !== theme && windowState.remember({ theme });
   const onLanguage = (value: unknown) => {
     language = setTextLanguage(value);
     appMenu.apply();
-    if (windowState.language !== language) rememberWindowState({ language });
+    if (windowState.get().language !== language) windowState.remember({ language });
   };
 
   function clearLocalCaches() {
@@ -370,11 +359,13 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       getLocalSecret: () => localSecretFor(pairing.fp),
     });
     connection = conn;
+    machineAccess.paired({ deviceId: pairing.deviceId, fp: pairing.fp, token: pairing.token, urls: () => conn.candidateUrls });
     conn.on("status", (next) => {
       if (connection !== conn) return;
       if (next === "revoked" || next === "unauthorized" || next === "fingerprint") {
         connection = undefined;
         connectionInfo = undefined;
+        machineAccess.paired(undefined);
         clearServerState();
         clearLocalCaches();
       } else if (next !== "connected") {
@@ -395,6 +386,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         initialSubscribe.reconcileAfterWelcome((conv) => conn.send({ t: "unsubscribe", conversation: conv }));
         selfInfo = message.self;
         place.said(message.self?.isLocal);
+        machineAccess.reachable();
         onlineDevices = Array.isArray(message.onlineDevices) ? message.onlineDevices : [];
         drafts = message.drafts && typeof message.drafts === "object" ? { ...message.drafts } : {};
         draftsKnown = true;
@@ -532,6 +524,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         connection = undefined;
         activeConn?.close();
         connectionInfo = undefined;
+        machineAccess.paired(undefined);
         clearServerState();
         clearLocalCaches();
         pairingStore.clear();
@@ -555,7 +548,12 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       if (trusted(event) && id === pendingSelect) pendingSelect = undefined;
     },
   });
-  const notificationChannels = notifications.registerIpc({ ipcMain, trusted, rememberWindowState, onNotificationsChanged: () => presenceTracker.sync() });
+  const notificationChannels = notifications.registerIpc({
+    ipcMain,
+    trusted,
+    rememberWindowState: windowState.remember,
+    onNotificationsChanged: () => presenceTracker.sync(),
+  });
   const fetchLinkPreview = createLinkPreviewFetcher((url, init) => net.fetch(url, init));
 
   const onLinkPreview = handleIpc(ipcMain, {
@@ -607,16 +605,16 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       return requestUpdateProxy(activeConn, takeHostProxy);
     },
     onStateChange: (next) => toRenderer("gooko:updateState", next),
-    dismissedRelease: () => windowState.dismissedUpdate,
-    rememberDismissedRelease: (dismissedUpdate) => rememberWindowState({ dismissedUpdate }),
+    dismissedRelease: () => windowState.get().dismissedUpdate,
+    rememberDismissedRelease: (dismissedUpdate) => windowState.remember({ dismissedUpdate }),
   });
 
   // The window the menu's Settings… shows: the one there is, brought forward, or a new one (still loading).
   const appMenu = createAppMenu({ Menu, app, shell, updater, language: () => language, showWindow: () => revealWindow() ?? win, toRenderer });
 
   function createWindow(): void {
-    const bounds = resolveWindowBounds(windowState, screen.getAllDisplays(), screen.getPrimaryDisplay()?.workArea);
-    const startMaximized = Boolean(windowState.maximized);
+    const bounds = resolveWindowBounds(windowState.get(), screen.getAllDisplays(), screen.getPrimaryDisplay()?.workArea);
+    const startMaximized = Boolean(windowState.get().maximized);
     const currentWin = new BrowserWindow({
       width: bounds.width,
       height: bounds.height,
@@ -667,9 +665,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
 
     const onGeometryChange = () => {
       if (win !== currentWin || currentWin.isDestroyed() || !shownOnce) return;
-      // Read the frame once it settles: the animated macOS zoom resizes through frames that are not zoomed yet.
-      windowBoundsDirty = true;
-      scheduleWindowStateSave();
+      windowState.frameChanged();
     };
     currentWin.on("resize", onGeometryChange);
     currentWin.on("move", onGeometryChange);
@@ -678,8 +674,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     currentWin.on("close", (event) => {
       if (win === currentWin && mediaOverlay.handleClose(currentWin, event)) return;
       if (win === currentWin && shownOnce) {
-        captureWindowBounds();
-        flushWindowStateSave();
+        windowState.frameChanged();
+        windowState.flush();
       }
     });
 
@@ -736,10 +732,10 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       if (protocol) registerFileProtocol(protocol, fetchFile);
       confineFilePages(session.defaultSession, dirname);
       installPermissionPolicy(session.defaultSession, (contents, url) => Boolean(contents && contents === win?.webContents && isOwnPage(url)));
-      windowState = loadWindowState(windowStateFile());
-      if (windowState.theme) nativeTheme.themeSource = windowState.theme;
-      if (windowState.language) language = setTextLanguage(windowState.language);
-      notifications.restore(windowState);
+      const kept = windowState.load();
+      if (kept.theme) nativeTheme.themeSource = kept.theme;
+      if (kept.language) language = setTextLanguage(kept.language);
+      notifications.restore(kept);
       appMenu.apply();
       // Decrypt pairing.bin in parallel with BrowserWindow + renderer startup so TLS handshake overlaps first paint.
       const pairingPromise = pairingStore.load();
@@ -757,10 +753,11 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       quitting = true;
       presenceTracker.stop();
       stopNetworkWatcher?.();
-      flushWindowStateSave();
+      windowState.flush();
       historyWrites.flush();
       messageBatcher.clear();
       connection?.close();
+      machineAccess.stop();
       destroyPinnedAgents();
       historyCache?.close();
     });
@@ -784,6 +781,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     ...historyChannels,
     ...fileChannels,
     ...osChannels,
+    ...machineAccess.channels,
     ...mediaOverlay.ipcChannels,
     ...updater.ipcChannels,
   ]);

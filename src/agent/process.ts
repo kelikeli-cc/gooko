@@ -19,8 +19,11 @@ export interface AgentProcessOptions {
   readonly env: Record<string, string>;
   /** Wraps the node command, e.g. in a sandbox: gets `["node", ...flags, entry, options]` and the env, returns what to run. */
   readonly prepare?: (argv: string[], env: Record<string, string>) => Promise<{ argv: string[]; env: Record<string, string> }>;
-  /** Answers a call of Gooko's extensions (`undefined`: none). It gets no answer when this throws either. */
-  readonly onHostCall?: (method: string, payload: unknown) => unknown;
+  /**
+   * Answers a call of Gooko's extensions (`undefined`: none). It gets no answer when this throws either. `signal`:
+   * nobody waits for it any more (its turn was stopped, or the agent is gone).
+   */
+  readonly onHostCall?: (method: string, payload: unknown, signal: AbortSignal) => unknown;
   /** Lines the extensions leave for the server's log. */
   readonly onLog?: (line: string) => void;
   /** Called once when the process ends or fails, for whatever reason. */
@@ -43,6 +46,8 @@ export class AgentProcess {
   #stderr = "";
   #exit: Error | undefined;
   readonly #pending = new Map<string, Pending>();
+  /** The calls of its extensions that are being answered. */
+  readonly #hostCalls = new Map<string, AbortController>();
   readonly #listeners = new Set<(event: AgentEvent) => void>();
   readonly #exitWaiters = new Set<(error: Error) => void>();
   /** The compaction going on: when it started, and its end. */
@@ -225,6 +230,7 @@ export class AgentProcess {
       return;
     }
     if (message.type === "host_call") return void this.#answer(message.id, message.method, message.payload);
+    if (message.type === "host_drop") return void this.#hostCalls.get(message.id)?.abort();
     if (message.type === "log") return void this.#options.onLog?.(message.line);
     if (message.type === "compaction_start") this.#compaction ??= { since: Date.now(), over: Promise.withResolvers() };
     if (message.type === "compaction_end") this.#compactionOver();
@@ -232,9 +238,12 @@ export class AgentProcess {
   }
 
   async #answer(id: string, method: string, payload: unknown): Promise<void> {
+    const call = new AbortController();
+    this.#hostCalls.set(id, call);
     const answer = await Promise.resolve()
-      .then(() => this.#options.onHostCall?.(method, payload))
+      .then(() => this.#options.onHostCall?.(method, payload, call.signal))
       .catch(() => undefined);
+    this.#hostCalls.delete(id);
     this.#write({ type: "host_answer", id, answer });
   }
 
@@ -264,6 +273,7 @@ export class AgentProcess {
       pending.reject(error);
     }
     this.#pending.clear();
+    for (const call of this.#hostCalls.values()) call.abort();
     for (const waiter of [...this.#exitWaiters]) waiter(error);
     this.#exitWaiters.clear();
     if (first) this.#options.onExit?.(error);

@@ -25,6 +25,7 @@ export const WITHOUT_LICENSE_FILE = new Set([
   "@earendil-works/pi-codemode",
   "@earendil-works/pi-coding-agent",
   "@earendil-works/pi-durable",
+  "@earendil-works/pi-env",
   "@earendil-works/pi-mcp",
   "@earendil-works/pi-schema",
   "@earendil-works/pi-telemetry",

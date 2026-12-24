@@ -35,6 +35,8 @@ export interface RealPiSetup {
   readonly hooks?: (host: ConversationHost, store: Store) => Omit<HostHooks, "launch">;
   /** Directories with skills. */
   readonly skills?: readonly string[];
+  /** Added to the agent's environment. */
+  readonly env?: Record<string, string>;
 }
 
 export async function realPi(name: string, extensions: readonly string[] = [], setup: RealPiSetup = {}): Promise<RealPi> {
@@ -46,7 +48,7 @@ export async function realPi(name: string, extensions: readonly string[] = [], s
   execFileSync("git", ["init", "-q", "-b", "main", repo]);
   const host = new ConversationHost(home, store, { model: "gooko-scripted/default", stopTimeoutMs: 5_000, ...setup.options });
   const agent = { extensions: ["scripted-provider-ext.ts", ...extensions].map(fixture), skills: setup.skills };
-  host.setHooks({ ...setup.hooks?.(host, store), launch: async () => ({ agent, appendSystemPrompt: `Scripted E2E: ${name}.` }) });
+  host.setHooks({ ...setup.hooks?.(host, store), launch: async () => ({ agent, env: setup.env, appendSystemPrompt: `Scripted E2E: ${name}.` }) });
   const owner = store.accounts.owner().id;
   ensurePersonPiDir(home, owner);
   const conv = `e2e-${name}`;

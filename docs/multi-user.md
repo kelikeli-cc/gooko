@@ -89,7 +89,7 @@ not projects); typing the path by hand still works.
 | **Personal** | conversations, assistants, sessions, routines, projects and worktrees, MCP and sign-ins, secrets, browser, memory and profile, which skills are on, their own skills, default model and thinking level, usage, devices (including pairing a new device of their own) | their own: sees and changes | their own: sees and changes |
 | **Shared, read-only** | model list, shared and built-in skills, shared MCP, worktree defaults (branch prefix, location), scanned folders, the browser and computer switches and their scope, keep awake | changes | sees it, controls disabled, labelled "Managed by the host admin, shared by everyone" |
 | **Taken in turn** | this computer (Computer use queues), files on the Mac (not other people's personal parts, nor anything in `~/.gooko` outside `shared/`) | uses | uses |
-| **Owner's to manage** | members (invite, disable), server self-update, public addresses, the Mac's Reminders, Calendar and Shortcuts (they are in the owner's account there: `src/mac-apps/`) | has the entry points | entry points hidden |
+| **Owner's to manage** | members (invite, disable), server self-update, public addresses, servers reached with SSH (they use the host account's keys; a person's own computer is theirs: `src/machines/`), the Mac's Reminders, Calendar and Shortcuts (they are in the owner's account there: `src/mac-apps/`) | has the entry points | entry points hidden |
 
 Interface rules: personal things show and edit normally; shared things show to members but are disabled, and skill
 cards carry `editable: false`; what the owner manages has its entry points hidden from members ("Members" in the

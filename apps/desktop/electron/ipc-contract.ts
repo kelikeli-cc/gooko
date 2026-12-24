@@ -135,6 +135,8 @@ export interface DesktopBridge {
   onFileProgress?(listener: (progress: FileProgress) => void): () => void;
   /** The icons of Reminders, Calendar and Shortcuts as this Mac shows them; none off a Mac. */
   macAppIcons?(): Promise<MacAppIcons>;
+  /** Whether the person's agents may work on this computer (`on` changes it); null where they cannot. */
+  machineAccess?(on?: boolean): Promise<boolean | null>;
   /** Opens the packaged app's THIRD_PARTY_NOTICES.txt with the system; false when there is none (a development run). */
   openThirdPartyNotices?(): Promise<boolean>;
   readPairingClipboard?(): Promise<SafePairLink | undefined>;
@@ -214,6 +216,7 @@ export interface IpcInvokeMap {
   "gooko:openInApp": Asks<"openInApp">;
   "gooko:openInApps": Asks<"openInApps">;
   "gooko:macAppIcons": Asks<"macAppIcons">;
+  "gooko:machineAccess": Asks<"machineAccess">;
   "gooko:openMediaInApp": Asks<"openMediaInApp">;
   "gooko:downloadFile": Asks<"downloadFile">;
   "gooko:fileApps": Asks<"fileApps">;

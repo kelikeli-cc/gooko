@@ -155,7 +155,7 @@ function harness(root: string) {
   assert.ok(hooks);
   const settle = (id: string, run: Partial<SettledRun> & { actors: readonly CommandActor[] }) =>
     hooks!.settled!(store.conversation(id)!, { fromSeq: 0, aborted: false, ...run });
-  const dialog = (id: string, method: string, payload: unknown) => hooks!.dialog!(store.conversation(id)!, method, payload);
+  const dialog = (id: string, method: string, payload: unknown) => hooks!.dialog!(store.conversation(id)!, method, payload, new AbortController().signal);
   return { store, host, gooko, running, wakes, sent, sentFiles, settle, dialog };
 }
 

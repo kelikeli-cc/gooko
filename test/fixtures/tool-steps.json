@@ -600,5 +600,66 @@
     "verb": "research",
     "target": "Check release channel",
     "quote": true
+  },
+  {
+    "name": "machine_bash",
+    "args": {
+      "machine": "Laptop",
+      "description": "看看磁盘空间",
+      "command": "df -h"
+    },
+    "verb": "say",
+    "target": "Laptop: 看看磁盘空间"
+  },
+  {
+    "name": "machine_bash",
+    "args": {
+      "machine": "Laptop",
+      "description": "推送分支",
+      "command": "cd ~/app && git push"
+    },
+    "verb": "say",
+    "target": "Laptop: 推送分支",
+    "risks": ["push"]
+  },
+  {
+    "name": "machine_read",
+    "args": {
+      "machine": "Laptop",
+      "path": "/Users/me/notes/plan.md"
+    },
+    "verb": "read",
+    "target": "Laptop: notes/plan.md"
+  },
+  {
+    "name": "machine_edit",
+    "args": {
+      "machine": "Laptop",
+      "path": "notes/plan.md"
+    },
+    "verb": "edit",
+    "target": "Laptop: notes/plan.md"
+  },
+  {
+    "name": "machine_copy",
+    "args": {
+      "machine": "Laptop",
+      "direction": "to_machine",
+      "source": "out/report.pdf",
+      "destination": "~/Desktop"
+    },
+    "verb": "say",
+    "target": "out/report.pdf → Laptop: ~/Desktop"
+  },
+  {
+    "name": "machine_copy",
+    "args": {
+      "machine": "Laptop",
+      "direction": "from_machine",
+      "source": "~/Desktop/photo.png",
+      "destination": "in/photo.png"
+    },
+    "verb": "say",
+    "target": "Laptop: Desktop/photo.png → in/photo.png"
   }
 ]
