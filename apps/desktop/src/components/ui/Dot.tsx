@@ -4,8 +4,8 @@ import { colors } from "@/theme/tokens.stylex";
 import type { XStyle } from "./sx.ts";
 
 /**
- * What a dot says, the same wherever one shows and the same as on iOS (`AlertTone`): `new`, something not read yet;
- * `wait`, it waits on the person, or stopped until they look. `ok` and `idle` ask for nothing (docs/design-system.md §3).
+ * What a dot says, the same wherever one shows and the same as on iOS (`AlertTone`): `new`, in ink, something to look at
+ * (not read yet, or their turn); `wait`, in amber, it has stopped and goes on only once they act. `ok` and `idle` ask for nothing (docs/design-system.md §3).
  */
 export type DotTone = "new" | "wait" | "ok" | "idle";
 

@@ -99,10 +99,6 @@ export const styles = stylex.create({
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
   },
-  inboxCountWaiting: {
-    color: colors.warn,
-    fontWeight: 500,
-  },
   back: {
     flexShrink: 0,
     alignSelf: "flex-start",
@@ -362,9 +358,6 @@ export const styles = stylex.create({
     fontWeight: 500,
     color: colors.strong,
   },
-  navAssistantTitleUnread: {
-    fontWeight: 600,
-  },
   navSub: {
     overflow: "hidden",
     whiteSpace: "nowrap",
@@ -406,11 +399,6 @@ export const styles = stylex.create({
       default: "transparent",
       ":hover": "transparent",
     },
-  },
-  // A row with a dot: what is new, waits on the person or went wrong.
-  sessionTitleMarked: {
-    color: colors.strong,
-    fontWeight: 500,
   },
   // Fades cleanly on hover without removing layout width, so titles never jump.
   sessionMeta: {

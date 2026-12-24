@@ -1,4 +1,4 @@
-// PR icon + number in the PR's status color in the conversation header; the icon alone in the sidebar rows.
+// PR icon + number in the PR's status color in the conversation header; the icon alone, in gray, in the sidebar rows.
 
 import * as stylex from "@stylexjs/stylex";
 import { IconMerged, IconPullRequest } from "@/icons/central";
@@ -35,7 +35,7 @@ export function PrMark({
   number: number;
   tone: PrTone;
   size?: "sm" | "md";
-  /** The icon alone: its shape says open or merged, its color whether the checks fail. */
+  /** The icon alone, without color: a list of rows is not the place to say how each pull request stands. */
   iconOnly?: boolean;
 }) {
   return (
@@ -43,9 +43,9 @@ export function PrMark({
       {...stylex.props(
         styles.mark,
         size === "md" ? styles.md : styles.sm,
-        tone === "open" && styles.open,
-        tone === "merged" && styles.merged,
-        tone === "failed" && styles.failed,
+        !iconOnly && tone === "open" && styles.open,
+        !iconOnly && tone === "merged" && styles.merged,
+        !iconOnly && tone === "failed" && styles.failed,
       )}
       data-tone={tone}
     >

@@ -225,7 +225,7 @@ export function SidebarTasks({
             <span {...stylex.props(local.mark)} role="img" aria-label={label(task)}>
               <TaskMark mark={mark} />
             </span>
-            <span {...stylex.props(styles.navTitle, ALERT_TONE[mark] && styles.sessionTitleMarked)}>{task.title}</span>
+            <span {...stylex.props(styles.navTitle)}>{task.title}</span>
             {meta}
           </button>
         </Tooltip>

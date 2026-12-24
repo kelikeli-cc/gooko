@@ -14,9 +14,9 @@ enum Palette {
     static let danger = shared(light: 0xC4320A, dark: 0xFF8A6B)
     /// A merged pull request.
     static let merged = shared(light: 0x7C3AED, dark: 0xA78BFA)
-    /// The dot of something not read yet.
-    static let dotNew = shared(light: 0x2563EB, dark: 0x58A6FF)
-    /// The dot of something that waits on the person.
+    /// The dot of something to look at: not read yet, or their turn.
+    static let dotNew = shared(light: 0x18181B, dark: 0xF4F4F5)
+    /// The dot of work that has stopped on the person.
     static let dotWait = shared(light: 0xCF7105, dark: 0xF0A93B, strongLight: 0x946300, strongDark: 0xE6B04A)
 
     /// `strong`: while Increase Contrast is on, for a color that is only seen, never read.

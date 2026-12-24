@@ -32,7 +32,7 @@ struct DisplayItemsTailKey: Equatable {
     }
 }
 
-/// Floating Liquid Glass scroll-to-bottom button. A blue dot says something new is below (messages that arrived while
+/// Floating Liquid Glass scroll-to-bottom button. A dot says something new is below (messages that arrived while
 /// scrolled up, or a reply still coming), as on desktop; how many is left to VoiceOver.
 struct ChatScrollToBottomButton: View {
     let unseenCount: Int
