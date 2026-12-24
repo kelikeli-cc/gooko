@@ -132,7 +132,7 @@ struct ComposerDraftStoreTests {
         store.appendAttachment(staged, for: "main")
         staged.uploadedFile = photo
         staged.uploadProgress = 1
-        store.updateAttachment(id: staged.id, for: "main") { $0 = staged }
+        store.updateAttachment(id: staged.id) { $0 = staged }
         try? await Task.sleep(for: .milliseconds(30))
         #expect(pushed.last?.0 == "看这张")
         #expect(pushed.last?.1 == [photo.id])

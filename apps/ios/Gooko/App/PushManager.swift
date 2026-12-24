@@ -242,8 +242,8 @@ public final class PushManager {
         let center = UNUserNotificationCenter.current()
         let store = keyStore
         center.getDeliveredNotifications { notifications in
-            guard !notifications.isEmpty else { return }
-            let record = try? store.load()
+            // Needed only for one that is still encrypted.
+            lazy var record = try? store.load()
             let ids = notifications.compactMap { item -> String? in
                 let content = item.request.content
                 if content.threadIdentifier == conversationId {

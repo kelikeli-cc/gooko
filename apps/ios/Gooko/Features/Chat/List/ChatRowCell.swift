@@ -151,7 +151,7 @@ final class ChatRowView: UIView {
             // The same row shown again (a cell left the screen and came back): draw what is near the screen now.
             if let visibleRect { updateVisibleRect(visibleRect) }
             // Reuse stopped its marks.
-            for spinner in spinners where !spinner.isHidden && !spinner.isAnimating { spinner.startAnimating() }
+            for spinner in spinners where !spinner.isHidden { spinner.startAnimating() }
             return
         }
         // Same row with a new layout (a streaming answer): keep its old bitmaps until the new ones are drawn.

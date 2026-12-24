@@ -1048,19 +1048,20 @@ struct ChatListTests {
         #expect(abs(cv.contentOffset.y - maxY) < 2, "must reach the bottom: offset=\(cv.contentOffset.y) maxY=\(maxY)")
     }
 
+    private func makeSession(_ id: String, unread: Bool, updatedAt: Double) -> ConversationInfo {
+        ConversationInfo(
+            id: id, kind: "session", title: id, cwd: "/tmp", project: "p1", branch: nil,
+            origin: "owner", setup: "ready", setupStage: nil, error: nil, running: false, createdAt: 1,
+            extraDirs: [], workspaces: nil, model: nil, unread: unread, unsentMessage: nil, updatedAt: updatedAt,
+            preview: nil, lastClientDeviceId: nil, pr: nil
+        )
+    }
+
     @MainActor
     @Test(
         "markAllRead clears unread when connected, suppresses stale broadcasts, preserves newer replies, and ignores background/offline"
     )
     func markAllReadClearsLocalUnreadImmediately() async {
-        func makeSession(_ id: String, unread: Bool, updatedAt: Double) -> ConversationInfo {
-            ConversationInfo(
-                id: id, kind: "session", title: id, cwd: "/tmp", project: "p1", branch: nil,
-                origin: "owner", setup: "ready", setupStage: nil, error: nil, running: false, createdAt: 1,
-                extraDirs: [], workspaces: nil, model: nil, unread: unread, unsentMessage: nil, updatedAt: updatedAt,
-                preview: nil, lastClientDeviceId: nil, pr: nil
-            )
-        }
         let appState = AppState()
         let initial = [
             makeSession("s1", unread: true, updatedAt: 100), makeSession("s2", unread: true, updatedAt: 200),
@@ -1099,17 +1100,13 @@ struct ChatListTests {
     @MainActor
     @Test("A mark-read that fails makes only what was unread before unread again")
     func failedMarkReadRestoresOnlyUnread() async throws {
-        func session(_ id: String, unread: Bool) -> ConversationInfo {
-            ConversationInfo(
-                id: id, kind: "session", title: id, cwd: "/tmp", project: nil, branch: nil,
-                origin: "owner", setup: "ready", setupStage: nil, error: nil, running: false, createdAt: 1,
-                extraDirs: [], workspaces: nil, model: nil, unread: unread, unsentMessage: nil, updatedAt: 100,
-                preview: nil, lastClientDeviceId: nil, pr: nil
-            )
-        }
         let appState = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
         await appState.handleTransportEvent(
-            .message(.conversations([session("read", unread: false), session("new", unread: true)])))
+            .message(
+                .conversations([
+                    makeSession("read", unread: false, updatedAt: 100),
+                    makeSession("new", unread: true, updatedAt: 100),
+                ])))
         await appState.handleTransportEvent(.statusChanged(.connected))
         // There is no socket: both requests fail.
         appState.markAllRead(conversations: ["read", "new"])

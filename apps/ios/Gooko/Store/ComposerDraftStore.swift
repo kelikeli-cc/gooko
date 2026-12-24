@@ -10,6 +10,8 @@ import SwiftUI
 @Observable
 public final class ComposerDraftStore {
     public static let newSessionMessageKey = "__new_session_message__"
+    /// Where a queued message of `conversation` is edited: its draft stays as it is meanwhile. Not synced.
+    static func queueEditKey(_ conversation: String) -> String { "__queue_edit__\(conversation)" }
     public static let draftTTLMs: Double = 14 * 24 * 60 * 60 * 1000
 
     private static let storageKey = "gooko.composerDrafts.v2"
@@ -32,12 +34,6 @@ public final class ComposerDraftStore {
         }
 
         var record: DraftRecord { DraftRecord(text: text, updatedAt: updatedAt, files: files, quote: quote) }
-    }
-
-    private struct DraftAside {
-        var text = ""
-        var attachments: [StagedAttachment] = []
-        var quote: MessageQuote?
     }
 
     /// Monotonically incremented on attachment/composer state changes.
@@ -63,8 +59,6 @@ public final class ComposerDraftStore {
     @ObservationIgnored private let cloudDebounceNs: UInt64
     @ObservationIgnored private var textDrafts: [String: StoredDraft] = [:]
     @ObservationIgnored private var stagedAttachments: [String: [StagedAttachment]] = [:]
-    /// Drafts that made room for a queued message being edited in their composer. Their uploads go on.
-    @ObservationIgnored private var draftsAside: [String: DraftAside] = [:]
     @ObservationIgnored private var uploadTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var cloudTasks: [String: Task<Void, Never>] = [:]
@@ -241,54 +235,23 @@ public final class ComposerDraftStore {
         return taken
     }
 
-    /// Empties the composer for a queued message to be edited in it; the draft, with `text` as typed, waits aside.
-    func setAside(text: String, for key: String) {
-        addAside(text: text, attachments: attachments(for: key), quote: textDrafts[key]?.quote, for: key)
-        // Out of the tray first: emptying it would end their uploads.
-        if stagedAttachments.removeValue(forKey: key) != nil { revision &+= 1 }
-        clear(for: key)
+    /// The attachments of one draft join another's, after what it has. Their uploads go on.
+    func moveAttachments(from: String, to key: String) {
+        guard let items = stagedAttachments.removeValue(forKey: from) else { return }
+        setAttachments(attachments(for: key) + items, for: key)
     }
 
-    /// More for the draft set aside, before what it has.
-    func addAside(text: String, attachments: [StagedAttachment], quote: MessageQuote?, for key: String) {
-        var aside = draftsAside[key] ?? DraftAside()
-        aside.text = Self.joined(text, aside.text)
-        aside.attachments =
-            attachments.filter { item in !aside.attachments.contains { $0.id == item.id } }
-            + aside.attachments
-        aside.quote = aside.quote ?? quote
-        draftsAside[key] = aside
+    /// The draft an attachment is in now: a queued message's edit can end while its files are still being uploaded.
+    private func draftKey(ofAttachment id: UUID) -> String? {
+        stagedAttachments.first { $0.value.contains { $0.id == id } }?.key
     }
 
-    func hasAside(for key: String) -> Bool { draftsAside[key] != nil }
+    func holdsAttachment(_ id: UUID) -> Bool { draftKey(ofAttachment: id) != nil }
 
-    /// The draft set aside is the draft again, its attachments as they are by now. What was edited in its place goes, or
-    /// with `edited` stays under it. Returns the words for the composer (a draft here is cut at `maxDraftChars`).
-    func restoreAside(for key: String, keeping edited: String? = nil) -> String {
-        guard let aside = draftsAside.removeValue(forKey: key) else {
-            let words = Self.joined(text(for: key), edited ?? "")
-            setText(words, for: key)
-            return words
-        }
-        if edited == nil { clear(for: key) }
-        let words = Self.joined(aside.text, edited ?? "")
-        setText(words, for: key)
-        setQuote(aside.quote, for: key)
-        setAttachments(aside.attachments + attachments(for: key), for: key)
-        return words
-    }
-
-    /// Whether the draft still has it, in the tray or set aside.
-    func holdsAttachment(_ id: UUID, for key: String) -> Bool {
-        (attachments(for: key) + (draftsAside[key]?.attachments ?? [])).contains { $0.id == id }
-    }
-
-    public func updateAttachment(id: UUID, for key: String, mutate: (inout StagedAttachment) -> Void) {
-        if let idx = draftsAside[key]?.attachments.firstIndex(where: { $0.id == id }) {
-            mutate(&draftsAside[key]!.attachments[idx])
-            return
-        }
-        guard var list = stagedAttachments[key], let idx = list.firstIndex(where: { $0.id == id }) else { return }
+    public func updateAttachment(id: UUID, mutate: (inout StagedAttachment) -> Void) {
+        guard let key = draftKey(ofAttachment: id), var list = stagedAttachments[key],
+            let idx = list.firstIndex(where: { $0.id == id })
+        else { return }
         mutate(&list[idx])
         stagedAttachments[key] = list
         syncRefs(key)
@@ -329,7 +292,7 @@ public final class ComposerDraftStore {
     }
 
     /// A synced file as the tray shows it: on the host already, its picture loaded when shown.
-    private static func staged(_ ref: FileObject) -> StagedAttachment {
+    static func staged(_ ref: FileObject) -> StagedAttachment {
         var item = StagedAttachment(
             name: ref.name, previewImage: nil, byteSize: ref.size,
             isVideo: ref.isVideo)
@@ -443,8 +406,6 @@ public final class ComposerDraftStore {
         previewCache.removeAll()
         for removed in stagedAttachments.values { release(removed) }
         stagedAttachments.removeAll()
-        for aside in draftsAside.values { release(aside.attachments) }
-        draftsAside.removeAll()
         dirty = true
         flush()
         if hadAny {
@@ -744,31 +705,26 @@ private struct ComposerDraftSyncModifier: ViewModifier {
     @Binding var text: String
     @Binding var stagedAttachments: [StagedAttachment]
     let isInputFocused: Bool
-    let paused: Bool
     @State private var lastLocalEditAt: Date = .distantPast
 
     func body(content: Content) -> some View {
         content
             .onChange(of: text) { _, newValue in
-                guard !paused else { return }
                 if newValue != store.text(for: conversationId) { lastLocalEditAt = Date() }
                 store.setText(newValue, for: conversationId)
             }
             .onChange(of: stagedAttachments) { _, newValue in
-                guard !paused else { return }
                 if store.attachments(for: conversationId) != newValue {
                     store.setAttachments(newValue, for: conversationId)
                 }
             }
             .onChange(of: store.revision) { _, _ in
-                guard !paused else { return }
                 let latestAttachments = store.attachments(for: conversationId)
                 if stagedAttachments != latestAttachments {
                     stagedAttachments = latestAttachments
                 }
             }
             .onChange(of: store.remoteRevision(for: conversationId)) { _, _ in
-                guard !paused else { return }
                 if isInputFocused && Date().timeIntervalSince(lastLocalEditAt) < 1.5 { return }
                 let remote = store.text(for: conversationId)
                 if text != remote { text = remote }
@@ -782,8 +738,7 @@ public extension View {
         conversationId: String,
         text: Binding<String>,
         stagedAttachments: Binding<[StagedAttachment]>,
-        isInputFocused: Bool,
-        paused: Bool = false
+        isInputFocused: Bool
     ) -> some View {
         modifier(
             ComposerDraftSyncModifier(
@@ -791,8 +746,7 @@ public extension View {
                 conversationId: conversationId,
                 text: text,
                 stagedAttachments: stagedAttachments,
-                isInputFocused: isInputFocused,
-                paused: paused
+                isInputFocused: isInputFocused
             )
         )
     }

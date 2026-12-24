@@ -517,11 +517,11 @@ public final class AppState {
             "before": .number(Double(before)),
             "after": .number(Double(after)),
         ]
-        guard let result = try? await request(method: "history_around", params: params, timeout: .seconds(15)) else {
-            return nil
-        }
-        if Task.isCancelled { return nil }
-        guard let decoded = try? await result.read(HistoryAroundResponse.self), !Task.isCancelled else { return nil }
+        guard
+            let decoded = try? await fetch(
+                HistoryAroundResponse.self, method: "history_around", params: params, timeout: .seconds(15)),
+            !Task.isCancelled
+        else { return nil }
         await showWindow(decoded, conversation: id)
         return decoded
     }

@@ -154,7 +154,9 @@ struct MessageQuoteTests {
         editor.beginEdit(
             item, appState: app, conversationId: "s-1", draftText: draftText, stagedAttachments: attachments,
             focus: Binding(get: { focused }, set: { focused = $0 }))
-        #expect(app.draftStore.quote(for: "s-1") == nil)
+        // The draft waits as it is; the composer shows the edited message's own quote.
+        #expect(app.draftStore.quote(for: "s-1") == quote)
+        #expect(app.draftStore.text(for: "s-1") == "Yes")
         editor.cancelEdit(
             appState: app, conversationId: "s-1", draftText: draftText, stagedAttachments: attachments)
         #expect(app.draftStore.quote(for: "s-1") == quote)
@@ -179,14 +181,14 @@ struct MessageQuoteTests {
         let draftText = Binding(get: { text }, set: { text = $0 })
         let attachments = Binding(get: { staged }, set: { staged = $0 })
         let editor = ChatQueueEditor()
-        let putBackFailed = {
-            editor.putBackAside(text: "failed", attachments: [], quote: nil, appState: app, conversationId: "s-1")
-        }
-        #expect(!putBackFailed())
         editor.beginEdit(
             QueuedMessage(id: "q1", mode: "follow_up", text: "first"), appState: app, conversationId: "s-1",
             draftText: draftText, stagedAttachments: attachments, focus: .constant(false))
-        #expect(putBackFailed())
+        #expect(text == "first")
+        #expect(app.draftStore.text(for: "s-1") == "my draft")
+        // The failed send goes back into the draft, as `performSend` does it.
+        app.draftStore.setText(
+            ComposerDraftStore.joined("failed", app.draftStore.text(for: "s-1")), for: "s-1")
         #expect(text == "first")
         text = "first edited"
         editor.reconcile(
@@ -196,7 +198,7 @@ struct MessageQuoteTests {
     }
 
     @MainActor
-    @Test("A file still uploading when a queued message is opened for editing is there, uploaded, afterwards")
+    @Test("Files upload on, in the draft and in a queued message, while that message is open for editing")
     func editKeepsUploads() throws {
         let suite = "gooko.edit.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -225,19 +227,26 @@ struct MessageQuoteTests {
             draftText: draftText, stagedAttachments: attachments, focus: .constant(false))
         #expect(staged.isEmpty)
         #expect(!upload.isCancelled)
-        // The upload ends while the message is being edited.
-        let file = FileObject(id: String(repeating: "a", count: 64), name: "log.txt", mediaType: "text/plain", size: 3)
-        store.updateAttachment(id: uploading.id, for: "s-1") { $0.uploadedFile = file }
-        #expect(store.attachments(for: "s-1").isEmpty)
+        // Both uploads end while the message is open: one of the draft, one of the message itself.
+        func file(_ digit: String, _ name: String) -> FileObject {
+            FileObject(id: String(repeating: digit, count: 64), name: name, mediaType: "text/plain", size: 3)
+        }
+        let key = ComposerDraftStore.queueEditKey("s-1")
+        let added = StagedAttachment(name: "more.txt", byteSize: 3)
+        store.appendAttachment(added, for: key)
+        store.updateAttachment(id: uploading.id) { $0.uploadedFile = file("a", "log.txt") }
+        store.updateAttachment(id: added.id) { $0.uploadedFile = file("b", "more.txt") }
+        #expect(store.attachments(for: key).map(\.uploadedFile?.name) == ["more.txt"])
 
-        // The chat is left like that; opened again, it has a new editor.
-        text = store.text(for: "s-1")
-        ChatQueueEditor().restoreLeftDraft(
+        // Left like that and opened again, a chat starts from the draft.
+        #expect(store.text(for: "s-1") == "see these")
+        #expect(store.attachments(for: "s-1").map(\.id) == [uploading.id, failed.id])
+
+        editor.cancelEdit(
             appState: app, conversationId: "s-1", draftText: draftText, stagedAttachments: attachments)
         #expect(text == "see these")
-        #expect(store.text(for: "s-1") == "see these")
-        #expect(staged.map(\.id) == [uploading.id, failed.id])
-        #expect(staged.first?.uploadedFile == file)
+        #expect(staged.map(\.uploadedFile?.name) == ["log.txt", nil])
         #expect(FileManager.default.fileExists(atPath: copy.path))
+        #expect(store.attachments(for: key).isEmpty)
     }
 }

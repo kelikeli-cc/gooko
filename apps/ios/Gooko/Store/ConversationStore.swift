@@ -421,32 +421,31 @@ public final class ConversationViewModel {
         }
         mutationGeneration &+= 1
         // The host stores an entry, then sends it: a snapshot taken in between has it already, and it is shown once.
-        let isShown = rawState.entries.contains { $0.seq == entry.seq }
+        let loadedCount = rawState.entries.count
         rawState = ConversationReducer.applyEntry(entry, to: rawState)
+        let isShown = rawState.entries.count == loadedCount
         total = rawState.total
         earliestSeq = rawState.entries.first?.seq
         latestSeq = rawState.entries.last?.seq
 
-        if isShown {
+        switch entry {
+        case _ where isShown:
             rebuildItems(replacing: entry)
-        } else {
-            switch entry {
-            case .hidden:
-                break
-            case .toolResult:
-                if let extracted = MessageParser.extractToolResult(from: entry) {
-                    toolResults[extracted.callId] = extracted.summary
-                    refreshTrailingAssistantTurn()
-                }
-            case .assistant(let assistantEntry):
-                trailingAssistantEntries.append(assistantEntry)
+        case .hidden:
+            break
+        case .toolResult:
+            if let extracted = MessageParser.extractToolResult(from: entry) {
+                toolResults[extracted.callId] = extracted.summary
                 refreshTrailingAssistantTurn()
-            case .compaction, .notice, .trigger, .user:
-                // The turn before ends here, also when the entry itself has nothing to show.
-                trailingAssistantEntries.removeAll(keepingCapacity: true)
-                trailingAssistantItemIndex = nil
-                if let item = MessageParser.buildSingleNonAssistantItem(from: entry) { displayItems.append(item) }
             }
+        case .assistant(let assistantEntry):
+            trailingAssistantEntries.append(assistantEntry)
+            refreshTrailingAssistantTurn()
+        case .compaction, .notice, .trigger, .user:
+            // The turn before ends here, also when the entry itself has nothing to show.
+            trailingAssistantEntries.removeAll(keepingCapacity: true)
+            trailingAssistantItemIndex = nil
+            if let item = MessageParser.buildSingleNonAssistantItem(from: entry) { displayItems.append(item) }
         }
         if entry.isAssistant {
             pendingDraftFlush?.cancel()

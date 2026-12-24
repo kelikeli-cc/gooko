@@ -1,10 +1,10 @@
 import UIKit
 
-/// Attachments a draft brought from another device are on the host already: their pictures load for the tray here
-/// (as the queue editor does for a queued message's).
+/// Attachments a draft brought from another device, or a queued message being edited has, are on the host already: their
+/// pictures load for the tray here.
 @MainActor
 enum ComposerHostPreviews {
-    static func load(_ items: [StagedAttachment], appState: AppState, key: String) async {
+    static func load(_ items: [StagedAttachment], appState: AppState) async {
         for item in items where item.previewImage == nil {
             guard let file = item.uploadedFile, file.isRenderableInlineImage || file.isVideo else { continue }
             guard
@@ -15,7 +15,7 @@ enum ComposerHostPreviews {
                     })
             else { continue }
             guard !Task.isCancelled else { return }
-            appState.draftStore.updateAttachment(id: item.id, for: key) { current in
+            appState.draftStore.updateAttachment(id: item.id) { current in
                 current.previewImage = image
             }
         }
