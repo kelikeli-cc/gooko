@@ -1016,7 +1016,6 @@ export class ConversationHost {
       .then(() =>
         resumeTurn({
           ...{ runtime, run, store: this.#store, draining: () => this.#draining, agent: () => this.#ensure(id) },
-          jobsDir: jobsDir(this.#home, this.#store.conversation(id)!.userId, id),
           over: (finished) => {
             runState.takeActiveRunForExit(runtime.runs);
             this.#hooks.backgroundRelease?.(id, "exit");
