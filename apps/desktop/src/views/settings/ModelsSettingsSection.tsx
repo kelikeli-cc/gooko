@@ -254,7 +254,11 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
               variant="secondary"
               onClick={() =>
                 void enqueuePatch(() =>
-                  patchServer({ model: "", mainModel: "", thinkingLevel: "", assistantModel: "", assistantThinkingLevel: "" }, undefined, true),
+                  patchServer(
+                    { model: "", mainModel: "", mainThinkingLevel: "", thinkingLevel: "", assistantModel: "", assistantThinkingLevel: "" },
+                    undefined,
+                    true,
+                  ),
                 )
               }
             >

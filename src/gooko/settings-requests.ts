@@ -20,6 +20,7 @@ import {
   listenAddress,
   loadPersonSettings,
   loadSettings,
+  mainDefaults,
   networkOpening,
   normalizeClockHHMM,
   offeredModel,
@@ -37,6 +38,7 @@ import { diagnostics, doctorChecks, optionalTools } from "../setup/doctor.ts";
 import { dismissOnboarding, readOnboarding } from "../setup/onboarding.ts";
 import { setupStatus, skipStep } from "../setup/status.ts";
 import type { MethodsIn } from "../shared/methods.ts";
+import { USUAL_THINKING_LEVEL } from "../shared/thinking.ts";
 import type { Store } from "../store.ts";
 import { makeParamHelpers, unknownRequest } from "./helpers.ts";
 import type { GookoRequestContext, RequestCall } from "./requests.ts";
@@ -95,7 +97,7 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
   const patch: Record<string, unknown> = {};
   for (const name of ["branchPrefix", "worktreeRoot", ...PERSONAL_MODEL_KEYS]) if (str(name) !== undefined) patch[name] = str(name);
   if (typeof patch.branchPrefix === "string") patch.branchPrefix = validateBranchPrefix(patch.branchPrefix);
-  for (const key of ["thinkingLevel", "assistantThinkingLevel"] as const) {
+  for (const key of ["thinkingLevel", "mainThinkingLevel", "assistantThinkingLevel"] as const) {
     const thinking = str(key);
     if (thinking === undefined || thinking === "" || (key === "assistantThinkingLevel" && thinking === "default")) continue;
     if (!(THINKING_LEVELS as readonly string[]).includes(thinking)) throw clientError(`Invalid thinking level: ${thinking}`, `无效的思考深度：${thinking}`);
@@ -253,17 +255,19 @@ type DefaultsContext = Pick<GookoRequestContext, "host" | "store" | "assistants"
 
 /** Moves Gooko and the assistants that name no model of their own to their person's new defaults, where these changed. */
 async function followDefaults(ctx: DefaultsContext, changes: readonly (readonly [string, Settings, Settings])[]): Promise<void> {
-  const uses = (d: { model: string; thinking?: string }, own: { model?: string; thinking?: string }) =>
-    `${own.model ?? d.model} ${own.thinking ?? d.thinking ?? ""}`;
-  const follow = (id: string, { model, thinking }: { model: string; thinking?: string | undefined }) =>
-    ctx.host.setModel(id, model, thinking).catch(() => undefined);
+  type Uses = { readonly model: string; readonly thinking?: string };
+  const follow = async (id: string, was: Uses, now: Uses) => {
+    if (now.model === was.model && now.thinking === was.thinking) return;
+    // A running Pi keeps its level until told another: where the new defaults name none, it is told the usual one.
+    const thinking = now.thinking ?? (was.thinking ? USUAL_THINKING_LEVEL : undefined);
+    await ctx.host.setModel(id, now.model, thinking).catch(() => undefined);
+  };
   for (const [userId, was, now] of changes) {
+    await follow(mainOf(userId), mainDefaults(was), mainDefaults(now));
     const [before, after] = [assistantDefaults(was), assistantDefaults(now)];
-    if (uses(after, { model: now.mainModel }) !== uses(before, { model: was.mainModel })) {
-      await follow(mainOf(userId), { model: now.mainModel ?? after.model, thinking: after.thinking });
-    }
     for (const a of ctx.assistants().filter((a) => a.userId === userId)) {
-      if (uses(after, a) !== uses(before, a)) await follow(a.conversationId, { model: a.model ?? after.model, thinking: a.thinking ?? after.thinking });
+      const own = { ...(a.model ? { model: a.model } : {}), ...(a.thinking ? { thinking: a.thinking } : {}) };
+      await follow(a.conversationId, { ...before, ...own }, { ...after, ...own });
     }
   }
 }

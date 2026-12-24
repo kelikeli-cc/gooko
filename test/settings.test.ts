@@ -17,6 +17,7 @@ import {
 import { envFileValue, gookoHome, piEnv, proxyFor } from "../src/home.ts";
 import { personGookoDir } from "../src/people.ts";
 import { assistantDefaults, expandPath, loadSettings, pinFolderDefaults, proxyUrl, saveSettings, supportedThinkingLevels } from "../src/settings.ts";
+import { nearestThinkingLevel, THINKING_LEVELS } from "../src/shared/thinking.ts";
 import { scratch, TEST_USER, zhError } from "./helpers.ts";
 
 test("the project folders are chosen once from what the Mac has; set ones and an unreadable file are left alone", () => {
@@ -51,12 +52,13 @@ test("the project folders are chosen once from what the Mac has; set ones and an
   assert.equal(readFileSync(join(broken.root, "settings.json"), "utf8"), "{ not json");
 });
 
-test("supportedThinkingLevels answers as Pi's getSupportedThinkingLevels of the pinned version", async () => {
+test("the levels a model takes, and the one a level it does not take becomes, are those of the pinned Pi", async () => {
   // pi-ai is Pi's dependency, not Gooko's (the app bundle leaves it out): found beside the pinned Pi.
   const piDir = dirname(dirname(fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent"))));
   const piAi = join(dirname(realpathSync(piDir)), "pi-ai", "dist", "models.js");
-  const { getSupportedThinkingLevels } = (await import(pathToFileURL(piAi).href)) as {
+  const { getSupportedThinkingLevels, clampThinkingLevel } = (await import(pathToFileURL(piAi).href)) as {
     getSupportedThinkingLevels: (model: Parameters<typeof supportedThinkingLevels>[0]) => string[];
+    clampThinkingLevel: (model: Parameters<typeof supportedThinkingLevels>[0], level: string) => string;
   };
   const models: Parameters<typeof supportedThinkingLevels>[0][] = [
     { reasoning: true, thinkingLevelMap: { off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" } },
@@ -66,7 +68,11 @@ test("supportedThinkingLevels answers as Pi's getSupportedThinkingLevels of the 
     { reasoning: true },
     { reasoning: false },
   ];
-  for (const model of models) assert.deepEqual(supportedThinkingLevels(model), getSupportedThinkingLevels(model));
+  for (const model of models) {
+    const levels = supportedThinkingLevels(model);
+    assert.deepEqual(levels, getSupportedThinkingLevels(model));
+    for (const level of THINKING_LEVELS) assert.equal(nearestThinkingLevel(levels, level), clampThinkingLevel(model, level));
+  }
 });
 
 test("saveSettings validates browseRoots and clears empty thinkingLevel", () => {

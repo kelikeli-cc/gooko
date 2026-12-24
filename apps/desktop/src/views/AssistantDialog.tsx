@@ -1,4 +1,4 @@
-// Create or edit a specialist assistant: name, avatar, description, SOUL.md persona, optional model override, and delete.
+// Create or edit a specialist assistant: name, avatar, description, SOUL.md persona, optional model and thinking level, and delete.
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -12,7 +12,7 @@ import type { AssistantInfo, GookoClient } from "../client.ts";
 import { type AvatarDraft, avatarForSave, sameAvatar } from "../components/AvatarPicker.tsx";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { useT } from "../i18n.ts";
-import type { ModelChoices } from "../models.ts";
+import { assistantThinkingOptions, type ModelChoices, thinkingFor } from "../models.ts";
 import { homeIdOf } from "../navigation.ts";
 import { AssistantLookPicker } from "./AssistantLookPicker.tsx";
 
@@ -37,6 +37,7 @@ export function AssistantDialog({ client, models, editing, onClose, onSaved, onD
   const [color, setColor] = useState(editing?.color);
   const [soul, setSoul] = useState(editing?.soul ?? "");
   const [model, setModel] = useState(editing?.model ?? "");
+  const [thinking, setThinking] = useState(editing?.thinking ?? "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -58,6 +59,14 @@ export function AssistantDialog({ client, models, editing, onClose, onSaved, onD
     [models.models, model, defaultModelName, t],
   );
 
+  const modelOf = (own: string) => models.models.find((m) => m.id === (own || defaultModelId));
+  const thinkingLevels = assistantThinkingOptions(modelOf(model), thinking, models.assistantThinking, t);
+  const chooseModel = (next: string) => {
+    setModel(next);
+    // A level the new model does not take goes back to the default.
+    setThinking(thinkingFor(modelOf(next), thinking));
+  };
+
   const save = async () => {
     const trimmedName = name.trim();
     if (!trimmedName || saving || deleting) return;
@@ -74,7 +83,8 @@ export function AssistantDialog({ client, models, editing, onClose, onSaved, onD
         ...(avatarChanged ? { avatar: await avatarForSave(client, uploadTo, avatar) } : {}),
         ...(color !== editing?.color ? { color: color ?? null } : {}),
         soul,
-        model: model || "",
+        model,
+        thinking,
       });
       onSaved(res.assistant, !isEdit);
     } catch (reason) {
@@ -107,7 +117,8 @@ export function AssistantDialog({ client, models, editing, onClose, onSaved, onD
     !sameAvatar(avatar, editing?.avatar) ||
     color !== editing?.color ||
     soul !== (editing?.soul ?? "") ||
-    model !== (editing?.model ?? "");
+    model !== (editing?.model ?? "") ||
+    thinking !== (editing?.thinking ?? "");
 
   const onFormKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
@@ -171,10 +182,19 @@ export function AssistantDialog({ client, models, editing, onClose, onSaved, onD
                 placeholder={t("assistants.namePlaceholder")}
               />
             </div>
+          </div>
+
+          <div {...stylex.props(styles.formRow)}>
             <div {...stylex.props(styles.formField, styles.formFieldGrow)}>
               <span {...stylex.props(styles.fieldLabel)}>{t("assistants.model")}</span>
-              <Select aria-label={t("assistants.model")} value={model} options={modelOptions} onChange={setModel} />
+              <Select aria-label={t("assistants.model")} value={model} options={modelOptions} onChange={chooseModel} />
             </div>
+            {thinkingLevels.length > 0 && (
+              <div {...stylex.props(styles.formField, styles.formFieldGrow)}>
+                <span {...stylex.props(styles.fieldLabel)}>{t("settings.defaultThinking")}</span>
+                <Select aria-label={t("settings.defaultThinking")} value={thinking} options={thinkingLevels} onChange={setThinking} />
+              </div>
+            )}
           </div>
 
           <div {...stylex.props(styles.formField)}>

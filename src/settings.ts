@@ -28,8 +28,9 @@ export interface Settings {
   readonly browseRoots: readonly string[];
   /** provider/model for new sessions (and everything that names no model of its own). */
   readonly model: string;
-  /** Optional provider/model override for the main Gooko assistant (omitted = follow the assistants' default). */
+  /** provider/model and thinking of the main Gooko assistant, each on its own (omitted: the assistants' default). */
   readonly mainModel?: string;
+  readonly mainThinkingLevel?: string;
   readonly thinkingLevel?: string;
   /**
    * provider/model and thinking of Gooko and the specialist assistants that name none of their own. Omitted: the
@@ -250,6 +251,7 @@ export function loadSettings(home: Pick<GookoHome, "root">, env: NodeJS.ProcessE
       : [expandPath("~/Code")],
     model: env.GOOKO_MODEL ?? text("model") ?? "anthropic/claude-sonnet-5-5",
     mainModel: text("mainModel") || undefined,
+    mainThinkingLevel: text("mainThinkingLevel") || undefined,
     thinkingLevel: text("thinkingLevel") || undefined,
     assistantModel: text("assistantModel") || undefined,
     assistantThinkingLevel: text("assistantThinkingLevel") || undefined,
@@ -494,6 +496,7 @@ export function saveSettings(home: GookoHome, patch: Partial<Record<keyof Settin
   const next: Record<string, unknown> = { ...raw, ...normalizedPatch };
   if (next.thinkingLevel === "") delete next.thinkingLevel;
   if (next.mainModel === "") delete next.mainModel;
+  if (next.mainThinkingLevel === "") delete next.mainThinkingLevel;
   if (next.assistantModel === "") delete next.assistantModel;
   if (next.assistantThinkingLevel === "") delete next.assistantThinkingLevel;
   writeFileAtomic(file, `${JSON.stringify(next, null, 2)}\n`, 0o600);
@@ -502,7 +505,7 @@ export function saveSettings(home: GookoHome, patch: Partial<Record<keyof Settin
 }
 
 /** The model defaults a person may set for themselves over the instance's (the owner's). */
-export const PERSONAL_MODEL_KEYS = ["model", "mainModel", "thinkingLevel", "assistantModel", "assistantThinkingLevel"] as const;
+export const PERSONAL_MODEL_KEYS = ["model", "mainModel", "mainThinkingLevel", "thinkingLevel", "assistantModel", "assistantThinkingLevel"] as const;
 export type PersonalModelKey = (typeof PERSONAL_MODEL_KEYS)[number];
 
 /** One person's own settings (`users/<id>/settings.json`, docs/multi-user.md §4.2). */
@@ -575,16 +578,29 @@ export function settingsFor(home: Pick<GookoHome, "root">, userId: string): Sett
   // A model off the list goes, and the thinking level chosen for it with it.
   for (const [model, thinking] of [
     ["model", "thinkingLevel"],
-    ["mainModel", undefined],
+    ["mainModel", "mainThinkingLevel"],
     ["assistantModel", "assistantThinkingLevel"],
   ] as const) {
     const chosen = own[model];
     if (chosen && !offeredModel(settings, chosen)) {
       delete own[model];
-      if (thinking) delete own[thinking];
+      delete own[thinking];
     }
   }
   return { ...settings, ...own };
+}
+
+/** The model and thinking of a person's own Gooko: what it names itself, else the assistants' defaults. */
+export function mainDefaults(settings: Parameters<typeof assistantDefaults>[0] & Pick<Settings, "mainModel" | "mainThinkingLevel">): {
+  readonly model: string;
+  readonly thinking?: string;
+} {
+  const defaults = assistantDefaults(settings);
+  return {
+    ...defaults,
+    ...(settings.mainModel ? { model: settings.mainModel } : {}),
+    ...(settings.mainThinkingLevel ? { thinking: settings.mainThinkingLevel } : {}),
+  };
 }
 
 /** Whether the instance offers `model`: on its list (empty: every model), or one of its own defaults. */

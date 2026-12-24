@@ -2,9 +2,10 @@
 // the mapping between Pi's thinking levels and the picker's thinking switch + effort.
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { nearestThinkingLevel, USUAL_THINKING_LEVEL } from "../../../src/shared/thinking.ts";
 import type { GookoClient } from "./client.ts";
 import { providerIcon, providerLabel } from "./components/ProviderMark.tsx";
-import { language } from "./i18n.ts";
+import { language, type Translate } from "./i18n.ts";
 import { queryClient } from "./queryClient.ts";
 
 export type ModelEffort = "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
@@ -54,6 +55,8 @@ export interface ModelChoices {
   fallback?: string;
   /** provider/id of the model an assistant without one of its own uses. */
   assistantFallback?: string;
+  /** The thinking level of an assistant without one of its own; unset: the usual one. */
+  assistantThinking?: string;
   thinking?: string;
 }
 
@@ -83,7 +86,9 @@ export function useModels(client: GookoClient, connected: boolean): ModelChoices
   const { data } = useQuery({
     queryKey: [...MODELS_KEY, lang],
     queryFn: async (): Promise<ModelChoices> => {
-      const answer = await client.request<{ models: PiModel[]; default: string; assistantDefault?: string; thinking?: string }>("list_models");
+      const answer = await client.request<{ models: PiModel[]; default: string; assistantDefault?: string; assistantThinking?: string; thinking?: string }>(
+        "list_models",
+      );
       return {
         models: byProvider(answer.models).map((m) => {
           const levels = resolveThinkingLevels(m);
@@ -99,6 +104,7 @@ export function useModels(client: GookoClient, connected: boolean): ModelChoices
         }),
         fallback: answer.default,
         ...(answer.assistantDefault ? { assistantFallback: answer.assistantDefault } : {}),
+        assistantThinking: answer.assistantThinking,
         thinking: answer.thinking,
       };
     },
@@ -115,18 +121,7 @@ export function useModels(client: GookoClient, connected: boolean): ModelChoices
 
 function nearestEffort(level: string | undefined, efforts: readonly ModelEffort[]): ModelEffort {
   if (efforts.length === 0) return "medium";
-  if (level && (efforts as readonly string[]).includes(level)) return level as ModelEffort;
-  if (level) {
-    const idx = ALL_EFFORTS.indexOf(level as ModelEffort);
-    if (idx >= 0) {
-      for (let i = idx; i < ALL_EFFORTS.length; i++) {
-        if (efforts.includes(ALL_EFFORTS[i])) return ALL_EFFORTS[i];
-      }
-      for (let i = idx - 1; i >= 0; i--) {
-        if (efforts.includes(ALL_EFFORTS[i])) return ALL_EFFORTS[i];
-      }
-    }
-  }
+  if (level && (ALL_EFFORTS as readonly string[]).includes(level)) return nearestThinkingLevel(efforts, level) as ModelEffort;
   return efforts.includes("medium") ? "medium" : efforts[0];
 }
 
@@ -148,4 +143,43 @@ export function toLevel(thinking: boolean, effort: ModelEffort, model?: PickerMo
   if (efforts.length === 0) return "off";
   if (!thinking && canDisable) return "off";
   return nearestEffort(effort, efforts);
+}
+
+const LEVEL_KEY = {
+  off: "settings.thinkingOff",
+  minimal: "settings.thinkingMinimal",
+  low: "settings.thinkingLow",
+  medium: "settings.thinkingMedium",
+  high: "settings.thinkingHigh",
+  xhigh: "settings.thinkingXhigh",
+  max: "settings.thinkingMax",
+} as const;
+const levelLabel = (level: string, t: Translate) => (level in LEVEL_KEY ? t(LEVEL_KEY[level as keyof typeof LEVEL_KEY]) : level);
+
+/** The Pi levels a model takes; empty for one that does not think, or that is not on the list. */
+function levelsOf(model: PickerModel | undefined): string[] {
+  const efforts = model?.efforts ?? [];
+  return model?.canDisableThinking && efforts.length > 0 ? ["off", ...efforts] : [...efforts];
+}
+
+/** The levels to choose from for `model`, after `follow` (""): none when there is nothing to choose. A level set before
+ *  that the model does not take stays on the list until it is changed. */
+export function thinkingOptions(model: PickerModel | undefined, current: string, follow: string, t: Translate): { value: string; label: string }[] {
+  const levels = levelsOf(model);
+  if (levels.length === 0 && !current) return [];
+  return [
+    { value: "", label: follow },
+    ...[...levels, ...(current && !levels.includes(current) ? [current] : [])].map((level) => ({ value: level, label: levelLabel(level, t) })),
+  ];
+}
+
+/** An assistant's levels, where following the default says which level that is for this model. */
+export function assistantThinkingOptions(model: PickerModel | undefined, current: string, byDefault: string | undefined, t: Translate) {
+  const level = nearestThinkingLevel(levelsOf(model), byDefault ?? USUAL_THINKING_LEVEL);
+  return thinkingOptions(model, current, t("assistants.thinkingDefaultNamed", { level: levelLabel(level, t) }), t);
+}
+
+/** `level` for another model: kept where it takes it (or is not on the list), else "" (follow the default). */
+export function thinkingFor(model: PickerModel | undefined, level: string): string {
+  return !model || levelsOf(model).includes(level) ? level : "";
 }

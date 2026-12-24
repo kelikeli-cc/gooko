@@ -178,6 +178,12 @@ export const settingsStyles = stylex.create({
     flexShrink: 0,
     width: 112,
   },
+  // Its first option names the level it follows ("Default (Extra high)").
+  selectThinkingNamed: {
+    flexShrink: { default: 0, [MOBILE]: 1 },
+    width: 156,
+    minWidth: 0,
+  },
   // In a narrow window the model select takes what the thinking select leaves. Elsewhere it keeps its width (a `null`
   // default would drop the 248 and let the model's name size it, so it jumped when the names loaded).
   selectModelBeside: {

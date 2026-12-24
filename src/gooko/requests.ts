@@ -204,8 +204,14 @@ async function handleCoreRequest(ctx: GookoRequestContext, method: MethodsIn<"co
         ...m,
         thinkingLevels: supportedThinkingLevels(m),
       }));
-      // `assistantDefault`: what an assistant without a model of its own uses (Models → Assistants).
-      const defaults = { default: settings.model, assistantDefault: assistantDefaults(settings).model, thinking: settings.thinkingLevel };
+      // `assistantDefault`, `assistantThinking`: what an assistant that names none of its own uses (Models → Assistants).
+      const forAssistants = assistantDefaults(settings);
+      const defaults = {
+        default: settings.model,
+        assistantDefault: forAssistants.model,
+        assistantThinking: forAssistants.thinking,
+        thinking: settings.thinkingLevel,
+      };
       if (bool("all")) return { models: usable, ...defaults };
       // The owner's list, in its order (and the default models even if they are not on it).
       const pinned = [...new Set([...settings.models, settings.model, ...(settings.assistantModel ? [settings.assistantModel] : [])])];

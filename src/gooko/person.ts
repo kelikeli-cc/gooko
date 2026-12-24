@@ -8,7 +8,7 @@ import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { settleSharedOff, writeEffectiveMcp } from "../mcp/layers.ts";
 import { mainOf, personDataDir, personGookoDir, personPiDir } from "../people.ts";
-import { assistantDefaults, settingsFor } from "../settings.ts";
+import { mainDefaults, settingsFor } from "../settings.ts";
 import type { Store } from "../store.ts";
 
 export function ensurePersonGooko(home: GookoHome, store: Store, host: ConversationHost, userId: string): void {
@@ -18,8 +18,7 @@ export function ensurePersonGooko(home: GookoHome, store: Store, host: Conversat
   ensurePersonPiDir(home, userId);
   writeEffectiveMcp(home, userId);
   if (store.conversation(id)) return;
-  const settings = settingsFor(home, userId);
-  const defaults = assistantDefaults(settings);
+  const defaults = mainDefaults(settingsFor(home, userId));
   store.upsertConversation({
     id,
     kind: "main",
@@ -27,7 +26,7 @@ export function ensurePersonGooko(home: GookoHome, store: Store, host: Conversat
     title: "Gooko",
     userId,
     ownerConversation: id,
-    model: settings.mainModel ?? defaults.model,
+    model: defaults.model,
     ...(defaults.thinking ? { thinking: defaults.thinking } : {}),
   });
   host.listChanged();

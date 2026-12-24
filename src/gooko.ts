@@ -133,7 +133,8 @@ import { PrFollower, refreshPrBadge } from "./sessions/pr-follow.ts";
 import { sessionFolderHooks, setupAction } from "./sessions/revive.ts";
 import { SessionRunner } from "./sessions/runner.ts";
 import { WarmPool } from "./sessions/warm-pool.ts";
-import { assistantDefaults, loadPersonSettings, loadSettings, pinFolderDefaults, settingsFor, THINKING_LEVELS } from "./settings.ts";
+import { assistantDefaults, loadPersonSettings, loadSettings, mainDefaults, pinFolderDefaults, settingsFor, THINKING_LEVELS } from "./settings.ts";
+import { USUAL_THINKING_LEVEL } from "./shared/thinking.ts";
 import type { ConversationRow, NoteDetails, NotePriority, Store } from "./store.ts";
 import { TaskWatch } from "./tasks/watch.ts";
 import { SecretVaults } from "./vault/vaults.ts";
@@ -347,16 +348,12 @@ export class Gooko {
       for (const row of store.listConversations()) void host.recycle(row.id).catch(() => undefined);
     });
     // Each on their person's defaults (settingsFor: the instance's, with their own on top).
-    const defaultsOf = (userId: string) => {
-      const settings = settingsFor(home, userId);
-      return { ...assistantDefaults(settings), main: settings.mainModel ?? assistantDefaults(settings).model };
-    };
+    const defaultsOf = (userId: string) => assistantDefaults(settingsFor(home, userId));
     for (const userId of people) {
       const id = mainOf(userId);
-      const assistantDefault = defaultsOf(userId);
-      const desiredMainModel = assistantDefault.main;
+      const desired = mainDefaults(settingsFor(home, userId));
       const row = store.conversation(id);
-      if (row && row.model !== desiredMainModel) store.setModel(id, desiredMainModel, row.thinking ?? assistantDefault.thinking ?? null);
+      if (row && row.model !== desired.model) store.setModel(id, desired.model, row.thinking ?? desired.thinking ?? null);
     }
     // Sync specialist assistant directories on disk into active conversations.
     const specialistList = listAssistants(home);
@@ -940,7 +937,9 @@ export class Gooko {
     const settings = settingsFor(this.#home, assistant.userId);
     const convId = assistant.conversationId;
     const targetModel = assistant.model ?? assistantDefaults(settings).model;
-    const targetThinking = assistant.thinking ?? assistantDefaults(settings).thinking;
+    // Its running Pi keeps a level until told another: back on a default that names none, it is told the usual one.
+    const targetThinking =
+      assistant.thinking ?? assistantDefaults(settings).thinking ?? (this.#store.conversation(convId)?.thinking ? USUAL_THINKING_LEVEL : undefined);
     this.#store.upsertConversation({
       id: convId,
       kind: "assistant",
