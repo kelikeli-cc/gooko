@@ -132,7 +132,8 @@ export function createFileCopies({ fetchFile, chooseTarget, markDownloaded, onDo
     /** This computer is no longer paired: what it was reading stops, and no copy of that server's files stays. */
     clear(): void {
       for (const controller of jobs.values()) controller.abort();
-      fs.rmSync(copiesDir(), { recursive: true, force: true });
+      // Again when a write that was already under way puts its file there meanwhile (ENOTEMPTY).
+      fs.rmSync(copiesDir(), { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
     },
 
     stop(job: unknown): void {
