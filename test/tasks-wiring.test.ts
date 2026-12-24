@@ -539,7 +539,7 @@ test("a session for work that is not code: the assistant's memory to read, a res
   const task = await buildLaunch(ctx, store.conversation(session(biscuit.id))!);
   assert.match(task.appendSystemPrompt, /^You are running inside Gooko as a task session: Biscuit handed you one piece of work/);
   assert.match(task.appendSystemPrompt, /a scratch folder of this session; not a project/);
-  assert.match(task.appendSystemPrompt, /lead with the result in a sentence that reads without this conversation/);
+  assert.match(task.appendSystemPrompt, /a report for Biscuit/);
   assert.match(
     task.appendSystemPrompt,
     new RegExp(`<gooko-memory>\\nFiles in Biscuit's memory/ at ${memory}[^\\n]*not yours to change[^\\n]*\\n[\\s\\S]*周报口径`),
@@ -597,7 +597,7 @@ test("a session on a project: one an assistant opened reports to it, one its per
   const handed = await prompt("handed", { origin: "gooko", ownerConversation: biscuit.id });
   const own = await prompt("own", { origin: "owner", ownerConversation: TEST_MAIN });
   assert.match(handed, /a report for Biscuit/);
-  assert.doesNotMatch(own, /your report, to/);
+  assert.doesNotMatch(own, /report for/);
   for (const text of [handed, own]) assert.doesNotMatch(text, /your own memory\/|notes in memory\//);
   watch.stop();
   store.close();
