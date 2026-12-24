@@ -1,5 +1,5 @@
 // A file or folder named in a conversation: an attachment's chip, or a link in a reply. A click opens it the way its kind
-// asks for (useFilePreview); a right-click has everything else that can be done with it (useFileActions).
+// asks for (useFilePreview); a right-click has what else can be done with it (useFileActions).
 
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useMemo } from "react";
@@ -47,7 +47,7 @@ export function ChatFileChip({ client, file, fileId, path, isDir, name, label, s
 
   const preview = useFilePreview(client, source, isDir);
   const open = () => void preview.open();
-  const actions = useFileActions(client, source, { isDir, onPreview: open });
+  const actions = useFileActions(client, source, { isDir });
   const glyph = (
     <span {...stylex.props(styles.glyph)}>
       {preview.busy ? (
