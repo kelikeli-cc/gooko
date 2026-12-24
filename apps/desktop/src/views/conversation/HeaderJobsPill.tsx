@@ -3,6 +3,7 @@
 
 import { Popover } from "@base-ui/react/popover";
 import * as stylex from "@stylexjs/stylex";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { memo, useCallback, useEffect, useState } from "react";
 import { Dot } from "@/components/ui/Dot";
 import { away, floatingStyles } from "@/components/ui/floating";
@@ -213,8 +214,20 @@ const styles = stylex.create({
   },
 });
 
-function JobCard({ job, now, stopping, onStop }: { job: BackgroundJobInfo; now: number; stopping: boolean; onStop: (jobId: string) => void }) {
+const jobsKey = (conversationId: string) => ["background-jobs", conversationId];
+
+function JobCard({ client, conversationId, job, now }: { client: GookoClient; conversationId: string; job: BackgroundJobInfo; now: number }) {
   const t = useT();
+  const queryClient = useQueryClient();
+  const stop = useMutation({
+    mutationFn: () => client.stopJob(conversationId, job.id),
+    onSuccess: async (jobs) => {
+      // A list asked for before the stop must not land after its answer.
+      await queryClient.cancelQueries({ queryKey: jobsKey(conversationId) });
+      queryClient.setQueryData(jobsKey(conversationId), jobs);
+    },
+    onError: (error) => toast.error(error.message),
+  });
   const running = job.state === "running";
   const failed = !running && (job.state !== "exited" || (job.exitCode ?? 0) !== 0);
   const elapsedMs = Math.max(0, (job.endedAt ?? now) - job.startedAt);
@@ -238,7 +251,7 @@ function JobCard({ job, now, stopping, onStop }: { job: BackgroundJobInfo; now: 
         </span>
         <span {...stylex.props(styles.meta, failed && styles.metaFailed)}>{statusLabel}</span>
         {running && (
-          <button type="button" {...stylex.props(styles.stopBtn)} disabled={stopping} onClick={() => onStop(job.id)}>
+          <button type="button" {...stylex.props(styles.stopBtn)} disabled={stop.isPending} onClick={() => stop.mutate()}>
             {t("composer.stop")}
           </button>
         )}
@@ -257,6 +270,25 @@ function JobCard({ job, now, stopping, onStop }: { job: BackgroundJobInfo; now: 
   );
 }
 
+/** The commands and how long each has run, asked for again every 2 s while the popover shows them. */
+function JobList({ client, conversationId }: { client: GookoClient; conversationId: string }) {
+  const t = useT();
+  const { data: jobs = [], isPending } = useQuery({
+    queryKey: jobsKey(conversationId),
+    queryFn: () => client.listJobs(conversationId),
+    refetchInterval: POLL_MS,
+    // Opened again, it starts over: a list from before would show commands that ended since as running.
+    gcTime: 0,
+  });
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  if (jobs.length === 0) return <div {...stylex.props(styles.empty)}>{isPending ? t("chat.loading") : t("chat.runningJobsEmpty")}</div>;
+  return jobs.map((job) => <JobCard key={job.id} client={client} conversationId={conversationId} job={job} now={now} />);
+}
+
 export const HeaderJobsPill = memo(function HeaderJobsPill({
   client,
   conversationId,
@@ -272,62 +304,13 @@ export const HeaderJobsPill = memo(function HeaderJobsPill({
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const [jobs, setJobs] = useState<BackgroundJobInfo[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [stoppingIds, setStoppingIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [now, setNow] = useState(() => Date.now());
 
   const handleOpenChange = useCallback(
     (next: boolean) => {
       setOpen(next);
       onOpenChange?.(next);
-      if (!next) setJobs([]);
     },
     [onOpenChange],
-  );
-
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    setNow(Date.now());
-    setLoading(true);
-    const load = async () => {
-      try {
-        const list = await client.listJobs(conversationId);
-        if (!cancelled) setJobs(list);
-      } catch {
-        // keep previous snapshot on transient disconnect
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-    void load();
-    const poll = setInterval(() => void load(), POLL_MS);
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => {
-      cancelled = true;
-      clearInterval(poll);
-      clearInterval(tick);
-    };
-  }, [open, client, conversationId]);
-
-  const handleStop = useCallback(
-    async (jobId: string) => {
-      setStoppingIds((prev) => new Set([...prev, jobId]));
-      try {
-        const next = await client.stopJob(conversationId, jobId);
-        setJobs(next);
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : String(error));
-      } finally {
-        setStoppingIds((prev) => {
-          const next = new Set(prev);
-          next.delete(jobId);
-          return next;
-        });
-      }
-    },
-    [client, conversationId],
   );
 
   if (count <= 0 && pendingCount <= 0 && !open) return null;
@@ -358,11 +341,7 @@ export const HeaderJobsPill = memo(function HeaderJobsPill({
               {statusSummary ? <span>{statusSummary}</span> : null}
             </div>
             <div {...stylex.props(styles.list)}>
-              {jobs.length > 0 ? (
-                jobs.map((job) => <JobCard key={job.id} job={job} now={now} stopping={stoppingIds.has(job.id)} onStop={handleStop} />)
-              ) : (
-                <div {...stylex.props(styles.empty)}>{loading ? t("chat.loading") : t("chat.runningJobsEmpty")}</div>
-              )}
+              <JobList client={client} conversationId={conversationId} />
             </div>
           </Popover.Popup>
         </Popover.Positioner>

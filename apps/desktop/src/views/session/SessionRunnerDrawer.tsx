@@ -1,7 +1,8 @@
 // Isolated start.sh runner controller and drawer: keeps 2s/5s status polling out of Changes/Branch tabs.
 
 import * as stylex from "@stylexjs/stylex";
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { memo, useEffect } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
@@ -40,125 +41,42 @@ export const SessionRunnerDrawer = memo(function SessionRunnerDrawer({
   const t = useT();
   const isLocal = useClient(client, () => client.isLocal);
   const serverHost = useClient(client, () => client.serverHost);
-  const [runner, setRunner] = useState<SessionRunnerState | undefined>(initialRunner);
-  const [runnerBusy, setRunnerBusy] = useState(false);
-  const runnerBusyRef = useRef(false);
-  const runnerSeqRef = useRef(0);
-  const runnerActedRef = useRef(false);
-  const activeIdRef = useRef(conversationId);
-  useLayoutEffect(() => {
-    activeIdRef.current = conversationId;
-  }, [conversationId]);
+  const queryClient = useQueryClient();
+  const queryKey = ["session-runner", conversationId];
+  const ask = async (action: "status" | "start" | "stop") =>
+    (await client.request<{ runner: SessionRunnerState }>("session_run_script", { conversation: conversationId, action })).runner;
 
-  // Seed runner state from session_info initially, without letting a stale poll overwrite explicit start/stop.
+  const script = useMutation({
+    mutationFn: (action: "start" | "stop") => ask(action),
+    // A status asked for before this must not land after its answer.
+    onMutate: () => queryClient.cancelQueries({ queryKey }),
+    onSuccess: (next, action) => {
+      queryClient.setQueryData(queryKey, next);
+      if (action === "start") onOpenChange(true);
+    },
+    onError: (reason) => toast.error(reason.message),
+  });
+
+  // Asked when the drawer opens and while start.sh runs (every 2 s open, 5 s closed; not while the window is hidden).
+  const { data: runner } = useQuery({
+    queryKey,
+    queryFn: () => ask("status"),
+    enabled: ({ state }) => !script.isPending && (state.data?.status === "running" || (open && hasStartScript && setup === "ready")),
+    refetchInterval: ({ state }) => (state.data?.status === "running" ? (open ? 2000 : 5000) : false),
+    refetchOnWindowFocus: true,
+    gcTime: 5 * 60_000,
+  });
+
+  // Until the person starts or stops it here, what session_info says is as good as a status.
+  const untouched = script.isIdle;
   useEffect(() => {
-    if (!initialRunner && !hasStartScript) return;
-    if (!runnerActedRef.current && !runnerBusyRef.current) {
-      setRunner(initialRunner);
-    }
-  }, [initialRunner, hasStartScript]);
+    if (initialRunner && untouched) queryClient.setQueryData(["session-runner", conversationId], initialRunner);
+  }, [initialRunner, untouched, queryClient, conversationId]);
 
   const runnerRunning = runner?.status === "running";
   useEffect(() => {
     onRunningChange(runnerRunning);
   }, [runnerRunning, onRunningChange]);
-
-  // Sequential poll while start.sh is running (2s when drawer open, 5s when collapsed); pauses while hidden or busy.
-  useEffect(() => {
-    if (runner?.status !== "running") return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const delay = open ? 2000 : 5000;
-    const schedule = () => {
-      if (cancelled || document.visibilityState === "hidden") return;
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(poll, delay);
-    };
-    const poll = () => {
-      if (cancelled || document.visibilityState === "hidden") return;
-      if (runnerBusyRef.current) {
-        schedule();
-        return;
-      }
-      const seq = ++runnerSeqRef.current;
-      void client
-        .request<{ runner: SessionRunnerState }>("session_run_script", { conversation: conversationId, action: "status" })
-        .then((res) => {
-          if (!cancelled && activeIdRef.current === conversationId && !runnerBusyRef.current && seq === runnerSeqRef.current) {
-            setRunner((prev) => {
-              const next = res.runner;
-              if (
-                prev &&
-                prev.status === next.status &&
-                prev.exitCode === next.exitCode &&
-                prev.log === next.log &&
-                prev.urls.length === next.urls.length &&
-                prev.urls.every((u, i) => u === next.urls[i])
-              ) {
-                return prev;
-              }
-              return next;
-            });
-          }
-        })
-        .catch(() => undefined)
-        .finally(schedule);
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === "hidden") {
-        if (timer) {
-          clearTimeout(timer);
-          timer = undefined;
-        }
-      } else {
-        poll();
-      }
-    };
-    schedule();
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [client, conversationId, open, runner?.status]);
-
-  // Fetch latest runner status immediately when opening the runner drawer.
-  useEffect(() => {
-    if (!open || !hasStartScript || setup !== "ready" || runnerBusyRef.current) return;
-    const seq = ++runnerSeqRef.current;
-    void client
-      .request<{ runner: SessionRunnerState }>("session_run_script", { conversation: conversationId, action: "status" })
-      .then((res) => {
-        if (activeIdRef.current === conversationId && !runnerBusyRef.current && seq === runnerSeqRef.current) {
-          setRunner(res.runner);
-        }
-      })
-      .catch(() => undefined);
-  }, [client, conversationId, setup, open, hasStartScript]);
-
-  const runScriptAction = async (action: "start" | "stop") => {
-    if (runnerBusyRef.current) return;
-    const targetId = conversationId;
-    runnerBusyRef.current = true;
-    runnerActedRef.current = true;
-    setRunnerBusy(true);
-    runnerSeqRef.current += 1;
-    try {
-      const res = await client.request<{ runner: SessionRunnerState }>("session_run_script", { conversation: targetId, action });
-      if (activeIdRef.current !== targetId) return;
-      runnerSeqRef.current += 1;
-      setRunner(res.runner);
-      if (action === "start") onOpenChange(true);
-    } catch (reason) {
-      if (activeIdRef.current === targetId) {
-        toast.error(reason instanceof Error ? reason.message : String(reason));
-      }
-    } finally {
-      runnerBusyRef.current = false;
-      setRunnerBusy(false);
-    }
-  };
 
   if (!hasStartScript || !open) return null;
 
@@ -179,17 +97,17 @@ export const SessionRunnerDrawer = memo(function SessionRunnerDrawer({
         )}
         <div {...stylex.props(sessionStyles.runnerDrawerBtns)}>
           {runnerRunning ? (
-            <Button size="sm" variant="secondary" loading={runnerBusy} icon={<Icon icon={IconStop} size={12} />} onClick={() => void runScriptAction("stop")}>
+            <Button size="sm" variant="secondary" loading={script.isPending} icon={<Icon icon={IconStop} size={12} />} onClick={() => script.mutate("stop")}>
               {t("nav.stop")}
             </Button>
           ) : (
             <Button
               size="sm"
               variant="primary"
-              loading={runnerBusy}
+              loading={script.isPending}
               disabled={setup !== "ready"}
               icon={<Icon icon={IconPlay} size={12} />}
-              onClick={() => void runScriptAction("start")}
+              onClick={() => script.mutate("start")}
             >
               {t("session.runnerStart")}
             </Button>

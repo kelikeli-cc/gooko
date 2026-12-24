@@ -1,7 +1,8 @@
 // Remote directory listing dialog for linked host folders (`GET /v1/fs?kind=dir&path=`).
 // Subdirectories navigate in place; files reuse `ChatFileChip` for preview and download.
 import * as stylex from "@stylexjs/stylex";
-import { type ReactNode, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -46,33 +47,23 @@ export function HostDirDialog({
 }) {
   const t = useT();
   const [stack, setStack] = useState<string[]>([rootPath]);
-  const [listing, setListing] = useState<HostDirListing | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   const currentPath = stack[stack.length - 1] ?? rootPath;
   const folderName = currentPath.replace(/\/+$/, "").split("/").pop() || currentPath;
 
-  useEffect(() => {
-    const ac = new AbortController();
-    setListing(null);
-    setLoading(true);
-    setError(null);
-    fetchDir(currentPath, ac.signal)
-      .then((data) => {
-        if (!ac.signal.aborted) setListing(data);
-      })
-      .catch((err) => {
-        if (!ac.signal.aborted) setError(err instanceof Error ? err.message : String(err));
-      })
-      .finally(() => {
-        if (!ac.signal.aborted) setLoading(false);
-      });
-    return () => ac.abort();
-  }, [currentPath]);
+  // Going back up shows the folder as it was while it is read again.
+  const {
+    data: listing,
+    error,
+    isPending,
+  } = useQuery({
+    queryKey: ["host-dir", currentPath],
+    queryFn: ({ signal }) => fetchDir(currentPath, signal),
+    gcTime: 60_000,
+  });
 
   const joinChild = (base: string, name: string) => (base.endsWith("/") ? `${base}${name}` : `${base}/${name}`);
-  const activeListing = !loading && !error ? listing : null;
+  const activeListing = error ? undefined : listing;
 
   return createPortal(
     <Dialog
@@ -98,13 +89,13 @@ export function HostDirDialog({
       }
     >
       <div {...stylex.props(styles.body)}>
-        {loading ? (
+        {isPending ? (
           <div {...stylex.props(styles.center)}>
             <Spinner size={18} />
           </div>
         ) : error ? (
-          <div {...stylex.props(styles.error)}>{error}</div>
-        ) : !listing || listing.entries.length === 0 ? (
+          <div {...stylex.props(styles.error)}>{error.message}</div>
+        ) : listing.entries.length === 0 ? (
           <div {...stylex.props(styles.empty)}>{t("media.dirEmpty")}</div>
         ) : (
           <div {...stylex.props(styles.list)}>
