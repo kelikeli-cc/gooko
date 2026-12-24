@@ -38,6 +38,7 @@ import { ComposerAttachTrigger } from "./ComposerAttachTrigger.tsx";
 import { ComposerEditor, type ComposerEditorHandle } from "./ComposerEditor.tsx";
 import { ComposerNotice, useComposerNotice } from "./ComposerNotice.tsx";
 import { ComposerQuote, useDraftQuote } from "./ComposerQuote.tsx";
+import { composerActions } from "./composerActions.ts";
 import { escapeOutcome, windowEscContext } from "./conversation/escapeStop.ts";
 import { useRefusedFiles } from "./useRefusedFiles.ts";
 import { unsentTextFallback, useUnsentFirstMessage } from "./useUnsentFirstMessage.ts";
@@ -457,8 +458,17 @@ export const Composer = memo(function Composer({
   const readyItems = items.filter((it) => it.status === "ready" && it.uploaded);
   const readyFiles = readyItems.map((it) => it.uploaded!);
   const hasPayload = Boolean(textToSend(text)) || readyFiles.length > 0;
-  const canSend = hasPayload && uploadingCount === 0 && failedCount === 0 && !busy && !disabled;
-  const canSaveEdit = isEditingQueue && uploadingCount === 0 && failedCount === 0 && !busy && !disabled;
+  const filesPending = uploadingCount > 0 || failedCount > 0;
+  const actions = composerActions({
+    running: Boolean(running),
+    stoppable: showStop && Boolean(onStop),
+    busy,
+    hasPayload,
+    filesPending,
+    disabled: Boolean(disabled),
+  });
+  const canSend = actions.send === "ready";
+  const canSaveEdit = isEditingQueue && !filesPending && !busy && !disabled;
 
   const saveEdit = async () => {
     if (!editingQueueItem || !onSaveQueueEdit || busyRef.current || disabled) return;
@@ -693,11 +703,11 @@ export const Composer = memo(function Composer({
               </>
             ) : (
               <>
-                {showStop && onStop && (
+                {actions.stop && (
                   <Tooltip content={t("composer.stop")} shortcut="Esc" side="top">
                     <button
                       type="button"
-                      {...stylex.props(composerStyles.send, canSend ? composerStyles.sendSecondary : composerStyles.sendReady)}
+                      {...stylex.props(composerStyles.send, actions.stop === "secondary" ? composerStyles.sendSecondary : composerStyles.sendReady)}
                       onClick={onStop}
                       aria-label={t("composer.stop")}
                     >
@@ -705,14 +715,15 @@ export const Composer = memo(function Composer({
                     </button>
                   </Tooltip>
                 )}
-                {(canSend || (!running && !(showStop && onStop))) && (
+                {actions.send && (
                   <Tooltip content={running ? t("composer.queue") : t("composer.send")} shortcut="↵" side="top" disabled={!canSend}>
                     <button
                       type="button"
                       {...stylex.props(
                         composerStyles.send,
-                        running && canSend && composerStyles.sendPill,
                         canSend ? composerStyles.sendReady : composerStyles.sendDisabled,
+                        actions.queues && composerStyles.sendPill,
+                        actions.queues && !canSend && composerStyles.sendPillWaiting,
                       )}
                       disabled={!canSend}
                       aria-busy={busy || undefined}
@@ -729,9 +740,9 @@ export const Composer = memo(function Composer({
                           </span>
                         </>
                       ) : (
-                        <Icon icon={IconArrowUp} size={running && canSend ? 14 : 16} />
+                        <Icon icon={IconArrowUp} size={actions.queues ? 14 : 16} />
                       )}
-                      {running && canSend && <span>{t("composer.queue")}</span>}
+                      {actions.queues && <span>{t("composer.queue")}</span>}
                     </button>
                   </Tooltip>
                 )}
