@@ -153,7 +153,7 @@ export interface DesktopBridge {
   linkPreview?(url: string): Promise<LinkPreview | null>;
   cacheLoadLatest?(conversation: string, limit?: number): Promise<CachedHistorySlice | undefined>;
   cacheLoadOlder?(conversation: string, epoch: number, beforeSeq: number, limit?: number): Promise<ProjectedEntry[] | undefined>;
-  cacheSearch?(query: string, options?: { conversationId?: string; limit?: number }): Promise<LocalCacheSearchResult | undefined>;
+  cacheSearch?(query: string, options?: { conversationIds?: readonly string[]; limit?: number }): Promise<LocalCacheSearchResult | undefined>;
   onMessage(listener: (message: ServerMessage) => void): () => void;
   onMessages?(listener: (messages: ServerMessage[]) => void): () => void;
   /** `isLocal`: the server paired with is this computer's own. */

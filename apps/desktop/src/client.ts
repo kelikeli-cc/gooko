@@ -54,7 +54,7 @@ import type {
 import { type Attempt, whileRestarting } from "./commandRetry.ts";
 import { fileBridge } from "./files/fileBridge.ts";
 import { type UploadOptions, uploadFileViaBridge } from "./files/resolver.ts";
-import { applyEntryUpdateToView, mergeSnapshotEntries } from "./historyMerge.ts";
+import { applyEntryUpdateToView, coversSeq, mergeSnapshotEntries } from "./historyMerge.ts";
 import { language, t } from "./i18n.ts";
 import { conversationsFromOlderServer, entriesFromOlderServer, fromOlderServer, taskBoardFromOlderServer } from "./olderServer.ts";
 
@@ -629,15 +629,17 @@ export class GookoClient {
         // Fall through to local offline search when the connection drops mid-request.
       }
     }
+    // The cache knows no projects, only conversations.
+    const known = params.project ? this.conversations.filter((c) => c.project === params.project) : this.conversations;
+    const oneConversation = params.scope === "conversation" && params.conversationId ? [params.conversationId] : undefined;
     const wantMessages = !params.kinds || params.kinds.includes("message");
     const local = wantMessages
       ? await this.#bridge?.cacheSearch?.(params.query, {
-          conversationId: params.scope === "conversation" ? params.conversationId : undefined,
-          // The cache knows no projects: it gives as many as it can, and offlineSearch keeps the project's.
-          limit: params.project ? 200 : params.limit,
+          conversationIds: oneConversation ?? (params.project ? known.map((c) => c.id) : undefined),
+          limit: params.limit,
         })
       : undefined;
-    return offlineSearch(params, this.conversations, local);
+    return offlineSearch(params, known, local);
   }
 
   async loadHistoryAround(id: string, seq: number, before = 35, after = 35): Promise<HistoryAroundResponse | undefined> {
@@ -649,8 +651,7 @@ export class GookoClient {
     if (this.#disposed || this.#anchorGen.get(id) !== gen) return undefined;
     // A conversation opened at a hit asks for this page and for its snapshot at once, and either may come first. A
     // snapshot (or the local cache) that already has the hit stays: it is being gone to there.
-    const loaded = this.view(id).entries;
-    if (seq > 0 && seq >= (loaded[0]?.seq ?? Number.POSITIVE_INFINITY) && seq <= (loaded.at(-1)?.seq ?? 0)) return res;
+    if (coversSeq(this.view(id).entries, seq)) return res;
     this.#earlier.drop(id);
     this.#update(id, (view) => ({
       ...view,

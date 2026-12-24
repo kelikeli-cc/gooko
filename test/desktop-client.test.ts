@@ -161,24 +161,11 @@ test("a page read around a search hit keeps its messages when the conversation l
 });
 
 test("a search hit opened with its conversation is shown whether the snapshot or the page around it comes first", async (ctx) => {
-  const entry = (seq: number) => ({ seq, id: `e${seq}`, kind: "user", text: `${seq}` }) as ProjectedEntry;
-  const page = (first: number, last: number) => Array.from({ length: last - first + 1 }, (_, i) => entry(first + i));
-  const snapshot = {
-    t: "snapshot",
-    conversation: "s1",
-    epoch: 1,
-    seq: 0,
-    total: 300,
-    entries: page(200, 300),
-    state: { running: false, streaming: false },
-    draft: { parts: [] },
-    unsent: [],
-  } as unknown as ServerMessage;
   let answer: (() => void) | undefined;
   const { client, bridge } = await fakeClient(ctx, (message, reply) => {
     if (message.t !== "request" || message.method !== "history_around") return;
     const seq = Number(message.params.seq);
-    const entries = page(seq - 5, seq + 5);
+    const entries = page(seq - 5, 11);
     const result = { conversation: "s1", epoch: 1, total: 300, anchorSeq: seq, entries, hasOlder: true, hasNewer: true, archived: false };
     answer = () => reply({ t: "response", key: message.key, result });
   });
@@ -188,7 +175,7 @@ test("a search hit opened with its conversation is shown whether the snapshot or
   // The page around the hit is asked for as the conversation mounts, before it is followed: the server may answer in any order.
   const old = client.loadHistoryAround("s1", 50);
   const stop = client.subscribe("s1");
-  bridge.onMessage(snapshot);
+  bridge.onMessage(snapshot(page(200, 101)));
   answer?.();
   assert.ok(await old, "the hit was given up and the conversation opened at its end");
   assert.deepEqual([seqs().at(0), seqs().at(-1), client.view("s1").anchorHasNewer], [45, 55, true]);
@@ -198,7 +185,7 @@ test("a search hit opened with its conversation is shown whether the snapshot or
   client.views.clear();
   const recent = client.loadHistoryAround("s1", 250);
   const stopAgain = client.subscribe("s1");
-  bridge.onMessage(snapshot);
+  bridge.onMessage(snapshot(page(200, 101)));
   answer?.();
   assert.ok(await recent);
   assert.deepEqual([seqs().at(0), seqs().at(-1)], [200, 300]);
@@ -549,10 +536,14 @@ test("without the server, a search within a project finds only that project's co
     snippet: "maps",
     highlights: [],
   });
-  // Two of the other project's messages come first, so a cache asked for no more than the limit would give only those.
+  // Two of the other project's messages come first: a cache that is not told whose to look in gives only those.
   const cached = [message("s2", 3), message("s2", 2), message("s1", 1)];
   const { client, bridge } = await fakeClient(ctx, () => undefined, {
-    cacheSearch: async (query: string, options?: { limit?: number }) => ({ query, tookMs: 0, messages: cached.slice(0, options?.limit) }),
+    cacheSearch: async (query: string, options?: { conversationIds?: readonly string[]; limit?: number }) => ({
+      query,
+      tookMs: 0,
+      messages: cached.filter((m) => options?.conversationIds?.includes(m.conversationId) ?? true).slice(0, options?.limit),
+    }),
   });
   bridge.onMessage({
     t: "welcome",

@@ -23,6 +23,12 @@ export function mergeSnapshotEntries(
   return older.length > 0 ? [...older, ...next] : next;
 }
 
+/** Whether these entries, in order, reach over `seq`: a jump to it finds its row without asking for more. */
+export function coversSeq(entries: readonly ProjectedEntry[], seq: number): boolean {
+  const [first, last] = [entries[0], entries.at(-1)];
+  return first !== undefined && last !== undefined && first.seq <= seq && seq <= last.seq;
+}
+
 /** Strict in-place replacement for `entry_updated`: never appends, bumps `total`, or clears the draft. */
 export function applyEntryUpdateToView<T extends { readonly mediaRev?: number; readonly entries: readonly ProjectedEntry[] }>(
   view: T,
