@@ -1,0 +1,24 @@
+{
+  "notes": {
+    "a model at": {
+      "localhost": "direct",
+      "127.0.0.1": "direct",
+      "host.local": "direct",
+      "192.168.1.20": "proxy",
+      "10.0.0.3": "proxy"
+    },
+    "curl to": {
+      "localhost": "direct",
+      "127.0.0.1": "direct",
+      "host.local": "direct",
+      "192.168.1.20": "direct",
+      "10.0.0.3": "direct"
+    },
+    "the proxy saw": [
+      "CONNECT model.lab.example.com"
+    ]
+  },
+  "conversations": {
+    "session 1": {}
+  }
+}

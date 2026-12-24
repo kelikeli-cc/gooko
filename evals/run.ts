@@ -1,11 +1,11 @@
 // The benchmark's runner: each probe N times under one arm, every run in a fresh copy of the probe's repository, one
 // result file per invocation. docs/testing.md, "Behaviour benchmark".
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PI_RPC_ENTRY } from "../src/pi/rpc.ts";
+import { PI_DIR } from "../src/pi-cli.ts";
 import { type Arm, ArmError, armModel } from "./arm.ts";
 import { changedFiles, initRepository, overlay, type Probe, type ProbeSpec, verify } from "./probe.ts";
 import { type RunRecord, scoreRun } from "./score.ts";
@@ -35,7 +35,7 @@ export interface RunOptions {
   /** Leave the temporary folders (homes, worktrees, Pi session files) for reading afterwards. */
   readonly keep?: boolean;
   readonly piDir?: string;
-  readonly extraArgs?: readonly string[];
+  readonly extensions?: readonly string[];
   readonly model?: string;
   readonly log?: (line: string) => void;
 }
@@ -50,13 +50,7 @@ const git = (...args: string[]) => {
 
 /** The pinned Pi's version: the nearest package.json above its RPC entry that is Pi's own. */
 function piVersion(): string {
-  for (let dir = dirname(PI_RPC_ENTRY); dir !== dirname(dir); dir = dirname(dir)) {
-    const path = join(dir, "package.json");
-    if (!existsSync(path)) continue;
-    const pkg = JSON.parse(readFileSync(path, "utf8")) as { name?: string; version: string };
-    if (pkg.name === "@earendil-works/pi-coding-agent") return pkg.version;
-  }
-  return "unknown";
+  return (JSON.parse(readFileSync(join(PI_DIR, "package.json"), "utf8")) as { version: string }).version;
 }
 
 function versions(): Pick<ResultFile, "pi" | "gooko"> {
@@ -93,7 +87,7 @@ export async function runProbe(probe: Probe, run: number, arm: Arm, root: string
       arm,
       timeoutMs: options.timeoutMs,
       ...(options.piDir ? { piDir: options.piDir } : {}),
-      ...(options.extraArgs ? { extraArgs: options.extraArgs } : {}),
+      ...(options.extensions ? { extensions: options.extensions } : {}),
       ...(options.model ? { model: options.model } : {}),
     }));
   } catch (error) {

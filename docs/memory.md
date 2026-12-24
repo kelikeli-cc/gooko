@@ -108,7 +108,7 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
    capture's are, in `saveRemembered`, which every writer of the notes file goes through: a line without a date at its
    start is no note (so `- (none)`, `- 暂无` or `- N/A` in any wording is nothing), a line shaped like a secret is
    dropped, a long one is clipped to 300 characters, and at most 20 are filed from one compaction; how many were
-   dropped is logged (`gooko:memory-notes …`), never their text. A note the model wrapped onto a second line is joined
+   dropped is logged (`memory-notes …`), never their text. A note the model wrapped onto a second line is joined
    back into one. In the request, a long tool result is cut to its start and its end (`extensions/result-ends.ts`, as
    the settle check does): Pi's own serializer keeps only its first 2,000 characters, and the id a call returned, an
    error or a command's last lines are at its end. Text inside the request's wrappers (`<conversation>`,
@@ -116,7 +116,7 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
    tool result cannot end the conversation early and pass as instructions. The request goes through Pi's
    model runtime (`ctx.modelRegistry`), with the same sign-in, address and proxy as the conversation itself. A
    failed request is retried once. When the model still gives no valid summary, this one compaction falls back to
-   Pi's own summary (the conversation gets a `gooko:summary-fallback`): it is in Pi's format, not necessarily in the
+   Pi's own summary (the log gets a `summary-fallback`): it is in Pi's format, not necessarily in the
    person's language, and has no `## To remember`, so what this stretch should remember rests on background capture
    (layer 2); the next compaction turns it into the format above. How often it fell back: the "summaries of Pi's own"
    column of `scripts/usage-report.mjs` (compactions from before this change count there too). The requests of a
@@ -136,7 +136,7 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
 5. **The original words can be found again**: an assistant has `recall_history` (search the original text in this
    conversation or in all of its person's conversations) and `read_history` (read around a position). It can search
    only its own person's conversations. The last line of the summary points to these two tools. A coding
-   session has neither: its first turn after a compaction carries a hidden line that names Pi's session file, which
+   session has neither: its first turn after a compaction carries a hidden line that names its history file, which
    bash can search (`extensions/history-hint.ts`).
 6. **Notes get tidied** (`src/memory/dream.ts`): the notes in `conversation-notes.md` are filed into topic files in
    `memory/` from time to time; see below.

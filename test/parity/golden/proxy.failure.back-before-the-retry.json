@@ -1,0 +1,82 @@
+{
+  "notes": {
+    "the proxy saw": [
+      "CONNECT model.lab.example.com"
+    ]
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "before"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: before"
+            }
+          ]
+        },
+        {
+          "id": "<id 3>",
+          "kind": "user",
+          "text": "while it is away"
+        },
+        {
+          "id": "<id 4>",
+          "kind": "assistant",
+          "parts": [],
+          "stop": {
+            "kind": "error",
+            "errorKind": "network",
+            "message": "Connection error.: connect ECONNREFUSED 127.0.0.1:<port>",
+            "raw": "Connection error.: connect ECONNREFUSED 127.0.0.1:<port>"
+          }
+        },
+        {
+          "id": "<id 5>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Just in time."
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: before",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "state {\"running\":true,\"streaming\":true,\"retry\":{\"attempt\":1,\"maxAttempts\":3}}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Just in time.",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 6>\",\"text\":\"before\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 7>\",\"text\":\"while it is away\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      }
+    }
+  }
+}

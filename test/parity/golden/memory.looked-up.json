@@ -1,0 +1,955 @@
+{
+  "notes": {},
+  "conversations": {
+    "assistant 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "the zeppelin lands on <weekday>"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: the zeppelin lands on <weekday>"
+            }
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "70573046108a",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_update",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "subagent",
+            "create_session",
+            "list_sessions",
+            "get_session_digest",
+            "send_to_session",
+            "stop_session",
+            "get_project",
+            "note_project",
+            "mark_time_sensitive",
+            "save_project",
+            "save_skill",
+            "delete_skill",
+            "get_assistant_digest",
+            "send_to_assistant",
+            "list_schedules",
+            "save_schedule",
+            "delete_schedule",
+            "run_schedule",
+            "routine_runs",
+            "routine_run",
+            "list_tasks",
+            "update_task",
+            "close_task",
+            "suggest_task",
+            "dismiss_suggestion",
+            "list_mcp_servers",
+            "save_mcp_server",
+            "set_assistant_avatar",
+            "recall_history",
+            "read_history",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "1h"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "the zeppelin lands on <weekday>"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    },
+    "main 2": {
+      "entries": [
+        {
+          "id": "<id 4>",
+          "kind": "user",
+          "text": "the lighthouse keeper is called Ivo"
+        },
+        {
+          "id": "<id 5>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: the lighthouse keeper is called Ivo"
+            }
+          ]
+        },
+        {
+          "id": "<id 6>",
+          "kind": "user",
+          "text": "unrelated"
+        },
+        {
+          "id": "<id 7>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: unrelated"
+            }
+          ]
+        },
+        {
+          "id": "<id 8>",
+          "kind": "user",
+          "text": "who keeps it?"
+        },
+        {
+          "id": "<id 9>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 10>",
+              "name": "recall_history",
+              "args": {
+                "query": "lighthouse keeper"
+              },
+              "step": {
+                "verb": "recall",
+                "target": "lighthouse keeper",
+                "quote": true,
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 11>",
+          "kind": "tool_result",
+          "callId": "<id 10>",
+          "toolName": "recall_history",
+          "isError": false,
+          "output": "{\"memories\":[],\"matches\":[{\"seq\":<n>,\"when\":\"<time>\",\"from\":\"you\",\"text\":\"echo: the lighthouse keeper is called Ivo\"},{\"seq\":<n>,\"when\":\"<time>\",\"from\":\"person\",\"text\":\"the lighthouse keeper is called Ivo\"}]}"
+        },
+        {
+          "id": "<id 12>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 13>",
+              "name": "recall_history",
+              "args": {
+                "query": "crane certificate"
+              },
+              "step": {
+                "verb": "recall",
+                "target": "crane certificate",
+                "quote": true,
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 14>",
+          "kind": "tool_result",
+          "callId": "<id 13>",
+          "toolName": "recall_history",
+          "isError": false,
+          "output": "{\"memories\":[{\"path\":\"memory/harbour.md\",\"lines\":\"9\",\"heading\":\"Crane\",\"text\":\"- The crane inspection certificate lies in the blue cabinet.\"}],\"matches\":[]}"
+        },
+        {
+          "id": "<id 15>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 16>",
+              "name": "recall_history",
+              "args": {
+                "query": "zeppelin"
+              },
+              "step": {
+                "verb": "recall",
+                "target": "zeppelin",
+                "quote": true,
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 17>",
+          "kind": "tool_result",
+          "callId": "<id 16>",
+          "toolName": "recall_history",
+          "isError": false,
+          "output": "{\"memories\":[],\"matches\":[]}"
+        },
+        {
+          "id": "<id 18>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 19>",
+              "name": "recall_history",
+              "args": {
+                "query": "zeppelin",
+                "everywhere": true
+              },
+              "step": {
+                "verb": "recall",
+                "target": "zeppelin",
+                "quote": true,
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 20>",
+          "kind": "tool_result",
+          "callId": "<id 19>",
+          "toolName": "recall_history",
+          "isError": false,
+          "output": "{\"memories\":[],\"matches\":[{\"conversation\":\"assistant_<owner>_<id 3>\",\"title\":\"Nova\",\"seq\":<n>,\"when\":\"<time>\",\"from\":\"person\",\"text\":\"the zeppelin lands on <weekday>\"},{\"conversation\":\"assistant_<owner>_<id 3>\",\"title\":\"Nova\",\"seq\":<n>,\"when\":\"<time>\",\"from\":\"you\",\"text\":\"echo: the zeppelin lands on <weekday>\"},{\"seq\":<n>,\"when\":\"<time>\",\"from\":\"tool\",\"text\":\"recall_history: zeppelin\"}]}"
+        },
+        {
+          "id": "<id 21>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 22>",
+              "name": "recall_history",
+              "args": {
+                "query": "nowhere-to-be-found"
+              },
+              "step": {
+                "verb": "recall",
+                "target": "nowhere-to-be-found",
+                "quote": true,
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 23>",
+          "kind": "tool_result",
+          "callId": "<id 22>",
+          "toolName": "recall_history",
+          "isError": false,
+          "output": "{\"memories\":[],\"matches\":[]}"
+        },
+        {
+          "id": "<id 24>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Found them."
+            }
+          ]
+        },
+        {
+          "id": "<id 25>",
+          "kind": "user",
+          "text": "and around it?"
+        },
+        {
+          "id": "<id 26>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 27>",
+              "name": "read_history",
+              "args": {
+                "seq": "<n>",
+                "before": 0,
+                "after": 0
+              },
+              "step": {
+                "verb": "recall",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 28>",
+          "kind": "tool_result",
+          "callId": "<id 27>",
+          "toolName": "read_history",
+          "isError": false,
+          "output": "{\"conversation\":\"main_<owner>\",\"messages\":[\"#<n> <time> person: the lighthouse keeper is called Ivo\"],\"more\":{\"before\":true,\"after\":true}}"
+        },
+        {
+          "id": "<id 29>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 30>",
+              "name": "read_history",
+              "args": {
+                "seq": "<n>",
+                "conversation": "assistant_<owner>_<id 3>"
+              },
+              "step": {
+                "verb": "recall",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 31>",
+          "kind": "tool_result",
+          "callId": "<id 30>",
+          "toolName": "read_history",
+          "isError": false,
+          "output": "{\"conversation\":\"assistant_<owner>_<id 3>\",\"messages\":[\"#<n> <time> person: the zeppelin lands on <weekday>\",\"#<n> <time> you: echo: the zeppelin lands on <weekday>\"],\"more\":{\"before\":false,\"after\":false}}"
+        },
+        {
+          "id": "<id 32>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 33>",
+              "name": "read_history",
+              "args": {
+                "seq": "<n>",
+                "conversation": "session_unknown"
+              },
+              "step": {
+                "verb": "recall",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 34>",
+          "kind": "tool_result",
+          "callId": "<id 33>",
+          "toolName": "read_history",
+          "isError": true,
+          "output": "{\"error\":\"No such conversation: session_unknown\"}"
+        },
+        {
+          "id": "<id 35>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Read them."
+            }
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "04f8c08e9fc6",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_update",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "subagent",
+            "create_session",
+            "list_sessions",
+            "get_session_digest",
+            "send_to_session",
+            "stop_session",
+            "get_project",
+            "note_project",
+            "mark_time_sensitive",
+            "save_project",
+            "save_skill",
+            "delete_skill",
+            "get_assistant_digest",
+            "send_to_assistant",
+            "list_schedules",
+            "save_schedule",
+            "delete_schedule",
+            "run_schedule",
+            "routine_runs",
+            "routine_run",
+            "list_tasks",
+            "update_task",
+            "close_task",
+            "suggest_task",
+            "dismiss_suggestion",
+            "list_mcp_servers",
+            "save_mcp_server",
+            "set_assistant_avatar",
+            "save_user_context",
+            "save_assistant",
+            "set_identity",
+            "recall_history",
+            "read_history",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "1h"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "the lighthouse keeper is called Ivo"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: the lighthouse keeper is called Ivo"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "unrelated"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: unrelated"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "who keeps it?"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 10>",
+                  "name": "recall_history",
+                  "input": {
+                    "query": "lighthouse keeper"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 10>",
+                  "content": "{\"memories\":[],\"matches\":[{\"seq\":<n>,\"when\":\"<time>\",\"from\":\"you\",\"text\":\"echo: the lighthouse keeper is called Ivo\"},{\"seq\":<n>,\"when\":\"<time>\",\"from\":\"person\",\"text\":\"the lighthouse keeper is called Ivo\"}]}",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 13>",
+                  "name": "recall_history",
+                  "input": {
+                    "query": "crane certificate"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 13>",
+                  "content": "{\"memories\":[{\"path\":\"memory/harbour.md\",\"lines\":\"9\",\"heading\":\"Crane\",\"text\":\"- The crane inspection certificate lies in the blue cabinet.\"}],\"matches\":[]}",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 16>",
+                  "name": "recall_history",
+                  "input": {
+                    "query": "zeppelin"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 16>",
+                  "content": "{\"memories\":[],\"matches\":[]}",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 19>",
+                  "name": "recall_history",
+                  "input": {
+                    "query": "zeppelin",
+                    "everywhere": true
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 19>",
+                  "content": "{\"memories\":[],\"matches\":[{\"conversation\":\"assistant_<owner>_<id 3>\",\"title\":\"Nova\",\"seq\":<n>,\"when\":\"<time>\",\"from\":\"person\",\"text\":\"the zeppelin lands on <weekday>\"},{\"conversation\":\"assistant_<owner>_<id 3>\",\"title\":\"Nova\",\"seq\":<n>,\"when\":\"<time>\",\"from\":\"you\",\"text\":\"echo: the zeppelin lands on <weekday>\"},{\"seq\":<n>,\"when\":\"<time>\",\"from\":\"tool\",\"text\":\"recall_history: zeppelin\"}]}",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 22>",
+                  "name": "recall_history",
+                  "input": {
+                    "query": "nowhere-to-be-found"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 22>",
+                  "content": "{\"memories\":[],\"matches\":[]}",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "Found them."
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "and around it?"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 27>",
+                  "name": "read_history",
+                  "input": {
+                    "seq": "<n>",
+                    "before": 0,
+                    "after": 0
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 27>",
+                  "content": "{\"conversation\":\"main_<owner>\",\"messages\":[\"#<n> <time> person: the lighthouse keeper is called Ivo\"],\"more\":{\"before\":true,\"after\":true}}",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 30>",
+                  "name": "read_history",
+                  "input": {
+                    "seq": "<n>",
+                    "conversation": "assistant_<owner>_<id 3>"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 30>",
+                  "content": "{\"conversation\":\"assistant_<owner>_<id 3>\",\"messages\":[\"#<n> <time> person: the zeppelin lands on <weekday>\",\"#<n> <time> you: echo: the zeppelin lands on <weekday>\"],\"more\":{\"before\":false,\"after\":false}}",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 33>",
+                  "name": "read_history",
+                  "input": {
+                    "seq": "<n>",
+                    "conversation": "session_unknown"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 33>",
+                  "content": "{\"error\":\"No such conversation: session_unknown\"}",
+                  "is_error": true
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

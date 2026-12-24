@@ -1,0 +1,780 @@
+{
+  "notes": {},
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "what are the rules?"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "read",
+              "args": {
+                "path": "AGENTS.md"
+              },
+              "step": {
+                "verb": "read",
+                "target": "AGENTS.md",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "read",
+          "isError": false,
+          "output": "# Repository rules\n\nLAB-REPO-AGENTS-MD run the linter before committing."
+        },
+        {
+          "id": "<id 5>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "It says to run the linter."
+            }
+          ]
+        },
+        {
+          "id": "<id 6>",
+          "kind": "user",
+          "text": "write it, then wrap up"
+        },
+        {
+          "id": "<id 7>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 8>",
+              "name": "write",
+              "args": {
+                "path": "notes.txt",
+                "content": "hello\n"
+              },
+              "step": {
+                "verb": "write",
+                "target": "notes.txt",
+                "activity": "edit"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 9>",
+          "kind": "tool_result",
+          "callId": "<id 8>",
+          "toolName": "write",
+          "isError": false,
+          "output": "Successfully wrote to notes.txt"
+        },
+        {
+          "id": "<id 10>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Look at it?"
+            }
+          ],
+          "todo": "Look at the file"
+        },
+        {
+          "id": "<id 11>",
+          "kind": "user",
+          "text": "write it again"
+        },
+        {
+          "id": "<id 12>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 13>",
+              "name": "write",
+              "args": {
+                "path": "notes.txt",
+                "content": "hello\n"
+              },
+              "step": {
+                "verb": "write",
+                "target": "notes.txt",
+                "activity": "edit"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 14>",
+          "kind": "tool_result",
+          "callId": "<id 13>",
+          "toolName": "write",
+          "isError": false,
+          "output": "Successfully wrote to notes.txt"
+        },
+        {
+          "id": "<id 15>",
+          "kind": "assistant",
+          "parts": [],
+          "stop": {
+            "kind": "error",
+            "errorKind": "rejected",
+            "message": "mock: no",
+            "raw": "400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"mock: no\"}}"
+          }
+        },
+        {
+          "id": "<id 16>",
+          "kind": "user",
+          "text": "and again"
+        },
+        {
+          "id": "<id 17>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 18>",
+              "name": "write",
+              "args": {
+                "path": "notes.txt",
+                "content": "hello\n"
+              },
+              "step": {
+                "verb": "write",
+                "target": "notes.txt",
+                "activity": "edit"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 19>",
+          "kind": "tool_result",
+          "callId": "<id 18>",
+          "toolName": "write",
+          "isError": false,
+          "output": "Successfully wrote to notes.txt"
+        },
+        {
+          "id": "<id 20>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Nearly"
+            }
+          ],
+          "stop": {
+            "kind": "aborted"
+          }
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"read\",\"args\":{\"path\":\"AGENTS.md\"},\"step\":{\"verb\":\"read\",\"target\":\"AGENTS.md\",\"group\":\"read\",\"activity\":\"read\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: It says to run the linter.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 8>\",\"toolName\":\"write\",\"args\":{\"path\":\"notes.txt\",\"content\":\"hello\\n\"},\"step\":{\"verb\":\"write\",\"target\":\"notes.txt\",\"activity\":\"edit\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 8>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Look at it?",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 13>\",\"toolName\":\"write\",\"args\":{\"path\":\"notes.txt\",\"content\":\"hello\\n\"},\"step\":{\"verb\":\"write\",\"target\":\"notes.txt\",\"activity\":\"edit\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 13>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 18>\",\"toolName\":\"write\",\"args\":{\"path\":\"notes.txt\",\"content\":\"hello\\n\"},\"step\":{\"verb\":\"write\",\"target\":\"notes.txt\",\"activity\":\"edit\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 18>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Nearly",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 21>\",\"text\":\"what are the rules?\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 22>\",\"text\":\"write it, then wrap up\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 23>\",\"text\":\"write it again\",\"intent\":\"chat\",\"key\":\"parity-3\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 24>\",\"text\":\"and again\",\"intent\":\"chat\",\"key\":\"parity-4\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      },
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "05924cfef228",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "what are the rules?"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 3>",
+                  "name": "read",
+                  "input": {
+                    "path": "AGENTS.md"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 3>",
+                  "content": "# Repository rules\n\nLAB-REPO-AGENTS-MD run the linter before committing.\n",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "It says to run the linter."
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "write it, then wrap up"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 8>",
+                  "name": "write",
+                  "input": {
+                    "path": "notes.txt",
+                    "content": "hello\n"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 8>",
+                  "content": "Successfully wrote to notes.txt",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "Look at it?",
+                {
+                  "type": "tool_use",
+                  "id": "<id 27>",
+                  "name": "wrap_up",
+                  "input": {
+                    "todo": "Look at the file"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 27>",
+                  "content": "{\"ok\":true}",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "write it again"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 13>",
+                  "name": "write",
+                  "input": {
+                    "path": "notes.txt",
+                    "content": "hello\n"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 13>",
+                  "content": "Successfully wrote to notes.txt",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": false,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "what are the rules?"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 3>",
+                  "name": "read",
+                  "input": {
+                    "path": "AGENTS.md"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 3>",
+                  "content": "# Repository rules\n\nLAB-REPO-AGENTS-MD run the linter before committing.\n",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                "It says to run the linter."
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "write it, then wrap up"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 8>",
+                  "name": "write",
+                  "input": {
+                    "path": "notes.txt",
+                    "content": "hello\n"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 8>",
+                  "content": "Successfully wrote to notes.txt",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                "Look at it?",
+                {
+                  "type": "tool_use",
+                  "id": "<id 27>",
+                  "name": "wrap_up",
+                  "input": {
+                    "todo": "Look at the file"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 27>",
+                  "content": "{\"ok\":true}",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "write it again"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 13>",
+                  "name": "write",
+                  "input": {
+                    "path": "notes.txt",
+                    "content": "hello\n"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 13>",
+                  "content": "Successfully wrote to notes.txt",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "and again"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 18>",
+                  "name": "write",
+                  "input": {
+                    "path": "notes.txt",
+                    "content": "hello\n"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 18>",
+                  "content": "Successfully wrote to notes.txt",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

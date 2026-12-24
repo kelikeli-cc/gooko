@@ -1,0 +1,590 @@
+{
+  "notes": {
+    "levels": [
+      {
+        "model": "anthropic/claude-sonnet-5-5",
+        "thinking": "medium"
+      },
+      {
+        "level": "off",
+        "shown": {
+          "model": "anthropic/claude-sonnet-5-5",
+          "thinking": "low"
+        }
+      },
+      {
+        "level": "minimal",
+        "shown": {
+          "model": "anthropic/claude-sonnet-5-5",
+          "thinking": "low"
+        }
+      },
+      {
+        "level": "low",
+        "shown": {
+          "model": "anthropic/claude-sonnet-5-5",
+          "thinking": "low"
+        }
+      },
+      {
+        "level": "medium",
+        "shown": {
+          "model": "anthropic/claude-sonnet-5-5",
+          "thinking": "medium"
+        }
+      },
+      {
+        "level": "high",
+        "shown": {
+          "model": "anthropic/claude-sonnet-5-5",
+          "thinking": "high"
+        }
+      },
+      {
+        "level": "xhigh",
+        "shown": {
+          "model": "anthropic/claude-sonnet-5-5",
+          "thinking": "xhigh"
+        }
+      },
+      {
+        "level": "max",
+        "shown": {
+          "model": "anthropic/claude-sonnet-5-5",
+          "thinking": "max"
+        }
+      }
+    ],
+    "asked for": [
+      "claude-sonnet-5-5 {\"effort\":\"medium\"}",
+      "claude-sonnet-5-5 {\"effort\":\"low\"}",
+      "claude-sonnet-5-5 {\"effort\":\"low\"}",
+      "claude-sonnet-5-5 {\"effort\":\"low\"}",
+      "claude-sonnet-5-5 {\"effort\":\"medium\"}",
+      "claude-sonnet-5-5 {\"effort\":\"high\"}",
+      "claude-sonnet-5-5 {\"effort\":\"xhigh\"}",
+      "claude-sonnet-5-5 {\"effort\":\"max\"}"
+    ]
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "by default"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: by default"
+            }
+          ]
+        },
+        {
+          "id": "<id 3>",
+          "kind": "user",
+          "text": "off"
+        },
+        {
+          "id": "<id 4>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: off"
+            }
+          ]
+        },
+        {
+          "id": "<id 5>",
+          "kind": "user",
+          "text": "minimal"
+        },
+        {
+          "id": "<id 6>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: minimal"
+            }
+          ]
+        },
+        {
+          "id": "<id 7>",
+          "kind": "user",
+          "text": "low"
+        },
+        {
+          "id": "<id 8>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: low"
+            }
+          ]
+        },
+        {
+          "id": "<id 9>",
+          "kind": "user",
+          "text": "medium"
+        },
+        {
+          "id": "<id 10>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: medium"
+            }
+          ]
+        },
+        {
+          "id": "<id 11>",
+          "kind": "user",
+          "text": "high"
+        },
+        {
+          "id": "<id 12>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: high"
+            }
+          ]
+        },
+        {
+          "id": "<id 13>",
+          "kind": "user",
+          "text": "xhigh"
+        },
+        {
+          "id": "<id 14>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: xhigh"
+            }
+          ]
+        },
+        {
+          "id": "<id 15>",
+          "kind": "user",
+          "text": "max"
+        },
+        {
+          "id": "<id 16>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: max"
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: by default",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: off",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: minimal",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: low",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: medium",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: high",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: xhigh",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: max",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 17>\",\"text\":\"by default\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 18>\",\"text\":\"off\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 19>\",\"text\":\"minimal\",\"intent\":\"chat\",\"key\":\"parity-3\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 20>\",\"text\":\"low\",\"intent\":\"chat\",\"key\":\"parity-4\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 21>\",\"text\":\"medium\",\"intent\":\"chat\",\"key\":\"parity-5\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 22>\",\"text\":\"high\",\"intent\":\"chat\",\"key\":\"parity-6\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 23>\",\"text\":\"xhigh\",\"intent\":\"chat\",\"key\":\"parity-7\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 24>\",\"text\":\"max\",\"intent\":\"chat\",\"key\":\"parity-8\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      },
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "05924cfef228",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "by default"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: by default"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "off"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "low"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: off"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "minimal"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "low"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: minimal"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "low"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "low"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: low"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "medium"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: medium"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "high"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "high"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: high"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "xhigh"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "xhigh"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: xhigh"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "max"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "max"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,109 @@
+{
+  "notes": {
+    "in the repository's own folder": [
+      "LAB-REPO-APPEND-SYSTEM-MD",
+      "LAB-REPO-AGENTS-MD"
+    ],
+    "after a file deeper in it was read": [
+      "LAB-REPO-APPEND-SYSTEM-MD",
+      "LAB-REPO-AGENTS-MD"
+    ],
+    "in sub/deep": [
+      "LAB-REPO-AGENTS-MD",
+      "LAB-SUB-AGENTS-MD",
+      "LAB-DEEP-CLAUDE-MD"
+    ],
+    "in only-claude": [
+      "LAB-REPO-AGENTS-MD",
+      "LAB-ONLY-CLAUDE-MD"
+    ]
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 5>",
+          "kind": "user",
+          "text": "read the file"
+        },
+        {
+          "id": "<id 6>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 7>",
+              "name": "read",
+              "args": {
+                "path": "sub/deep/a.txt"
+              },
+              "step": {
+                "verb": "read",
+                "target": "deep/a.txt",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 8>",
+          "kind": "tool_result",
+          "callId": "<id 7>",
+          "toolName": "read",
+          "isError": false,
+          "output": "a file"
+        },
+        {
+          "id": "<id 9>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Read."
+            }
+          ]
+        }
+      ]
+    },
+    "session 2": {
+      "entries": [
+        {
+          "id": "<id 10>",
+          "kind": "user",
+          "text": "hello"
+        },
+        {
+          "id": "<id 11>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: hello"
+            }
+          ]
+        }
+      ]
+    },
+    "session 3": {
+      "entries": [
+        {
+          "id": "<id 12>",
+          "kind": "user",
+          "text": "hello"
+        },
+        {
+          "id": "<id 13>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: hello"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

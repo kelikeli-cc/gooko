@@ -6,15 +6,16 @@ import { userInfo } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import type { AgentOptions } from "../src/agent/channel.ts";
 import { ConversationHost } from "../src/conversations.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { personGookoDir } from "../src/people.ts";
 import type { ScheduleInfo } from "../src/protocol.ts";
 import { executeRoutineRun, type RoutineContext } from "../src/routines/run.ts";
-import { pruneScratch, removeScratch, SEARCH_TOOL_ARGS, scratchDir, scratchRule, withScratch } from "../src/scratch.ts";
+import { pruneScratch, removeScratch, scratchDir, scratchRule, withScratch } from "../src/scratch.ts";
 import { scratch, TEST_USER, testHome, testStore } from "./helpers.ts";
 
-const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-pi.mjs", import.meta.url));
+const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-agent.mjs", import.meta.url));
 const DAY = 86_400_000;
 
 function fakeHost(name: string) {
@@ -34,7 +35,7 @@ function fakeHost(name: string) {
   return { dir, home, store, host, started };
 }
 
-test("every kind of conversation starts Pi with grep, find and ls added and a TMPDIR of its own", async () => {
+test("every kind of conversation starts with the usual tools and a TMPDIR of its own", async () => {
   const { dir, home, store, host, started } = fakeHost("scratch-launch");
   try {
     const kinds = ["main", "assistant", "session", "run"] as const;
@@ -45,15 +46,13 @@ test("every kind of conversation starts Pi with grep, find and ls added and a TM
     for (const kind of kinds) {
       const child = started.get(`c-${kind}`);
       assert.ok(child, `${kind} was started`);
-      const flags = child.argv.flatMap((arg, at) => (arg === "--tools" ? [child.argv[at + 1]] : []));
-      // Only `+name` entries: Pi keeps read, bash, edit, write and the MCP selection, and adds these.
-      assert.deepEqual(flags, ["+grep,+find,+ls"], kind);
-      for (const replacing of ["--no-tools", "--no-builtin-tools", "-nbt", "-nt", "-t"]) assert.equal(child.argv.includes(replacing), false, kind);
+      const options = JSON.parse(child.argv.at(-1)!) as AgentOptions;
+      assert.equal(options.tools, undefined, `${kind} has the usual tools`);
       const tmp = join(home.sessionsDir, `c-${kind}`, "tmp");
       assert.equal(child.env.TMPDIR, tmp, kind);
       assert.equal(scratchDir(home, `c-${kind}`), tmp);
       assert.ok(existsSync(tmp), `${kind} has its scratch directory before the child starts`);
-      const prompt = readFileSync(child.argv[child.argv.indexOf("--append-system-prompt") + 1]!, "utf8");
+      const prompt = readFileSync(options.appendSystemPrompt!, "utf8");
       assert.ok(prompt.endsWith(scratchRule(tmp)), kind);
       assert.ok(prompt.includes(`(this conversation's own scratch directory, ${tmp};`), kind);
       // As a shell gives them: xcodebuild and others ask who the user is.
@@ -67,22 +66,16 @@ test("every kind of conversation starts Pi with grep, find and ls added and a TM
   }
 });
 
-test("a launch without tools stays without them, and one that names its tools keeps exactly those", () => {
+test("a launch without tools hears nothing of scratch files, one with some does", () => {
   const home = testHome(scratch("scratch-toolless"));
   const brief = "You have no tools; read only what is given.";
-  // The memory capture: `--tools +grep,+find,+ls` after `--no-tools` gave it the three search tools back.
-  const capture = withScratch(home, "run-capture-1", { args: ["--no-approve", "--no-tools"], appendSystemPrompt: brief });
-  assert.deepEqual(capture.args, ["--no-approve", "--no-tools"]);
+  const capture = withScratch(home, "run-capture-1", { agent: { tools: "none" }, appendSystemPrompt: brief });
   assert.equal(capture.appendSystemPrompt, brief, "no rule about scratch files for a model that cannot write one");
   assert.equal(capture.env.TMPDIR, scratchDir(home, "run-capture-1"));
   assert.ok(existsSync(capture.env.TMPDIR));
 
-  const tidy = withScratch(home, "run-dream-1", { args: ["--no-approve", "--tools", "read,edit,write,ls"], appendSystemPrompt: brief });
-  assert.deepEqual(tidy.args, ["--no-approve", "--tools", "read,edit,write,ls"]);
+  const tidy = withScratch(home, "run-dream-1", { agent: { tools: ["read", "edit", "write", "ls"] }, appendSystemPrompt: brief });
   assert.ok(tidy.appendSystemPrompt.endsWith(scratchRule(scratchDir(home, "run-dream-1"))));
-
-  const other = withScratch(home, "main_u1", { args: ["--no-approve"], appendSystemPrompt: brief });
-  assert.deepEqual(other.args, ["--no-approve", ...SEARCH_TOOL_ARGS]);
 });
 
 test("the scratch rule sends throwaway files to $TMPDIR, by its path too, and does not forbid bash for reading", () => {

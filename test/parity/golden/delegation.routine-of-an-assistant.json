@@ -1,0 +1,45 @@
+{
+  "notes": {
+    "run": {
+      "runs": 1,
+      "status": "notified",
+      "summary": "Fares fell — By half.",
+      "notified": true
+    },
+    "its soul": [
+      "LAB-NOVA-SOUL-MD curious.",
+      "- Put reusable workflows in shared skills (`save_skill`), not in `SOUL.md` or `AGENTS.md`; confirm with your person before overwriting or deleting an existing skill or routine."
+    ]
+  },
+  "conversations": {
+    "assistant 1": {
+      "entries": [
+        {
+          "id": "<id 3>",
+          "kind": "notice",
+          "notice": {
+            "kind": "notes",
+            "finding": {
+              "title": "Watch the queue",
+              "text": "Fares fell"
+            },
+            "count": 1,
+            "time": "<clock>",
+            "preview": "[action needed] [Routine: Watch the queue] Fares fell",
+            "body": "[action needed] [Routine: Watch the queue] Fares fell\nBy half."
+          }
+        },
+        {
+          "id": "<id 4>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "I look into it."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,6 +1,6 @@
 // Real Pi E2E test for tool execution and gooko-bridge integration using the zero-quota scripted provider.
-// Verifies that real `pi --mode rpc` invokes a real tool (`bash`), persists toolCall + toolResult + final assistant
-// message in Pi's session JSONL, and projects every entry accurately into Gooko's SQLite store.
+// Verifies that a real agent invokes a real tool (`bash`), persists toolCall + toolResult + final assistant
+// message in its store, and projects every entry accurately into Gooko's SQLite store.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -28,7 +28,7 @@ test("real Pi E2E tool loop: executes real bash tool, projects toolCall + toolRe
   const host = new ConversationHost(home, store, { model: "gooko-scripted/default", stopTimeoutMs: 5_000 });
   host.setHooks({
     launch: async () => ({
-      args: ["--no-approve", "-e", SCRIPTED_EXT],
+      agent: { extensions: [SCRIPTED_EXT] },
       appendSystemPrompt: "Scripted E2E tool test.",
     }),
   });

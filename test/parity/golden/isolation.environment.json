@@ -1,0 +1,107 @@
+{
+  "notes": {
+    "Gooko's own": {
+      "AI_AGENT": "pi",
+      "GOOKO_ASSISTANT_SKILLS_DIR": "<root>/users/<owner>/gooko/skills",
+      "GOOKO_BROWSER_ENABLED": "0",
+      "GOOKO_BUILTIN_SKILLS_DIR": "<gooko>/skills/",
+      "GOOKO_COMPUTER_ENABLED": "0",
+      "GOOKO_CONVERSATION": "main_<owner>",
+      "GOOKO_EVIDENCE_DIR": "<root>/sessions/main_<owner>/evidence",
+      "GOOKO_HOME": "<root>",
+      "GOOKO_INSTANCE": "its hash",
+      "GOOKO_JOBS_DIR": "<root>/users/<owner>/jobs/main_<owner>",
+      "GOOKO_KIND": "main",
+      "GOOKO_PORT": "a port",
+      "GOOKO_SHARED_DATA_DIR": "<root>/users/<owner>/data",
+      "GOOKO_SHARED_SKILLS_DIR": "<root>/shared/skills",
+      "LANG": "en_US.UTF-8",
+      "TMPDIR": "<root>/sessions/main_<owner>/tmp",
+      "PATH, Gooko's part": [
+        "<root>/users/<owner>/pi/bin"
+      ]
+    },
+    "an assistant's": {
+      "AI_AGENT": "pi",
+      "GOOKO_ASSISTANT_ID": "<id 1>",
+      "GOOKO_ASSISTANT_SKILLS_DIR": "<root>/users/<owner>/gooko/skills",
+      "GOOKO_BROWSER_ENABLED": "0",
+      "GOOKO_BUILTIN_SKILLS_DIR": "<gooko>/skills/",
+      "GOOKO_COMPUTER_ENABLED": "0",
+      "GOOKO_CONVERSATION": "assistant_<owner>_<id 1>",
+      "GOOKO_EVIDENCE_DIR": "<root>/sessions/assistant_<owner>_<id 1>/evidence",
+      "GOOKO_HOME": "<root>",
+      "GOOKO_INSTANCE": "its hash",
+      "GOOKO_JOBS_DIR": "<root>/users/<owner>/jobs/assistant_<owner>_<id 1>",
+      "GOOKO_KIND": "assistant",
+      "GOOKO_PORT": "a port",
+      "GOOKO_SHARED_DATA_DIR": "<root>/users/<owner>/data",
+      "GOOKO_SHARED_SKILLS_DIR": "<root>/shared/skills",
+      "LANG": "en_US.UTF-8",
+      "TMPDIR": "<root>/sessions/assistant_<owner>_<id 1>/tmp",
+      "PATH, Gooko's part": [
+        "<root>/users/<owner>/pi/bin"
+      ]
+    },
+    "a session's": {
+      "AI_AGENT": "pi",
+      "GOOKO_ASSISTANT_SKILLS_DIR": "<root>/users/<owner>/gooko/skills",
+      "GOOKO_BROWSER_ENABLED": "0",
+      "GOOKO_BUILTIN_SKILLS_DIR": "<gooko>/skills/",
+      "GOOKO_COMPUTER_ENABLED": "0",
+      "GOOKO_CONVERSATION": "lab-project-title-lab-plain-<id 2>",
+      "GOOKO_DIR_REPO": "<root>/repo",
+      "GOOKO_EVIDENCE_DIR": "<root>/sessions/lab-project-title-lab-plain-<id 2>/evidence",
+      "GOOKO_HOME": "<root>",
+      "GOOKO_INSTANCE": "its hash",
+      "GOOKO_JOBS_DIR": "<root>/users/<owner>/jobs/lab-project-title-lab-plain-<id 2>",
+      "GOOKO_KIND": "session",
+      "GOOKO_PORT": "a port",
+      "GOOKO_PROJECT": "lab-project-title-lab",
+      "GOOKO_PROJECT_SKILLS_DIR": "<root>/projects/lab-project-title-lab/skills",
+      "GOOKO_SHARED_DATA_DIR": "<root>/users/<owner>/data",
+      "GOOKO_SHARED_SKILLS_DIR": "<root>/shared/skills",
+      "LANG": "en_US.UTF-8",
+      "TMPDIR": "<root>/sessions/lab-project-title-lab-plain-<id 2>/tmp",
+      "PATH, Gooko's part": [
+        "<root>/users/<owner>/pi/bin"
+      ]
+    },
+    "a session's with project variables": {
+      "AI_AGENT": "pi",
+      "GOOKO_ASSISTANT_SKILLS_DIR": "<root>/users/<owner>/gooko/skills",
+      "GOOKO_BROWSER_ENABLED": "0",
+      "GOOKO_BUILTIN_SKILLS_DIR": "<gooko>/skills/",
+      "GOOKO_COMPUTER_ENABLED": "0",
+      "GOOKO_CONVERSATION": "env-with-variables-<id 3>",
+      "GOOKO_DIR_REPO": "<root>/repo",
+      "GOOKO_EVIDENCE_DIR": "<root>/sessions/env-with-variables-<id 3>/evidence",
+      "GOOKO_HOME": "<root>",
+      "GOOKO_INSTANCE": "its hash",
+      "GOOKO_JOBS_DIR": "<root>/users/<owner>/jobs/env-with-variables-<id 3>",
+      "GOOKO_KIND": "session",
+      "GOOKO_PORT": "a port",
+      "GOOKO_PROJECT": "env",
+      "GOOKO_PROJECT_SKILLS_DIR": "<root>/projects/env/skills",
+      "GOOKO_SHARED_DATA_DIR": "<root>/users/<owner>/data",
+      "GOOKO_SHARED_SKILLS_DIR": "<root>/shared/skills",
+      "LAB_PROJECT_VAR": "of the project",
+      "LANG": "C",
+      "TMPDIR": "<root>/sessions/env-with-variables-<id 3>/tmp",
+      "PATH, Gooko's part": [
+        "<root>/users/<owner>/pi/bin"
+      ]
+    },
+    "different in the background": [
+      "AI_AGENT: gone",
+      "GOOKO_JOB_ID: new",
+      "PATH: changed"
+    ]
+  },
+  "conversations": {
+    "session 1": {},
+    "main 2": {},
+    "assistant 3": {},
+    "session 4": {}
+  }
+}

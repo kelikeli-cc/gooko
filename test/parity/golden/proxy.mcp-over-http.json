@@ -1,0 +1,263 @@
+{
+  "notes": {
+    "the servers were asked": {
+      "json": [
+        "initialize",
+        "notifications/initialized",
+        "tools/list",
+        "tools/call echo"
+      ],
+      "stream": [
+        "initialize",
+        "notifications/initialized",
+        "tools/list",
+        "tools/call echo"
+      ]
+    },
+    "Settings' check": {
+      "servers": [
+        {
+          "name": "labjson",
+          "state": "connected",
+          "enabled": true,
+          "exposure": "direct",
+          "transport": "http://mcp.lab.example.com:<port>/mcp",
+          "tools": [
+            {
+              "name": "echo"
+            },
+            {
+              "name": "fails"
+            },
+            {
+              "name": "refuses"
+            },
+            {
+              "name": "image"
+            },
+            {
+              "name": "structured"
+            },
+            {
+              "name": "proxy_env"
+            },
+            {
+              "name": "crash"
+            }
+          ]
+        },
+        {
+          "name": "labstream",
+          "state": "connected",
+          "enabled": true,
+          "exposure": "direct",
+          "transport": "https://stream.lab.example.com:<port>/mcp",
+          "tools": [
+            {
+              "name": "echo"
+            },
+            {
+              "name": "fails"
+            },
+            {
+              "name": "refuses"
+            },
+            {
+              "name": "image"
+            },
+            {
+              "name": "structured"
+            },
+            {
+              "name": "proxy_env"
+            },
+            {
+              "name": "crash"
+            }
+          ]
+        }
+      ],
+      "errors": []
+    },
+    "the proxy saw": [
+      "CONNECT mcp.lab.example.com",
+      "CONNECT model.lab.example.com",
+      "CONNECT stream.lab.example.com"
+    ]
+  },
+  "conversations": {
+    "main 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "ask both"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "mcp__labjson__echo",
+              "args": {
+                "query": "as JSON"
+              },
+              "step": {
+                "verb": "mcp",
+                "target": "as JSON",
+                "quote": true,
+                "subject": "Labjson · echo",
+                "activity": "generic"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 4>",
+              "name": "mcp__labstream__echo",
+              "args": {
+                "query": "as events"
+              },
+              "step": {
+                "verb": "mcp",
+                "target": "as events",
+                "quote": true,
+                "subject": "Labstream · echo",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 5>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "mcp__labjson__echo",
+          "isError": false,
+          "output": "echo labjson: as JSON"
+        },
+        {
+          "id": "<id 6>",
+          "kind": "tool_result",
+          "callId": "<id 4>",
+          "toolName": "mcp__labstream__echo",
+          "isError": false,
+          "output": "echo labstream: as events"
+        },
+        {
+          "id": "<id 7>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        },
+        {
+          "id": "<id 8>",
+          "kind": "user",
+          "text": "ask while the proxy is away"
+        },
+        {
+          "id": "<id 9>",
+          "kind": "assistant",
+          "parts": [],
+          "stop": {
+            "kind": "error",
+            "errorKind": "network",
+            "message": "Connection error.: Proxy response (502) !== 200 when HTTP Tunneling (UND_ERR_ABORTED)",
+            "raw": "Connection error.: Proxy response (502) !== 200 when HTTP Tunneling (UND_ERR_ABORTED)"
+          }
+        },
+        {
+          "id": "<id 10>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 11>",
+              "name": "mcp__labjson__echo",
+              "args": {
+                "query": "cut off"
+              },
+              "step": {
+                "verb": "mcp",
+                "target": "cut off",
+                "quote": true,
+                "subject": "Labjson · echo",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 12>",
+          "kind": "tool_result",
+          "callId": "<id 11>",
+          "toolName": "mcp__labjson__echo",
+          "isError": true,
+          "output": "fetch failed"
+        },
+        {
+          "id": "<id 13>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "It failed."
+            }
+          ]
+        },
+        {
+          "id": "<id 14>",
+          "kind": "user",
+          "text": "ask again"
+        },
+        {
+          "id": "<id 15>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 16>",
+              "name": "mcp__labjson__echo",
+              "args": {
+                "query": "again"
+              },
+              "step": {
+                "verb": "mcp",
+                "target": "again",
+                "quote": true,
+                "subject": "Labjson · echo",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 17>",
+          "kind": "tool_result",
+          "callId": "<id 16>",
+          "toolName": "mcp__labjson__echo",
+          "isError": false,
+          "output": "echo labjson: again"
+        },
+        {
+          "id": "<id 18>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -3,28 +3,23 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import type { QueueChange } from "../src/agent/channel.ts";
+import { MessageQueue } from "../src/agent/message-queue.ts";
+import type { AgentProcess } from "../src/agent/process.ts";
 import {
+  agentMode,
   applyQueueMutation,
+  arrangeAs,
   buildTrackedQueuedItem,
   executeQueueMutation,
   parseQueueMutation,
-  type QueuePiLike,
-  reconcileQueueWithPi,
-  settleQueuedInFlight,
-  toPublicQueue,
+  type QueueMutation,
+  type TrackedQueuedItem,
 } from "../src/conversation-queue.ts";
 import { writeBlobBufferSync } from "../src/files/blobs.ts";
 import { formatFilesForPiPrompt } from "../src/files/user-entry.ts";
-import {
-  formatCommandKeyMarker,
-  formatPeerPromptBody,
-  hasAssistantPrefix,
-  parseCommandKeyMarker,
-  stripAssistantPrefix,
-  stripCommandKeyMarker,
-} from "../src/gooko/input-format.ts";
+import { formatCommandKeyMarker, formatPeerPromptBody, parseCommandKeyMarker, stripAssistantPrefix, stripCommandKeyMarker } from "../src/gooko/input-format.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
-import type { CommandBody } from "../src/pi/rpc.ts";
 import type { FileObject, QueuedSender } from "../src/protocol.ts";
 import { TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 
@@ -40,10 +35,9 @@ describe("command-key-marker", () => {
 
   it("reads the peer prefix of a queued prompt and writes it once when it is sent again", () => {
     const queued = "<!--gooko:cmd cmd-queued-->\n[From assistant 饼干]\n帮我看下这份 PR";
-    assert.equal(hasAssistantPrefix(stripCommandKeyMarker(queued)), true);
     assert.equal(stripAssistantPrefix(stripCommandKeyMarker(queued)), "帮我看下这份 PR");
     assert.equal(formatPeerPromptBody(stripCommandKeyMarker(queued), "饼干", true), "[From assistant 饼干]\n帮我看下这份 PR");
-    assert.equal(hasAssistantPrefix("帮我看下这份 PR"), false);
+    assert.equal(stripAssistantPrefix("帮我看下这份 PR"), "帮我看下这份 PR");
   });
 
   it("never embeds JSON or avatar metadata into the wire marker", () => {
@@ -64,42 +58,36 @@ describe("command-key-marker", () => {
   });
 });
 
+/** An agent with these messages waiting in its queue; `got`: ones the model takes before it hears the next command. */
+function agentWith(items: readonly TrackedQueuedItem[], got: readonly string[] = []) {
+  const queue = new MessageQueue(() => {});
+  for (const item of items) queue.push({ id: item.id, mode: agentMode(item.mode), text: item.rawMessage });
+  const orders: (readonly QueueChange[])[] = [];
+  const call = async (command: { type: string; order?: readonly QueueChange[] }) => {
+    assert.equal(command.type, "arrange_queue");
+    for (const item of queue.items) if (!("custom" in item) && got.includes(item.id!)) queue.take(item);
+    orders.push(command.order!);
+    return queue.arrange(command.order!);
+  };
+  return { queue, orders, agent: { call } as Pick<AgentProcess, "call"> };
+}
+
 describe("conversation-queue", () => {
-  it("reconciles Pi queue_update preserving ids, files, and sender", () => {
-    const dir = mkdtempSync(join(tmpdir(), "gooko-q-rec-"));
-    try {
-      const home = gookoHome({ GOOKO_HOME: dir });
-      prepareHome(home);
-      const blob = writeBlobBufferSync(home, Buffer.from("iVBORw0KGgo=", "base64"));
-      const sender: QueuedSender = { kind: "assistant", id: "main", conversationId: "main", name: "Gooko" };
-      const img: FileObject = { id: blob.id, name: "a.png", mediaType: "image/png", size: 8 };
-      const orig = formatCommandKeyMarker("k-1", "看看截图");
-      const raw = formatCommandKeyMarker("k-1", formatFilesForPiPrompt(home, "main", "看看截图", [img]));
-      const inFlight = buildTrackedQueuedItem({
-        id: "q-1",
-        commandKey: "k-1",
-        mode: "follow_up",
-        rawMessage: raw,
-        originalMessage: orig,
-        files: [img],
-        sender,
-        origin: "assistant:main",
-        intent: "peer",
-      });
-
-      const first = reconcileQueueWithPi([], [], [raw], inFlight);
-      assert.equal(first.length, 1);
-      assert.equal(first[0]?.id, "q-1");
-      assert.equal(first[0]?.text, "看看截图");
-      assert.deepEqual(first[0]?.sender, sender);
-      assert.equal(first[0]?.files?.length, 1);
-
-      // When Pi consumes the head item, queue becomes empty cleanly.
-      const afterConsume = reconcileQueueWithPi(first, [], []);
-      assert.equal(afterConsume.length, 0);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+  it("shows the queue as the agent has it: its order and modes, with the text, files and sender kept here", () => {
+    const sender: QueuedSender = { kind: "assistant", id: "main", conversationId: "main", name: "Gooko" };
+    const files: FileObject[] = [{ id: "f".repeat(64), name: "a.png", mediaType: "image/png", size: 8 }];
+    const mk = (id: string, more: object = {}) =>
+      buildTrackedQueuedItem({ id, commandKey: `k-${id}`, mode: "follow_up", rawMessage: `raw ${id}`, originalMessage: `text ${id}`, ...more });
+    const known = [mk("q-1", { files, sender, intent: "peer" }), mk("q-2"), mk("q-taken")];
+    const shown = arrangeAs(
+      [
+        { id: "q-2", mode: "steer" },
+        { id: "q-nobody-knows", mode: "followUp" },
+        { id: "q-1", mode: "followUp" },
+      ],
+      known,
+    );
+    assert.deepEqual(shown, [{ ...known[1], mode: "steer" }, known[0]]);
   });
 
   it("edits an item in place preserving exact queue order and peer prefix", () => {
@@ -139,10 +127,6 @@ describe("conversation-queue", () => {
       outcome.nextItems.map((i) => i.id),
       ["q-b"],
     );
-    assert.deepEqual(
-      outcome.removedItems.map((i) => i.id),
-      ["q-a"],
-    );
   });
 
   it("promotes a follow_up item to steer ahead of remaining follow_up items", () => {
@@ -164,10 +148,6 @@ describe("conversation-queue", () => {
       outcome.nextItems.map((i) => i.id),
       ["q-s1"],
     );
-    assert.deepEqual(
-      outcome.removedItems.map((i) => i.id),
-      ["q-f1", "q-f2"],
-    );
     assert.equal(applyQueueMutation(items, { action: "clear_all" }).nextItems.length, 0);
     assert.deepEqual(parseQueueMutation({ action: "clear_all", keepSteer: true }), { action: "clear_all", keepSteer: true });
   });
@@ -180,149 +160,89 @@ describe("conversation-queue", () => {
       outcome.nextItems.map((i) => `${i.id}:${i.mode}`),
       ["q-s1:steer", "q-f3:follow_up", "q-f1:follow_up", "q-f2:follow_up"],
     );
-    assert.equal(outcome.removedItems.length, 0);
     assert.equal(outcome.targetFound, true);
   });
 
-  it("executes clear_queue + ordered re-enqueue and handles already-sent races", async () => {
+  it("changes the agent's queue in one step, and leaves out what the model got meanwhile", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gooko-q-"));
+    try {
+      const home = gookoHome({ GOOKO_HOME: dir });
+      prepareHome(home);
+      const store = testStore(join(home.root, "server", "gooko.sqlite"));
+      store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "main", kind: "main", cwd: dir, title: "Gooko" });
+      const mk = (id: string) => buildTrackedQueuedItem({ id, commandKey: `k-${id}`, mode: "follow_up", rawMessage: id, originalMessage: id });
+      const change = async (mutation: QueueMutation, got: readonly string[] = []) => {
+        const items = [mk("q-1"), mk("q-2"), mk("q-3")];
+        for (const { commandKey, text } of items) {
+          store.recordCommand(commandKey, "main", { type: "follow_up", message: text });
+          store.setCommandState(commandKey, "sent", undefined, "queued");
+        }
+        const { agent, queue, orders } = agentWith(items, got);
+        const shown = { queuedItems: items };
+        const { alreadySent, withdrawn } = await executeQueueMutation({ home, store, agent, conversationId: "main", queue: shown, mutation });
+        const now = shown.queuedItems.map((item) => `${item.id}:${agentMode(item.mode)}`);
+        assert.deepEqual(
+          queue.waiting.map(({ id, mode }) => `${id}:${mode}`),
+          now,
+        );
+        assert.equal(orders.length, 1);
+        const cancelled = items.filter((item) => store.commandState(item.commandKey)?.state === "cancelled").map((item) => item.id);
+        assert.deepEqual(
+          withdrawn.map((item) => item.id),
+          cancelled,
+        );
+        return { alreadySent, now, cancelled };
+      };
+
+      assert.deepEqual(await change({ action: "steer_now", itemId: "q-3" }), {
+        alreadySent: false,
+        now: ["q-3:steer", "q-1:followUp", "q-2:followUp"],
+        cancelled: [],
+      });
+      assert.deepEqual(await change({ action: "delete", itemId: "q-2" }), { alreadySent: false, now: ["q-1:followUp", "q-3:followUp"], cancelled: ["q-2"] });
+      // The model was quicker: the message is with it, not deleted.
+      assert.deepEqual(await change({ action: "delete", itemId: "q-1" }, ["q-1"]), {
+        alreadySent: true,
+        now: ["q-2:followUp", "q-3:followUp"],
+        cancelled: [],
+      });
+      assert.deepEqual(await change({ action: "reorder", itemIds: ["q-3", "q-1", "q-2"] }, ["q-1"]), {
+        alreadySent: false,
+        now: ["q-3:followUp", "q-2:followUp"],
+        cancelled: [],
+      });
+      assert.deepEqual(await change({ action: "clear_all" }, ["q-1"]), { alreadySent: false, now: [], cancelled: ["q-2", "q-3"] });
+      store.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("an edited message goes to the agent with its new words and its pictures, the others by name alone", async () => {
     const dir = mkdtempSync(join(tmpdir(), "gooko-q-"));
     try {
       const home = gookoHome({ GOOKO_HOME: dir });
       prepareHome(home);
       const store = testStore(join(home.root, "server", "gooko.sqlite"));
       const pngBytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
-      const blob = writeBlobBufferSync(home, pngBytes);
-      const img: FileObject = { id: blob.id, name: "shot.png", mediaType: "image/png", size: pngBytes.length };
-      const raw1 = formatCommandKeyMarker("k1", formatFilesForPiPrompt(home, "main", "带图的排队", [img]));
+      const img: FileObject = { id: writeBlobBufferSync(home, pngBytes).id, name: "shot.png", mediaType: "image/png", size: pngBytes.length };
       const q1 = buildTrackedQueuedItem({
         id: "q-1",
         commandKey: "k1",
         mode: "follow_up",
-        rawMessage: raw1,
+        rawMessage: formatCommandKeyMarker("k1", formatFilesForPiPrompt(home, "main", "带图的排队", [img])),
         originalMessage: "带图的排队",
         files: [img],
       });
-      const q2 = buildTrackedQueuedItem({ id: "q-2", commandKey: "k2", mode: "follow_up", rawMessage: "第二条", originalMessage: "第二条" });
-
-      const calls: CommandBody[] = [];
-      const fakePi: QueuePiLike = {
-        running: true,
-        async call<T>(cmd: CommandBody): Promise<T> {
-          calls.push(cmd);
-          if (cmd.type === "clear_queue") return { steering: [], followUp: [raw1, "第二条"] } as T;
-          return { disposition: "queued" } as T;
-        },
-      };
-
-      const res = await executeQueueMutation({
-        home,
-        store,
-        pi: fakePi,
-        conversationId: "main",
-        trackedItems: [q1, q2],
-        mutation: { action: "steer_now", itemId: "q-2" },
-      });
-      assert.equal(res.alreadySent, false);
-      assert.deepEqual(
-        res.queuedItems.map((i) => `${i.id}:${i.mode}`),
-        ["q-2:steer", "q-1:follow_up"],
-      );
-      assert.equal(calls[0]?.type, "clear_queue");
-      assert.equal(calls[1]?.type, "prompt");
-      assert.equal((calls[1] as { streamingBehavior?: string }).streamingBehavior, "steer");
-      assert.equal((calls[2] as { streamingBehavior?: string }).streamingBehavior, "followUp");
-      assert.equal((calls[2] as { images?: unknown[] }).images?.length, 1);
-
-      // Race: Pi already popped q-2 before clear_queue returned
-      const racePi: QueuePiLike = {
-        running: true,
-        async call<T>(cmd: CommandBody): Promise<T> {
-          if (cmd.type === "clear_queue") return { steering: [], followUp: [raw1] } as T;
-          return { disposition: "queued" } as T;
-        },
-      };
-      const race = await executeQueueMutation({
-        home,
-        store,
-        pi: racePi,
-        conversationId: "main",
-        trackedItems: [q1, q2],
-        mutation: { action: "delete", itemId: "q-2" },
-      });
-      assert.equal(race.alreadySent, true);
-      assert.deepEqual(
-        race.queuedItems.map((i) => i.id),
-        ["q-1"],
-      );
-
-      // Stop during the hand-back: nothing more goes to Pi; clear_all reports exactly what it took out.
-      let prompts = 0;
-      const stopPi: QueuePiLike = {
-        running: true,
-        async call<T>(cmd: CommandBody): Promise<T> {
-          if (cmd.type === "clear_queue") return { steering: [], followUp: [raw1, "第二条"] } as T;
-          prompts += 1;
-          return { disposition: "queued" } as T;
-        },
-      };
-      const stopped = await executeQueueMutation({
-        home,
-        store,
-        pi: stopPi,
-        conversationId: "main",
-        trackedItems: [q1, q2],
-        mutation: { action: "reorder", itemIds: ["q-2", "q-1"] },
-        stopped: () => prompts >= 1,
-      });
-      assert.equal(prompts, 1);
-      assert.deepEqual(
-        stopped.queuedItems.map((i) => i.id),
-        ["q-2"],
-      );
-      const cleared = await executeQueueMutation({
-        home,
-        store,
-        pi: racePi,
-        conversationId: "main",
-        trackedItems: [q1, q2],
-        mutation: { action: "clear_all" },
-      });
-      assert.deepEqual(
-        cleared.removed?.map((i) => i.text),
-        ["带图的排队"],
-      );
-
-      // A message Gooko did not hand over itself (a skill Pi expanded, an extension's follow-up) has no command: deleting
-      // it hands the rest back all the same.
-      const prompted: string[] = [];
-      const foreignPi: QueuePiLike = {
-        running: true,
-        async call<T>(cmd: CommandBody): Promise<T> {
-          if (cmd.type === "clear_queue") return { steering: [], followUp: ["expanded skill text", "第二条"] } as T;
-          if (cmd.type === "prompt") prompted.push(cmd.message);
-          return { disposition: "queued" } as T;
-        },
-      };
-      const foreign = reconcileQueueWithPi([q2], [], ["expanded skill text", "第二条"]);
-      const deleted = await executeQueueMutation({
-        home,
-        store,
-        pi: foreignPi,
-        conversationId: "main",
-        trackedItems: foreign,
-        mutation: { action: "delete", itemId: foreign[0]!.id },
-      });
-      assert.deepEqual(prompted, ["第二条"]);
-      assert.deepEqual(
-        deleted.queuedItems.map((i) => i.id),
-        ["q-2"],
-      );
-
-      // Pending notes read-only query
-      store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "main", kind: "main", cwd: dir, title: "Gooko" });
-      store.addNote("main", "Session 完成了", "sess-1", "action");
-      assert.equal(store.pendingNotes("main").length, 1);
-      assert.equal(store.pendingNotes("main")[0]?.subject, "sess-1");
+      const q2 = buildTrackedQueuedItem({ id: "q-2", commandKey: "k2", mode: "steer", rawMessage: "第二条", originalMessage: "第二条" });
+      const { agent, orders } = agentWith([q2, q1]);
+      const queue = { queuedItems: [q2, q1] };
+      await executeQueueMutation({ home, store, agent, conversationId: "main", queue, mutation: { action: "edit", itemId: "q-1", text: "改过的" } });
+      const [first, second] = orders[0]!;
+      assert.deepEqual(first, { id: "q-2", mode: "steer" });
+      assert.equal(second?.message, queue.queuedItems[1]?.rawMessage);
+      assert.match(second!.message!, /^<!--gooko:cmd k1-->\n改过的[\s\S]*shot\.png/);
+      assert.equal(second?.images?.length, 1);
       store.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -340,7 +260,7 @@ describe("conversation-queue", () => {
       store.files.upsertFile({ id: blob.id, sniffedType: "image/png", size: pngBytes.length });
       const att: FileObject = { id: blob.id, name: "shot.png", mediaType: "image/png", size: pngBytes.length };
 
-      // Case A: edit a queued message with a file, then Pi stores the edited version; restart must not mark it interrupted.
+      // Case A: edit a queued message with a file, then the edited version is stored; restart must not mark it interrupted.
       const originalA = "第一段内容";
       const editedA = "第一段内容\n\n补充的第二段";
       const rawA = formatCommandKeyMarker("k-edit-delivered", formatFilesForPiPrompt(home, "main", originalA, [att]));
@@ -354,60 +274,38 @@ describe("conversation-queue", () => {
         originalMessage: originalA,
         files: [att],
       });
-      let sentToPiA = "";
-      const piA: QueuePiLike = {
-        running: true,
-        async call<T>(cmd: CommandBody): Promise<T> {
-          if (cmd.type === "clear_queue") return { steering: [], followUp: [rawA] } as T;
-          if (cmd.type === "prompt") sentToPiA = cmd.message;
-          return { disposition: "queued" } as T;
-        },
+      const edit = async (item: TrackedQueuedItem, text: string) => {
+        const { agent, queue } = agentWith([item]);
+        const mutation = { action: "edit", itemId: item.id, text } as const;
+        const { alreadySent } = await executeQueueMutation({ home, store, agent, conversationId: "main", queue: { queuedItems: [item] }, mutation });
+        assert.equal(alreadySent, false);
+        const [waiting] = queue.items;
+        assert.ok(waiting && "text" in waiting);
+        return waiting.text;
       };
-      const resA = await executeQueueMutation({
-        home,
-        store,
-        pi: piA,
-        conversationId: "main",
-        trackedItems: [itemA],
-        mutation: { action: "edit", itemId: "q-a", text: editedA },
-      });
-      assert.equal(resA.alreadySent, false);
-      assert.ok(sentToPiA.startsWith("<!--gooko:cmd k-edit-delivered-->"));
-      assert.ok(sentToPiA.includes(editedA));
-      assert.ok(sentToPiA.includes("shot.png"));
+      const sentA = await edit(itemA, editedA);
+      assert.ok(sentA.startsWith("<!--gooko:cmd k-edit-delivered-->"));
+      assert.ok(sentA.includes(editedA));
+      assert.ok(sentA.includes("shot.png"));
 
-      // Simulate Pi popping & storing the edited entry, then server restarting and running undeliveredCommands.
+      // The model gets the edited message, then the server restarts and looks for commands that were lost.
       store.appendEntries("main", [
         {
           id: "e-a",
           type: "message",
           timestamp: new Date().toISOString(),
-          message: { role: "user", content: [{ type: "text", text: sentToPiA }] },
+          message: { role: "user", content: [{ type: "text", text: sentA }] },
         } as { id: string },
       ]);
       assert.deepEqual(store.undeliveredCommands("main", new Set()), []);
       assert.equal(store.commandState("k-edit-delivered")?.state, "delivered");
 
-      // Case B: edit a queued message, then Stop clears Pi's queue with the edited text; cancelQueued must cancel it cleanly.
+      // Case B: edit a queued message, then Stop withdraws it.
       store.recordCommand("k-edit-cancel", "main", { type: "follow_up", message: "旧文案" });
       store.setCommandState("k-edit-cancel", "sent", undefined, "queued");
       const itemB = buildTrackedQueuedItem({ id: "q-b", commandKey: "k-edit-cancel", mode: "follow_up", rawMessage: "旧文案", originalMessage: "旧文案" });
-      const piB: QueuePiLike = {
-        running: true,
-        async call<T>(cmd: CommandBody): Promise<T> {
-          if (cmd.type === "clear_queue") return { steering: [], followUp: ["旧文案"] } as T;
-          return { disposition: "queued" } as T;
-        },
-      };
-      await executeQueueMutation({
-        home,
-        store,
-        pi: piB,
-        conversationId: "main",
-        trackedItems: [itemB],
-        mutation: { action: "edit", itemId: "q-b", text: "新文案" },
-      });
-      store.cancelQueued("main", ["新文案"], ["k-edit-cancel"]);
+      await edit(itemB, "新文案");
+      store.cancelQueued("main", ["k-edit-cancel"]);
       assert.equal(store.commandState("k-edit-cancel")?.state, "cancelled");
       assert.deepEqual(store.undeliveredCommands("main", new Set()), []);
 
@@ -415,21 +313,7 @@ describe("conversation-queue", () => {
       store.recordCommand("k-edit-lost", "main", { type: "follow_up", message: "未改前" });
       store.setCommandState("k-edit-lost", "sent", undefined, "queued");
       const itemC = buildTrackedQueuedItem({ id: "q-c", commandKey: "k-edit-lost", mode: "follow_up", rawMessage: "未改前", originalMessage: "未改前" });
-      const piC: QueuePiLike = {
-        running: true,
-        async call<T>(cmd: CommandBody): Promise<T> {
-          if (cmd.type === "clear_queue") return { steering: [], followUp: ["未改前"] } as T;
-          return { disposition: "queued" } as T;
-        },
-      };
-      await executeQueueMutation({
-        home,
-        store,
-        pi: piC,
-        conversationId: "main",
-        trackedItems: [itemC],
-        mutation: { action: "edit", itemId: "q-c", text: "已修改的新版本" },
-      });
+      await edit(itemC, "已修改的新版本");
       assert.deepEqual(store.undeliveredCommands("main", new Set()), [{ key: "k-edit-lost", message: "已修改的新版本" }]);
       store.close();
     } finally {
@@ -446,6 +330,31 @@ describe("conversation-queue", () => {
     assert.throws(() => parseQueueMutation({ action: "reorder", itemIds: ["q-1", 2] }));
     assert.throws(() => parseQueueMutation({ action: "delete" }));
     assert.throws(() => parseQueueMutation({ action: "bogus", itemId: "q-1" }));
+  });
+
+  it("a change the agent did not take leaves what waits as it was", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gooko-queue-refused-"));
+    const home = gookoHome({ GOOKO_HOME: dir });
+    prepareHome(home);
+    const store = testStore(join(home.root, "server", "gooko.sqlite"));
+    try {
+      const [first, second] = ["a", "b"].map((id) =>
+        buildTrackedQueuedItem({ id, commandKey: `k-${id}`, mode: "follow_up", rawMessage: id, originalMessage: id, fromPerson: true }),
+      );
+      const queue = { queuedItems: [first!, second!] };
+      const agent = {
+        call: async () => {
+          throw new Error("no answer");
+        },
+      };
+      await assert.rejects(
+        executeQueueMutation({ home, store, agent, conversationId: "main", queue, mutation: { action: "delete", itemId: "a" }, personOnly: true }),
+      );
+      assert.deepEqual(queue.queuedItems, [first, second]);
+    } finally {
+      store.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("personOnly mutations never clear, edit, delete, promote, or displace non-person (system/assistant) queued items", () => {
@@ -470,10 +379,6 @@ describe("conversation-queue", () => {
       cleared.nextItems.map((i) => i.id),
       ["q-sys", "q-asst"],
     );
-    assert.deepEqual(
-      cleared.removedItems.map((i) => i.id),
-      ["q-me1", "q-me2"],
-    );
 
     // edit / delete / steer_now refuse non-person items without mutating the queue.
     for (const mutation of [
@@ -497,251 +402,23 @@ describe("conversation-queue", () => {
     );
   });
 
-  it("personOnly executeQueueMutation skips clear_queue when the mutation is a no-op on non-person items", async () => {
+  it("does not trouble the agent for a change that changes nothing", async () => {
     const dir = mkdtempSync(join(tmpdir(), "gooko-q-noop-"));
     try {
       const home = gookoHome({ GOOKO_HOME: dir });
       prepareHome(home);
       const store = testStore(join(home.root, "server", "gooko.sqlite"));
-      const sysSender: QueuedSender = { kind: "system", id: "secret", conversationId: "main", name: "Secret" };
       const raw = formatCommandKeyMarker("k-sys", "Authorized secret");
-      const qSys = buildTrackedQueuedItem({
-        id: "q-sys",
-        commandKey: "k-sys",
-        mode: "follow_up",
-        rawMessage: raw,
-        originalMessage: raw,
-        sender: sysSender,
-        origin: "system",
-        intent: "secret_resume",
-      });
-      let piCalls = 0;
-      const pi: QueuePiLike = {
-        running: true,
-        async call<T>(): Promise<T> {
-          piCalls += 1;
-          return {} as T;
-        },
-      };
-      const cleared = await executeQueueMutation({
-        home,
-        store,
-        pi,
-        conversationId: "main",
-        trackedItems: [qSys],
-        mutation: { action: "clear_all", keepSteer: true },
-        personOnly: true,
-      });
-      assert.equal(piCalls, 0, "must not drain Pi's queue when no person items are affected");
-      assert.deepEqual(cleared.removed, []);
-      assert.deepEqual(
-        cleared.queuedItems.map((i) => i.id),
-        ["q-sys"],
-      );
-      const deleted = await executeQueueMutation({
-        home,
-        store,
-        pi,
-        conversationId: "main",
-        trackedItems: [qSys],
-        mutation: { action: "delete", itemId: "q-sys" },
-        personOnly: true,
-      });
-      assert.equal(piCalls, 0);
-      assert.equal(deleted.alreadySent, true);
-      store.close();
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-});
-
-// Pi queues a prompt that starts with `/` (a skill command, a prompt template) in its expanded form. The string it
-// queued is the person's message only when it is the one new string in that queue since the message was sent.
-describe("a prompt Pi expands while queued", () => {
-  const SKILL = "/skill:foo do X";
-  const EXPANDED =
-    '<skill name="foo" location="/Users/me/repo/.agents/skills/foo/SKILL.md">\nReferences are relative to /Users/me/repo.\n\nBody\n</skill>\n\ndo X';
-  const older = () =>
-    buildTrackedQueuedItem({ id: "q-old", commandKey: "k-old", mode: "follow_up", rawMessage: "older", originalMessage: "older", fromPerson: true });
-  const skill = (mode: "steer" | "follow_up" = "follow_up") =>
-    buildTrackedQueuedItem({ id: "q-skill", commandKey: "k-skill", mode, rawMessage: SKILL, originalMessage: SKILL, fromPerson: true });
-
-  it("adopts the one string Pi took while the message was on its way, keeping the person's text", () => {
-    const items = reconcileQueueWithPi([older()], [], ["older", EXPANDED], skill(), undefined, ["older"]);
-    assert.deepEqual(
-      items.map((i) => [i.id, i.commandKey, i.text, i.rawMessage, i.sentMessage]),
-      [
-        ["q-old", "k-old", "older", "older", undefined],
-        ["q-skill", "k-skill", SKILL, EXPANDED, SKILL],
-      ],
-    );
-    assert.ok(!JSON.stringify(toPublicQueue(items)).includes("<skill"), "the dock shows Pi's expansion");
-    // Once adopted it is matched by Pi's string, on the next update and when Pi delivers it.
-    assert.deepEqual(
-      reconcileQueueWithPi(items, [], ["older", EXPANDED]).map((i) => i.id),
-      ["q-old", "q-skill"],
-    );
-    assert.deepEqual(
-      reconcileQueueWithPi(items, [], ["older"]).map((i) => i.id),
-      ["q-old"],
-    );
-    // A steer is looked for in Pi's steering queue.
-    const steered = reconcileQueueWithPi([], [EXPANDED], [], skill("steer"), undefined, []);
-    assert.deepEqual(
-      steered.map((i) => [i.id, i.mode, i.text]),
-      [["q-skill", "steer", SKILL]],
-    );
-  });
-
-  it("does not adopt a real stranger", () => {
-    const fresh = (items: readonly { commandKey: string }[]) => items.map((i) => i.commandKey);
-    // A message that Pi does not expand is matched by its text only: an unknown string is another channel's.
-    const plain = buildTrackedQueuedItem({ id: "q-plain", commandKey: "k-plain", mode: "follow_up", rawMessage: "hello", originalMessage: "hello" });
-    assert.deepEqual(fresh(reconcileQueueWithPi([], [], ["from an extension"], plain, undefined, [])), [""]);
-    // Two new strings since the send (another channel queued too): which one is ours is not known, so neither is taken.
-    assert.deepEqual(fresh(reconcileQueueWithPi([], [], ["from an extension", EXPANDED], skill(), undefined, [])), ["", ""]);
-    assert.deepEqual(fresh(reconcileQueueWithPi([], [], [EXPANDED, "from an extension"], skill(), undefined, [])), ["", ""]);
-    // A stranger that was there before the send keeps its id and is not taken for ours.
-    const before = reconcileQueueWithPi([], [], ["from an extension"]);
-    const after = reconcileQueueWithPi(before, [], ["from an extension"], skill(), undefined, ["from an extension"]);
-    assert.deepEqual(
-      after.map((i) => [i.id, i.commandKey]),
-      [[before[0]!.id, ""]],
-    );
-    // A new string in the other queue is not ours (a follow-up is never in Pi's steering queue).
-    assert.deepEqual(fresh(reconcileQueueWithPi([], ["from an extension"], [], skill(), undefined, [])), [""]);
-    // Without the queue it was sent against (Stop's clear_queue, a restart) nothing is adopted.
-    assert.deepEqual(fresh(reconcileQueueWithPi([], [], [EXPANDED], skill())), [""]);
-  });
-
-  it("settles the message when Pi answers: kept, added, or given up when another channel queued in the meantime", () => {
-    const mine = skill();
-    // Adopted, and Pi took exactly one string since the send: it stays.
-    const adopted = reconcileQueueWithPi([older()], [], ["older", EXPANDED], mine, undefined, ["older"]);
-    assert.deepEqual(
-      settleQueuedInFlight(adopted, mine, ["older"]).map((i) => [i.id, i.text]),
-      [
-        ["q-old", "older"],
-        ["q-skill", SKILL],
-      ],
-    );
-    // Not adopted: a message Pi keeps as sent is added at the end, as before; one Pi may have expanded is not, or it
-    // would show twice (Pi's queue holds it, as a string not known to be ours).
-    const plain = buildTrackedQueuedItem({ id: "q-plain", commandKey: "k-plain", mode: "follow_up", rawMessage: "hello", originalMessage: "hello" });
-    const unseen = reconcileQueueWithPi([older()], [], ["older"]);
-    assert.deepEqual(
-      settleQueuedInFlight(unseen, plain, ["older"]).map((i) => i.id),
-      ["q-old", "q-plain"],
-    );
-    const twoNew = reconcileQueueWithPi([older()], [], ["older", "from an extension", EXPANDED], mine, undefined, ["older"]);
-    assert.deepEqual(
-      settleQueuedInFlight(twoNew, mine, ["older"]).map((i) => i.commandKey),
-      ["k-old", "", ""],
-    );
-    // Adopted on the first update, but a second new string came before Pi's answer: the adopted one may be the other
-    // channel's, so it goes back to being a stranger.
-    const raced = reconcileQueueWithPi(adopted, [], ["older", EXPANDED, "from an extension"]);
-    const settled = settleQueuedInFlight(raced, mine, ["older"]);
-    assert.deepEqual(
-      settled.map((i) => [i.commandKey, i.rawMessage]),
-      [
-        ["k-old", "older"],
-        ["", EXPANDED],
-        ["", "from an extension"],
-      ],
-    );
-    assert.equal(new Set(settled.map((i) => i.id)).size, 3);
-  });
-
-  it("cancels an adopted message by the text it was stored with, and adopts a slash command an edit re-sends", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "gooko-queue-expand-"));
-    try {
-      const home = gookoHome({ GOOKO_HOME: dir });
-      prepareHome(home);
-      const store = testStore(join(dir, "gooko.db"));
-      store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "main", kind: "main", cwd: dir, title: "Gooko" });
-      for (const [key, message] of [
-        ["k-old", "older"],
-        ["k-skill", SKILL],
-      ] as const) {
-        store.recordCommand(key, "main", { type: "follow_up", message });
-        store.setCommandState(key, "sent", undefined, "queued");
-      }
-      // A Pi that expands what starts with `/skill:`, and the queue its latest `queue_update` showed.
-      let followUp: string[] = [];
-      const seen = { steering: [] as string[], followUp: [] as string[] };
-      const prompted: string[] = [];
-      const pi: QueuePiLike = {
-        running: true,
-        async call<T>(cmd: CommandBody): Promise<T> {
-          if (cmd.type === "clear_queue") {
-            const out = { steering: [], followUp };
-            followUp = [];
-            seen.followUp = [];
-            return out as T;
-          }
-          if (cmd.type === "prompt") {
-            prompted.push(cmd.message);
-            followUp.push(cmd.message.startsWith("/skill:foo ") ? `<skill name="foo">Body</skill>\n\n${cmd.message.slice(11)}` : cmd.message);
-            seen.followUp = [...followUp];
-          }
-          return { disposition: "queued" } as T;
-        },
-      };
-      followUp = ["older", EXPANDED];
-      const items = reconcileQueueWithPi([older()], [], followUp, skill(), undefined, ["older"]);
-
-      // Editing the older item re-sends the adopted one as Pi holds it, which Pi keeps as it is.
-      const edited = await executeQueueMutation({
-        home,
-        store,
-        pi,
-        conversationId: "main",
-        trackedItems: items,
-        mutation: { action: "edit", itemId: "q-old", text: "older, edited" },
-        piQueue: () => seen,
-      });
-      assert.deepEqual(prompted, ["older, edited", EXPANDED]);
-      assert.deepEqual(
-        edited.queuedItems.map((i) => [i.id, i.text]),
-        [
-          ["q-old", "older, edited"],
-          ["q-skill", SKILL],
-        ],
-      );
-
-      // Editing it into another skill command: Pi expands what is re-sent, and that is the item's string now.
-      prompted.length = 0;
-      const reworded = await executeQueueMutation({
-        home,
-        store,
-        pi,
-        conversationId: "main",
-        trackedItems: edited.queuedItems,
-        mutation: { action: "edit", itemId: "q-skill", text: "/skill:foo do Y" },
-        piQueue: () => seen,
-      });
-      assert.deepEqual(prompted, ["older, edited", "/skill:foo do Y"]);
-      const again = reworded.queuedItems[1]!;
-      assert.deepEqual([again.id, again.text, again.rawMessage, again.sentMessage], ["q-skill", "/skill:foo do Y", followUp[1], "/skill:foo do Y"]);
-      assert.deepEqual(
-        reconcileQueueWithPi(reworded.queuedItems, [], followUp).map((i) => i.id),
-        ["q-old", "q-skill"],
-      );
-
-      // Deleting it cancels its command, which holds the person's text, not Pi's expansion.
-      await executeQueueMutation({
-        home,
-        store,
-        pi,
-        conversationId: "main",
-        trackedItems: reworded.queuedItems,
-        mutation: { action: "delete", itemId: "q-skill" },
-        piQueue: () => seen,
-      });
-      assert.equal(store.commandState("k-skill")?.state, "cancelled");
-      assert.equal(store.commandState("k-old")?.state, "sent");
+      const sender: QueuedSender = { kind: "system", id: "secret", conversationId: "main", name: "Secret" };
+      const system = { sender, origin: "system", intent: "secret_resume" } as const;
+      const item = buildTrackedQueuedItem({ id: "q-sys", commandKey: "k-sys", mode: "follow_up", rawMessage: raw, originalMessage: raw, ...system });
+      const { agent, orders } = agentWith([item]);
+      const queue = { queuedItems: [item] };
+      const change = (mutation: QueueMutation) => executeQueueMutation({ home, store, agent, conversationId: "main", queue, mutation, personOnly: true });
+      assert.deepEqual(await change({ action: "clear_all", keepSteer: true }), { alreadySent: false, withdrawn: [] });
+      assert.deepEqual(await change({ action: "delete", itemId: "q-sys" }), { alreadySent: true, withdrawn: [] });
+      assert.deepEqual(orders, []);
+      assert.deepEqual(queue.queuedItems, [item]);
       store.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });

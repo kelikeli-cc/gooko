@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { type ExtensionAPI, loadSkillsFromDir } from "@earendil-works/pi-coding-agent";
 import gookoBridge from "../extensions/gooko-bridge.ts";
+import { connectHost } from "../extensions/host.ts";
 import { handleGookoDialog } from "../src/gooko/dialog.ts";
 import { gookoHome } from "../src/home.ts";
 import { mainOf, personGookoDir } from "../src/people.ts";
@@ -219,17 +220,12 @@ test("a coding session reads the notes waiting for it with its person's next mes
     // What note_project leaves for the project's other sessions under way.
     store.addNote("s1", "A project note was added (/Users/me/notes.md): - 2026-12-15 The API mock needs port 4010 free.", "Project note");
     const row = store.conversation("s1")!;
+    connectHost({
+      ask: async (method, payload) => (method === "notes" ? handleGookoDialog({ home, store } as never, row, method, payload) : null),
+      log: () => undefined,
+    });
     const ctx = {
-      mode: "rpc",
-      ui: {
-        input: async (title: string, payload: string) => {
-          const method = title.replace(/^gooko:/, "");
-          if (method !== "notes") return "null";
-          return JSON.stringify(await handleGookoDialog({ home, store } as never, row, method, JSON.parse(payload)));
-        },
-        notify: () => undefined,
-      },
-      sessionManager: { getBranch: () => [], getEntries: () => [] },
+      sessionManager: { getBranch: () => [], getEntries: () => [], getSessionFile: () => undefined },
       getContextUsage: () => undefined,
     };
     const turn = async (event: Record<string, unknown>) => {
@@ -284,20 +280,14 @@ test("a skill turned off while a conversation runs is gone from its next turn, i
     process.env.GOOKO_ASSISTANT_SKILLS_DIR = ownSkills;
     for (const audience of AUDIENCES) {
       const row = store.conversation(rows[audience])!;
+      const server = { home, store, assistants: () => [], activeRuns: new Map() } as never;
+      connectHost({
+        ask: async (method, payload) => (method === "context" ? handleGookoDialog(server, row, method, payload) : null),
+        log: () => undefined,
+      });
       const ctx = {
-        mode: "rpc",
         cwd: root,
-        ui: {
-          input: async (title: string, payload: string) => {
-            const method = title.replace(/^gooko:/, "");
-            if (method !== "context") return "null";
-            return JSON.stringify(
-              await handleGookoDialog({ home, store, assistants: () => [], activeRuns: new Map() } as never, row, method, JSON.parse(payload)),
-            );
-          },
-          notify: () => undefined,
-        },
-        sessionManager: { getBranch: () => [], getEntries: () => [] },
+        sessionManager: { getBranch: () => [], getEntries: () => [], getSessionFile: () => undefined },
         getContextUsage: () => undefined,
       };
       // One Pi child, started once with the person's skills folder (`--skill`) as Gooko launches it; each turn starts

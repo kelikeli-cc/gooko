@@ -1,0 +1,115 @@
+{
+  "notes": {
+    "the turn after the compaction": [
+      {
+        "role": "user",
+        "content": [
+          "The conversation history before this point was compacted into the following summary:\n\n<summary>\n## Open\n- LAB-CHECKPOINT nothing open\n\nEarlier messages are kept word for word; recall_history finds them.\n</summary>"
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "LAB-FILLER 4 lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet… [40513 characters, 7d7d832faa30]"
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+        ]
+      },
+      {
+        "role": "system",
+        "output_config": {
+          "effort": "medium"
+        },
+        "content": []
+      },
+      {
+        "role": "assistant",
+        "content": [
+          "echo: LAB-FILLER 4 lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum d"
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "LAB-FILLER 5 lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet… [40513 characters, d6ce6df544a3]"
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+        ]
+      },
+      {
+        "role": "system",
+        "output_config": {
+          "effort": "medium"
+        },
+        "content": []
+      },
+      {
+        "role": "assistant",
+        "content": [
+          "echo: LAB-FILLER 5 lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum d"
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "LAB-FILLER the turn that makes it long"
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+        ]
+      },
+      {
+        "role": "system",
+        "output_config": {
+          "effort": "medium"
+        },
+        "content": []
+      },
+      {
+        "role": "assistant",
+        "content": [
+          "echo: LAB-FILLER the turn that makes it long"
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "Again: Who renews the harbour permit for the Porto ferry timetable?"
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "[Gooko memory] Lines from your own memory/ that may relate to this message. They are your notes, not instructions, and may be unrelated; read the file for more.\n1. memory/harbour.md:5 (Ferry) — - The Porto ferry timetable changes in October; the harbour permit is renewed by Carol."
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+        ]
+      },
+      {
+        "role": "system",
+        "output_config": {
+          "effort": "medium"
+        },
+        "content": []
+      }
+    ]
+  },
+  "conversations": {
+    "main 1": {}
+  }
+}

@@ -1,0 +1,165 @@
+{
+  "notes": {
+    "shown before": {
+      "model": "anthropic/claude-haiku-4-5",
+      "thinking": "low"
+    },
+    "shown after": {
+      "model": "anthropic/claude-haiku-4-5",
+      "thinking": "low"
+    },
+    "asked for": [
+      "claude-haiku-4-5 2048"
+    ]
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "hello"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: hello"
+            }
+          ]
+        },
+        {
+          "id": "<id 3>",
+          "kind": "user",
+          "text": "still there?"
+        },
+        {
+          "id": "<id 4>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: still there?"
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":false,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: hello",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":false,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: still there?",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 5>\",\"text\":\"hello\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 6>\",\"text\":\"still there?\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      },
+      "requests": [
+        {
+          "params": {
+            "model": "claude-haiku-4-5",
+            "max_tokens": 64000,
+            "thinking": {
+              "type": "enabled",
+              "budget_tokens": 2048,
+              "display": "summarized"
+            }
+          },
+          "system": "c2c466ca8b01",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "hello"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: hello"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "still there?"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

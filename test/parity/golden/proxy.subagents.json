@@ -1,0 +1,70 @@
+{
+  "notes": {
+    "model requests": 4,
+    "the proxy saw": [
+      "CONNECT model.lab.example.com"
+    ]
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "hand it on"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "subagent",
+              "args": {
+                "label": "one",
+                "task": "look around for one"
+              },
+              "step": {
+                "verb": "research",
+                "target": "one",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "The subagent is done.",
+          "nestedCalls": {
+            "complete": true,
+            "calls": [
+              {
+                "id": "<id 5>",
+                "name": "bash",
+                "summary": "env | grep -iE '^(http|https|no|all)_proxy=' | sort",
+                "status": "ok"
+              }
+            ]
+          }
+        },
+        {
+          "id": "<id 6>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "All done."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

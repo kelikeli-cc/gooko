@@ -4,8 +4,8 @@
 import type { DatabaseSync } from "node:sqlite";
 import { deleteCommandFileRefs, setCommandFileRefs } from "./files/store.ts";
 import { extractCommandUserPayload } from "./files/user-entry.ts";
-import { formatAnswerForModel, parseCommandKeyMarker, stripCommandKeyMarker } from "./gooko/input-format.ts";
-import type { FileObject, InputDetails, InputIntent, InputOrigin, QueuedMessage } from "./protocol.ts";
+import { formatAnswerForModel, stripCommandKeyMarker } from "./gooko/input-format.ts";
+import type { FileObject, InputIntent, InputOrigin, QueuedMessage } from "./protocol.ts";
 import { parseQuote } from "./shared/message-quote.ts";
 import type { CommandRecordMeta, CommandState } from "./store.ts";
 import { type CommandMetaRow, parseInputDetails, textOf } from "./store-format.ts";
@@ -94,31 +94,6 @@ export function queryCommandMetaBatch(db: DatabaseSync, keys: readonly string[])
     }
   }
   return out;
-}
-
-export interface QueuedCommandRow {
-  readonly key: string;
-  readonly command: unknown;
-  readonly origin: InputOrigin | null;
-  readonly intent: InputIntent | null;
-  readonly details?: InputDetails;
-  readonly createdAt: number;
-}
-
-export function queryQueuedCommands(db: DatabaseSync, conversationId: string): QueuedCommandRow[] {
-  const rows = db
-    .prepare(
-      "SELECT key, command, origin, intent, details, created_at FROM commands WHERE conversation_id = ? AND state = 'sent' AND disposition = 'queued' ORDER BY created_at",
-    )
-    .all(conversationId) as { key: string; command: string; origin: string | null; intent: string | null; details: string | null; created_at: number }[];
-  return rows.map((r) => ({
-    key: r.key,
-    command: JSON.parse(r.command),
-    origin: (r.origin as InputOrigin | null) ?? null,
-    intent: (r.intent as InputIntent | null) ?? null,
-    details: parseInputDetails(r.details),
-    createdAt: r.created_at,
-  }));
 }
 
 export function updateQueuedCommandRow(
@@ -346,40 +321,13 @@ export function queryUnsentMessages(db: DatabaseSync, conversationId: string): Q
 export function cancelQueuedCommandRows(
   db: DatabaseSync,
   conversationId: string,
-  texts: readonly string[],
   keys: readonly string[],
   setState: (key: string, state: CommandState) => void,
 ): void {
-  if (texts.length === 0 || keys.length === 0) return;
-  const wanted = new Set(keys);
-  const rows = (
-    db
-      .prepare("SELECT key, command FROM commands WHERE conversation_id = ? AND state = 'sent' AND disposition = 'queued' ORDER BY created_at DESC")
-      .all(conversationId) as { key: string; command: string }[]
-  ).filter((row) => wanted.has(row.key));
-  const used = new Set<string>();
-  for (const text of texts) {
-    const trimmed = text.trim();
-    const markerKey = parseCommandKeyMarker(text);
-    const match =
-      (markerKey && rows.find((row) => !used.has(row.key) && row.key === markerKey)) ||
-      (trimmed
-        ? rows.find((row) => {
-            if (used.has(row.key)) return false;
-            const cmd = JSON.parse(row.command) as { message?: string };
-            return (cmd.message ?? "").trim() === trimmed;
-          }) ||
-          rows.find((row) => {
-            if (used.has(row.key)) return false;
-            const cmd = JSON.parse(row.command) as { message?: string };
-            const m = (cmd.message ?? "").trim();
-            return Boolean(m) && trimmed.includes(m);
-          })
-        : undefined);
-    if (match) {
-      used.add(match.key);
-      setState(match.key, "cancelled");
-      deleteCommandFileRefs(db, conversationId, match.key);
-    }
+  const isWaiting = db.prepare("SELECT 1 FROM commands WHERE conversation_id = ? AND key = ? AND state = 'sent' AND disposition = 'queued'");
+  for (const key of keys) {
+    if (!isWaiting.get(conversationId, key)) continue;
+    setState(key, "cancelled");
+    deleteCommandFileRefs(db, conversationId, key);
   }
 }

@@ -1,0 +1,350 @@
+{
+  "notes": {
+    "requests": 41,
+    "the last one": {
+      "params": "same",
+      "system": "same",
+      "tools": "same",
+      "cache": [
+        "5m"
+      ],
+      "continues": true,
+      "messages": [
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "<id 46>",
+              "name": "ls",
+              "input": {
+                "path": ".",
+                "limit": 40
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "<id 40>",
+              "content": ".agents/\n.git/\n.pi/\nAGENTS.md",
+              "is_error": false
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            "Tool-call turn limit reached. Do not call any more tools. Synthesize all verified findings gathered so far concisely with exact links, IDs, and file paths, say what you changed if anything, and briefly list any remaining gaps."
+          ]
+        },
+        {
+          "role": "system",
+          "output_config": {
+            "effort": "low"
+          },
+          "content": []
+        }
+      ]
+    }
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "go on forever"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "subagent",
+              "args": {
+                "label": "Forever",
+                "task": "Never stop"
+              },
+              "step": {
+                "verb": "research",
+                "target": "Forever",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "[Subagent not finished: it reached its limit of 40 turns. Below is its summary of what it found by then; what it did not get to is not covered.]\n\nWhat I have so far.",
+          "nestedCalls": {
+            "complete": true,
+            "calls": [
+              {
+                "id": "<id 5>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 6>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 7>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 8>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 9>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 10>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 11>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 12>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 13>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 14>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 15>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 16>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 17>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 18>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 19>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 20>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 21>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 22>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 23>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 24>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 25>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 26>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 27>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 28>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 29>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 30>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 31>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 32>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 33>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 34>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 35>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 36>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 37>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 38>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 39>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 40>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 41>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 42>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 43>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              },
+              {
+                "id": "<id 44>",
+                "name": "ls",
+                "summary": ".",
+                "status": "ok"
+              }
+            ]
+          }
+        },
+        {
+          "id": "<id 45>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Too long."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { PI_CLI_ENTRY, PI_RPC_ENTRY } from "../src/pi/rpc.ts";
+import { PI_CLI_ENTRY, PI_DIR } from "../src/pi-cli.ts";
 import { currentRelease } from "../src/release.ts";
 import { scratch } from "./helpers.ts";
 
@@ -18,6 +18,6 @@ test("the app's copy of the server is its release.json's version and build; a ch
 });
 
 test("Pi's command line is the package's own bin, run with this Node", () => {
-  const pkg = JSON.parse(readFileSync(join(PI_RPC_ENTRY, "..", "..", "..", "package.json"), "utf8")) as { bin: { pi: string } };
-  assert.equal(PI_CLI_ENTRY, join(PI_RPC_ENTRY, "..", "..", "..", pkg.bin.pi));
+  const pkg = JSON.parse(readFileSync(join(PI_DIR, "package.json"), "utf8")) as { bin: { pi: string } };
+  assert.equal(PI_CLI_ENTRY, join(PI_DIR, pkg.bin.pi));
 });

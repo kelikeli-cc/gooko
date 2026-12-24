@@ -10,6 +10,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { parseArgs as parseCliArgs } from "node:util";
 
@@ -188,44 +189,36 @@ function auditRepo(findings, inventory) {
 }
 
 function auditTranscriptReads(home, userId, assistantIds) {
-  const sessionsDir = join(home, "sessions");
+  const file = join(home, "server", "app.sqlite");
+  if (!existsSync(file)) return {};
+  const db = new DatabaseSync(file, { readOnly: true });
+  const entries = db.prepare("SELECT entry FROM entries WHERE conversation_id = ?");
   const convIds = [`main_${userId}`, ...assistantIds.map((id) => `assistant_${userId}_${id}`)];
   const stats = {};
   for (const cid of convIds) {
-    const dir = join(sessionsDir, cid);
-    if (!existsSync(dir)) continue;
     let userTurns = 0;
     const skillReads = {};
     const memoryReads = {};
-    for (const file of readdirSync(dir).filter((name) => name.endsWith(".jsonl"))) {
-      const lines = readFileSync(join(dir, file), "utf8").split("\n");
-      for (const line of lines) {
-        if (!line.trim()) continue;
-        let obj;
-        try {
-          obj = JSON.parse(line);
-        } catch {
-          continue;
-        }
-        if (obj.type !== "message" || !obj.message) continue;
-        if (obj.message.role === "user") userTurns += 1;
-        if (obj.message.role === "assistant" && Array.isArray(obj.message.content)) {
-          for (const block of obj.message.content) {
-            if (block.type !== "toolCall" || block.name !== "read" || typeof block.arguments?.path !== "string") continue;
-            const p = block.arguments.path;
-            const skillMatch = /([^/]+)\/SKILL\.md$/.exec(p);
-            if (skillMatch) {
-              skillReads[skillMatch[1]] = (skillReads[skillMatch[1]] || 0) + 1;
-            } else if (p.includes("/memory/") || p.startsWith("memory/")) {
-              const key = p.replace(/^.*memory\//, "memory/");
-              memoryReads[key] = (memoryReads[key] || 0) + 1;
-            }
-          }
+    for (const row of entries.iterate(cid)) {
+      const { type, message } = JSON.parse(row.entry);
+      if (type !== "message") continue;
+      if (message.role === "user") userTurns += 1;
+      if (message.role !== "assistant") continue;
+      for (const block of message.content) {
+        if (block.type !== "toolCall" || block.name !== "read" || typeof block.arguments?.path !== "string") continue;
+        const p = block.arguments.path;
+        const skillMatch = /([^/]+)\/SKILL\.md$/.exec(p);
+        if (skillMatch) {
+          skillReads[skillMatch[1]] = (skillReads[skillMatch[1]] || 0) + 1;
+        } else if (p.includes("/memory/") || p.startsWith("memory/")) {
+          const key = p.replace(/^.*memory\//, "memory/");
+          memoryReads[key] = (memoryReads[key] || 0) + 1;
         }
       }
     }
-    stats[cid] = { userTurns, skillReads, memoryReads };
+    if (userTurns > 0) stats[cid] = { userTurns, skillReads, memoryReads };
   }
+  db.close();
   return stats;
 }
 

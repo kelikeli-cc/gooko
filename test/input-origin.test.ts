@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { MemoryAttentionBackend } from "../src/attention/backend.ts";
 import { applyInputToAttention } from "../src/attention/rules.ts";
 import { AttentionStore } from "../src/attention/store.ts";
-import { interruptedFallbackText, prepareCommandInput, recoverQueuedItem } from "../src/conversation-input.ts";
+import { interruptedFallbackText, prepareCommandInput } from "../src/conversation-input.ts";
 import { applyQueueMutation, type TrackedQueuedItem } from "../src/conversation-queue.ts";
 import { ConversationHost } from "../src/conversations.ts";
 import { projectEntries } from "../src/entry-projection-batch.ts";
@@ -22,7 +22,7 @@ import { parseMessage } from "../src/server-parse.ts";
 import { isTriggerIntent } from "../src/shared/timeline-events.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
-const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-pi.mjs", import.meta.url));
+const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-agent.mjs", import.meta.url));
 
 async function until(check: () => boolean, what: string, ms = 6000): Promise<void> {
   const deadline = Date.now() + ms;
@@ -312,7 +312,7 @@ test("ConversationHost round-trips zero-marker owner chat, structured `answer`, 
     });
     assert.deepEqual(followAck, { t: "ack", key: "k-job", status: "accepted", disposition: "queued" });
 
-    // 4. SQLite-backed queue recovery (`recoverQueuedItem`): recovers peer & job metadata without parsing JSON from text.
+    // 4. What the model reads of an assistant's message names it; what the person reads does not.
     const preparedPeer = prepareCommandInput(
       home,
       "k-steer-peer",
@@ -327,22 +327,8 @@ test("ConversationHost round-trips zero-marker owner chat, structured `answer`, 
         includeAssistantPrefix: true,
       },
     );
-    const recoveredPeer = recoverQueuedItem(home, store, "c1", preparedPeer.rawMessage, "steer");
-    assert.equal(recoveredPeer?.commandKey, "k-steer-peer");
-    assert.equal(recoveredPeer?.origin, "assistant:assistant_pip");
-    assert.equal(recoveredPeer?.intent, "peer");
-    assert.equal(recoveredPeer?.hadAssistantPrefix, true);
-    assert.equal(recoveredPeer?.text, "Check the logs");
-    assert.equal(recoveredPeer?.fromPerson, undefined);
-    assert.ok(preparedPeer.piMessage.includes("[From assistant Pip]\nCheck the logs"), "the peer marker written for the model is English");
+    assert.ok(preparedPeer.rawMessage.includes("[From assistant Pip]\nCheck the logs"), "the peer marker written for the model is English");
     assert.equal(preparedPeer.displayText, "Check the logs");
-
-    const recoveredJob = recoverQueuedItem(home, store, "c1", formatCommandKeyMarker("k-job", "A background command ended."), "follow_up");
-    assert.equal(recoveredJob?.commandKey, "k-job");
-    assert.equal(recoveredJob?.origin, "system");
-    assert.equal(recoveredJob?.intent, "job");
-    assert.deepEqual(recoveredJob?.details, jobDetails);
-    assert.equal(recoveredJob?.text, "A background command ended.");
 
     await host.command("k-stop", "c1", { type: "abort" });
     await until(() => !host.isRunning("c1"), "hold run to abort");

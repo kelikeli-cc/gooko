@@ -1,0 +1,261 @@
+{
+  "notes": {
+    "ack": {
+      "t": "ack",
+      "key": "parity-2",
+      "status": "accepted",
+      "disposition": "queued"
+    },
+    "answered too late": {
+      "t": "ack",
+      "key": "parity-3",
+      "status": "failed",
+      "error": "This question has already been answered or closed."
+    },
+    "requests": 2
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "do the thing"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "One question."
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "ask_user",
+              "args": {
+                "questions": [
+                  {
+                    "question": "Which branch?",
+                    "options": [
+                      "[…]",
+                      "[…]"
+                    ]
+                  }
+                ]
+              },
+              "step": {
+                "verb": "ask",
+                "target": "Which branch?",
+                "quote": true,
+                "activity": "ask"
+              },
+              "questions": [
+                {
+                  "id": "<id 4>",
+                  "callId": "<id 3>",
+                  "index": 0,
+                  "question": "Which branch?",
+                  "kind": "decision",
+                  "multiSelect": false,
+                  "options": [
+                    {
+                      "id": "<id 5>",
+                      "title": "main"
+                    },
+                    {
+                      "id": "<id 6>",
+                      "title": "dev"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 7>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "ask_user",
+          "isError": false,
+          "output": "{\"ok\":true,\"status\":\"superseded\",\"questionCount\":1}"
+        },
+        {
+          "id": "<id 8>",
+          "kind": "user",
+          "text": "neither, use release"
+        },
+        {
+          "id": "<id 9>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "On it."
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: One question.",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"ask_user\",\"args\":{\"questions\":[{\"question\":\"Which branch?\",\"options\":[\"[…]\",\"[…]\"]}]},\"step\":{\"verb\":\"ask\",\"target\":\"Which branch?\",\"quote\":true,\"activity\":\"ask\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: On it.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 10>\",\"text\":\"do the thing\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[{\"id\":\"<id 3>\",\"kind\":\"question\",\"payload\":{\"callId\":\"<id 3>\",\"questions\":[{\"id\":\"<id 4>\",\"callId\":\"<id 3>\",\"index\":0,\"question\":\"Which branch?\",\"kind\":\"decision\",\"multiSelect\":false,\"options\":[{\"id\":\"<id 5>\",\"title\":\"main\"},{\"id\":\"<id 6>\",\"title\":\"dev\"}]}]},\"inTurn\":true}],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 11>\",\"text\":\"neither, use release\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"follow_up\"}],\"notes\":[],\"attention\":[{\"id\":\"<id 3>\",\"kind\":\"question\",\"payload\":{\"callId\":\"<id 3>\",\"questions\":[{\"id\":\"<id 4>\",\"callId\":\"<id 3>\",\"index\":0,\"question\":\"Which branch?\",\"kind\":\"decision\",\"multiSelect\":false,\"options\":[{\"id\":\"<id 5>\",\"title\":\"main\"},{\"id\":\"<id 6>\",\"title\":\"dev\"}]}]},\"inTurn\":true}],\"notices\":[]}",
+          "{\"queue\":[{\"id\":\"<id 11>\",\"text\":\"neither, use release\",\"intent\":\"chat\",\"mode\":\"follow_up\"}],\"handoff\":[],\"notes\":[],\"attention\":[{\"id\":\"<id 3>\",\"kind\":\"question\",\"payload\":{\"callId\":\"<id 3>\",\"questions\":[{\"id\":\"<id 4>\",\"callId\":\"<id 3>\",\"index\":0,\"question\":\"Which branch?\",\"kind\":\"decision\",\"multiSelect\":false,\"options\":[{\"id\":\"<id 5>\",\"title\":\"main\"},{\"id\":\"<id 6>\",\"title\":\"dev\"}]}]},\"inTurn\":true}],\"notices\":[]}",
+          "{\"queue\":[{\"id\":\"<id 11>\",\"text\":\"neither, use release\",\"intent\":\"chat\",\"mode\":\"follow_up\"}],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      },
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "05924cfef228",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "do the thing"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "One question.",
+                {
+                  "type": "tool_use",
+                  "id": "<id 3>",
+                  "name": "ask_user",
+                  "input": {
+                    "questions": [
+                      {
+                        "question": "Which branch?",
+                        "options": [
+                          {
+                            "label": "main"
+                          },
+                          {
+                            "label": "dev"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 3>",
+                  "content": "{\"ok\":true,\"status\":\"superseded\",\"questionCount\":1}",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "neither, use release"
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

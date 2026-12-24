@@ -1,0 +1,57 @@
+{
+  "notes": {
+    "notices": [
+      "No new notes to organize",
+      "Organizing memory now. You’ll see an update here when it’s done.",
+      "Couldn’t organize memory this time: This tidy-up was not applied: cut memory/garden.md from 12 to 1 lines. Your notes are still safe."
+    ]
+  },
+  "conversations": {
+    "main 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "hello"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: hello"
+            }
+          ]
+        },
+        {
+          "id": "<id 3>",
+          "kind": "notice",
+          "notice": {
+            "kind": "dream",
+            "body": "No new notes to organize",
+            "preview": "No new notes to organize"
+          }
+        },
+        {
+          "id": "<id 4>",
+          "kind": "notice",
+          "notice": {
+            "kind": "dream",
+            "body": "Organizing memory now. You’ll see an update here when it’s done.",
+            "preview": "Organizing memory now. You’ll see an update here when it’s done."
+          }
+        },
+        {
+          "id": "<id 5>",
+          "kind": "notice",
+          "notice": {
+            "kind": "dream",
+            "body": "Couldn’t organize memory this time: This tidy-up was not applied: cut memory/garden.md from 12 to 1 lines. Your notes are still safe.",
+            "preview": "Couldn’t organize memory this time: This tidy-up was not applie…"
+          }
+        }
+      ]
+    }
+  }
+}

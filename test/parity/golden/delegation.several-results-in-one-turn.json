@@ -1,0 +1,118 @@
+{
+  "notes": {},
+  "conversations": {
+    "main 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "two things"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "create_session",
+              "args": {
+                "title": "First",
+                "message": "First",
+                "follow_up_on_complete": true
+              },
+              "step": {
+                "verb": "createSession",
+                "target": "First",
+                "quote": true,
+                "activity": "session"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 4>",
+              "name": "create_session",
+              "args": {
+                "title": "Second",
+                "message": "Second",
+                "follow_up_on_complete": true
+              },
+              "step": {
+                "verb": "createSession",
+                "target": "Second",
+                "quote": true,
+                "activity": "session"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 5>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "create_session",
+          "isError": false,
+          "output": "{\"session\":\"chat-first-<id 6>\",\"note\":\"Created; the message is being sent.\"}"
+        },
+        {
+          "id": "<id 7>",
+          "kind": "tool_result",
+          "callId": "<id 4>",
+          "toolName": "create_session",
+          "isError": false,
+          "output": "{\"session\":\"chat-second-<id 8>\",\"note\":\"Created; the message is being sent.\"}"
+        },
+        {
+          "id": "<id 9>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Two run."
+            }
+          ]
+        },
+        {
+          "id": "<id 10>",
+          "kind": "notice",
+          "notice": {
+            "kind": "notes",
+            "count": 2,
+            "time": "<clock>",
+            "preview": "",
+            "body": "",
+            "cards": [
+              {
+                "kind": "session",
+                "conversationId": "chat-first-<id 6>",
+                "title": "First",
+                "state": "done",
+                "reply": "First done.",
+                "preview": "First done."
+              },
+              {
+                "kind": "session",
+                "conversationId": "chat-second-<id 8>",
+                "title": "Second",
+                "state": "done",
+                "reply": "Second done.",
+                "preview": "Second done."
+              }
+            ]
+          }
+        },
+        {
+          "id": "<id 11>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Both are done."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -121,7 +121,7 @@ try {
   const probe = new ConversationHost(home, store, { model: MODEL });
   probe.setHooks({
     launch: async () => ({
-      args: ["--no-approve", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-mcp", "--tools", "read,edit,write,ls"],
+      agent: { personal: false, mcp: false, tools: ["read", "edit", "write", "ls"] },
       appendSystemPrompt: "",
       env: { GOOKO_DREAM: "1", GOOKO_BROWSER_ENABLED: "0", GOOKO_COMPUTER_ENABLED: "0" },
     }),

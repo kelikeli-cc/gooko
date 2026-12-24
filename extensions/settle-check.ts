@@ -5,9 +5,10 @@
 // `continue: true`); otherwise nothing is added. The check fails open: a timeout, an error or an answer it cannot read
 // counts as nothing found, and the session settles as it would have.
 import { randomUUID } from "node:crypto";
-import { convertToLlm, type ExtensionAPI, type ExtensionContext, serializeConversation } from "@earendil-works/pi-coding-agent";
+import { convertToLlm, type ExtensionAPI, serializeConversation } from "@earendil-works/pi-coding-agent";
 import { safeSlice } from "../src/shared/message-format.ts";
 import { THINKING_LEVELS, type ThinkingLevel } from "../src/shared/thinking.ts";
+import { type HostCall, logToHost } from "./host.ts";
 import { withResultEnds } from "./result-ends.ts";
 import { clampThinkingLevel, formatModelRef, reasoningOptionFor, resolveSubagentModel, type SubagentModel } from "./subagent/models.ts";
 
@@ -16,7 +17,6 @@ export { RESULT_HEAD_CHARS, RESULT_TAIL_CHARS } from "./result-ends.ts";
 
 type Messages = Parameters<typeof convertToLlm>[0];
 type Message = Messages[number];
-type Host = <T>(ctx: ExtensionContext, method: string, payload: unknown) => Promise<T | undefined>;
 
 /** What the server answers to `settle_check` (src/gooko/dialog.ts): the owner's setting, read at each call. */
 export interface SettleCheckConfig {
@@ -175,7 +175,7 @@ export function checkerThinking(model: Parameters<typeof clampThinkingLevel>[0],
 }
 
 /** Registers the check in a coding session (`extensions/gooko-bridge.ts`). */
-export function settleCheck(pi: ExtensionAPI, host: Host): void {
+export function settleCheck(pi: ExtensionAPI, host: HostCall): void {
   // This run: what started it (a wake's text), its messages, and whether it was checked (at most once a run, and never
   // on the settle that follows the check's own continuation, which starts no new run).
   let run: { wake?: string; messages: Message[]; checked: boolean } = { messages: [], checked: false };
@@ -190,21 +190,21 @@ export function settleCheck(pi: ExtensionAPI, host: Host): void {
   });
 
   pi.on("agent_before_settle", async (event, ctx) => {
-    if (ctx.mode !== "rpc" || run.checked) return undefined;
+    if (run.checked) return undefined;
     const requests = runRequests(run.messages, run.wake);
     // Not `event.context.canContinue`: a context that ends on the closing reply cannot continue until the note is added.
     if (skipReason({ outcome: event.outcome, messages: run.messages, requests })) return undefined;
-    const config = await host<SettleCheckConfig | null>(ctx, "settle_check", {}).catch(() => undefined);
+    const config = await host<SettleCheckConfig | null>("settle_check", {}).catch(() => undefined);
     if (config?.enabled !== true) return undefined;
     run.checked = true;
     const { model, note } = checkerModel(ctx.modelRegistry, ctx.model, config.model);
-    if (note) ctx.ui.notify(`gooko:settle-check-model ${note}`, "warning");
+    if (note) logToHost(`settle-check-model ${note}`);
     if (!model) return undefined;
     const reasoning = reasoningOptionFor(checkerThinking(model, config.thinking));
     const signal = ctx.signal ? AbortSignal.any([ctx.signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]) : AbortSignal.timeout(CHECK_TIMEOUT_MS);
     // Stopped by its person (when Pi gives the boundary a signal at all): nothing to report.
     const stopped = () => ctx.signal?.aborted === true;
-    const failed = (why: string) => ctx.ui.notify(`gooko:settle-check-failed ${why}`, "warning");
+    const failed = (why: string) => logToHost(`settle-check-failed ${why}`);
     let verdict: Verdict;
     try {
       const reply = await ctx.modelRegistry

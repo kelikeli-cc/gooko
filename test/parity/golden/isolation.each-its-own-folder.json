@@ -1,0 +1,315 @@
+{
+  "notes": {},
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "write"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "write",
+              "args": {
+                "path": "mine.txt",
+                "content": "of the session"
+              },
+              "step": {
+                "verb": "write",
+                "target": "mine.txt",
+                "activity": "edit"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 4>",
+              "name": "bash",
+              "args": {
+                "command": "sleep 0.3; cat mine.txt; pwd"
+              },
+              "step": {
+                "verb": "read",
+                "target": "mine.txt",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 5>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "write",
+          "isError": false,
+          "output": "Successfully wrote to mine.txt"
+        },
+        {
+          "id": "<id 6>",
+          "kind": "tool_result",
+          "callId": "<id 4>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "of the session<root>/repo"
+        },
+        {
+          "id": "<id 7>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 8>",
+              "name": "bash",
+              "args": {
+                "command": "cd /; pwd"
+              },
+              "step": {
+                "verb": "run",
+                "target": "cd /",
+                "activity": "command"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 9>",
+          "kind": "tool_result",
+          "callId": "<id 8>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "/"
+        },
+        {
+          "id": "<id 10>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 11>",
+              "name": "bash",
+              "args": {
+                "command": "pwd"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pwd",
+                "activity": "browse"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 12>",
+          "kind": "tool_result",
+          "callId": "<id 11>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "<root>/repo"
+        },
+        {
+          "id": "<id 13>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 14>",
+              "name": "read",
+              "args": {
+                "path": "mine.txt"
+              },
+              "step": {
+                "verb": "read",
+                "target": "mine.txt",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 15>",
+          "kind": "tool_result",
+          "callId": "<id 14>",
+          "toolName": "read",
+          "isError": false,
+          "output": "of the session"
+        },
+        {
+          "id": "<id 16>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Mine."
+            }
+          ]
+        }
+      ]
+    },
+    "main 2": {
+      "entries": [
+        {
+          "id": "<id 17>",
+          "kind": "user",
+          "text": "write"
+        },
+        {
+          "id": "<id 18>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 19>",
+              "name": "write",
+              "args": {
+                "path": "mine.txt",
+                "content": "of Gooko"
+              },
+              "step": {
+                "verb": "write",
+                "target": "mine.txt",
+                "activity": "edit"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 20>",
+              "name": "bash",
+              "args": {
+                "command": "sleep 0.3; cat mine.txt; pwd"
+              },
+              "step": {
+                "verb": "read",
+                "target": "mine.txt",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 21>",
+          "kind": "tool_result",
+          "callId": "<id 19>",
+          "toolName": "write",
+          "isError": false,
+          "output": "Successfully wrote to mine.txt"
+        },
+        {
+          "id": "<id 22>",
+          "kind": "tool_result",
+          "callId": "<id 20>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "of Gooko<root>/users/<owner>/gooko"
+        },
+        {
+          "id": "<id 23>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 24>",
+              "name": "bash",
+              "args": {
+                "command": "cd /; pwd"
+              },
+              "step": {
+                "verb": "run",
+                "target": "cd /",
+                "activity": "command"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 25>",
+          "kind": "tool_result",
+          "callId": "<id 24>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "/"
+        },
+        {
+          "id": "<id 26>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 27>",
+              "name": "bash",
+              "args": {
+                "command": "pwd"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pwd",
+                "activity": "browse"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 28>",
+          "kind": "tool_result",
+          "callId": "<id 27>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "<root>/users/<owner>/gooko"
+        },
+        {
+          "id": "<id 29>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 30>",
+              "name": "read",
+              "args": {
+                "path": "mine.txt"
+              },
+              "step": {
+                "verb": "read",
+                "target": "mine.txt",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 31>",
+          "kind": "tool_result",
+          "callId": "<id 30>",
+          "toolName": "read",
+          "isError": false,
+          "output": "of Gooko"
+        },
+        {
+          "id": "<id 32>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Mine."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

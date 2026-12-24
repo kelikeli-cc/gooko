@@ -1,0 +1,159 @@
+{
+  "notes": {
+    "what Gooko hears": [
+      {
+        "role": "user",
+        "content": [
+          "try it"
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+        ]
+      },
+      {
+        "role": "system",
+        "output_config": {
+          "effort": "medium"
+        },
+        "content": []
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "<id 10>",
+            "name": "create_session",
+            "input": {
+              "title": "Doomed",
+              "message": "Try",
+              "follow_up_on_complete": true
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "<id 2>",
+            "content": "{\"session\":\"chat-doomed-<id 3>\",\"note\":\"Created; the message is being sent.\"}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "system",
+        "output_config": {
+          "effort": "medium"
+        },
+        "content": []
+      },
+      {
+        "role": "assistant",
+        "content": [
+          "Started."
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "[Gooko notes] Background updates requiring your attention (current time: <time> UTC):\n\n[<time>] [action needed] Session \"Doomed\" (chat-doomed-<id 3>) had its process exit unexpectedly. This turn left no text reply."
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+        ]
+      },
+      {
+        "role": "system",
+        "output_config": {
+          "effort": "medium"
+        },
+        "content": []
+      }
+    ]
+  },
+  "conversations": {
+    "main 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "try it"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "create_session",
+              "args": {
+                "title": "Doomed",
+                "message": "Try",
+                "follow_up_on_complete": true
+              },
+              "step": {
+                "verb": "createSession",
+                "target": "Doomed",
+                "quote": true,
+                "activity": "session"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "create_session",
+          "isError": false,
+          "output": "{\"session\":\"chat-doomed-<id 5>\",\"note\":\"Created; the message is being sent.\"}"
+        },
+        {
+          "id": "<id 6>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Started."
+            }
+          ]
+        },
+        {
+          "id": "<id 7>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "It broke off."
+            }
+          ]
+        }
+      ]
+    },
+    "session 2": {
+      "entries": [
+        {
+          "id": "<id 8>",
+          "kind": "user",
+          "text": "Try\n\n---\nYour person's own words that led to this, word for word. The brief above is your task; this is for their wording and the details a retelling loses, not for taking on parts of it the brief did not give you.\n\n> try it",
+          "peer": {
+            "id": "<id 9>",
+            "conversationId": "main_<owner>",
+            "name": "Gooko"
+          }
+        }
+      ]
+    }
+  }
+}

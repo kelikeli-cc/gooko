@@ -25,7 +25,7 @@ export interface FirstModelOptions {
   readonly signedIn: () => Promise<readonly string[]>;
   /** Resolves once a sign-in just made has its provider's models. */
   readonly modelsFetched: () => Promise<void>;
-  readonly available: () => Promise<unknown[]>;
+  readonly available: () => Promise<readonly { readonly provider: string; readonly id: string }[]>;
   /** Makes it the default for tasks and assistants. */
   readonly use: (model: string) => Promise<void>;
   /** The conversations that wait for a model try again. */
@@ -126,7 +126,7 @@ export class FirstModel {
     const wanted = asked?.over === before.join() && asked.model ? [asked.model] : [];
     let model = [...wanted, ...before].find(reached);
     if (!model) {
-      const offered = ((await available()) as { provider: string; id: string }[]).filter((m) => providers.includes(m.provider));
+      const offered = (await available()).filter((m) => providers.includes(m.provider));
       if (offered.length === 0) throw clientError(`${providers.join(", ")} lists no model`, `${providers.join("、")} 没有返回可用的模型`);
       // Of a provider not known here the person picks, unless setup was left and there is nobody to ask.
       const everyday = providers.map((id) => everydayModel(offered.filter((m) => m.provider === id))).find(Boolean);

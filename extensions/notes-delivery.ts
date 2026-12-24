@@ -1,10 +1,9 @@
 // Notes handed to a conversation on the turn its person starts. An assistant also wakes up to action notes
 // (`gooko-wake`); a coding session only reads them here, so a project note added while it ran (dialog-projects.ts)
 // reaches it with the person's next message.
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { formatLocalNow } from "./client-context.ts";
-
-type HostCall = <T>(ctx: ExtensionContext, method: string, payload: unknown) => Promise<T | undefined>;
+import type { HostCall } from "./host.ts";
 
 /** Notes from the server (`takeNotes`, src/sessions/news.ts). */
 // The note ids ride along in details: the server marks the notes delivered once this message is stored.
@@ -48,9 +47,9 @@ export const idleNotesMessage = (notes: HandedNotes) => {
 
 /** Hands a coding session its notes along with the next message its person sends. */
 export function readNotesOnOwnerTurns(pi: ExtensionAPI, host: HostCall): void {
-  pi.on("before_agent_start", async (event, ctx) => {
-    if (ctx.mode !== "rpc" || event.messageType !== "user") return undefined;
-    const notes = await host<HandedNotes>(ctx, "notes", {});
+  pi.on("before_agent_start", async (event) => {
+    if (event.messageType !== "user") return undefined;
+    const notes = await host<HandedNotes>("notes", {});
     return notes?.text ? { message: idleNotesMessage(notes) } : undefined;
   });
 }

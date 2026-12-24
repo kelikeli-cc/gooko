@@ -1,4 +1,4 @@
-// ConversationHost against a scripted Pi child (test/fixtures/fake-pi.mjs): what clients see when the child dies or hangs.
+// ConversationHost against a scripted Pi child (test/fixtures/fake-agent.mjs): what clients see when the child dies or hangs.
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ import { gookoHome, prepareHome } from "../src/home.ts";
 import type { HandoffMessage, ServerMessage } from "../src/protocol.ts";
 import { scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 
-const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-pi.mjs", import.meta.url));
+const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-agent.mjs", import.meta.url));
 
 function fakeHost(name: string, options: { compactionWaitMs?: number; stopTimeoutMs?: number; env?: Record<string, string> } = {}) {
   const dir = scratch(name);
@@ -169,7 +169,7 @@ test("a message goes neither with a child that has to be killed nor with a Stop 
   }
 });
 
-test("a Stop while the queue is being changed gives back what the change was holding", async () => {
+test("a Stop while the queue is being changed gives back what the change left waiting", async () => {
   const { host, store, frames } = fakeHost("host-stop-mutation");
   const send = (key: string, message: string) => host.command(key, "c1", { type: "follow_up", message }, device, undefined, true);
   try {
@@ -178,15 +178,32 @@ test("a Stop while the queue is being changed gives back what the change was hol
     await send("k2", "slow to queue");
     await send("k3", "second");
     await send("k4", "third");
-    // Taken out of Pi's queue and sent back one by one: the Stop comes while the first is on its way.
     const queued = queueFrames(frames).at(-1) as readonly { readonly id: string }[];
     const change = host.updateQueue("c1", { action: "delete", itemId: queued.at(-1)!.id });
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await new Promise(setImmediate);
     await host.command("s1", "c1", { type: "abort" }, device, undefined, true);
     assert.equal((await change).alreadySent, false);
     const snapshot = host.snapshot("c1");
     assert.deepEqual(snapshot.t === "snapshot" && snapshot.unsent.map((m) => m.text), ["slow to queue", "second"]);
     assert.deepEqual(queueFrames(frames).at(-1), []);
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
+test("a message edited just before a Stop comes back as it was edited", async () => {
+  const { host, store, frames } = fakeHost("host-stop-edited");
+  try {
+    await host.command("k1", "c1", { type: "prompt", message: "hold" }, device, undefined, true);
+    await until(() => host.isRunning("c1"), "the run to start");
+    await host.command("k2", "c1", { type: "follow_up", message: "first words" }, device, undefined, true);
+    const [item] = queueFrames(frames).at(-1) as readonly { readonly id: string }[];
+    const edit = host.updateQueue("c1", { action: "edit", itemId: item!.id, text: "better words" });
+    await new Promise(setImmediate);
+    const stop = await host.command("s1", "c1", { type: "abort" }, device, undefined, true);
+    assert.equal((await edit).alreadySent, false);
+    assert.deepEqual(stop.t === "ack" && stop.dropped?.map((m) => m.text), ["better words"]);
   } finally {
     await host.drainAll(1000);
     store.close();
@@ -206,6 +223,23 @@ test("a message Pi queued but has not answered for comes back once, to its sende
     assert.equal(stop.t === "ack" && stop.dropped, undefined);
     const snapshot = host.snapshot("c1");
     assert.deepEqual(snapshot.t === "snapshot" && snapshot.unsent, []);
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
+test("a message sent the moment before a Stop comes back once, to its sender", async () => {
+  const { host, store } = fakeHost("host-stop-at-once");
+  try {
+    await host.command("k1", "c1", { type: "prompt", message: "hold" }, device, undefined, true);
+    await until(() => host.isRunning("c1"), "the run to start");
+    const sent = host.command("k2", "c1", { type: "follow_up", message: "busy when it comes" }, device, undefined, true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const stop = await host.command("s1", "c1", { type: "abort" }, device, undefined, true);
+    const answer = await sent;
+    assert.equal(answer.t === "ack" && answer.status, "failed", "its sender has it back");
+    assert.equal(stop.t === "ack" && stop.dropped, undefined);
   } finally {
     await host.drainAll(1000);
     store.close();
@@ -543,7 +577,7 @@ test("after a sign-in change the model list comes from a child started since, no
   const host = new ConversationHost(home, store, {
     model: "test/mock",
     stopTimeoutMs: 300,
-    env: { FAKE_PI_MODELS_FILE: modelsFile },
+    env: { FAKE_AGENT_MODELS_FILE: modelsFile },
     prepare: async (_argv, env) => ({ argv: [process.execPath, FAKE_PI], env }),
   });
   host.create("c1", "assistant", dir, "", TEST_USER);
@@ -575,7 +609,7 @@ async function listingHost(name: string, env: Record<string, string>) {
   const host = new ConversationHost(home, store, {
     model: "test/mock",
     stopTimeoutMs: 300,
-    env: { FAKE_PI_MODELS_FILE: modelsFile, ...env },
+    env: { FAKE_AGENT_MODELS_FILE: modelsFile, ...env },
     prepare: async (_argv, env) => ({ argv: [process.execPath, FAKE_PI], env }),
   });
   host.create(TEST_MAIN, "main", dir, "", TEST_USER);
@@ -595,7 +629,7 @@ const NEW = [{ provider: "new", id: "b" }];
 const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test("a sign-in while the models are being listed cuts nobody's answer off, and none gets the list from before it", async () => {
-  const { host, store, signIn, idle } = await listingHost("host-models-in-use", { FAKE_PI_MODELS_MS: "200" });
+  const { host, store, signIn, idle } = await listingHost("host-models-in-use", { FAKE_AGENT_MODELS_MS: "200" });
   try {
     await idle();
     const pid = host.pgid(TEST_MAIN);
@@ -613,7 +647,7 @@ test("a sign-in while the models are being listed cuts nobody's answer off, and 
 });
 
 test("a model being set is not cut off by a relaunch another question brings", async () => {
-  const { host, store, signIn, idle } = await listingHost("host-set-model-in-use", { FAKE_PI_SET_MODEL_MS: "200" });
+  const { host, store, signIn, idle } = await listingHost("host-set-model-in-use", { FAKE_AGENT_SET_MODEL_MS: "200" });
   try {
     await idle();
     const set = host.setModel(TEST_MAIN, "test/mock");
@@ -628,7 +662,7 @@ test("a model being set is not cut off by a relaunch another question brings", a
 });
 
 test("models asked for of a process that was starting as the sign-in came are those of after it", async () => {
-  const { host, store, signIn } = await listingHost("host-models-starting", { FAKE_PI_STATE_MS: "300" });
+  const { host, store, signIn } = await listingHost("host-models-starting", { FAKE_AGENT_STATE_MS: "300" });
   try {
     const first = host.availableModels();
     await until(() => host.pgid(TEST_MAIN) !== undefined, "the process to start");
@@ -642,7 +676,7 @@ test("models asked for of a process that was starting as the sign-in came are th
 });
 
 test("archiving the conversation whose process lists the models lets it answer first", async () => {
-  const { host, store, idle } = await listingHost("host-models-archived", { FAKE_PI_MODELS_MS: "200" });
+  const { host, store, idle } = await listingHost("host-models-archived", { FAKE_AGENT_MODELS_MS: "200" });
   try {
     await idle();
     const asked = host.availableModels();
@@ -673,7 +707,7 @@ test("models asked for while the conversation compacts are answered at once, not
 });
 
 test("a sign-in at the very moment the models are asked for does not stop the process before the question", async () => {
-  const { host, store, signIn, idle } = await listingHost("host-models-same-moment", { FAKE_PI_MODELS_MS: "100" });
+  const { host, store, signIn, idle } = await listingHost("host-models-same-moment", { FAKE_AGENT_MODELS_MS: "100" });
   try {
     await idle();
     const asked = host.availableModels();
@@ -686,7 +720,7 @@ test("a sign-in at the very moment the models are asked for does not stop the pr
 });
 
 test("a model set on a process just started for it is not cut off by another question", async () => {
-  const { host, store, signIn } = await listingHost("host-set-model-started", { FAKE_PI_SET_MODEL_MS: "200" });
+  const { host, store, signIn } = await listingHost("host-set-model-started", { FAKE_AGENT_SET_MODEL_MS: "200" });
   try {
     const set = host.setModel(TEST_MAIN, "old/a");
     await until(() => store.conversation(TEST_MAIN)?.model === "old/a", "the model to be saved");
@@ -829,7 +863,7 @@ test("messages waiting for a slot take no Pi process, go oldest first, and archi
 test("a finished task whose folder was put away: its snapshot says what it is, and its model can be chosen before it is written in again", async () => {
   const modelsFile = join(scratch("host-unlisted-models"), "models.json");
   writeFileSync(modelsFile, JSON.stringify([{ provider: "test", id: "mock" }]));
-  const { host, store } = fakeHost("host-unlisted", { env: { FAKE_PI_MODELS_FILE: modelsFile } });
+  const { host, store } = fakeHost("host-unlisted", { env: { FAKE_AGENT_MODELS_FILE: modelsFile } });
   const at = Date.now();
   store.upsertConversation({ id: "s1", kind: "session", cwd: "/tmp/gone", title: "Fix the export", userId: TEST_USER, ownerConversation: TEST_MAIN });
   const infoIn = (id: string) => (host.snapshot(id) as Extract<ServerMessage, { t: "snapshot" }>).info;

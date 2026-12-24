@@ -1,0 +1,515 @@
+{
+  "notes": {},
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "try them"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "start_job",
+              "args": {
+                "command": "true",
+                "description": " "
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "true",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "start_job",
+          "isError": true,
+          "output": "{\"error\":\"description is empty: say in a few words what the command does\"}"
+        },
+        {
+          "id": "<id 5>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 6>",
+              "name": "start_job",
+              "args": {
+                "command": " ",
+                "description": "Nothing"
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "Nothing",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 7>",
+          "kind": "tool_result",
+          "callId": "<id 6>",
+          "toolName": "start_job",
+          "isError": true,
+          "output": "{\"error\":\"command is empty\"}"
+        },
+        {
+          "id": "<id 8>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 9>",
+              "name": "start_job",
+              "args": {
+                "command": "true",
+                "description": "Nowhere",
+                "cwd": "not/there"
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "Nowhere",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 10>",
+          "kind": "tool_result",
+          "callId": "<id 9>",
+          "toolName": "start_job",
+          "isError": true,
+          "output": "{\"error\":\"Not a folder: <root>/repo/not/there\"}"
+        },
+        {
+          "id": "<id 11>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 12>",
+              "name": "start_job",
+              "args": {
+                "command": "true",
+                "description": "Secret",
+                "secrets": [
+                  "LAB_TOKEN"
+                ]
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "Secret",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 13>",
+          "kind": "tool_result",
+          "callId": "<id 12>",
+          "toolName": "start_job",
+          "isError": true,
+          "output": "{\"error\":\"Secret(s) not authorized for this conversation: LAB_TOKEN. Call request_secret to ask your person securely.\"}"
+        },
+        {
+          "id": "<id 14>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 15>",
+              "name": "job_status",
+              "args": {
+                "id": "<id 16>"
+              },
+              "step": {
+                "verb": "checkJobs",
+                "target": "<id 16>",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 17>",
+          "kind": "tool_result",
+          "callId": "<id 15>",
+          "toolName": "job_status",
+          "isError": true,
+          "output": "{\"error\":\"No such background command: <id 16>\"}"
+        },
+        {
+          "id": "<id 18>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 19>",
+              "name": "stop_job",
+              "args": {
+                "id": "<id 16>"
+              },
+              "step": {
+                "verb": "stopJob",
+                "target": "<id 16>",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 20>",
+          "kind": "tool_result",
+          "callId": "<id 19>",
+          "toolName": "stop_job",
+          "isError": true,
+          "output": "{\"error\":\"No such background command: <id 16>\"}"
+        },
+        {
+          "id": "<id 21>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 22>",
+              "name": "job_status",
+              "args": {
+                "id": "<id 16>",
+                "wait_seconds": 5
+              },
+              "step": {
+                "verb": "waitJobs",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 23>",
+          "kind": "tool_result",
+          "callId": "<id 22>",
+          "toolName": "job_status",
+          "isError": true,
+          "output": "No such background command: <id 16>"
+        },
+        {
+          "id": "<id 24>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 25>",
+              "name": "job_status",
+              "args": {
+                "wait_seconds": 5
+              },
+              "step": {
+                "verb": "waitJobs",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 26>",
+          "kind": "tool_result",
+          "callId": "<id 25>",
+          "toolName": "job_status",
+          "isError": false,
+          "output": "{\"note\":\"Nothing to wait for: no command that tells you its end is running.\",\"running\":0,\"jobs\":[],\"limits\":{\"default_timeout_minutes\":30,\"max_timeout_minutes\":480}}"
+        },
+        {
+          "id": "<id 27>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 28>",
+              "name": "start_job",
+              "args": {
+                "command": "until [ -e go ]; do sleep 0.1; done",
+                "description": "Number 1",
+                "notify": "none"
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "Number 1",
+                "activity": "generic"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 29>",
+              "name": "start_job",
+              "args": {
+                "command": "until [ -e go ]; do sleep 0.1; done",
+                "description": "Number 2",
+                "notify": "none"
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "Number 2",
+                "activity": "generic"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 30>",
+              "name": "start_job",
+              "args": {
+                "command": "until [ -e go ]; do sleep 0.1; done",
+                "description": "Number 3",
+                "notify": "none"
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "Number 3",
+                "activity": "generic"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 31>",
+              "name": "start_job",
+              "args": {
+                "command": "until [ -e go ]; do sleep 0.1; done",
+                "description": "Number 4",
+                "notify": "none"
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "Number 4",
+                "activity": "generic"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 32>",
+              "name": "start_job",
+              "args": {
+                "command": "until [ -e go ]; do sleep 0.1; done",
+                "description": "Number 5",
+                "notify": "none"
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "Number 5",
+                "activity": "generic"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 33>",
+              "name": "start_job",
+              "args": {
+                "command": "until [ -e go ]; do sleep 0.1; done",
+                "description": "Number 6",
+                "notify": "none"
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "Number 6",
+                "activity": "generic"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 34>",
+              "name": "start_job",
+              "args": {
+                "command": "until [ -e go ]; do sleep 0.1; done",
+                "description": "Number 7",
+                "notify": "none"
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "Number 7",
+                "activity": "generic"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 35>",
+              "name": "start_job",
+              "args": {
+                "command": "until [ -e go ]; do sleep 0.1; done",
+                "description": "Number 8",
+                "notify": "none"
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "Number 8",
+                "activity": "generic"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 36>",
+              "name": "start_job",
+              "args": {
+                "command": "until [ -e go ]; do sleep 0.1; done",
+                "description": "Number 9",
+                "notify": "none"
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "Number 9",
+                "activity": "generic"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 37>",
+              "name": "start_job",
+              "args": {
+                "command": "until [ -e go ]; do sleep 0.1; done",
+                "description": "Number 10",
+                "notify": "none"
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "Number 10",
+                "activity": "generic"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 38>",
+              "name": "start_job",
+              "args": {
+                "command": "until [ -e go ]; do sleep 0.1; done",
+                "description": "Number 11",
+                "notify": "none"
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "Number 11",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 39>",
+          "kind": "tool_result",
+          "callId": "<id 28>",
+          "toolName": "start_job",
+          "isError": false,
+          "output": "{\"id\":\"<id 40>\",\"description\":\"Number 1\",\"command\":\"until [ -e go ]; do sleep 0.1; done\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"30m <duration>\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 41>/<id 40>.log\",\"note\":\"Started in the background. Its output goes to log_path (read it any time). You will not be told when it ends: check it with job_status.\"}"
+        },
+        {
+          "id": "<id 42>",
+          "kind": "tool_result",
+          "callId": "<id 29>",
+          "toolName": "start_job",
+          "isError": false,
+          "output": "{\"id\":\"<id 43>\",\"description\":\"Number 2\",\"command\":\"until [ -e go ]; do sleep 0.1; done\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"30m <duration>\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 41>/<id 43>.log\",\"note\":\"Started in the background. Its output goes to log_path (read it any time). You will not be told when it ends: check it with job_status.\"}"
+        },
+        {
+          "id": "<id 44>",
+          "kind": "tool_result",
+          "callId": "<id 30>",
+          "toolName": "start_job",
+          "isError": false,
+          "output": "{\"id\":\"<id 45>\",\"description\":\"Number 3\",\"command\":\"until [ -e go ]; do sleep 0.1; done\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"30m <duration>\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 41>/<id 45>.log\",\"note\":\"Started in the background. Its output goes to log_path (read it any time). You will not be told when it ends: check it with job_status.\"}"
+        },
+        {
+          "id": "<id 46>",
+          "kind": "tool_result",
+          "callId": "<id 31>",
+          "toolName": "start_job",
+          "isError": false,
+          "output": "{\"id\":\"<id 47>\",\"description\":\"Number 4\",\"command\":\"until [ -e go ]; do sleep 0.1; done\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"30m <duration>\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 41>/<id 47>.log\",\"note\":\"Started in the background. Its output goes to log_path (read it any time). You will not be told when it ends: check it with job_status.\"}"
+        },
+        {
+          "id": "<id 48>",
+          "kind": "tool_result",
+          "callId": "<id 32>",
+          "toolName": "start_job",
+          "isError": false,
+          "output": "{\"id\":\"<id 49>\",\"description\":\"Number 5\",\"command\":\"until [ -e go ]; do sleep 0.1; done\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"30m <duration>\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 41>/<id 49>.log\",\"note\":\"Started in the background. Its output goes to log_path (read it any time). You will not be told when it ends: check it with job_status.\"}"
+        },
+        {
+          "id": "<id 50>",
+          "kind": "tool_result",
+          "callId": "<id 33>",
+          "toolName": "start_job",
+          "isError": false,
+          "output": "{\"id\":\"<id 51>\",\"description\":\"Number 6\",\"command\":\"until [ -e go ]; do sleep 0.1; done\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"30m <duration>\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 41>/<id 51>.log\",\"note\":\"Started in the background. Its output goes to log_path (read it any time). You will not be told when it ends: check it with job_status.\"}"
+        },
+        {
+          "id": "<id 52>",
+          "kind": "tool_result",
+          "callId": "<id 34>",
+          "toolName": "start_job",
+          "isError": false,
+          "output": "{\"id\":\"<id 53>\",\"description\":\"Number 7\",\"command\":\"until [ -e go ]; do sleep 0.1; done\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"30m <duration>\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 41>/<id 53>.log\",\"note\":\"Started in the background. Its output goes to log_path (read it any time). You will not be told when it ends: check it with job_status.\"}"
+        },
+        {
+          "id": "<id 54>",
+          "kind": "tool_result",
+          "callId": "<id 35>",
+          "toolName": "start_job",
+          "isError": false,
+          "output": "{\"id\":\"<id 55>\",\"description\":\"Number 8\",\"command\":\"until [ -e go ]; do sleep 0.1; done\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"30m <duration>\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 41>/<id 55>.log\",\"note\":\"Started in the background. Its output goes to log_path (read it any time). You will not be told when it ends: check it with job_status.\"}"
+        },
+        {
+          "id": "<id 56>",
+          "kind": "tool_result",
+          "callId": "<id 36>",
+          "toolName": "start_job",
+          "isError": false,
+          "output": "{\"id\":\"<id 57>\",\"description\":\"Number 9\",\"command\":\"until [ -e go ]; do sleep 0.1; done\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"30m <duration>\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 41>/<id 57>.log\",\"note\":\"Started in the background. Its output goes to log_path (read it any time). You will not be told when it ends: check it with job_status.\"}"
+        },
+        {
+          "id": "<id 58>",
+          "kind": "tool_result",
+          "callId": "<id 37>",
+          "toolName": "start_job",
+          "isError": false,
+          "output": "{\"id\":\"<id 59>\",\"description\":\"Number 10\",\"command\":\"until [ -e go ]; do sleep 0.1; done\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"30m <duration>\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 41>/<id 59>.log\",\"note\":\"Started in the background. Its output goes to log_path (read it any time). You will not be told when it ends: check it with job_status.\"}"
+        },
+        {
+          "id": "<id 60>",
+          "kind": "tool_result",
+          "callId": "<id 38>",
+          "toolName": "start_job",
+          "isError": true,
+          "output": "{\"error\":\"10 background commands already run here: wait for one or stop one first\"}"
+        },
+        {
+          "id": "<id 61>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "That is all."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -62,7 +62,7 @@ function setup(
       foregroundMs: options.foregroundMs ?? 400,
       steeredMs: options.steeredMs ?? 100,
       ...(options.maxLogBytes ? { maxLogBytes: options.maxLogBytes } : {}),
-      host: async <T>(_ctx: ExtensionContext, method: string, payload: unknown) => {
+      host: async <T>(method: string, payload: unknown) => {
         asked.push(method);
         const answer = handleJobDialog(jobs, row(), method, payload as Record<string, unknown>) as T;
         if (method === "adopt_job") await options.onHandOver?.();

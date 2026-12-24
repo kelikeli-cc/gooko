@@ -87,7 +87,7 @@ counted there too.
 ### Step 1b: read what the model is actually sent (no model, about half a minute)
 
 The audit above reads files; this reads the wire. `test/e2e/prompt-wire.test.ts` starts a whole Gooko in a throwaway
-home (`test/e2e/prompt-lab.ts`): the real server object, real `pi --mode rpc` children and the real bridge, with Pi's
+home (`test/e2e/prompt-lab.ts`): the real server object, real agent processes and the real bridge, with Pi's
 own `anthropic` provider pointed at a stand-in for the Messages API (`test/fixtures/mock-anthropic.ts`). Each prompt
 source carries a marker (`LAB-USER-MD`, `LAB-SOUL-MD`, `LAB-SKILL-DESC project`, `LAB-MCP-DESC deferred`, ...), so the
 test can say of any request which parts it carries and how often. The stand-in meters the prompt cache the way the API

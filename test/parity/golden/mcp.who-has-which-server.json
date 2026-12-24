@@ -1,0 +1,26 @@
+{
+  "notes": {
+    "servers of": {
+      "main": [
+        "labmain",
+        "labplain"
+      ],
+      "assistant": [
+        "labmain",
+        "labplain"
+      ],
+      "session": [
+        "labplain",
+        "labwork"
+      ],
+      "run": [
+        "labruns"
+      ]
+    }
+  },
+  "conversations": {
+    "main 1": {},
+    "assistant 2": {},
+    "session 3": {}
+  }
+}

@@ -12,6 +12,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync, unwatchFile, watchFile } from "node:fs";
 import { join } from "node:path";
+import { clearCompileCache } from "./agent/compile-cache.ts";
 import { findCuaDriverBinary } from "./computer-control.ts";
 import { ConversationHost } from "./conversations.ts";
 import { CuaDaemonKeeper, ensureCuaDaemon } from "./cua-daemon.ts";
@@ -47,6 +48,7 @@ if (pinListenOnNetwork(home) && process.env.GOOKO_BIND === undefined)
   console.error(
     `${new Date().toISOString()} the server now listens on this computer alone: to let your other devices in again, turn on "Allow other devices to connect" in Settings`,
   );
+clearCompileCache(home.root);
 const updateFiles = updatePaths(serverDir);
 ensureUpdateDirs(updateFiles);
 for (const report of markInterrupted(updateFiles)) console.error(`${new Date().toISOString()} update ${report.id} was interrupted: ${report.error}`);

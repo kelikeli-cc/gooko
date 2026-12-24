@@ -1,0 +1,293 @@
+{
+  "notes": {},
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "ask badly"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "ask_user",
+              "args": {
+                "questions": [
+                  {
+                    "question": "Only one way?",
+                    "options": [
+                      "[…]"
+                    ]
+                  }
+                ]
+              },
+              "step": {
+                "verb": "ask",
+                "target": "Only one way?",
+                "quote": true,
+                "activity": "ask"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "ask_user",
+          "isError": true,
+          "output": "{\"ok\":false,\"error\":\"Question(s) #1 are invalid: each question needs non-empty text, and kind='decision' requires 2–5 non-empty options.\"}"
+        },
+        {
+          "id": "<id 5>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 6>",
+              "name": "ask_user",
+              "args": {
+                "questions": [
+                  {
+                    "question": " ",
+                    "options": [
+                      "[…]",
+                      "[…]"
+                    ]
+                  }
+                ]
+              },
+              "step": {
+                "verb": "ask",
+                "activity": "ask"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 7>",
+          "kind": "tool_result",
+          "callId": "<id 6>",
+          "toolName": "ask_user",
+          "isError": true,
+          "output": "{\"ok\":false,\"error\":\"Question(s) #1 are invalid: each question needs non-empty text, and kind='decision' requires 2–5 non-empty options.\"}"
+        },
+        {
+          "id": "<id 8>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Never mind."
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"ask_user\",\"args\":{\"questions\":[{\"question\":\"Only one way?\",\"options\":[\"[…]\"]}]},\"step\":{\"verb\":\"ask\",\"target\":\"Only one way?\",\"quote\":true,\"activity\":\"ask\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 6>\",\"toolName\":\"ask_user\",\"args\":{\"questions\":[{\"question\":\" \",\"options\":[\"[…]\",\"[…]\"]}]},\"step\":{\"verb\":\"ask\",\"activity\":\"ask\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 6>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Never mind.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 9>\",\"text\":\"ask badly\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      },
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "05924cfef228",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "ask badly"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 3>",
+                  "name": "ask_user",
+                  "input": {
+                    "questions": [
+                      {
+                        "question": "Only one way?",
+                        "options": [
+                          {
+                            "label": "yes"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 3>",
+                  "content": "{\"ok\":false,\"error\":\"Question(s) #1 are invalid: each question needs non-empty text, and kind='decision' requires 2–5 non-empty options.\"}",
+                  "is_error": true
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 6>",
+                  "name": "ask_user",
+                  "input": {
+                    "questions": [
+                      {
+                        "question": " ",
+                        "options": [
+                          {
+                            "label": "a"
+                          },
+                          {
+                            "label": "b"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 6>",
+                  "content": "{\"ok\":false,\"error\":\"Question(s) #1 are invalid: each question needs non-empty text, and kind='decision' requires 2–5 non-empty options.\"}",
+                  "is_error": true
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { dirname, join } from "node:path";
@@ -60,7 +61,7 @@ describe("server bundle: kept node_modules", () => {
     assert.deepEqual(Object.fromEntries(missing), {}, "imported by the server but dropped from the app's node_modules");
   });
 
-  it("keeps the runtime dependencies of every kept package (Pi's own are inlined in its bundle)", () => {
+  it("keeps the runtime dependencies of every kept package (those of Pi and pi-ai are inlined in Pi's bundle)", () => {
     const piDir = packageDir("@earendil-works/pi-coding-agent", repoRoot);
     assert.ok(piDir);
     // Walked the way Node resolves: a dependency is looked up from the directory of the package that needs it, since a
@@ -70,6 +71,7 @@ describe("server bundle: kept node_modules", () => {
       ...Object.keys(own.dependencies ?? {}).map((name): [string, string, string] => [name, repoRoot, "the server"]),
       ...["@silvia-odwyer/photon-node", "jiti", "quickjs-wasi", "undici"].map((name): [string, string, string] => [name, piDir, "Pi"]),
     ];
+    const unwalked = new Set(["@earendil-works/pi-coding-agent", "@earendil-works/pi-ai"]);
     const seen = new Set<string>();
     const missing: string[] = [];
     for (let next = queue.shift(); next; next = queue.shift()) {
@@ -77,7 +79,7 @@ describe("server bundle: kept node_modules", () => {
       if (!kept.has(name)) missing.push(`${by} -> ${name}`);
       const dir = packageDir(name, from);
       assert.ok(dir, `${name} (needed by ${by}) is not installed`);
-      if (seen.has(dir) || name === "@earendil-works/pi-coding-agent") continue;
+      if (seen.has(dir) || unwalked.has(name)) continue;
       seen.add(dir);
       const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
       for (const dep of Object.keys(pkg.dependencies ?? {})) queue.push([dep, dir, name]);
@@ -109,7 +111,25 @@ describe("server bundle: kept node_modules", () => {
     }
   });
 
+  it("keeps what pi-durable loads when it starts, pi-ai's side included", () => {
+    // Asked of Node itself: pi-ai's own list also names the provider SDKs, which are not shipped.
+    const code = `
+      import { registerHooks } from "node:module";
+      const loaded = new Set();
+      registerHooks({ load: (url, context, next) => (loaded.add(url), next(url, context)) });
+      await import("@earendil-works/pi-durable");
+      await import("@earendil-works/pi-durable/storage/sqlite/node");
+      await import("@earendil-works/pi-ai");
+      console.log(JSON.stringify([...loaded].filter((url) => url.startsWith("file:"))));`;
+    const urls = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", code], { cwd: repoRoot, encoding: "utf8" })) as string[];
+    const names = new Set(urls.map((url) => /.*\/node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(url)?.[1] ?? url));
+    assert.deepEqual(
+      [...names].filter((name) => !kept.has(name)),
+      [],
+    );
+  });
+
   it("drops Pi's inlined provider SDKs", () => {
-    for (const name of ["@earendil-works/pi-ai", "@anthropic-ai/sdk", "openai", "@google/genai"]) assert.ok(!kept.has(name), name);
+    for (const name of ["@anthropic-ai/sdk", "openai", "@google/genai", "@aws-sdk/client-bedrock-runtime"]) assert.ok(!kept.has(name), name);
   });
 });

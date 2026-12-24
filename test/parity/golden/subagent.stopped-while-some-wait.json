@@ -1,0 +1,152 @@
+{
+  "notes": {},
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "five"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "subagent",
+              "args": {
+                "label": "one",
+                "task": "Wait one."
+              },
+              "step": {
+                "verb": "research",
+                "target": "one",
+                "quote": true,
+                "activity": "research"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 4>",
+              "name": "subagent",
+              "args": {
+                "label": "two",
+                "task": "Wait two."
+              },
+              "step": {
+                "verb": "research",
+                "target": "two",
+                "quote": true,
+                "activity": "research"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 5>",
+              "name": "subagent",
+              "args": {
+                "label": "three",
+                "task": "Wait three."
+              },
+              "step": {
+                "verb": "research",
+                "target": "three",
+                "quote": true,
+                "activity": "research"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 6>",
+              "name": "subagent",
+              "args": {
+                "label": "four",
+                "task": "Wait four."
+              },
+              "step": {
+                "verb": "research",
+                "target": "four",
+                "quote": true,
+                "activity": "research"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 7>",
+              "name": "subagent",
+              "args": {
+                "label": "five",
+                "task": "Wait five."
+              },
+              "step": {
+                "verb": "research",
+                "target": "five",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 8>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "subagent",
+          "isError": true,
+          "aborted": true,
+          "output": "Subagent aborted."
+        },
+        {
+          "id": "<id 9>",
+          "kind": "tool_result",
+          "callId": "<id 4>",
+          "toolName": "subagent",
+          "isError": true,
+          "aborted": true,
+          "output": "Subagent aborted."
+        },
+        {
+          "id": "<id 10>",
+          "kind": "tool_result",
+          "callId": "<id 5>",
+          "toolName": "subagent",
+          "isError": true,
+          "aborted": true,
+          "output": "Subagent aborted."
+        },
+        {
+          "id": "<id 11>",
+          "kind": "tool_result",
+          "callId": "<id 6>",
+          "toolName": "subagent",
+          "isError": true,
+          "aborted": true,
+          "output": "Subagent aborted."
+        },
+        {
+          "id": "<id 12>",
+          "kind": "tool_result",
+          "callId": "<id 7>",
+          "toolName": "subagent",
+          "isError": true,
+          "aborted": true,
+          "output": "Subagent aborted while waiting for an execution slot."
+        },
+        {
+          "id": "<id 13>",
+          "kind": "assistant",
+          "parts": [],
+          "stop": {
+            "kind": "aborted",
+            "brokenOff": [
+              "<id 7>"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

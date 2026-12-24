@@ -25,7 +25,7 @@ export interface BackgroundPumpDeps {
   readonly gate: WakeGate;
   /**
    * Like `isBusy`, but ignores the single pending `/gooko-wake` internal call itself while checking readiness inside
-   * `handleWakeClaim` (returns true only for compaction, settling, queued items, handoff, closing, or another pending RPC).
+   * `handleWakeClaim` (returns true only for compaction, settling, queued items, handoff, closing, or another pending command).
    */
   readonly isBusyForClaim: (conversationId: string) => boolean;
   /**

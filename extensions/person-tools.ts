@@ -1,10 +1,8 @@
 // Gooko's tools about people (docs/multi-user.md): its own name and impression (D12), and messages to the Gooko of
 // another person on this server (D15, only when there is one).
-import { defineTool, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-
-type HostCall = <T>(ctx: ExtensionContext, method: string, payload: unknown) => Promise<T | undefined>;
-type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
+import type { HostCall, JsonWrap } from "./host.ts";
 
 /** Another person on this server and the name of their Gooko. */
 interface Member {
@@ -24,8 +22,8 @@ export function createPersonTools(host: HostCall, json: JsonWrap, members: strin
       name: Type.Optional(Type.String({ description: "Your new name, up to 24 characters" })),
       soul: Type.Optional(Type.String({ description: "The whole new SOUL.md" })),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "set_identity", params));
+    async execute(_id, params) {
+      return json(await host("set_identity", params));
     },
   });
 
@@ -53,8 +51,8 @@ export function createPersonTools(host: HostCall, json: JsonWrap, members: strin
         member: Type.String({ description: `Who, by the person's name: ${names}` }),
         message: Type.String({ description: "The message, self-contained" }),
       }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "send_to_member", params));
+      async execute(_id, params) {
+        return json(await host("send_to_member", params));
       },
     });
   };

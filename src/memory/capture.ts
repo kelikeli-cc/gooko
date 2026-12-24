@@ -459,12 +459,12 @@ export class CaptureRunner {
     return true;
   }
 
-  /** Launch config for a capture run's tool-less Pi child; undefined for any other conversation. */
+  /** Launch config for a capture run's tool-less agent; undefined for any other conversation. */
   launch(row: ConversationRow): Launch | undefined {
     const run = this.#runs.get(row.id);
     if (!run) return undefined;
     return {
-      args: ["--no-approve", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-context-files", "--no-mcp", "--no-tools"],
+      agent: { personal: false, contextFiles: false, mcp: false, tools: "none" },
       appendSystemPrompt: run.brief,
       env: { GOOKO_BROWSER_ENABLED: "0", GOOKO_COMPUTER_ENABLED: "0" },
     };

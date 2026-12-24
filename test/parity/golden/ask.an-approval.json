@@ -1,0 +1,263 @@
+{
+  "notes": {
+    "the card": [
+      {
+        "id": "<id 3>",
+        "kind": "question",
+        "payload": {
+          "callId": "<id 3>",
+          "questions": [
+            {
+              "id": "<id 4>",
+              "callId": "<id 3>",
+              "index": 0,
+              "question": "Delete the branch?",
+              "kind": "approval",
+              "multiSelect": false,
+              "options": [],
+              "facts": [
+                {
+                  "label": "Branch",
+                  "value": "old"
+                }
+              ]
+            }
+          ]
+        },
+        "inTurn": true
+      }
+    ]
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "do the thing"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "One question."
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "ask_user",
+              "args": {
+                "questions": [
+                  {
+                    "kind": "approval",
+                    "question": "Delete the branch?",
+                    "facts": [
+                      "[…]"
+                    ]
+                  }
+                ]
+              },
+              "step": {
+                "verb": "ask",
+                "target": "Delete the branch?",
+                "quote": true,
+                "activity": "ask"
+              },
+              "questions": [
+                {
+                  "id": "<id 4>",
+                  "callId": "<id 3>",
+                  "index": 0,
+                  "question": "Delete the branch?",
+                  "kind": "approval",
+                  "multiSelect": false,
+                  "options": [],
+                  "facts": [
+                    {
+                      "label": "Branch",
+                      "value": "old"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 5>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "ask_user",
+          "isError": false,
+          "answers": [
+            {
+              "question": "Delete the branch?",
+              "answer": "Decline"
+            }
+          ],
+          "output": "{\"ok\":true,\"status\":\"answered\",\"answers\":[{\"question\":\"Delete the branch?\",\"answer\":\"Decline\"}]}"
+        },
+        {
+          "id": "<id 6>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "On it."
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: One question.",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"ask_user\",\"args\":{\"questions\":[{\"kind\":\"approval\",\"question\":\"Delete the branch?\",\"facts\":[\"[…]\"]}]},\"step\":{\"verb\":\"ask\",\"target\":\"Delete the branch?\",\"quote\":true,\"activity\":\"ask\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: On it.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 7>\",\"text\":\"do the thing\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[{\"id\":\"<id 3>\",\"kind\":\"question\",\"payload\":{\"callId\":\"<id 3>\",\"questions\":[{\"id\":\"<id 4>\",\"callId\":\"<id 3>\",\"index\":0,\"question\":\"Delete the branch?\",\"kind\":\"approval\",\"multiSelect\":false,\"options\":[],\"facts\":[{\"label\":\"Branch\",\"value\":\"old\"}]}]},\"inTurn\":true}],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      },
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "05924cfef228",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "do the thing"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "One question.",
+                {
+                  "type": "tool_use",
+                  "id": "<id 3>",
+                  "name": "ask_user",
+                  "input": {
+                    "questions": [
+                      {
+                        "kind": "approval",
+                        "question": "Delete the branch?",
+                        "facts": [
+                          {
+                            "label": "Branch",
+                            "value": "old"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 3>",
+                  "content": "{\"ok\":true,\"status\":\"answered\",\"answers\":[{\"question\":\"Delete the branch?\",\"answer\":\"Decline\"}]}",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

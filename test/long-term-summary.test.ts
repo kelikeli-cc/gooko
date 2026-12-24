@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { connectHost } from "../extensions/host.ts";
 import { setupLongTermMemory } from "../extensions/long-term-memory.ts";
 import {
   longTermSummary,
@@ -197,16 +198,16 @@ function bridge(replies: (() => { stopReason: string; text?: string; errorMessag
       sendMessage() {},
       appendUsage: (record: Record<string, unknown>) => usages.push(record),
     } as unknown as ExtensionAPI,
-    async <T>(_ctx: ExtensionContext, method: string) => (method === "client_context" ? ({ replyLanguage: "Korean" } as T) : undefined),
+    async <T>(method: string) => (method === "client_context" ? ({ replyLanguage: "Korean" } as T) : undefined),
     (value) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }], details: value }),
   );
   const requests: { model: unknown; context: { systemPrompt?: string; messages: { content: { text: string }[] }[] }; options: Record<string, unknown> }[] = [];
   const notices: string[] = [];
+  connectHost({ ask: async () => undefined, log: (line) => notices.push(line) });
   const compacted: { customInstructions?: string }[] = [];
   const home = scratch("summary");
   const model = { provider: "acme", id: "m1" };
   const ctx = {
-    mode: "rpc",
     cwd: home,
     model,
     modelRegistry: {
@@ -223,7 +224,6 @@ function bridge(replies: (() => { stopReason: string; text?: string; errorMessag
         },
       }),
     },
-    ui: { notify: (message: string) => notices.push(message) },
     getContextUsage: () => ({ tokens: 400_000, contextWindow: 1_000_000 }),
     compact: (options: { customInstructions?: string }) => compacted.push(options),
   };
@@ -421,7 +421,7 @@ test("a compaction's notes are checked as the capture's are before they reach me
   assert.ok(!notes.join("\n").includes(token));
   // How many were left out is logged, never what they said.
   assert.ok(
-    pi.notices.some((line) => /^gooko:memory-notes dropped 1 line\(s\) shaped like a secret and 2 not shaped like a dated note$/.test(line)),
+    pi.notices.some((line) => /^memory-notes dropped 1 line\(s\) shaped like a secret and 2 not shaped like a dated note$/.test(line)),
     pi.notices.join("\n"),
   );
   assert.ok(pi.notices.every((line) => !line.includes(token) && !line.includes("plumber")));

@@ -1,9 +1,7 @@
-// Loaded into every Pi child Gooko starts (`-e`). Talks to the Gooko server over Pi's extension UI sub-protocol: a
-// dialog becomes an extension_ui_request on the RPC stdout, which only the server reads, and the server's answer comes
-// back on stdin. Commands the agent runs cannot reach that channel (docs/pi-reuse.md).
+// Gooko's own tools and turn hooks, in every agent it starts (src/agent/worker.ts). They ask the server over host.ts.
 
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { type BridgeAudience, bridgeTools } from "../src/shared/bridge-methods.ts";
 import { MEMORY_WORTH } from "../src/shared/memory-notes.ts";
@@ -20,6 +18,7 @@ import {
 import { registerDescribedBash } from "./described-bash.ts";
 import { confineToCwd } from "./dream-guard.ts";
 import { hintAtHistory } from "./history-hint.ts";
+import { host } from "./host.ts";
 import { createJobTools, tellEndedJobs } from "./job-tools.ts";
 import { stopLeakedToolCalls } from "./leaked-tool-call.ts";
 import { compactAfterRuns, setupLongTermMemory, thresholds } from "./long-term-memory.ts";
@@ -39,16 +38,6 @@ import { refreshSkills, skillsOff } from "./skill-precedence.ts";
 import { setupSubagent } from "./subagent/index.ts";
 import { createTaskTools } from "./task-tools.ts";
 import { createWrapUpTool } from "./wrap-up-tool.ts";
-
-/**
- * Asks the Gooko server. `undefined` when the host did not answer (cancelled or not Gooko). `signal`: the call's own,
- * for one that may wait long (Stop would otherwise wait for the server's answer).
- */
-async function host<T>(ctx: ExtensionContext, method: string, payload: unknown, signal?: AbortSignal): Promise<T | undefined> {
-  if (ctx.mode !== "rpc") return undefined;
-  const value = await ctx.ui.input(`gooko:${method}`, JSON.stringify(payload ?? null), signal ? { signal } : undefined);
-  return value === undefined ? undefined : (JSON.parse(value) as T);
-}
 
 const askUserTool = defineTool({
   name: "ask_user",
@@ -98,7 +87,7 @@ const askUserTool = defineTool({
       { minItems: 1, maxItems: 4 },
     ),
   }),
-  async execute(id, params, signal, _onUpdate, ctx) {
+  async execute(id, params, signal) {
     const raw = params.questions ?? [];
     if (raw.length === 0 || raw.length > 4) {
       return json({ ok: false, error: "ask_user requires 1–4 questions." });
@@ -118,7 +107,7 @@ const askUserTool = defineTool({
       });
     }
     try {
-      const result = await host<Record<string, unknown>>(ctx, "ask_user", { callId: id, questions: raw }, signal);
+      const result = await host<Record<string, unknown>>("ask_user", { callId: id, questions: raw }, signal);
       if (signal?.aborted) return json({ ok: false, error: "stopped" });
       if (result?.ok !== true || typeof result.error === "string") {
         return json({ ok: false, error: typeof result?.error === "string" ? result.error : "no Gooko host" });
@@ -145,9 +134,9 @@ const requestUpdateTool = defineTool({
     "This only shows them a confirmation card with the current and target release; the update runs after they confirm it there, never from a command. " +
     "Use it when they ask to update Gooko itself. After calling it, end your turn; you get a note with the outcome after the restart.",
   parameters: Type.Object({}),
-  async execute(_id, _params, _signal, _onUpdate, ctx) {
+  async execute() {
     try {
-      const result = await host<Record<string, unknown>>(ctx, "request_update", {});
+      const result = await host<Record<string, unknown>>("request_update", {});
       if (!result) return json({ ok: false, error: "no Gooko host" });
       // The server refused (local changes, nothing to restart it, an update already running): no card was shown.
       if (typeof result.error === "string" || typeof result.request !== "string") {
@@ -177,8 +166,8 @@ const markTimeSensitiveTool = defineTool({
   parameters: Type.Object({
     reason: Type.String({ description: "One sentence on what happens if this waits until your person next looks; shown to them" }),
   }),
-  async execute(_id, params, _signal, _onUpdate, ctx) {
-    return json(await host(ctx, "mark_time_sensitive", params));
+  async execute(_id, params) {
+    return json(await host("mark_time_sensitive", params));
   },
 });
 
@@ -221,8 +210,8 @@ const browserTools = [
     parameters: Type.Object({
       names: Type.Optional(Type.Array(Type.String(), { description: "Optional tool names to inspect schemas for" })),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "browser_list_tools", params));
+    async execute(_id, params) {
+      return json(await host("browser_list_tools", params));
     },
   }),
   defineTool({
@@ -234,8 +223,8 @@ const browserTools = [
       name: Type.String({ description: "Tool name from browser_list_tools" }),
       args: Type.Optional(Type.Record(Type.String(), Type.Unknown(), { description: "Tool arguments object" })),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return mediaResult(await host(ctx, "browser_call", { name: params.name, args: params.args ?? {} }));
+    async execute(_id, params) {
+      return mediaResult(await host("browser_call", { name: params.name, args: params.args ?? {} }));
     },
   }),
 ];
@@ -249,8 +238,8 @@ const computerTools = [
     parameters: Type.Object({
       names: Type.Optional(Type.Array(Type.String(), { description: "Optional tool names to inspect schemas for" })),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "computer_list_tools", params));
+    async execute(_id, params) {
+      return json(await host("computer_list_tools", params));
     },
   }),
   defineTool({
@@ -262,8 +251,8 @@ const computerTools = [
       name: Type.String({ description: "Tool name from computer_list_tools" }),
       args: Type.Optional(Type.Record(Type.String(), Type.Unknown(), { description: "Tool arguments object" })),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return mediaResult(await host(ctx, "computer_call", { name: params.name, args: params.args ?? {} }));
+    async execute(_id, params) {
+      return mediaResult(await host("computer_call", { name: params.name, args: params.args ?? {} }));
     },
   }),
 ];
@@ -273,8 +262,8 @@ const listSessionsTool = defineTool({
   label: "List sessions",
   description: "List open sessions with their project, branch, setup state and whether they are running.",
   parameters: Type.Object({}),
-  async execute(_id, _params, _signal, _onUpdate, ctx) {
-    return json(await host(ctx, "list_sessions", {}));
+  async execute() {
+    return json(await host("list_sessions", {}));
   },
 });
 
@@ -284,8 +273,8 @@ const getSessionDigestTool = defineTool({
   description:
     "One session in detail: setup state, running, git facts (branch, changes, ahead/behind base, pull request) and its last reply. An archived session too, without git facts.",
   parameters: Type.Object({ session: Type.String({ description: "Session id from list_sessions or create_session" }) }),
-  async execute(_id, params, _signal, _onUpdate, ctx) {
-    return json(await host(ctx, "session_digest", params));
+  async execute(_id, params) {
+    return json(await host("session_digest", params));
   },
 });
 
@@ -297,8 +286,8 @@ const getProjectTool = defineTool({
   parameters: Type.Object({
     project: Type.String({ description: "Project id (see <gooko-projects>)" }),
   }),
-  async execute(_id, params, _signal, _onUpdate, ctx) {
-    return json(await host(ctx, "get_project", params));
+  async execute(_id, params) {
+    return json(await host("get_project", params));
   },
 });
 
@@ -356,8 +345,8 @@ const sessionTools = [
         }),
       ),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "create_session", params));
+    async execute(_id, params) {
+      return json(await host("create_session", params));
     },
   }),
   listSessionsTool,
@@ -389,8 +378,8 @@ const sessionTools = [
         }),
       ),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "send_to_session", params));
+    async execute(_id, params) {
+      return json(await host("send_to_session", params));
     },
   }),
   defineTool({
@@ -402,8 +391,8 @@ const sessionTools = [
       session: Type.String({ description: "Session id to stop" }),
       force: Type.Optional(Type.Boolean({ description: "Stop even if your person started the current turn (only when they explicitly asked you to stop it)" })),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "stop_session", params));
+    async execute(_id, params) {
+      return json(await host("stop_session", params));
     },
   }),
   getProjectTool,
@@ -424,8 +413,8 @@ const saveUserContextTool = defineTool({
       }),
     ),
   }),
-  async execute(_id, params, _signal, _onUpdate, ctx) {
-    return json(await host(ctx, "save_user_context", params));
+  async execute(_id, params) {
+    return json(await host("save_user_context", params));
   },
 });
 
@@ -442,8 +431,8 @@ const saveAssistantTool = defineTool({
     model: Type.Optional(Type.String({ description: "Optional provider/model override, or '' to follow the global default" })),
     thinking: Type.Optional(Type.String({ description: "Optional thinking level override, or '' to follow the global default" })),
   }),
-  async execute(_id, params, _signal, _onUpdate, ctx) {
-    return json(await host(ctx, "save_assistant", params));
+  async execute(_id, params) {
+    return json(await host("save_assistant", params));
   },
 });
 
@@ -503,8 +492,8 @@ const assistantTools = [
       env_unset: Type.Optional(Type.Array(Type.String(), { description: "Environment variables to remove" })),
       instructions: Type.Optional(Type.String({ description: 'Appended to the system prompt of its sessions; "" clears' })),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "save_project", params));
+    async execute(_id, params) {
+      return json(await host("save_project", params));
     },
   }),
   defineTool({
@@ -525,8 +514,8 @@ const assistantTools = [
         Type.Boolean({ description: "If true, hide from automatic model routing (invoke explicitly via /skill:<name>)" }),
       ),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "save_skill", params));
+    async execute(_id, params) {
+      return json(await host("save_skill", params));
     },
   }),
   defineTool({
@@ -537,8 +526,8 @@ const assistantTools = [
       name: Type.String({ description: "Skill name to delete" }),
       scope: Type.Optional(Type.Union([Type.Literal("assistant"), Type.Literal("shared")], { description: "Default: assistant" })),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "delete_skill", params));
+    async execute(_id, params) {
+      return json(await host("delete_skill", params));
     },
   }),
   defineTool({
@@ -547,8 +536,8 @@ const assistantTools = [
     description:
       "Inspect another assistant by its id or name ('main' for your person's own Gooko): description, running state, last reply, error, and any pending ask_user questions.",
     parameters: Type.Object({ assistant: Type.String({ description: "Peer assistant id or name (see <gooko-assistants>)" }) }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "assistant_digest", params));
+    async execute(_id, params) {
+      return json(await host("assistant_digest", params));
     },
   }),
   defineTool({
@@ -574,8 +563,8 @@ const assistantTools = [
         }),
       ),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "send_to_assistant", params));
+    async execute(_id, params) {
+      return json(await host("send_to_assistant", params));
     },
   }),
   ...routineTools.manage,
@@ -593,8 +582,8 @@ const notifyAssistantTool = defineTool({
       description: "What it should do and what it needs for that (links, paths, what your person decided); it does not see this conversation",
     }),
   }),
-  async execute(_id, params, _signal, _onUpdate, ctx) {
-    return json(await host(ctx, "notify_assistant", params));
+  async execute(_id, params) {
+    return json(await host("notify_assistant", params));
   },
 });
 
@@ -615,9 +604,8 @@ function setupAssistantConversation(pi: ExtensionAPI, options: { readonly isMain
     flushReminderSent = false;
   });
   pi.on("before_agent_start", async (event, ctx) => {
-    if (ctx.mode !== "rpc") return undefined;
     if (event.messageType !== "user") return undefined;
-    const notes = await host<HandedNotes>(ctx, "notes", {});
+    const notes = await host<HandedNotes>("notes", {});
     if (notes?.text) return { message: idleNotesMessage(notes) };
     // Pre-compaction memory flush: nudge once per compaction cycle via a hidden tail message (cache-safe).
     const usage = ctx.getContextUsage();
@@ -644,8 +632,8 @@ function setupAssistantConversation(pi: ExtensionAPI, options: { readonly isMain
   // A routine's result posted into this conversation: shown to the owner and part of the context, no turn starts.
   pi.registerCommand("gooko-deliver", {
     description: "Gooko: post finished routine results",
-    handler: async (_args, ctx) => {
-      const pending = await host<{ results: { customType?: string; content: string; details: unknown }[] }>(ctx, "routine_deliveries", {});
+    handler: async () => {
+      const pending = await host<{ results: { customType?: string; content: string; details: unknown }[] }>("routine_deliveries", {});
       for (const result of pending?.results ?? []) {
         pi.sendMessage(
           { customType: result.customType ?? "gooko-routine-result", content: result.content, display: true, details: result.details },
@@ -704,8 +692,7 @@ function registerTurnContext(pi: ExtensionAPI) {
   // A turn whose context did not come back keeps the last list of skills turned off.
   let disabled = new Set<string>();
   pi.on("before_agent_start", async (event, ctx) => {
-    if (ctx.mode !== "rpc") return undefined;
-    const context = await host<TurnContext>(ctx, "context", {});
+    const context = await host<TurnContext>("context", {});
     const answered = Boolean(context && !context.error);
     if (answered && Array.isArray(context?.disabledSkillPaths)) disabled = new Set(context.disabledSkillPaths);
     const options = event.systemPromptOptions;
@@ -792,7 +779,7 @@ export default function gookoBridge(pi: ExtensionAPI) {
       handler: async (_args, ctx) => {
         const claimed = await host<{
           messages?: { customType: string; content: string; display: boolean; details?: unknown }[];
-        }>(ctx, "wake_claim", { idle: ctx.isIdle() });
+        }>("wake_claim", { idle: ctx.isIdle() });
         const messages = claimed?.messages ?? [];
         for (let i = 0; i < messages.length; i += 1) {
           const msg = messages[i]!;
@@ -830,8 +817,8 @@ export default function gookoBridge(pi: ExtensionAPI) {
         event.message.customType === "gooko-greet" ||
         event.message.customType === "gooko-job" ||
         event.message.customType === "gooko-pr-follow");
-    if (process.env.GOOKO_KIND !== "run" && (event.messageType === "user" || wake) && ctx.mode === "rpc") {
-      const info = await host<ClientContextSnapshot>(ctx, "client_context", {});
+    if (process.env.GOOKO_KIND !== "run" && (event.messageType === "user" || wake)) {
+      const info = await host<ClientContextSnapshot>("client_context", {});
       if (!info) return undefined;
       let client: string | undefined;
       const sig = event.messageType === "user" ? clientSignature(info) : undefined;

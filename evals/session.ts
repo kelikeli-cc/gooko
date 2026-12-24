@@ -1,28 +1,26 @@
 // One coding session started the way Gooko's server starts one, in a throwaway Gooko home: the project and its git
 // worktree, the session's row, the launch the server builds for it (src/gooko/launch.ts, src/conversation-fit.ts) and a
-// Pi RPC child with the bridge, spawned with the arguments and environment of ConversationHost's #start
+// process of the agent, started with the options and environment of ConversationHost's #start
 // (src/conversations.ts). What it records is the trace the metrics come from (evals/score.ts).
 //
 // The home is new for each run; only the model login is shared: the person's Pi directory links `auth.json` and
 // `models.json` to `piDir` (by default Gooko's own, ~/.gooko/pi), as the server links every person's. The proxy is the
 // real install's, so model traffic goes where the owner set it to go.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
+import { AgentProcess, NoAnswer } from "../src/agent/process.ts";
+import { readSession } from "../src/agent/read.ts";
 import { conversationLaunch } from "../src/conversation-fit.ts";
 import { buildLaunch } from "../src/gooko/launch.ts";
 import { ensurePersonPiDir } from "../src/gooko/person.ts";
 import { conversationSessionDir, type GookoHome, gookoHome, piEnv, proxyFor, userEnv } from "../src/home.ts";
 import { mainOf, personGookoDir, personHome } from "../src/people.ts";
-import { PiProcess } from "../src/pi/rpc.ts";
 import { saveProject } from "../src/projects/config.ts";
+import type { ThinkingLevel } from "../src/shared/thinking.ts";
 import { Store } from "../src/store.ts";
 import { type Arm, armModel, armPrompt } from "./arm.ts";
 import { treeHash } from "./probe.ts";
-
-const BRIDGE = fileURLToPath(new URL("../extensions/gooko-bridge.ts", import.meta.url));
 
 /** One tool call, as recorded. */
 export interface CallRecord {
@@ -89,8 +87,8 @@ export interface SessionOptions {
   readonly timeoutMs: number;
   /** Whose model login and model list the session uses (default: Gooko's own Pi directory). */
   readonly piDir?: string;
-  /** Pi arguments after the server's (tests: the scripted provider). */
-  readonly extraArgs?: readonly string[];
+  /** Extensions beside Gooko's own (tests: the scripted provider). */
+  readonly extensions?: readonly string[];
   /** Model for this run instead of the arm's (tests). */
   readonly model?: string;
 }
@@ -113,40 +111,28 @@ const textOf = (content: unknown): string =>
 
 const emptyUsage = (): Usage => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 });
 
-/** The `usage` entries of the Pi session files in `dir`, summed by kind. */
+/** The `usage` entries of the session files in `dir`, summed by kind. */
 export function readSideUsage(dir: string): Record<string, Usage> {
   const byKind: Record<string, Usage> = {};
-  for (const file of readdirSync(dir).filter((name) => name.endsWith(".jsonl"))) {
-    for (const line of readFileSync(join(dir, file), "utf8").split("\n")) {
-      if (!line.includes('"usage"')) continue;
-      let entry: {
-        type?: string;
-        kind?: string;
-        usage?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number; cost?: { total?: number } };
-      };
-      try {
-        entry = JSON.parse(line);
-      } catch {
-        continue;
-      }
-      if (entry.type !== "usage" || !entry.usage) continue;
-      const kind = entry.kind ?? "other";
-      byKind[kind] ??= emptyUsage();
-      const sum = byKind[kind];
-      sum.input += entry.usage.input ?? 0;
-      sum.output += entry.usage.output ?? 0;
-      sum.cacheRead += entry.usage.cacheRead ?? 0;
-      sum.cacheWrite += entry.usage.cacheWrite ?? 0;
-      sum.cost += entry.usage.cost?.total ?? 0;
+  for (const file of readdirSync(dir).filter((name) => name.endsWith(".sqlite"))) {
+    for (const entry of readSession(join(dir, file))) {
+      if (entry.type !== "usage") continue;
+      byKind[entry.kind] ??= emptyUsage();
+      const sum = byKind[entry.kind]!;
+      sum.input += entry.usage.input;
+      sum.output += entry.usage.output;
+      sum.cacheRead += entry.usage.cacheRead;
+      sum.cacheWrite += entry.usage.cacheWrite;
+      sum.cost += entry.usage.cost.total;
     }
   }
   return byKind;
 }
 
 /** The arm's canned answer to a bridge request, as the dialog reply the bridge reads; cancelled for a method it does not name. */
-export function hostAnswer(arm: Arm, method: string): { value: string } | { cancelled: true } {
+export function hostAnswer(arm: Arm, method: string): unknown {
   const host = arm.host ?? {};
-  return Object.hasOwn(host, method) ? { value: JSON.stringify(host[method]) } : { cancelled: true };
+  return Object.hasOwn(host, method) ? host[method] : undefined;
 }
 
 /** A Gooko home of its own, with one owner, the real install's proxy and model login. */
@@ -198,10 +184,10 @@ async function openSession(options: SessionOptions, home: GookoHome, store: Stor
   const launch = await conversationLaunch(home, store.conversation(id)!, (row) =>
     buildLaunch({ home, store, activeRunSchedule: () => undefined, sessionPort: () => undefined, cuaDriverInstalled: () => false }, row),
   );
-  const piSessions = conversationSessionDir(home, id);
-  const appendFile = join(piSessions, "append-system-prompt.md");
+  const storeDir = conversationSessionDir(home, id);
+  const appendFile = join(storeDir, "append-system-prompt.md");
   writeFileSync(appendFile, armPrompt(options.arm, launch.appendSystemPrompt));
-  return { id, workspace, model, launch, piSessions, appendFile };
+  return { id, workspace, model, launch, storeDir, appendFile };
 }
 
 /** Opens the session, sends the prompt and waits until Pi settles or the time is up. A crash or a timeout is in `end`. */
@@ -214,8 +200,7 @@ export async function runSession(options: SessionOptions): Promise<{ trace: Sess
     store.close();
     throw error;
   }
-  const { id, workspace, model, launch, piSessions, appendFile } = opened;
-  const [provider, ...rest] = model.split("/");
+  const { id, workspace, model, launch, storeDir, appendFile } = opened;
   // HOME of its own, as the prompt lab does: the developer's ~/.agents/skills and dotfiles stay out of the run.
   const hostHome = join(options.root, "home-dir");
   mkdirSync(hostHome, { recursive: true });
@@ -232,22 +217,15 @@ export async function runSession(options: SessionOptions): Promise<{ trace: Sess
   const deadline = t0 + options.timeoutMs;
   const initialTree = treeHash(workspace);
 
-  const pi = new PiProcess({
-    args: [
-      "--session-dir",
-      piSessions,
-      ...launch.args,
-      "-e",
-      BRIDGE,
-      "--append-system-prompt",
-      appendFile,
-      "--provider",
-      provider!,
-      "--model",
-      rest.join("/"),
-      ...(options.arm.thinking ? ["--thinking", options.arm.thinking] : []),
-      ...(options.extraArgs ?? []),
-    ],
+  const agent = new AgentProcess({
+    agent: {
+      ...launch.agent,
+      ...(options.extensions ? { extensions: options.extensions } : {}),
+      sessionDir: storeDir,
+      appendSystemPrompt: appendFile,
+      model,
+      thinking: options.arm.thinking as ThinkingLevel | undefined,
+    },
     cwd: workspace,
     env: {
       PATH: process.env.PATH ?? "/usr/bin:/bin",
@@ -260,15 +238,12 @@ export async function runSession(options: SessionOptions): Promise<{ trace: Sess
       GOOKO_KIND: "session",
       ...options.arm.env,
     },
-    onDialog: (request) => {
-      if (request.method !== "input" || !request.title.startsWith("gooko:")) return { cancelled: true };
-      const method = request.title.slice("gooko:".length);
+    onHostCall: (method) => {
       bridge[method] = (bridge[method] ?? 0) + 1;
       return hostAnswer(options.arm, method);
     },
   });
-  pi.onEvent((event) => {
-    const e = event as JsonAgentSessionEvent;
+  agent.onEvent((e) => {
     if (e.type === "tool_execution_start") started.set(e.toolCallId, { at: Date.now() - t0, args: e.args as Record<string, unknown> | undefined });
     else if (e.type === "tool_execution_end") {
       const now = Date.now() - t0;
@@ -305,20 +280,20 @@ export async function runSession(options: SessionOptions): Promise<{ trace: Sess
   let wallMs = 0;
   let error: string | undefined;
   try {
-    await pi.start();
-    const settled = pi.settled(Math.max(1, deadline - Date.now()));
+    await agent.start();
+    const settled = agent.settled(Math.max(1, deadline - Date.now()));
     // When Pi refuses the prompt nobody awaits this wait: it ends with an error once Pi is stopped, and is caught here.
     settled.catch(() => undefined);
-    await pi.send({ type: "prompt", message: options.prompt });
+    await agent.call({ type: "prompt", message: options.prompt });
     await settled;
     // A follow-up an extension queued at the end (a check, a wrap-up) starts a new run: wait for that one too.
     for (;;) {
       await new Promise((resolve) => setTimeout(resolve, 1500));
       // Listening before asking: a run that settles while the answer is on its way is not missed.
       const idle = new AbortController();
-      const next = pi.settled(Math.max(1, deadline - Date.now()), idle.signal);
-      const state = await pi.getState();
-      const busy = state.isStreaming || state.isCompacting || (state.pendingMessageCount ?? 0) > 0;
+      const next = agent.settled(Math.max(1, deadline - Date.now()), idle.signal);
+      const state = await agent.getState();
+      const busy = state.isStreaming || state.isCompacting;
       if (!busy) idle.abort();
       await next;
       if (!busy) break;
@@ -330,19 +305,19 @@ export async function runSession(options: SessionOptions): Promise<{ trace: Sess
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    end = /No agent_settled within/.test(message) ? "timeout" : "error";
+    end = err instanceof NoAnswer ? "timeout" : "error";
     error = message.slice(0, 1000);
     if (end === "timeout") {
-      await pi.send({ type: "abort" }).catch(() => undefined);
-      await pi.settled(5_000).catch(() => undefined);
+      await agent.call({ type: "abort" }).catch(() => undefined);
+      await agent.settled(5_000).catch(() => undefined);
     }
   } finally {
     wallMs = Date.now() - t0;
-    await pi.stop();
+    await agent.stop();
     store.close();
   }
   return {
-    trace: { end, ...(error ? { error } : {}), wallMs, turns, usage, sideUsage: readSideUsage(piSessions), initialTree, calls, bridge, finalText },
+    trace: { end, ...(error ? { error } : {}), wallMs, turns, usage, sideUsage: readSideUsage(storeDir), initialTree, calls, bridge, finalText },
     workspace,
   };
 }

@@ -27,7 +27,7 @@ import { DatabaseSync } from "node:sqlite";
 const { memoryIndex } = await import("../src/assistant.ts");
 const { gookoHome, piEnv } = await import("../src/home.ts");
 const { formatAutoRecall } = await import("../src/memory/related.ts");
-const { PI_CLI_ENTRY } = await import("../src/pi/rpc.ts");
+const { PI_CLI_ENTRY } = await import("../src/pi-cli.ts");
 const { personPiDir } = await import("../src/people.ts");
 const { Store } = await import("../src/store.ts");
 

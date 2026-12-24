@@ -1,0 +1,559 @@
+{
+  "notes": {},
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "print a lot"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "bash",
+              "args": {
+                "command": "for i in $(seq 1 6000); do echo line $i of a long output; done"
+              },
+              "step": {
+                "verb": "run",
+                "target": "for i in $(seq 1 6000) +2",
+                "activity": "command"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "line 4105 of a long output\nline 4106 of a long output\nline 4107 of a long output\nline 4108 of a long output\nline 4109 of a long output\nline 4110 of a long output\nline 4111 of a long output\nline 4112 of a long output\nline 4113 of a long output\nline 4114 of a long output\nline 4115 of a long output\nline 4116 of a long output\nline 4117 of a long output\nline 4118 of a long output\nline 4119 of a long output\nline 4120 of a long output\nline 4121 of a long output\nline 4122 of a long output\nline 4123 of a long output\nline 4124 of a long output\nline 4125 of a long output\nline 4126 of a long output\nline 4127 of a long output\nline 4128 of a long output\nline 4129 of a long output\nline 4130 of a long output\nline 4131 of a long output\nline 4132 of a long output\nline 4133 of a long output\nline 4134 of a long output\nline 4135 of a long output\nline 4136 of a long output\nline 4137 of a long output\nline 4138 of a long output\nline 4139 of a long output\nline 4140 of a long output\nline 4141 of a long output\nline 4142 of a long output\nline 4143 of a long output\nline 4144 of a long output\nline 4145 of a long output\nline 4146 of a long output\nline 4147 of a long output\nline 4148 of a long output\nline 4149 of a long output\nline 4150 of a long output\nline 4151 of a long output\nline 4152 of a long output\nline 4153 of a long output\nline 4154 of a long output\nline 4155 of a long output\nline 4156 of a long output\nline 4157 of a long output\nline 4158 of a long output\nline 4159 of a long output\nline 4160 of a long output\nline 4161 of a long output\nline 4162 of a long output\nline 4163 of a long output\nline 4164 of a long output\nline 4165 of a long output\nline 4166 of a long output\nline 4167 of a long output\nline 4168 of a long output\nline 4169 of a long output\nline 4170 of a long output\nline 4171 of a long output\nline 4172 of a long output\nline 4173 of a long output\nline 4174 of a long output\nline 4175 of a long output\nline 4176 of a long output\nline 4177 of a long output\nline 4178 of a long output\nline 4179 of a long output\nline 4180 of a long output\nline 4181 of a long output\nline 4182 of a long output\nline 4183 of a long output\nline 4184 of a long output\nline 4185 of a long output\nline 4186 of a long output\nline 4187 of a long output\nline 4188 of a long output\nline 4189 of a long output\nline 4190 of a long output\nline 4191 of a long output\nline 4192 of a long output\nline 4193 of a long output\nline 4194 of a long output\nline 4195 of a long output\nline 4196 of a long output\nline 4197 of a long output\nline 4198 of a long output\nline 4199 of a long output\nline 4200 of a long output\nline 4201 of a long output\nline 4202 of a long output\nline 4203 of a long output\nline 4204 of a long output\nline 4205 of a long output\nline 4206 of a long output\nline 4207 of a long output\nline 4208 of a long output\nline 4209 of a long output\nline 4210 of a long output\nline 4211 of a long output\nline 4212 of a long output\nline 4213 of a long output\nline 4214 of a long output\nline 4215 of a long output\nline 4216 of a long output\nline 4217 of a long output\nline 4218 of a long output\nline 4219 of a long output\nline 4220 of a long output\nline 4221 of a long output\nline 4222 of a long output\nline 4223 of a long output\nline 4224 of a long output\nline 4225 of a long output\nline 4226 of a long output\nline 4227 of a long output\nline 4228 of a long output\nline 4229 of a long output\nline 4230 of a long output\nline 4231 of a long output\nline 4232 of a long output\nline 4233 of a long output\nline 4234 of a long output\nline 4235 of a long output\nline 4236 of a long output\nline 4237 of a long output\nline 4238 of a long output\nline 4239 of a long output\nline 4240 of a long output\nline 4241 of a long output\nline 4242 of a long output\nline 4243 of a long output\nline 4244 of a long output\nline 4245 of a long output\nline 4246 of a long output\nline 4247 of a long output\nline 4248 of a long output\nline 4249 of a long output\nline 4250 of a long output\nline 4251 of a long output\nline 4252 of a long output\nline 4253 of a long output\nline 4254 of a long output\nline 4255 of a long output\nline 4256 of a long output\nline 4257 of a long output\nline 4258 of a long output\nline 4259 of a long output\nline 4260 of a long output\nline 4261 of a long output\nline 4262 of a long output\nline 4263 of a long output\nline 4264 of a long output\nline 4265 of a long output\nline 4266 of a long output\nline 4267 of a long output\nline 4268 of a long output\nline 4269 of a long output\nline 4270 of a long output\nline 4271 of a long output\nline 4272 of a long output\nline 4273 of a long output\nline 4274 of a long output\nline 4275 of a long output\nline 4276 of a long output\nline 4277 of a long output\nline 4278 of a long output\nline 4279 of a long output\nline 4280 of a long output\nline 4281 of a long output\nline 4282 of a long output\nline 4283 of a long output\nline 4284 of a long output\nline 4285 of a long output\nline 4286 of a long output\nline 4287 of a long output\nline 4288 of a long output\nline 4289 of a long output\nline 4290 of a long output\nline 4291 of a long output\nline 4292 of a long output\nline 4293 of a long output\nline 4294 of a long output\nline 4295 of a long output\nline 4296 of a long output\nline 4297 of a long output\nline 4298 of a long output\nline 4299 of a long output\nline 4300 of a long output\nline 4301 of a long output\nline 4302 of a long output\nline 4303 of a long output\nline 4304 of a long output\nline 4305 of a long output\nline 4306 of a long output\nline 4307 of a long output\nline 4308 of a long output\nline 4309 of a long output\nline 4310 of a long output\nline 4311 of a long output\nline 4312 of a long output\nline 4313 of a long output\nline 4314 of a long output\nline 4315 of a long output\nline 4316 of a long output\nline 4317 of a long output\nline 4318 of a long output\nline 4319 of a long output\nline 4320 of a long output\nline 4321 of a long output\nline 4322 of a long output\nline 4323 of a long output\nline 4324 of a long output\nline 4325 of a long output\nline 4326 of a long output\nline 4327 of a long output\nline 4328 of a long output\nline 4329 of a long output\nline 4330 of a long output\nline 4331 of a long output\nline 4332 of a long output\nline 4333 of a long output\nline 4334 of a long output\nline 4335 of a long output\nline 4336 of a long output\nline 4337 of a long output\nline 4338 of a long output\nline 4339 of a long output\nline 4340 of a long output\nline 4341 of a long output\nline 4342 of a long output\nline 4343 of a long output\nline 4344 of a long output\nline 4345 of a long output\nline 4346 of a long output\nline 4347 of a long output\nline 4348 of a long output\nline 4349 of a long output\nline 4350 of a long output\nline 4351 of a long output\nline 4352 of a long output\nline 4353 of a long output\nline 4354 of a long output\nline 4355 of a long output\nline 4356 of a long output\nline 4357 of a long output\nline 4358 of a long output\nline 4359 of a long output\nline 4360 of a long output\nline 4361 of a long output\nline 4362 of a long output\nline 4363 of a long output\nline 4364 of a long output\nline 4365 of a long output\nline 4366 of a long output\nline 4367 of a long output\nline 4368 of a long output\nline 4369 of a long output\nline 4370 of a long output\nline 4371 of a long output\nline 4372 of a long output\nline 4373 of a long output\nline 4374 of a long output\nline 4375 of a long output\nline 4376 of a long output\nline 4377 of a long output\nline 4378 of a long output\nline 4379 of a long output\nline 4380 of a long output\nline 4381 of a long output\nline 4382 of a long output\nline 4383 of a long output\nline 4384 of a long output\nline 4385 of a long output\nline 4386 of a long output\nline 4387 of a long output\nline 4388 of a long output\nline 4389 of a long output\nline 4390 of a long output\nline 4391 of a long output\nline 4392 of a long output\nline 4393 of a long output\nline 4394 of a long output\nline 4395 of a long output\nline 4396 of a long output\nline 4397 of a long output\nline 4398 of a long output\nline 4399 of a long output\nline 4400 of a long output\nline 4401 of a long output\nline 4402 of a long output\nline 4403 of a long output\nline 4404 of a long output\nline 4405 of a long output\nline 4406 of a long output\nline 4407 of a long output\nline 4408 of a long output\nline 4409 of a long output\nline 4410 of a long output\nline 4411 of a long output\nline 4412 of a long output\nline 4413 of a long output\nline 4414 of a long output\nline 4415 of a long output\nline 4416 of a long output\nline 4417 of a long output\nline 4418 of a long output\nline 4419 of a long output\nline 4420 of a long output\nline 4421 of a long output\nline 4422 of a long output\nline 4423 of a long output\nline 4424 of a long output\nline 4425 of a long output\nline 4426 of a long output\nline 4427 of a long output\nline 4428 of a long output\nline 4429 of a long output\nline 4430 of a long output\nline 4431 of a long output\nline 4432 of a long output\nline 4433 of a long output\nline 4434 of a long output\nline 4435 of a long output\nline 4436 of a long output\nline 4437 of a long output\nline 4438 of a long output\nline 4439 of a long output\nline 4440 of a long output\nline 4441 of a long output\nline 4442 of a long output\nline 4443 of a long output\nline 4444 of a long output\nline 4445 of a long output\nline 4446 of a long output\nline 4447 of a long output\nline 4448 of a long output\nline 4449 of a long output\nline 4450 of a long output\nline 4451 of a long output\nline 4452 of a long output\nline 4453 of a long output\nline 4454 of a long output\nline 4455 of a long output\nline 4456 of a long output\nline 4457 of a long output\nline 4458 of a long output\nline 4459 of a long output\nline 4460 of a long output\nline 4461 of a long output\nline 4462 of a long output\nline 4463 of a long output\nline 4464 of a long output\nline 4465 of a long output\nline 4466 of a long output\nline 4467 of a long output\nline 4468 of a long output\nline 4469 of a long output\nline 4470 of a long output\nline 4471 of a long output\nline 4472 of a long output\nline 4473 of a long output\nline 4474 of a long output\nline 4475 of a long output\nline 4476 of a long output\nline 4477 of a long output\nline 4478 of a long output\nline 4479 of a long output\nline 4480 of a long output\nline 4481 of a long output\nline 4482 of a long output\nline 4483 of a long output\nline 4484 of a long output\nline 4485 of a long output\nline 4486 of a long output\nline 4487 of a long output\nline 4488 of a long output\nline 4489 of a long output\nline 4490 of a long output\nline 4491 of a long output\nline 4492 of a long output\nline 4493 of a long output\nline 4494 of a long output\nline 4495 of a long output\nline 4496 of a long output\nline 4497 of a long output\nline 4498 of a long output\nline 4499 of a long output\nline 4500 of a long output\nline 4501 of a long output\nline 4502 of a long output\nline 4503 of a long output\nline 4504 of a long output\nline 4505 of a long output\nline 4506 of a long output\nline 4507 of a long output\nline 4508 of a long output\nline 4509 of a long output\nline 4510 of a long output\nline 4511 of a long output\nline 4512 of a long output\nline 4513 of a long output\nline 4514 of a long output\nline 4515 of a long output\nline 4516 of a long output\nline 4517 of a long output\nline 4518 of a long output\nline 4519 of a long output\nline 4520 of a long output\nline 4521 of a long output\nline 4522 of a long output\nline 4523 of a long output\nline 4524 of a long output\nline 4525 of a long output\nline 4526 of a long output\nline 4527 of a long output\nline 4528 of a long output\nline 4529 of a long output\nline 4530 of a long output\nline 4531 of a long output\nline 4532 of a long output\nline 4533 of a long output\nline 4534 of a long output\nline 4535 of a long output\nline 4536 of a long output\nline 4537 of a long output\nline 4538 of a long output\nline 4539 of a long output\nline 4540 of a long output\nline 4541 of a long output\nline 4542 of a long output\nline 4543 of a long output\nline 4544 of a long output\nline 4545 of a long output\nline 4546 of a long output\nline 4547 of a long output\nline 4548 of a long output\nline 4549 of a long output\nline 4550 of a long output\nline 4551 of a long output\nline 4552 of a long output\nline 4553 of a long output\nline 4554 of a long output\nline 4555 of a long output\nline 4556 of a long output\nline 4557 of a long output\nline 4558 of a long output\nline 4559 of a long output\nline 4560 of a long output\nline 4561 of a long output\nline 4562 of a long output\nline 4563 of a long output\nline 4564 of a long output\nline 4565 of a long output\nline 4566 of a long output\nline 4567 of a long output\nline 4568 of a long output\nline 4569 of a long output\nline 4570 of a long output\nline 4571 of a long output\nline 4572 of a long output\nline 4573 of a long output\nline 4574 of a long output\nline 4575 of a long output\nline 4576 of a long output\nline 4577 of a long output\nline 4578 of a long output\nline 4579 of a long output\nline 4580 of a long output\nline 4581 of a long output\nline 4582 of a long output\nline 4583 of a long output\nline 4584 of a long output\nline 4585 of a long output\nline 4586 of a long output\nline 4587 of a long output\nline 4588 of a long output\nline 4589 of a long output\nline 4590 of a long output\nline 4591 of a long output\nline 4592 of a long output\nline 4593 of a long output\nline 4594 of a long output\nline 4595 of a long output\nline 4596 of a long output\nline 4597 of a long output\nline 4598 of a long output\nline 4599 of a long output\nline 4600 of a long output\nline 4601 of a long output\nline 4602 of a long output\nline 4603 of a long output\nline 4604 of a long output\nline 4605 of a long output\nline 4606 of a long output\nline 4607 of a long output\nline 4608 of a long output\nline 4609 of a long output\nline 4610 of a long output\nline 4611 of a long output\nline 4612 of a long output\nline 4613 of a long output\nline 4614 of a long output\nline 4615 of a long output\nline 4616 of a long output\nline 4617 of a long output\nline 4618 of a long output\nline 4619 of a long output\nline 4620 of a long output\nline 4621 of a long output\nline 4622 of a long output\nline 4623 of a long output\nline 4624 of a long output\nline 4625 of a long output\nline 4626 of a long output\nline 4627 of a long output\nline 4628 of a long output\nline 4629 of a long output\nline 4630 of a long output\nline 4631 of a long output\nline 4632 of a long output\nline 4633 of a long output\nline 4634 of a long output\nline 4635 of a long output\nline 4636 of a long output\nline 4637 of a long output\nline 4638 of a long output\nline 4639 of a long output\nline 4640 of a long output\nline 4641 of a long output\nline 4642 of a long output\nline 4643 of a long output\nline 4644 of a long output\nline 4645 of a long output\nline 4646 of a long output\nline 4647 of a long output\nline 4648 of a long output\nline 4649 of a long output\nline 4650 of a long output\nline 4651 of a long output\nline 4652 of a long output\nline 4653 of a long output\nline 4654 of a long output\nline 4655 of a long output\nline 4656 of a long output\nline 4657 of a long output\nline 4658 of a long output\nline 4659 of a long output\nline 4660 of a long output\nline 4661 of a long output\nline 4662 of a long output\nline 4663 of a long output\nline 4664 of a long output\nline 4665 of a long output\nline 4666 of a long output\nline 4667 of a long output\nline 4668 of a long output\nline 4669 of a long output\nline 4670 of a long output\nline 4671 of a long output\nline 4672 of a long output\nline 4673 of a long output\nline 4674 of a long output\nline 4675 of a long output\nline 4676 of a long output\nline 4677 of a long output\nline 4678 of a long output\nline 4679 of a long output\nline 4680 of a long output\nline 4681 of a long output\nline 4682 of a long output\nline 4683 of a long output\nline 4684 of a long output\nline 4685 of a long output\nline 4686 of a long output\nline 4687 of a long output\nline 4688 of a long output\nline 4689 of a long output\nline 4690 of a long output\nline 4691 of a long output\nline 4692 of a long output\nline 4693 of a long output\nline 4694 of a long output\nline 4695 of a long output\nline 4696 of a long output\nline 4697 of a long output\nline 4698 of a long output\nline 4699 of a long output\nline 4700 of a long output\nline 4701 of a long output\nline 4702 of a long output\nline 4703 of a long output\nline 4704 of a long output\nline 4705 of a long output\nline 4706 of a long output\nline 4707 of a long output\nline 4708 of a long output\nline 4709 of a long output\nline 4710 of a long output\nline 4711 of a long output\nline 4712 of a long output\nline 4713 of a long output\nline 4714 of a long output\nline 4715 of a long output\nline 4716 of a long output\nline 4717 of a long output\nline 4718 of a long output\nline 4719 of a long output\nline 4720 of a long output\nline 4721 of a long output\nline 4722 of a long output\nline 4723 of a long output\nline 4724 of a long output\nline 4725 of a long output\nline 4726 of a long output\nline 4727 of a long output\nline 4728 of a long output\nline 4729 of a long output\nline 4730 of a long output\nline 4731 of a long output\nline 4732 of a long output\nline 4733 of a long output\nline 4734 of a long output\nline 4735 of a long output\nline 4736 of a long output\nline 4737 of a long output\nline 4738 of a long output\nline 4739 of a long output\nline 4740 of a long output\nline 4741 of a long output\nline 4742 of a long output\nline 4743 of a long output\nline 4744 of a long output\nline 4745 of a long output\nline 4746 of a long output\nline 4747 of a long output\nline 4748 of a long output\nline 4749 of a long output\nline 4750 of a long output\nline 4751 of a long output\nline 4752 of a long output\nline 4753 of a long output\nline 4754 of a long output\nline 4755 of a long output\nline 4756 of a long output\nline 4757 of a long output\nline 4758 of a long output\nline 4759 of a long output\nline 4760 of a long output\nline 4761 of a long output\nline 4762 of a long output\nline 4763 of a long output\nline 4764 of a long output\nline 4765 of a long output\nline 4766 of a long output\nline 4767 of a long output\nline 4768 of a long output\nline 4769 of a long output\nline 4770 of a long output\nline 4771 of a long output\nline 4772 of a long output\nline 4773 of a long output\nline 4774 of a long output\nline 4775 of a long output\nline 4776 of a long output\nline 4777 of a long output\nline 4778 of a long output\nline 4779 of a long output\nline 4780 of a long output\nline 4781 of a long output\nline 4782 of a long output\nline 4783 of a long output\nline 4784 of a long output\nline 4785 of a long output\nline 4786 of a long output\nline 4787 of a long output\nline 4788 of a long output\nline 4789 of a long output\nline 4790 of a long output\nline 4791 of a long output\nline 4792 of a long output\nline 4793 of a long output\nline 4794 of a long output\nline 4795 of a long output\nline 4796 of a long output\nline 4797 of a long output\nline 4798 of a long output\nline 4799 of a long output\nline 4800 of a long output\nline 4801 of a long output\nline 4802 of a long output\nline 4803 of a long output\nline 4804 of a long output\nline 4805 of a long output\nline 4806 of a long output\nline 4807 of a long output\nline 4808 of a long output\nline 4809 of a long output\nline 4810 of a long output\nline 4811 of a long output\nline 4812 of a long output\nline 4813 of a long output\nline 4814 of a long output\nline 4815 of a long output\nline 4816 of a long output\nline 4817 of a long output\nline 4818 of a long output\nline 4819 of a long output\nline 4820 of a long output\nline 4821 of a long output\nline 4822 of a long output\nline 4823 of a long output\nline 4824 of a long output\nline 4825 of a long output\nline 4826 of a long output\nline 4827 of a long output\nline 4828 of a long output\nline 4829 of a long output\nline 4830 of a long output\nline 4831 of a long output\nline 4832 of a long output\nline 4833 of a long output\nline 4834 of a long output\nline 4835 of a long output\nline 4836 of a long output\nline 4837 of a long output\nline 4838 of a long output\nline 4839 of a long output\nline 4840 of a long output\nline 4841 of a long output\nline 4842 of a long output\nline 4843 of a long output\nline 4844 of a long output\nline 4845 of a long output\nline 4846 of a long output\nline 4847 of a long output\nline 4848 of a long output\nline 4849 of a long output\nline 4850 of a long output\nline 4851 of a long output\nline 4852 of a long output\nline 4853 of a long output\nline 4854 of a long output\nline 4855 of a long output\nline 4856 of a long output\nline 4857 of a long output\nline 4858 of a long output\nline 4859 of a long output\nline 4860 of a long output\nline 4861 of a long output\nline 4862 of a long output\nline 4863 of a long output\nline 4864 of a long output\nline 4865 of a long output\nline 4866 of a long output\nline 4867 of a long output\nline 4868 of a long output\nline 4869 of a long output\nline 4870 of a long output\nline 4871 of a long output\nline 4872 of a long output\nline 4873 of a long output\nline 4874 of a long output\nline 4875 of a long output\nline 4876 of a long output\nline 4877 of a long output\nline 4878 of a long output\nline 4879 of a long output\nline 4880 of a long output\nline 4881 of a long output\nline 4882 of a long output\nline 4883 of a long output\nline 4884 of a long output\nline 4885 of a long output\nline 4886 of a long output\nline 4887 of a long output\nline 4888 of a long output\nline 4889 of a long output\nline 4890 of a long output\nline 4891 of a long output\nline 4892 of a long output\nline 4893 of a long output\nline 4894 of a long output\nline 4895 of a long output\nline 4896 of a long output\nline 4897 of a long output\nline 4898 of a long output\nline 4899 of a long output\nline 4900 of a long output\nline 4901 of a long output\nline 4902 of a long output\nline 4903 of a long output\nline 4904 of a long output\nline 4905 of a long output\nline 4906 of a long output\nline 4907 of a long output\nline 4908 of a long output\nline 4909 of a long output\nline 4910 of a long output\nline 4911 of a long output\nline 4912 of a long output\nline 4913 of a long output\nline 4914 of a long output\nline 4915 of a long output\nline 4916 of a long output\nline 4917 of a long output\nline 4918 of a long output\nline 4919 of a long output\nline 4920 of a long output\nline 4921 of a long output\nline 4922 of a long output\nline 4923 of a long output\nline 4924 of a long output\nline 4925 of a long output\nline 4926 of a long output\nline 4927 of a long output\nline 4928 of a long output\nline 4929 of a long output\nline 4930 of a long output\nline 4931 of a long output\nline 4932 of a long output\nline 4933 of a long output\nline 4934 of a long output\nline 4935 of a long output\nline 4936 of a long output\nline 4937 of a long output\nline 4938 of a long output\nline 4939 of a long output\nline 4940 of a long output\nline 4941 of a long output\nline 4942 of a long output\nline 4943 of a long output\nline 4944 of a long output\nline 4945 of a long output\nline 4946 of a long output\nline 4947 of a long output\nline 4948 of a long output\nline 4949 of a long output\nline 4950 of a long output\nline 4951 of a long output\nline 4952 of a long output\nline 4953 of a long output\nline 4954 of a long output\nline 4955 of a long output\nline 4956 of a long output\nline 4957 of a long output\nline 4958 of a long output\nline 4959 of a long output\nline 4960 of a long output\nline 4961 of a long output\nline 4962 of a long output\nline 4963 of a long output\nline 4964 of a long output\nline 4965 of a long output\nline 4966 of a long output\nline 4967 of a long output\nline 4968 of a long output\nline 4969 of a long output\nline 4970 of a long output\nline 4971 of a long output\nline 4972 of a long output\nline 4973 of a long output\nline 4974 of a long output\nline 4975 of a long output\nline 4976 of a long output\nline 4977 of a long output\nline 4978 of a long output\nline 4979 of a long output\nline 4980 of a long output\nline 4981 of a long output\nline 4982 of a long output\nline 4983 of a long output\nline 4984 of a long output\nline 4985 of a long output\nline 4986 of a long output\nline 4987 of a long output\nline 4988 of a long output\nline 4989 of a long output\nline 4990 of a long output\nline 4991 of a long output\nline 4992 of a long output\nline 4993 of a long output\nline 4994 of a long output\nline 4995 of a long output\nline 4996 of a long output\nline 4997 of a long output\nline 4998 of a long output\nline 4999 of a long output\nline 5000 of a long output\nline 5001 of a long output\nline 5002 of a long output\nline 5003 of a long output\nline 5004 of a long output\nline 5005 of a long output\nline 5006 of a long output\nline 5007 of a long output\nline 5008 of a long output\nline 5009 of a long output\nline 5010 of a long output\nline 5011 of a long output\nline 5012 of a long output\nline 5013 of a long output\nline 5014 of a long output\nline 5015 of a long output\nline 5016 of a long output\nline 5017 of a long output\nline 5018 of a long output\nline 5019 of a long output\nline 5020 of a long output\nline 5021 of a long output\nline 5022 of a long output\nline 5023 of a long output\nline 5024 of a long output\nline 5025 of a long output\nline 5026 of a long output\nline 5027 of a long output\nline 5028 of a long output\nline 5029 of a long output\nline 5030 of a long output\nline 5031 of a long output\nline 5032 of a long output\nline 5033 of a long output\nline 5034 of a long output\nline 5035 of a long output\nline 5036 of a long output\nline 5037 of a long output\nline 5038 of a long output\nline 5039 of a long output\nline 5040 of a long output\nline 5041 of a long output\nline 5042 of a long output\nline 5043 of a long output\nline 5044 of a long output\nline 5045 of a long output\nline 5046 of a long output\nline 5047 of a long output\nline 5048 of a long output\nline 5049 of a long output\nline 5050 of a long output\nline 5051 of a long output\nline 5052 of a long output\nline 5053 of a long output\nline 5054 of a long output\nline 5055 of a long output\nline 5056 of a long output\nline 5057 of a long output\nline 5058 of a long output\nline 5059 of a long output\nline 5060 of a long output\nline 5061 of a long output\nline 5062 of a long output\nline 5063 of a long output\nline 5064 of a long output\nline 5065 of a long output\nline 5066 of a long output\nline 5067 of a long output\nline 5068 of a long output\nline 5069 of a long output\nline 5070 of a long output\nline 5071 of a long output\nline 5072 of a long output\nline 5073 of a long output\nline 5074 of a long output\nline 5075 of a long output\nline 5076 of a long output\nline 5077 of a long output\nline 5078 of a long output\nline 5079 of a long output\nline 5080 of a long output\nline 5081 of a long output\nline 5082 of a long output\nline 5083 of a long output\nline 5084 of a long output\nline 5085 of a long output\nline 5086 of a long output\nline 5087 of a long output\nline 5088 of a long output\nline 5089 of a long output\nline 5090 of a long output\nline 5091 of a long output\nline 5092 of a long output\nline 5093 of a long output\nline 5094 of a long output\nline 5095 of a long output\nline 5096 of a long output\nline 5097 of a long output\nline 5098 of a long output\nline 5099 of a long output\nline 5100 of a long output\nline 5101 of a long output\nline 5102 of a long output\nline 5103 of a long output\nline 5104 of a long output\nline 5105 of a long output\nline 5106 of a long output\nline 5107 of a long output\nline 5108 of a long output\nline 5109 of a long output\nline 5110 of a long output\nline 5111 of a long output\nline 5112 of a long output\nline 5113 of a long output\nline 5114 of a long output\nline 5115 of a long output\nline 5116 of a long output\nline 5117 of a long output\nline 5118 of a long output\nline 5119 of a long output\nline 5120 of a long output\nline 5121 of a long output\nline 5122 of a long output\nline 5123 of a long output\nline 5124 of a long output\nline 5125 of a long output\nline 5126 of a long output\nline 5127 of a long output\nline 5128 of a long output\nline 5129 of a long output\nline 5130 of a long output\nline 5131 of a long output\nline 5132 of a long output\nline 5133 of a long output\nline 5134 of a long output\nline 5135 of a long output\nline 5136 of a long output\nline 5137 of a long output\nline 5138 of a long output\nline 5139 of a long output\nline 5140 of a long output\nline 5141 of a long output\nline 5142 of a long output\nline 5143 of a long output\nline 5144 of a long output\nline 5145 of a long output\nline 5146 of a long output\nline 5147 of a long output\nline 5148 of a long output\nline 5149 of a long output\nline 5150 of a long output\nline 5151 of a long output\nline 5152 of a long output\nline 5153 of a long output\nline 5154 of a long output\nline 5155 of a long output\nline 5156 of a long output\nline 5157 of a long output\nline 5158 of a long output\nline 5159 of a long output\nline 5160 of a long output\nline 5161 of a long output\nline 5162 of a long output\nline 5163 of a long output\nline 5164 of a long output\nline 5165 of a long output\nline 5166 of a long output\nline 5167 of a long output\nline 5168 of a long output\nline 5169 of a long output\nline 5170 of a long output\nline 5171 of a long output\nline 5172 of a long output\nline 5173 of a long output\nline 5174 of a long output\nline 5175 of a long output\nline 5176 of a long output\nline 5177 of a long output\nline 5178 of a long output\nline 5179 of a long output\nline 5180 of a long output\nline 5181 of a long output\nline 5182 of a long output\nline 5183 of a long output\nline 5184 of a long output\nline 5185 of a long output\nline 5186 of a long output\nline 5187 of a long output\nline 5188 of a long output\nline 5189 of a long output\nline 5190 of a long output\nline 5191 of a long output\nline 5192 of a long output\nline 5193 of a long output\nline 5194 of a long output\nline 5195 of a long output\nline 5196 of a long output\nline 5197 of a long output\nline 5198 of a long output\nline 5199 of a long output\nline 5200 of a long output\nline 5201 of a long output\nline 5202 of a long output\nline 5203 of a long output\nline 5204 of a long output\nline 5205 of a long output\nline 5206 of a long output\nline 5207 of a long output\nline 5208 of a long output\nline 5209 of a long output\nline 5210 of a long output\nline 5211 of a long output\nline 5212 of a long output\nline 5213 of a long output\nline 5214 of a long output\nline 5215 of a long output\nline 5216 of a long output\nline 5217 of a long output\nline 5218 of a long output\nline 5219 of a long output\nline 5220 of a long output\nline 5221 of a long output\nline 5222 of a long output\nline 5223 of a long output\nline 5224 of a long output\nline 5225 of a long output\nline 5226 of a long output\nline 5227 of a long output\nline 5228 of a long output\nline 5229 of a long output\nline 5230 of a long output\nline 5231 of a long output\nline 5232 of a long output\nline 5233 of a long output\nline 5234 of a long output\nline 5235 of a long output\nline 5236 of a long output\nline 5237 of a long output\nline 5238 of a long output\nline 5239 of a long output\nline 5240 of a long output\nline 5241 of a long output\nline 5242 of a long output\nline 5243 of a long output\nline 5244 of a long output\nline 5245 of a long output\nline 5246 of a long output\nline 5247 of a long output\nline 5248 of a long output\nline 5249 of a long output\nline 5250 of a long output\nline 5251 of a long output\nline 5252 of a long output\nline 5253 of a long output\nline 5254 of a long output\nline 5255 of a long output\nline 5256 of a long output\nline 5257 of a long output\nline 5258 of a long output\nline 5259 of a long output\nline 5260 of a long output\nline 5261 of a long output\nline 5262 of a long output\nline 5263 of a long output\nline 5264 of a long output\nline 5265 of a long output\nline 5266 of a long output\nline 5267 of a long output\nline 5268 of a long output\nline 5269 of a long output\nline 5270 of a long output\nline 5271 of a long output\nline 5272 of a long output\nline 5273 of a long output\nline 5274 of a long output\nline 5275 of a long output\nline 5276 of a long output\nline 5277 of a long output\nline 5278 of a long output\nline 5279 of a long output\nline 5280 of a long output\nline 5281 of a long output\nline 5282 of a long output\nline 5283 of a long output\nline 5284 of a long output\nline 5285 of a long output\nline 5286 of a long output\nline 5287 of a long output\nline 5288 of a long output\nline 5289 of a long output\nline 5290 of a long output\nline 5291 of a long output\nline 5292 of a long output\nline 5293 of a long output\nline 5294 of a long output\nline 5295 of a long output\nline 5296 of a long output\nline 5297 of a long output\nline 5298 of a long output\nline 5299 of a long output\nline 5300 of a long output\nline 5301 of a long output\nline 5302 of a long output\nline 5303 of a long output\nline 5304 of a long output\nline 5305 of a long output\nline 5306 of a long output\nline 5307 of a long output\nline 5308 of a long output\nline 5309 of a long output\nline 5310 of a long output\nline 5311 of a long output\nline 5312 of a long output\nline 5313 of a long output\nline 5314 of a long output\nline 5315 of a long output\nline 5316 of a long output\nline 5317 of a long output\nline 5318 of a long output\nline 5319 of a long output\nline 5320 of a long output\nline 5321 of a long output\nline 5322 of a long output\nline 5323 of a long output\nline 5324 of a long output\nline 5325 of a long output\nline 5326 of a long output\nline 5327 of a long output\nline 5328 of a long output\nline 5329 of a long output\nline 5330 of a long output\nline 5331 of a long output\nline 5332 of a long output\nline 5333 of a long output\nline 5334 of a long output\nline 5335 of a long output\nline 5336 of a long output\nline 5337 of a long output\nline 5338 of a long output\nline 5339 of a long output\nline 5340 of a long output\nline 5341 of a long output\nline 5342 of a long output\nline 5343 of a long output\nline 5344 of a long output\nline 5345 of a long output\nline 5346 of a long output\nline 5347 of a long output\nline 5348 of a long output\nline 5349 of a long output\nline 5350 of a long output\nline 5351 of a long output\nline 5352 of a long output\nline 5353 of a long output\nline 5354 of a long output\nline 5355 of a long output\nline 5356 of a long output\nline 5357 of a long output\nline 5358 of a long output\nline 5359 of a long output\nline 5360 of a long output\nline 5361 of a long output\nline 5362 of a long output\nline 5363 of a long output\nline 5364 of a long output\nline 5365 of a long output\nline 5366 of a long output\nline 5367 of a long output\nline 5368 of a long output\nline 5369 of a long output\nline 5370 of a long output\nline 5371 of a long output\nline 5372 of a long output\nline 5373 of a long output\nline 5374 of a long output\nline 5375 of a long output\nline 5376 of a long output\nline 5377 of a long output\nline 5378 of a long output\nline 5379 of a long output\nline 5380 of a long output\nline 5381 of a long output\nline 5382 of a long output\nline 5383 of a long output\nline 5384 of a long output\nline 5385 of a long output\nline 5386 of a long output\nline 5387 of a long output\nline 5388 of a long output\nline 5389 of a long output\nline 5390 of a long output\nline 5391 of a long output\nline 5392 of a long output\nline 5393 of a long output\nline 5394 of a long output\nline 5395 of a long output\nline 5396 of a long output\nline 5397 of a long output\nline 5398 of a long output\nline 5399 of a long output\nline 5400 of a long output\nline 5401 of a long output\nline 5402 of a long output\nline 5403 of a long output\nline 5404 of a long output\nline 5405 of a long output\nline 5406 of a long output\nline 5407 of a long output\nline 5408 of a long output\nline 5409 of a long output\nline 5410 of a long output\nline 5411 of a long output\nline 5412 of a long output\nline 5413 of a long output\nline 5414 of a long output\nline 5415 of a long output\nline 5416 of a long output\nline 5417 of a long output\nline 5418 of a long output\nline 5419 of a long output\nline 5420 of a long output\nline 5421 of a long output\nline 5422 of a long output\nline 5423 of a long output\nline 5424 of a long output\nline 5425 of a long output\nline 5426 of a long output\nline 5427 of a long output\nline 5428 of a long output\nline 5429 of a long output\nline 5430 of a long output\nline 5431 of a long output\nline 5432 of a long output\nline 5433 of a long output\nline 5434 of a long output\nline 5435 of a long output\nline 5436 of a long output\nline 5437 of a long output\nline 5438 of a long output\nline 5439 of a long output\nline 5440 of a long output\nline 5441 of a long output\nline 5442 of a long output\nline 5443 of a long output\nline 5444 of a long output\nline 5445 of a long output\nline 5446 of a long output\nline 5447 of a long output\nline 5448 of a long output\nline 5449 of a long output\nline 5450 of a long output\nline 5451 of a long output\nline 5452 of a long output\nline 5453 of a long output\nline 5454 of a long output\nline 5455 of a long output\nline 5456 of a long output\nline 5457 of a long output\nline 5458 of a long output\nline 5459 of a long output\nline 5460 of a long output\nline 5461 of a long output\nline 5462 of a long output\nline 5463 of a long output\nline 5464 of a long output\nline 5465 of a long output\nline 5466 of a long output\nline 5467 of a long output\nline 5468 of a long output\nline 5469 of a long output\nline 5470 of a long output\nline 5471 of a long output\nline 5472 of a long output\nline 5473 of a long output\nline 5474 of a long output\nline 5475 of a long output\nline 5476 of a long output\nline 5477 of a long output\nline 5478 of a long output\nline 5479 of a long output\nline 5480 of a long output\nline 5481 of a long output\nline 5482 of a long output\nline 5483 of a long output\nline 5484 of a long output\nline 5485 of a long output\nline 5486 of a long output\nline 5487 of a long output\nline 5488 of a long output\nline 5489 of a long output\nline 5490 of a long output\nline 5491 of a long output\nline 5492 of a long output\nline 5493 of a long output\nline 5494 of a long output\nline 5495 of a long output\nline 5496 of a long output\nline 5497 of a long output\nline 5498 of a long output\nline 5499 of a long output\nline 5500 of a long output\nline 5501 of a long output\nline 5502 of a long output\nline 5503 of a long output\nline 5504 of a long output\nline 5505 of a long output\nline 5506 of a long output\nline 5507 of a long output\nline 5508 of a long output\nline 5509 of a long output\nline 5510 of a long output\nline 5511 of a long output\nline 5512 of a long output\nline 5513 of a long output\nline 5514 of a long output\nline 5515 of a long output\nline 5516 of a long output\nline 5517 of a long output\nline 5518 of a long output\nline 5519 of a long output\nline 5520 of a long output\nline 5521 of a long output\nline 5522 of a long output\nline 5523 of a long output\nline 5524 of a long output\nline 5525 of a long output\nline 5526 of a long output\nline 5527 of a long output\nline 5528 of a long output\nline 5529 of a long output\nline 5530 of a long output\nline 5531 of a long output\nline 5532 of a long output\nline 5533 of a long output\nline 5534 of a long output\nline 5535 of a long output\nline 5536 of a long output\nline 5537 of a long output\nline 5538 of a long output\nline 5539 of a long output\nline 5540 of a long output\nline 5541 of a long output\nline 5542 of a long output\nline 5543 of a long output\nline 5544 of a long output\nline 5545 of a long output\nline 5546 of a long output\nline 5547 of a long output\nline 5548 of a long output\nline 5549 of a long output\nline 5550 of a long output\nline 5551 of a long output\nline 5552 of a long output\nline 5553 of a long output\nline 5554 of a long output\nline 5555 of a long output\nline 5556 of a long output\nline 5557 of a long output\nline 5558 of a long output\nline 5559 of a long output\nline 5560 of a long output\nline 5561 of a long output\nline 5562 of a long output\nline 5563 of a long output\nline 5564 of a long output\nline 5565 of a long output\nline 5566 of a long output\nline 5567 of a long output\nline 5568 of a long output\nline 5569 of a long output\nline 5570 of a long output\nline 5571 of a long output\nline 5572 of a long output\nline 5573 of a long output\nline 5574 of a long output\nline 5575 of a long output\nline 5576 of a long output\nline 5577 of a long output\nline 5578 of a long output\nline 5579 of a long output\nline 5580 of a long output\nline 5581 of a long output\nline 5582 of a long output\nline 5583 of a long output\nline 5584 of a long output\nline 5585 of a long output\nline 5586 of a long output\nline 5587 of a long output\nline 5588 of a long output\nline 5589 of a long output\nline 5590 of a long output\nline 5591 of a long output\nline 5592 of a long output\nline 5593 of a long output\nline 5594 of a long output\nline 5595 of a long output\nline 5596 of a long output\nline 5597 of a long output\nline 5598 of a long output\nline 5599 of a long output\nline 5600 of a long output\nline 5601 of a long output\nline 5602 of a long output\nline 5603 of a long output\nline 5604 of a long output\nline 5605 of a long output\nline 5606 of a long output\nline 5607 of a long output\nline 5608 of a long output\nline 5609 of a long output\nline 5610 of a long output\nline 5611 of a long output\nline 5612 of a long output\nline 5613 of a long output\nline 5614 of a long output\nline 5615 of a long output\nline 5616 of a long output\nline 5617 of a long output\nline 5618 of a long output\nline 5619 of a long output\nline 5620 of a long output\nline 5621 of a long output\nline 5622 of a long output\nline 5623 of a long output\nline 5624 of a long output\nline 5625 of a long output\nline 5626 of a long output\nline 5627 of a long output\nline 5628 of a long output\nline 5629 of a long output\nline 5630 of a long output\nline 5631 of a long output\nline 5632 of a long output\nline 5633 of a long output\nline 5634 of a long output\nline 5635 of a long output\nline 5636 of a long output\nline 5637 of a long output\nline 5638 of a long output\nline 5639 of a long output\nline 5640 of a long output\nline 5641 of a long output\nline 5642 of a long output\nline 5643 of a long output\nline 5644 of a long output\nline 5645 of a long output\nline 5646 of a long output\nline 5647 of a long output\nline 5648 of a long output\nline 5649 of a long output\nline 5650 of a long output\nline 5651 of a long output\nline 5652 of a long output\nline 5653 of a long output\nline 5654 of a long output\nline 5655 of a long output\nline 5656 of a long output\nline 5657 of a long output\nline 5658 of a long output\nline 5659 of a long output\nline 5660 of a long output\nline 5661 of a long output\nline 5662 of a long output\nline 5663 of a long output\nline 5664 of a long output\nline 5665 of a long output\nline 5666 of a long output\nline 5667 of a long output\nline 5668 of a long output\nline 5669 of a long output\nline 5670 of a long output\nline 5671 of a long output\nline 5672 of a long output\nline 5673 of a long output\nline 5674 of a long output\nline 5675 of a long output\nline 5676 of a long output\nline 5677 of a long output\nline 5678 of a long output\nline 5679 of a long output\nline 5680 of a long output\nline 5681 of a long output\nline 5682 of a long output\nline 5683 of a long output\nline 5684 of a long output\nline 5685 of a long output\nline 5686 of a long output\nline 5687 of a long output\nline 5688 of a long output\nline 5689 of a long output\nline 5690 of a long output\nline 5691 of a long output\nline 5692 of a long output\nline 5693 of a long output\nline 5694 of a long output\nline 5695 of a long output\nline 5696 of a long output\nline 5697 of a long output\nline 5698 of a long output\nline 5699 of a long output\nline 5700 of a long output\nline 5701 of a long output\nline 5702 of a long output\nline 5703 of a long output\nline 5704 of a long output\nline 5705 of a long output\nline 5706 of a long output\nline 5707 of a long output\nline 5708 of a long output\nline 5709 of a long output\nline 5710 of a long output\nline 5711 of a long output\nline 5712 of a long output\nline 5713 of a long output\nline 5714 of a long output\nline 5715 of a long output\nline 5716 of a long output\nline 5717 of a long output\nline 5718 of a long output\nline 5719 of a long output\nline 5720 of a long output\nline 5721 of a long output\nline 5722 of a long output\nline 5723 of a long output\nline 5724 of a long output\nline 5725 of a long output\nline 5726 of a long output\nline 5727 of a long output\nline 5728 of a long output\nline 5729 of a long output\nline 5730 of a long output\nline 5731 of a long output\nline 5732 of a long output\nline 5733 of a long output\nline 5734 of a long output\nline 5735 of a long output\nline 5736 of a long output\nline 5737 of a long output\nline 5738 of a long output\nline 5739 of a long output\nline 5740 of a long output\nline 5741 of a long output\nline 5742 of a long output\nline 5743 of a long output\nline 5744 of a long output\nline 5745 of a long output\nline 5746 of a long output\nline 5747 of a long output\nline 5748 of a long output\nline 5749 of a long output\nline 5750 of a long output\nline 5751 of a long output\nline 5752 of a long output\nline 5753 of a long output\nline 5754 of a long output\nline 5755 of a long output\nline 5756 of a long output\nline 5757 of a long output\nline 5758 of a long output\nline 5759 of a long output\nline 5760 of a long output\nline 5761 of a long output\nline 5762 of a long output\nline 5763 of a long output\nline 5764 of a long output\nline 5765 of a long output\nline 5766 of a long output\nline 5767 of a long output\nline 5768 of a long output\nline 5769 of a long output\nline 5770 of a long output\nline 5771 of a long output\nline 5772 of a long output\nline 5773 of a long output\nline 5774 of a long output\nline 5775 of a long output\nline 5776 of a long output\nline 5777 of a long output\nline 5778 of a long output\nline 5779 of a long output\nline 5780 of a long output\nline 5781 of a long output\nline 5782 of a long output\nline 5783 of a long output\nline 5784 of a long output\nline 5785 of a long output\nline 5786 of a long output\nline 5787 of a long output\nline 5788 of a long output\nline 5789 of a long output\nline 5790 of a long output\nline 5791 of a long output\nline 5792 of a long output\nline 5793 of a long output\nline 5794 of a long output\nline 5795 of a long output\nline 5796 of a long output\nline 5797 of a long output\nline 5798 of a long output\nline 5799 of a long output\nline 5800 of a long output\nline 5801 of a long output\nline 5802 of a long output\nline 5803 of a long output\nline 5804 of a long output\nline 5805 of a long output\nline 5806 of a long output\nline 5807 of a long output\nline 5808 of a long output\nline 5809 of a long output\nline 5810 of a long output\nline 5811 of a long output\nline 5812 of a long output\nline 5813 of a long output\nline 5814 of a long output\nline 5815 of a long output\nline 5816 of a long output\nline 5817 of a long output\nline 5818 of a long output\nline 5819 of a long output\nline 5820 of a long output\nline 5821 of a long output\nline 5822 of a long output\nline 5823 of a long output\nline 5824 of a long output\nline 5825 of a long output\nline 5826 of a long output\nline 5827 of a long output\nline 5828 of a long output\nline 5829 of a long output\nline 5830 of a long output\nline 5831 of a long output\nline 5832 of a long output\nline 5833 of a long output\nline 5834 of a long output\nline 5835 of a long output\nline 5836 of a long output\nline 5837 of a long output\nline 5838 of a long output\nline 5839 of a long output\nline 5840 of a long output\nline 5841 of a long output\nline 5842 of a long output\nline 5843 of a long output\nline 5844 of a long output\nline 5845 of a long output\nline 5846 of a long output\nline 5847 of a long output\nline 5848 of a long output\nline 5849 of a long output\nline 5850 of a long output\nline 5851 of a long output\nline 5852 of a long output\nline 5853 of a long output\nline 5854 of a long output\nline 5855 of a long output\nline 5856 of a long output\nline 5857 of a long output\nline 5858 of a long output\nline 5859 of a long output\nline 5860 of a long output\nline 5861 of a long output\nline 5862 of a long output\nline 5863 of a long output\nline 5864 of a long output\nline 5865 of a long output\nline 5866 of a long output\nline 5867 of a long output\nline 5868 of a long output\nline 5869 of a long output\nline 5870 of a long output\nline 5871 of a long output\nline 5872 of a long output\nline 5873 of a long output\nline 5874 of a long output\nline 5875 of a long output\nline 5876 of a long output\nline 5877 of a long output\nline 5878 of a long output\nline 5879 of a long output\nline 5880 of a long output\nline 5881 of a long output\nline 5882 of a long output\nline 5883 of a long output\nline 5884 of a long output\nline 5885 of a long output\nline 5886 of a long output\nline 5887 of a long output\nline 5888 of a long output\nline 5889 of a long output\nline 5890 of a long output\nline 5891 of a long output\nline 5892 of a long output\nline 5893 of a long output\nline 5894 of a long output\nline 5895 of a long output\nline 5896 of a long output\nline 5897 of a long output\nline 5898 of a long output\nline 5899 of a long output\nline 5900 of a long output\nline 5901 of a long output\nline 5902 of a long output\nline 5903 of a long output\nline 5904 of a long output\nline 5905 of a long output\nline 5906 of a long output\nline 5907 of a long output\nline 5908 of a long output\nline 5909 of a long output\nline 5910 of a long output\nline 5911 of a long output\nline 5912 of a long output\nline 5913 of a long output\nline 5914 of a long output\nline 5915 of a long output\nline 5916 of a long output\nline 5917 of a long output\nline 5918 of a long output\nline 5919 of a long output\nline 5920 of a long output\nline 5921 of a long output\nline 5922 of a long output\nline 5923 of a long output\nline 5924 of a long output\nline 5925 of a long output\nline 5926 of a long output\nline 5927 of a long output\nline 5928 of a long output\nline 5929 of a long output\nline 5930 of a long output\nline 5931 of a long output\nline 5932 of a long output\nline 5933 of a long output\nline 5934 of a long output\nline 5935 of a long output\nline 5936 of a long output\nline 5937 of a long output\nline 5938 of a long output\nline 5939 of a long output\nline 5940 of a long output\nline 5941 of a long output\nline 5942 of a long output\nline 5943 of a long output\nline 5944 of a long output\nline 5945 of a long output\nline 5946 of a long output\nline 5947 of a long output\nline 5948 of a long output\nline 5949 of a long output\nline 5950 of a long output\nline 5951 of a long output\nline 5952 of a long output\nline 5953 of a long output\nline 5954 of a long output\nline 5955 of a long output\nline 5956 of a long output\nline 5957 of a long output\nline 5958 of a long output\nline 5959 of a long output\nline 5960 of a long output\nline 5961 of a long output\nline 5962 of a long output\nline 5963 of a long output\nline 5964 of a long output\nline 5965 of a long output\nline 5966 of a long output\nline 5967 of a long output\nline 5968 of a long output\nline 5969 of a long output\nline 5970 of a long output\nline 5971 of a long output\nline 5972 of a long output\nline 5973 of a long output\nline 5974 of a long output\nline 5975 of a long output\nline 5976 of a long output\nline 5977 of a long output\nline 5978 of a long output\nline 5979 of a long output\nline 5980 of a long output\nline 5981 of a long output\nline 5982 of a long output\nline 5983 of a long output\nline 5984 of a long output\nline 5985 of a long output\nline 5986 of a long output\nline 5987 of a long output\nline 5988 of a long output\nline 5989 of a long output\nline 5990 of a long output\nline 5991 of a long output\nline 5992 of a long output\nline 5993 of a long output\nline 5994 of a long output\nline 5995 of a long output\nline 5996 of a long output\nline 5997 of a long output\nline 5998 of a long output\nline 5999 of a long output\nline 6000 of a long output\n\n[Showing lines 4105-6000 of 6000 (50.0KB limit). Full output: <root>/sessions/lab-project-title-lab-lab-session-<id 5>/tmp/pi-bash-<id>.log]"
+        },
+        {
+          "id": "<id 6>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 7>",
+              "name": "bash",
+              "args": {
+                "command": "seq 1 5000 > long.txt; head -c 300000 /dev/zero | tr '\\\\0' x > wide.txt"
+              },
+              "step": {
+                "verb": "run",
+                "target": "seq 1 5000 +1",
+                "activity": "command"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 8>",
+          "kind": "tool_result",
+          "callId": "<id 7>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "(no output)"
+        },
+        {
+          "id": "<id 9>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 10>",
+              "name": "read",
+              "args": {
+                "path": "long.txt"
+              },
+              "step": {
+                "verb": "read",
+                "target": "long.txt",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 11>",
+          "kind": "tool_result",
+          "callId": "<id 10>",
+          "toolName": "read",
+          "isError": false,
+          "output": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\n61\n62\n63\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73\n74\n75\n76\n77\n78\n79\n80\n81\n82\n83\n84\n85\n86\n87\n88\n89\n90\n91\n92\n93\n94\n95\n96\n97\n98\n99\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n124\n125\n126\n127\n128\n129\n130\n131\n132\n133\n134\n135\n136\n137\n138\n139\n140\n141\n142\n143\n144\n145\n146\n147\n148\n149\n150\n151\n152\n153\n154\n155\n156\n157\n158\n159\n160\n161\n162\n163\n164\n165\n166\n167\n168\n169\n170\n171\n172\n173\n174\n175\n176\n177\n178\n179\n180\n181\n182\n183\n184\n185\n186\n187\n188\n189\n190\n191\n192\n193\n194\n195\n196\n197\n198\n199\n200\n201\n202\n203\n204\n205\n206\n207\n208\n209\n210\n211\n212\n213\n214\n215\n216\n217\n218\n219\n220\n221\n222\n223\n224\n225\n226\n227\n228\n229\n230\n231\n232\n233\n234\n235\n236\n237\n238\n239\n240\n241\n242\n243\n244\n245\n246\n247\n248\n249\n250\n251\n252\n253\n254\n255\n256\n257\n258\n259\n260\n261\n262\n263\n264\n265\n266\n267\n268\n269\n270\n271\n272\n273\n274\n275\n276\n277\n278\n279\n280\n281\n282\n283\n284\n285\n286\n287\n288\n289\n290\n291\n292\n293\n294\n295\n296\n297\n298\n299\n300\n301\n302\n303\n304\n305\n306\n307\n308\n309\n310\n311\n312\n313\n314\n315\n316\n317\n318\n319\n320\n321\n322\n323\n324\n325\n326\n327\n328\n329\n330\n331\n332\n333\n334\n335\n336\n337\n338\n339\n340\n341\n342\n343\n344\n345\n346\n347\n348\n349\n350\n351\n352\n353\n354\n355\n356\n357\n358\n359\n360\n361\n362\n363\n364\n365\n366\n367\n368\n369\n370\n371\n372\n373\n374\n375\n376\n377\n378\n379\n380\n381\n382\n383\n384\n385\n386\n387\n388\n389\n390\n391\n392\n393\n394\n395\n396\n397\n398\n399\n400\n401\n402\n403\n404\n405\n406\n407\n408\n409\n410\n411\n412\n413\n414\n415\n416\n417\n418\n419\n420\n421\n422\n423\n424\n425\n426\n427\n428\n429\n430\n431\n432\n433\n434\n435\n436\n437\n438\n439\n440\n441\n442\n443\n444\n445\n446\n447\n448\n449\n450\n451\n452\n453\n454\n455\n456\n457\n458\n459\n460\n461\n462\n463\n464\n465\n466\n467\n468\n469\n470\n471\n472\n473\n474\n475\n476\n477\n478\n479\n480\n481\n482\n483\n484\n485\n486\n487\n488\n489\n490\n491\n492\n493\n494\n495\n496\n497\n498\n499\n500\n501\n502\n503\n504\n505\n506\n507\n508\n509\n510\n511\n512\n513\n514\n515\n516\n517\n518\n519\n520\n521\n522\n523\n524\n525\n526\n527\n528\n529\n530\n531\n532\n533\n534\n535\n536\n537\n538\n539\n540\n541\n542\n543\n544\n545\n546\n547\n548\n549\n550\n551\n552\n553\n554\n555\n556\n557\n558\n559\n560\n561\n562\n563\n564\n565\n566\n567\n568\n569\n570\n571\n572\n573\n574\n575\n576\n577\n578\n579\n580\n581\n582\n583\n584\n585\n586\n587\n588\n589\n590\n591\n592\n593\n594\n595\n596\n597\n598\n599\n600\n601\n602\n603\n604\n605\n606\n607\n608\n609\n610\n611\n612\n613\n614\n615\n616\n617\n618\n619\n620\n621\n622\n623\n624\n625\n626\n627\n628\n629\n630\n631\n632\n633\n634\n635\n636\n637\n638\n639\n640\n641\n642\n643\n644\n645\n646\n647\n648\n649\n650\n651\n652\n653\n654\n655\n656\n657\n658\n659\n660\n661\n662\n663\n664\n665\n666\n667\n668\n669\n670\n671\n672\n673\n674\n675\n676\n677\n678\n679\n680\n681\n682\n683\n684\n685\n686\n687\n688\n689\n690\n691\n692\n693\n694\n695\n696\n697\n698\n699\n700\n701\n702\n703\n704\n705\n706\n707\n708\n709\n710\n711\n712\n713\n714\n715\n716\n717\n718\n719\n720\n721\n722\n723\n724\n725\n726\n727\n728\n729\n730\n731\n732\n733\n734\n735\n736\n737\n738\n739\n740\n741\n742\n743\n744\n745\n746\n747\n748\n749\n750\n751\n752\n753\n754\n755\n756\n757\n758\n759\n760\n761\n762\n763\n764\n765\n766\n767\n768\n769\n770\n771\n772\n773\n774\n775\n776\n777\n778\n779\n780\n781\n782\n783\n784\n785\n786\n787\n788\n789\n790\n791\n792\n793\n794\n795\n796\n797\n798\n799\n800\n801\n802\n803\n804\n805\n806\n807\n808\n809\n810\n811\n812\n813\n814\n815\n816\n817\n818\n819\n820\n821\n822\n823\n824\n825\n826\n827\n828\n829\n830\n831\n832\n833\n834\n835\n836\n837\n838\n839\n840\n841\n842\n843\n844\n845\n846\n847\n848\n849\n850\n851\n852\n853\n854\n855\n856\n857\n858\n859\n860\n861\n862\n863\n864\n865\n866\n867\n868\n869\n870\n871\n872\n873\n874\n875\n876\n877\n878\n879\n880\n881\n882\n883\n884\n885\n886\n887\n888\n889\n890\n891\n892\n893\n894\n895\n896\n897\n898\n899\n900\n901\n902\n903\n904\n905\n906\n907\n908\n909\n910\n911\n912\n913\n914\n915\n916\n917\n918\n919\n920\n921\n922\n923\n924\n925\n926\n927\n928\n929\n930\n931\n932\n933\n934\n935\n936\n937\n938\n939\n940\n941\n942\n943\n944\n945\n946\n947\n948\n949\n950\n951\n952\n953\n954\n955\n956\n957\n958\n959\n960\n961\n962\n963\n964\n965\n966\n967\n968\n969\n970\n971\n972\n973\n974\n975\n976\n977\n978\n979\n980\n981\n982\n983\n984\n985\n986\n987\n988\n989\n990\n991\n992\n993\n994\n995\n996\n997\n998\n999\n1000\n1001\n1002\n1003\n1004\n1005\n1006\n1007\n1008\n1009\n1010\n1011\n1012\n1013\n1014\n1015\n1016\n1017\n1018\n1019\n1020\n1021\n1022\n1023\n1024\n1025\n1026\n1027\n1028\n1029\n1030\n1031\n1032\n1033\n1034\n1035\n1036\n1037\n1038\n1039\n1040\n1041\n1042\n1043\n1044\n1045\n1046\n1047\n1048\n1049\n1050\n1051\n1052\n1053\n1054\n1055\n1056\n1057\n1058\n1059\n1060\n1061\n1062\n1063\n1064\n1065\n1066\n1067\n1068\n1069\n1070\n1071\n1072\n1073\n1074\n1075\n1076\n1077\n1078\n1079\n1080\n1081\n1082\n1083\n1084\n1085\n1086\n1087\n1088\n1089\n1090\n1091\n1092\n1093\n1094\n1095\n1096\n1097\n1098\n1099\n1100\n1101\n1102\n1103\n1104\n1105\n1106\n1107\n1108\n1109\n1110\n1111\n1112\n1113\n1114\n1115\n1116\n1117\n1118\n1119\n1120\n1121\n1122\n1123\n1124\n1125\n1126\n1127\n1128\n1129\n1130\n1131\n1132\n1133\n1134\n1135\n1136\n1137\n1138\n1139\n1140\n1141\n1142\n1143\n1144\n1145\n1146\n1147\n1148\n1149\n1150\n1151\n1152\n1153\n1154\n1155\n1156\n1157\n1158\n1159\n1160\n1161\n1162\n1163\n1164\n1165\n1166\n1167\n1168\n1169\n1170\n1171\n1172\n1173\n1174\n1175\n1176\n1177\n1178\n1179\n1180\n1181\n1182\n1183\n1184\n1185\n1186\n1187\n1188\n1189\n1190\n1191\n1192\n1193\n1194\n1195\n1196\n1197\n1198\n1199\n1200\n1201\n1202\n1203\n1204\n1205\n1206\n1207\n1208\n1209\n1210\n1211\n1212\n1213\n1214\n1215\n1216\n1217\n1218\n1219\n1220\n1221\n1222\n1223\n1224\n1225\n1226\n1227\n1228\n1229\n1230\n1231\n1232\n1233\n1234\n1235\n1236\n1237\n1238\n1239\n1240\n1241\n1242\n1243\n1244\n1245\n1246\n1247\n1248\n1249\n1250\n1251\n1252\n1253\n1254\n1255\n1256\n1257\n1258\n1259\n1260\n1261\n1262\n1263\n1264\n1265\n1266\n1267\n1268\n1269\n1270\n1271\n1272\n1273\n1274\n1275\n1276\n1277\n1278\n1279\n1280\n1281\n1282\n1283\n1284\n1285\n1286\n1287\n1288\n1289\n1290\n1291\n1292\n1293\n1294\n1295\n1296\n1297\n1298\n1299\n1300\n1301\n1302\n1303\n1304\n1305\n1306\n1307\n1308\n1309\n1310\n1311\n1312\n1313\n1314\n1315\n1316\n1317\n1318\n1319\n1320\n1321\n1322\n1323\n1324\n1325\n1326\n1327\n1328\n1329\n1330\n1331\n1332\n1333\n1334\n1335\n1336\n1337\n1338\n1339\n1340\n1341\n1342\n1343\n1344\n1345\n1346\n1347\n1348\n1349\n1350\n1351\n1352\n1353\n1354\n1355\n1356\n1357\n1358\n1359\n1360\n1361\n1362\n1363\n1364\n1365\n1366\n1367\n1368\n1369\n1370\n1371\n1372\n1373\n1374\n1375\n1376\n1377\n1378\n1379\n1380\n1381\n1382\n1383\n1384\n1385\n1386\n1387\n1388\n1389\n1390\n1391\n1392\n1393\n1394\n1395\n1396\n1397\n1398\n1399\n1400\n1401\n1402\n1403\n1404\n1405\n1406\n1407\n1408\n1409\n1410\n1411\n1412\n1413\n1414\n1415\n1416\n1417\n1418\n1419\n1420\n1421\n1422\n1423\n1424\n1425\n1426\n1427\n1428\n1429\n1430\n1431\n1432\n1433\n1434\n1435\n1436\n1437\n1438\n1439\n1440\n1441\n1442\n1443\n1444\n1445\n1446\n1447\n1448\n1449\n1450\n1451\n1452\n1453\n1454\n1455\n1456\n1457\n1458\n1459\n1460\n1461\n1462\n1463\n1464\n1465\n1466\n1467\n1468\n1469\n1470\n1471\n1472\n1473\n1474\n1475\n1476\n1477\n1478\n1479\n1480\n1481\n1482\n1483\n1484\n1485\n1486\n1487\n1488\n1489\n1490\n1491\n1492\n1493\n1494\n1495\n1496\n1497\n1498\n1499\n1500\n1501\n1502\n1503\n1504\n1505\n1506\n1507\n1508\n1509\n1510\n1511\n1512\n1513\n1514\n1515\n1516\n1517\n1518\n1519\n1520\n1521\n1522\n1523\n1524\n1525\n1526\n1527\n1528\n1529\n1530\n1531\n1532\n1533\n1534\n1535\n1536\n1537\n1538\n1539\n1540\n1541\n1542\n1543\n1544\n1545\n1546\n1547\n1548\n1549\n1550\n1551\n1552\n1553\n1554\n1555\n1556\n1557\n1558\n1559\n1560\n1561\n1562\n1563\n1564\n1565\n1566\n1567\n1568\n1569\n1570\n1571\n1572\n1573\n1574\n1575\n1576\n1577\n1578\n1579\n1580\n1581\n1582\n1583\n1584\n1585\n1586\n1587\n1588\n1589\n1590\n1591\n1592\n1593\n1594\n1595\n1596\n1597\n1598\n1599\n1600\n1601\n1602\n1603\n1604\n1605\n1606\n1607\n1608\n1609\n1610\n1611\n1612\n1613\n1614\n1615\n1616\n1617\n1618\n1619\n1620\n1621\n1622\n1623\n1624\n1625\n1626\n1627\n1628\n1629\n1630\n1631\n1632\n1633\n1634\n1635\n1636\n1637\n1638\n1639\n1640\n1641\n1642\n1643\n1644\n1645\n1646\n1647\n1648\n1649\n1650\n1651\n1652\n1653\n1654\n1655\n1656\n1657\n1658\n1659\n1660\n1661\n1662\n1663\n1664\n1665\n1666\n1667\n1668\n1669\n1670\n1671\n1672\n1673\n1674\n1675\n1676\n1677\n1678\n1679\n1680\n1681\n1682\n1683\n1684\n1685\n1686\n1687\n1688\n1689\n1690\n1691\n1692\n1693\n1694\n1695\n1696\n1697\n1698\n1699\n1700\n1701\n1702\n1703\n1704\n1705\n1706\n1707\n1708\n1709\n1710\n1711\n1712\n1713\n1714\n1715\n1716\n1717\n1718\n1719\n1720\n1721\n1722\n1723\n1724\n1725\n1726\n1727\n1728\n1729\n1730\n1731\n1732\n1733\n1734\n1735\n1736\n1737\n1738\n1739\n1740\n1741\n1742\n1743\n1744\n1745\n1746\n1747\n1748\n1749\n1750\n1751\n1752\n1753\n1754\n1755\n1756\n1757\n1758\n1759\n1760\n1761\n1762\n1763\n1764\n1765\n1766\n1767\n1768\n1769\n1770\n1771\n1772\n1773\n1774\n1775\n1776\n1777\n1778\n1779\n1780\n1781\n1782\n1783\n1784\n1785\n1786\n1787\n1788\n1789\n1790\n1791\n1792\n1793\n1794\n1795\n1796\n1797\n1798\n1799\n1800\n1801\n1802\n1803\n1804\n1805\n1806\n1807\n1808\n1809\n1810\n1811\n1812\n1813\n1814\n1815\n1816\n1817\n1818\n1819\n1820\n1821\n1822\n1823\n1824\n1825\n1826\n1827\n1828\n1829\n1830\n1831\n1832\n1833\n1834\n1835\n1836\n1837\n1838\n1839\n1840\n1841\n1842\n1843\n1844\n1845\n1846\n1847\n1848\n1849\n1850\n1851\n1852\n1853\n1854\n1855\n1856\n1857\n1858\n1859\n1860\n1861\n1862\n1863\n1864\n1865\n1866\n1867\n1868\n1869\n1870\n1871\n1872\n1873\n1874\n1875\n1876\n1877\n1878\n1879\n1880\n1881\n1882\n1883\n1884\n1885\n1886\n1887\n1888\n1889\n1890\n1891\n1892\n1893\n1894\n1895\n1896\n1897\n1898\n1899\n1900\n1901\n1902\n1903\n1904\n1905\n1906\n1907\n1908\n1909\n1910\n1911\n1912\n1913\n1914\n1915\n1916\n1917\n1918\n1919\n1920\n1921\n1922\n1923\n1924\n1925\n1926\n1927\n1928\n1929\n1930\n1931\n1932\n1933\n1934\n1935\n1936\n1937\n1938\n1939\n1940\n1941\n1942\n1943\n1944\n1945\n1946\n1947\n1948\n1949\n1950\n1951\n1952\n1953\n1954\n1955\n1956\n1957\n1958\n1959\n1960\n1961\n1962\n1963\n1964\n1965\n1966\n1967\n1968\n1969\n1970\n1971\n1972\n1973\n1974\n1975\n1976\n1977\n1978\n1979\n1980\n1981\n1982\n1983\n1984\n1985\n1986\n1987\n1988\n1989\n1990\n1991\n1992\n1993\n1994\n1995\n1996\n1997\n1998\n1999\n2000\n\n[Showing lines 1-2000 of 5001. Use offset=2001 to continue.]"
+        },
+        {
+          "id": "<id 12>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 13>",
+              "name": "read",
+              "args": {
+                "path": "long.txt",
+                "offset": 2001,
+                "limit": 5
+              },
+              "step": {
+                "verb": "read",
+                "target": "long.txt:2001-2005",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 14>",
+          "kind": "tool_result",
+          "callId": "<id 13>",
+          "toolName": "read",
+          "isError": false,
+          "output": "2001\n2002\n2003\n2004\n2005\n\n[2996 more lines in file. Use offset=2006 to continue.]"
+        },
+        {
+          "id": "<id 15>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 16>",
+              "name": "read",
+              "args": {
+                "path": "long.txt",
+                "offset": 9000
+              },
+              "step": {
+                "verb": "read",
+                "target": "long.txt:9000",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 17>",
+          "kind": "tool_result",
+          "callId": "<id 16>",
+          "toolName": "read",
+          "isError": true,
+          "output": "Offset 9000 is beyond end of file (5001 lines total)"
+        },
+        {
+          "id": "<id 18>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 19>",
+              "name": "read",
+              "args": {
+                "path": "wide.txt"
+              },
+              "step": {
+                "verb": "read",
+                "target": "wide.txt",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 20>",
+          "kind": "tool_result",
+          "callId": "<id 19>",
+          "toolName": "read",
+          "isError": false,
+          "output": "[Line 1 is 293.0KB, exceeds 50.0KB limit. Use bash: sed -n '1p' wide.txt | head -c 51200]"
+        },
+        {
+          "id": "<id 21>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Long."
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"bash\",\"args\":{\"command\":\"for i in $(seq 1 6000); do echo line $i of a long output; done\"},\"step\":{\"verb\":\"run\",\"target\":\"for i in $(seq 1 6000) +2\",\"activity\":\"command\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 7>\",\"toolName\":\"bash\",\"args\":{\"command\":\"seq 1 5000 > long.txt; head -c 300000 /dev/zero | tr '\\\\\\\\0' x > wide.txt\"},\"step\":{\"verb\":\"run\",\"target\":\"seq 1 5000 +1\",\"activity\":\"command\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 7>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 10>\",\"toolName\":\"read\",\"args\":{\"path\":\"long.txt\"},\"step\":{\"verb\":\"read\",\"target\":\"long.txt\",\"group\":\"read\",\"activity\":\"read\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 10>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 13>\",\"toolName\":\"read\",\"args\":{\"path\":\"long.txt\",\"offset\":2001,\"limit\":5},\"step\":{\"verb\":\"read\",\"target\":\"long.txt:2001-2005\",\"group\":\"read\",\"activity\":\"read\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 13>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 16>\",\"toolName\":\"read\",\"args\":{\"path\":\"long.txt\",\"offset\":9000},\"step\":{\"verb\":\"read\",\"target\":\"long.txt:9000\",\"group\":\"read\",\"activity\":\"read\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 16>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 19>\",\"toolName\":\"read\",\"args\":{\"path\":\"wide.txt\"},\"step\":{\"verb\":\"read\",\"target\":\"wide.txt\",\"group\":\"read\",\"activity\":\"read\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 19>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Long.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 22>\",\"text\":\"print a lot\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      },
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "05924cfef228",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "print a lot"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 3>",
+                  "name": "bash",
+                  "input": {
+                    "command": "for i in $(seq 1 6000); do echo line $i of a long output; done"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 3>",
+                  "content": "line 4105 of a long output\nline 4106 of a long output\nline 4107 of a long output\nline 4108 of a long output\nline 4109 of a long output\nline 4110 of a long output\nline 4111 of a long output\nline 4112 of a long output\nline 4113 of a long output\nline 4114 of a long output\nline 4115 of a long output\nline 4116 of a long output\nline 4117 of a long output\nline 4118 of a long output\nline 4119 of a long output\nline 4120 of a long output\nline 4121 of a long output\nline 4122 of a long output\nline 4123 of a long output\nline 4124 of a long output\nline 4125 of a long output\nline 4126 of a long output\nline 4127 of a long output\nline 4128 of a long output\nline 4129 of a long output\nline 4130 of a long output\nline 4131 of a long output\nline 4132 of a long output\nline 4133 of a long output\nline 4134 of a long output\nline 4135 of a long output\nline 4136 of a long output\nline 4137 of a long output\nline 4138 of a long output\nline 4139 of a long output\nline 4140 of a long output\nline 4141 of a long output\nline 4142 of a long output\nline 4143 of a long output\nline 4144 of a long output\nline 4145 of a long output\nline 4146 of a long output\nline 4147 of a long output\nline 4148 of a long output\nline 4149 of… [51333 characters, 0c5983b02f11]",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 7>",
+                  "name": "bash",
+                  "input": {
+                    "command": "seq 1 5000 > long.txt; head -c 300000 /dev/zero | tr '\\\\0' x > wide.txt"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 7>",
+                  "content": "(no output)",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 10>",
+                  "name": "read",
+                  "input": {
+                    "path": "long.txt"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 10>",
+                  "content": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\n61\n62\n63\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73\n74\n75\n76\n77\n78\n79\n80\n81\n82\n83\n84\n85\n86\n87\n88\n89\n90\n91\n92\n93\n94\n95\n96\n97\n98\n99\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n124\n125\n126\n127\n128\n129\n130\n131\n132\n133\n134\n135\n136\n137\n138\n139\n140\n141\n142\n143\n144\n145\n146\n147\n148\n149\n150\n151\n152\n153\n154\n155\n156\n157\n158\n159\n160\n161\n162\n163\n164\n165\n166\n167\n168\n169\n170\n171\n172\n173\n174\n175\n176\n177\n178\n179\n180\n181\n182\n183\n184\n185\n186\n187\n188\n189\n190\n191\n192\n193\n194\n195\n196\n197\n198\n199\n200\n201\n202\n203\n204\n205\n206\n207\n208\n209\n210\n211\n212\n213\n214\n215\n216\n217\n218\n219\n220\n221\n222\n223\n224\n225\n226\n227\n228\n229\n230\n231\n232\n233\n234\n235\n236\n237\n238\n239\n240\n241\n242\n243\n244\n245\n246\n247\n248\n249\n250\n251\n252\n253\n254\n255\n256\n257\n258\n259\n260\n261\n262\n263\n264\n265\n266\n267\n268\n269\n270\n271\n272\n273\n274\n275\n276\n277\n278\n279\n280\n281\n282\n283\n284\n285\n286\n287\n288\n289\n290\n291\n292\n293\n294\n295\n296\n297\n298\n299\n300\n301\n302\n303\n304\n305\n306\n307\n308\n309\n310\n311\n312\n313\n314\n315\n316\n317\n318\n319\n320\n321\n322\n323\n324\n325\n326\n327\n… [8954 characters, 3f800eba1d27]",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 13>",
+                  "name": "read",
+                  "input": {
+                    "path": "long.txt",
+                    "offset": 2001,
+                    "limit": 5
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 13>",
+                  "content": "2001\n2002\n2003\n2004\n2005\n\n[2996 more lines in file. Use offset=2006 to continue.]",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 16>",
+                  "name": "read",
+                  "input": {
+                    "path": "long.txt",
+                    "offset": 9000
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 16>",
+                  "content": "Offset 9000 is beyond end of file (5001 lines total)",
+                  "is_error": true
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 19>",
+                  "name": "read",
+                  "input": {
+                    "path": "wide.txt"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 19>",
+                  "content": "[Line 1 is 293.0KB, exceeds 50.0KB limit. Use bash: sed -n '1p' wide.txt | head -c 51200]",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

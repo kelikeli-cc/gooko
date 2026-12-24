@@ -50,8 +50,8 @@ export function builtinSkillDirs(): readonly { readonly dir: string; readonly la
 
 export const projectSkillsDir = (home: Pick<GookoHome, "root">, projectId: string): string => join(home.root, "projects", projectId, "skills");
 
-/** `--skill` arguments of a conversation, first the ones used when names clash (extensions/skill-precedence.ts): its project's, the person's own, the shared and the built-in ones. */
-export function skillArgs(home: GookoHome, gookoDir: string, projectId?: string): string[] {
+/** The skill directories of a conversation, first the ones used when names clash (extensions/skill-precedence.ts): its project's, the person's own, the shared and the built-in ones. */
+export function skillDirs(home: GookoHome, gookoDir: string, projectId?: string): string[] {
   const dirs = [
     ...(projectId ? [projectSkillsDir(home, projectId)] : []),
     join(gookoDir, "skills"),
@@ -59,7 +59,7 @@ export function skillArgs(home: GookoHome, gookoDir: string, projectId?: string)
     GOOKO_SKILLS,
     ...automation().browserSkills,
   ];
-  return dirs.filter(isDir).flatMap((dir) => ["--skill", dir]);
+  return dirs.filter(isDir);
 }
 
 /** PATH with the automation CLIs added after the conversation's own tool versions. */

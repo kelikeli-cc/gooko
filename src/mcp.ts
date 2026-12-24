@@ -4,7 +4,7 @@ export {
   deleteMcpServer,
   listMcpServers,
   mcpConfigPath,
-  mcpLaunchArgs,
+  mcpSetup,
   saveMcpServer,
   toggleMcpServer,
 } from "./mcp/config.ts";

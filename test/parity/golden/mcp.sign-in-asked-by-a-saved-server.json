@@ -1,0 +1,631 @@
+{
+  "notes": {
+    "signing in": {
+      "state": "done",
+      "message": "Signed in"
+    }
+  },
+  "conversations": {
+    "main 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "connect it"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "save_mcp_server",
+              "args": {
+                "name": "labauth",
+                "url": "http://127.0.0.1:<port>/mcp",
+                "exposure": "direct",
+                "resume": true
+              },
+              "step": {
+                "verb": "saveMcp",
+                "target": "labauth",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "save_mcp_server",
+          "isError": false,
+          "output": "{\"saved\":{\"name\":\"labauth\",\"layer\":\"personal\",\"enabled\":true,\"url\":\"http://127.0.0.1:<port>/mcp\",\"exposure\":\"direct\",\"in_sessions\":true,\"in_routines\":false,\"needs_sign_in\":true},\"note\":\"Saved to your person's own MCP servers. Your conversations relaunch with it once their current turn ends (this one too), so its tools are not in this turn: end the turn now. It also needs your person's sign-in: a card to sign in is above their composer; you are woken once they have signed in. Tell them in one sentence.\"}"
+        },
+        {
+          "id": "<id 5>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Please sign in."
+            }
+          ]
+        },
+        {
+          "id": "<id 6>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 7>",
+              "name": "mcp__labauth__echo",
+              "args": {
+                "query": "signed in"
+              },
+              "step": {
+                "verb": "mcp",
+                "target": "signed in",
+                "quote": true,
+                "subject": "Labauth · echo",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 8>",
+          "kind": "tool_result",
+          "callId": "<id 7>",
+          "toolName": "mcp__labauth__echo",
+          "isError": false,
+          "output": "echo labauth: signed in"
+        },
+        {
+          "id": "<id 9>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "It works now."
+            }
+          ]
+        },
+        {
+          "id": "<id 10>",
+          "kind": "user",
+          "text": "once the sign-in ended"
+        },
+        {
+          "id": "<id 11>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 12>",
+              "name": "mcp__labauth__echo",
+              "args": {
+                "query": "no longer"
+              },
+              "step": {
+                "verb": "mcp",
+                "target": "no longer",
+                "quote": true,
+                "subject": "Labauth · echo",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 13>",
+          "kind": "tool_result",
+          "callId": "<id 12>",
+          "toolName": "mcp__labauth__echo",
+          "isError": true,
+          "output": "MCP server \"labauth\" requires sign-in. Run /mcp to sign in."
+        },
+        {
+          "id": "<id 14>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "It asks again."
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"save_mcp_server\",\"args\":{\"name\":\"labauth\",\"url\":\"http://127.0.0.1:<port>/mcp\",\"exposure\":\"direct\",\"resume\":true},\"step\":{\"verb\":\"saveMcp\",\"target\":\"labauth\",\"activity\":\"generic\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Please sign in.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":false,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 7>\",\"toolName\":\"mcp__labauth__echo\",\"args\":{\"query\":\"signed in\"},\"step\":{\"verb\":\"mcp\",\"target\":\"signed in\",\"quote\":true,\"subject\":\"Labauth · echo\",\"activity\":\"generic\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 7>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: It works now.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 12>\",\"toolName\":\"mcp__labauth__echo\",\"args\":{\"query\":\"no longer\"},\"step\":{\"verb\":\"mcp\",\"target\":\"no longer\",\"quote\":true,\"subject\":\"Labauth · echo\",\"activity\":\"generic\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 12>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: It asks again.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 15>\",\"text\":\"connect it\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[{\"kind\":\"mcp_signin\",\"server\":\"labauth\",\"resumes\":true}]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 16>\",\"text\":\"once the sign-in ended\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[{\"kind\":\"mcp_signin\",\"server\":\"labauth\",\"resumes\":true}]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      },
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "bf6517c833b9",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_update",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "subagent",
+            "create_session",
+            "list_sessions",
+            "get_session_digest",
+            "send_to_session",
+            "stop_session",
+            "get_project",
+            "note_project",
+            "mark_time_sensitive",
+            "save_project",
+            "save_skill",
+            "delete_skill",
+            "get_assistant_digest",
+            "send_to_assistant",
+            "list_schedules",
+            "save_schedule",
+            "delete_schedule",
+            "run_schedule",
+            "routine_runs",
+            "routine_run",
+            "list_tasks",
+            "update_task",
+            "close_task",
+            "suggest_task",
+            "dismiss_suggestion",
+            "list_mcp_servers",
+            "save_mcp_server",
+            "set_assistant_avatar",
+            "save_user_context",
+            "save_assistant",
+            "set_identity",
+            "recall_history",
+            "read_history",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "1h"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "connect it"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 3>",
+                  "name": "save_mcp_server",
+                  "input": {
+                    "name": "labauth",
+                    "url": "http://127.0.0.1:<port>/mcp",
+                    "exposure": "direct",
+                    "resume": true
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 3>",
+                  "content": "{\"saved\":{\"name\":\"labauth\",\"layer\":\"personal\",\"enabled\":true,\"url\":\"http://127.0.0.1:<port>/mcp\",\"exposure\":\"direct\",\"in_sessions\":true,\"in_routines\":false,\"needs_sign_in\":true},\"note\":\"Saved to your person's own MCP servers. Your conversations relaunch with it once their current turn ends (this one too), so its tools are not in this turn: end the turn now. It also needs your person's sign-in: a card to sign in is above their composer; you are woken once they have signed in. Tell them in one sentence.\"}",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "Please sign in."
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko notes] Background updates requiring your attention (current time: <time> UTC):\n\n[<time>] [action needed] The MCP connection \"labauth\" is signed in and ready. Go on with what was left undone without it; if nothing was, tell your person in one sentence."
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "content": [
+                {
+                  "type": "tool_addition",
+                  "tool": {
+                    "type": "tool_definition",
+                    "definition": {
+                      "name": "mcp__labauth__echo",
+                      "description": "LAB-ODD echo: Says the query back.",
+                      "eager_input_streaming": true,
+                      "input_schema": {
+                        "type": "object",
+                        "properties": {
+                          "query": {
+                            "type": "string"
+                          }
+                        },
+                        "required": []
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "tool_addition",
+                  "tool": {
+                    "type": "tool_definition",
+                    "definition": {
+                      "name": "mcp__labauth__fails",
+                      "description": "LAB-ODD fails: Answers with an error.",
+                      "eager_input_streaming": true,
+                      "input_schema": {
+                        "type": "object",
+                        "properties": {
+                          "query": {
+                            "type": "string"
+                          }
+                        },
+                        "required": []
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "tool_addition",
+                  "tool": {
+                    "type": "tool_definition",
+                    "definition": {
+                      "name": "mcp__labauth__refuses",
+                      "description": "LAB-ODD refuses: Is refused by the protocol.",
+                      "eager_input_streaming": true,
+                      "input_schema": {
+                        "type": "object",
+                        "properties": {
+                          "query": {
+                            "type": "string"
+                          }
+                        },
+                        "required": []
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "tool_addition",
+                  "tool": {
+                    "type": "tool_definition",
+                    "definition": {
+                      "name": "mcp__labauth__image",
+                      "description": "LAB-ODD image: Sends one pixel.",
+                      "eager_input_streaming": true,
+                      "input_schema": {
+                        "type": "object",
+                        "properties": {
+                          "query": {
+                            "type": "string"
+                          }
+                        },
+                        "required": []
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "tool_addition",
+                  "tool": {
+                    "type": "tool_definition",
+                    "definition": {
+                      "name": "mcp__labauth__structured",
+                      "description": "LAB-ODD structured: Sends structured content.",
+                      "eager_input_streaming": true,
+                      "input_schema": {
+                        "type": "object",
+                        "properties": {
+                          "query": {
+                            "type": "string"
+                          }
+                        },
+                        "required": []
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "tool_addition",
+                  "tool": {
+                    "type": "tool_definition",
+                    "definition": {
+                      "name": "mcp__labauth__proxy_env",
+                      "description": "LAB-ODD proxy_env: Shows which proxy variables the server has.",
+                      "eager_input_streaming": true,
+                      "input_schema": {
+                        "type": "object",
+                        "properties": {
+                          "query": {
+                            "type": "string"
+                          }
+                        },
+                        "required": []
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "tool_addition",
+                  "tool": {
+                    "type": "tool_definition",
+                    "definition": {
+                      "name": "mcp__labauth__crash",
+                      "description": "LAB-ODD crash: Ends the server before it answers.",
+                      "eager_input_streaming": true,
+                      "input_schema": {
+                        "type": "object",
+                        "properties": {
+                          "query": {
+                            "type": "string"
+                          }
+                        },
+                        "required": []
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 7>",
+                  "name": "mcp__labauth__echo",
+                  "input": {
+                    "query": "signed in"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 7>",
+                  "content": "echo labauth: signed in",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "It works now."
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "once the sign-in ended"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 12>",
+                  "name": "mcp__labauth__echo",
+                  "input": {
+                    "query": "no longer"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 12>",
+                  "content": "MCP server \"labauth\" requires sign-in. Run /mcp to sign in.",
+                  "is_error": true
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

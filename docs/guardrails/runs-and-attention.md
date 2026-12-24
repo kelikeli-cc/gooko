@@ -3,12 +3,12 @@
 ## Scope
 
 Read this before changing `src/conversation-runs.ts`, `src/conversation-runtime.ts`, `src/conversation-queue.ts`,
-`src/conversations.ts`, anything in `src/attention/`, `src/background/` or `src/jobs/`, `extensions/bash-to-background.ts`, `src/gooko/wake-gate.ts`, or the start, hold
+`src/conversations.ts`, `src/agent/`, anything in `src/attention/`, `src/background/` or `src/jobs/`, `extensions/bash-to-background.ts`, `src/gooko/wake-gate.ts`, or the start, hold
 and teardown code in `src/gooko.ts`.
 
 ## Vocabulary
 
-- **Two axes.** `ProcessPhase` (`none | starting | ready | compacting | closing`) is the Pi process. `Run[]` holds the
+- **Two axes.** `ProcessPhase` (`none | starting | ready | compacting | closing`) is the process of the conversation's agent. `Run[]` holds the
   turns, each with a `RunPhase` (`starting | streaming | settling`). They are tracked separately
   (`src/conversation-runs.ts`).
 - **`AttentionStore`** (`src/attention/store.ts`): the persisted record of what blocks a conversation on its owner. An
@@ -94,9 +94,9 @@ and teardown code in `src/gooko.ts`.
   or the hand-off, and stays in the snapshot's `unsent` until a device says it has it (`dismiss_interrupted` with its
   key). The Stop's `dropped` only spares the device a look there: an answer may be late, lost or read by nobody, so
   nothing may rest on it. A device writes its draft before it dismisses. A message sent while a turn is still stopping
-  waits at Gooko (`Runtime.stopping`): Pi takes nothing more from its queue in such a turn.
-  A queue change (`updateQueue`) holds messages outside Pi's queue while it sends them back: a Stop meanwhile leaves it
-  to give back what it holds. A device dismisses only what its draft had room for.
+  waits at Gooko (`Runtime.stopping`): the agent takes nothing more from its queue in such a turn. A device
+  dismisses only what its draft had room for. When an extension ends a turn, not a Stop, the agent answers what waits in
+  a turn of its own; the server's list of what waits changes only with the agent's `queue_update`.
 
 ## Before you change it
 
@@ -119,11 +119,10 @@ and teardown code in `src/gooko.ts`.
 - **A prompt arriving while a background run fails.** When `send_message` fails and the background run is cancelled,
   `cancelOrClaimBackgroundRun` must hand the run to a waiting `inFlightPrompt` (its kind becomes `prompt`) instead of
   dropping it.
-- **Pi queues a `/` prompt expanded.** A skill command or prompt template is queued as Pi's expansion (the whole
-  SKILL.md, its host path included), not as sent. `reconcileQueueWithPi` takes that string as the in-flight message's
-  only when it is the one new string in that queue since the send (`inFlightSentAgainst`), and `settleQueuedInFlight`
-  gives it up if a second one came before Pi answered. The item keeps the person's text; cancelling matches the stored
-  command on `sentMessage` (`cancelTextOf`).
+- **A waiting message is known by its id, never by its text.** The agent's `queue_update` and the answers of
+  `arrange_queue` and `clear_queue` name ids (`src/agent/message-queue.ts`); a `/skill:name` waits expanded there while
+  the item keeps the person's text. A message the model got meanwhile is in neither list of the answer: it is not
+  withdrawn, and putting it back would send it twice.
 - **`onUnblocked` firing too early.** Code that resolves a secret and then queues a resume command passes
   `deferUnblocked: true` and calls `notifyUnblockedIfClear` after the command is queued (`src/vault/requests.ts`).
 
@@ -135,3 +134,4 @@ and teardown code in `src/gooko.ts`.
   `test/models/background-pump.tear.ts`, `test/models/conversation-runs.tear.ts`,
   `test/models/message-queue.tear.ts`
 - `pnpm test:e2e`: `test/e2e/queue.test.ts`, `test/e2e/jobs.test.ts`
+- `pnpm test:parity`, when `src/agent/` or the start, stop or queue code changed

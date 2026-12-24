@@ -1,0 +1,83 @@
+{
+  "notes": {},
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "script it"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "codemode",
+              "args": {
+                "code": "const done = await tools.bash({ command: \"sleep 1; echo in full; exit 4\" }).catch((error) => String(error)); return done;"
+              },
+              "step": {
+                "verb": "script",
+                "target": "bash",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "codemode",
+          "isError": false,
+          "output": "Script completed\nWall time <duration>\nOutput:\n\n{\"output\":\"in full\\n\",\"truncated\":false,\"exit_code\":4,\"wall_time_seconds\":1}",
+          "nestedCalls": {
+            "complete": true,
+            "calls": [
+              {
+                "id": "<id 5>",
+                "name": "bash",
+                "summary": "{\"command\":\"sleep 1; echo in full; exit 4\"}",
+                "status": "error",
+                "error": "in full\n\n\nCommand exited with code 4"
+              }
+            ]
+          }
+        },
+        {
+          "id": "<id 6>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Whole."
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"codemode\",\"args\":{\"code\":\"const done = await tools.bash({ command: \\\"sleep 1; echo in full; exit 4\\\" }).catch((error) => String(error)); return done;\"},\"step\":{\"verb\":\"script\",\"target\":\"bash\",\"activity\":\"generic\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Whole.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 7>\",\"text\":\"script it\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      }
+    }
+  }
+}

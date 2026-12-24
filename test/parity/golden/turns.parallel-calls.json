@@ -1,0 +1,409 @@
+{
+  "notes": {},
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "several at once"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "read",
+              "args": {
+                "path": "AGENTS.md"
+              },
+              "step": {
+                "verb": "read",
+                "target": "AGENTS.md",
+                "group": "read",
+                "activity": "read"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 4>",
+              "name": "read",
+              "args": {
+                "path": ".pi/APPEND_SYSTEM.md"
+              },
+              "step": {
+                "verb": "read",
+                "target": ".pi/APPEND_SYSTEM.md",
+                "group": "read",
+                "activity": "read"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 5>",
+              "name": "read",
+              "args": {
+                "path": "missing"
+              },
+              "step": {
+                "verb": "read",
+                "target": "missing",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 6>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "read",
+          "isError": false,
+          "output": "# Repository rules\n\nLAB-REPO-AGENTS-MD run the linter before committing."
+        },
+        {
+          "id": "<id 7>",
+          "kind": "tool_result",
+          "callId": "<id 4>",
+          "toolName": "read",
+          "isError": false,
+          "output": "LAB-REPO-APPEND-SYSTEM-MD keep logs quiet."
+        },
+        {
+          "id": "<id 8>",
+          "kind": "tool_result",
+          "callId": "<id 5>",
+          "toolName": "read",
+          "isError": true,
+          "output": "ENOENT: no such file or directory, access '<root>/repo/missing'"
+        },
+        {
+          "id": "<id 9>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 10>",
+              "name": "bash",
+              "args": {
+                "command": "echo first > order.txt"
+              },
+              "step": {
+                "verb": "write",
+                "target": "order.txt",
+                "activity": "command"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 11>",
+              "name": "bash",
+              "args": {
+                "command": "echo second >> order.txt"
+              },
+              "step": {
+                "verb": "write",
+                "target": "order.txt",
+                "activity": "command"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 12>",
+              "name": "read",
+              "args": {
+                "path": "order.txt"
+              },
+              "step": {
+                "verb": "read",
+                "target": "order.txt",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 13>",
+          "kind": "tool_result",
+          "callId": "<id 10>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "(no output)"
+        },
+        {
+          "id": "<id 14>",
+          "kind": "tool_result",
+          "callId": "<id 11>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "(no output)"
+        },
+        {
+          "id": "<id 15>",
+          "kind": "tool_result",
+          "callId": "<id 12>",
+          "toolName": "read",
+          "isError": false,
+          "output": "first\nsecond"
+        },
+        {
+          "id": "<id 16>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Read."
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"read\",\"args\":{\"path\":\"AGENTS.md\"},\"step\":{\"verb\":\"read\",\"target\":\"AGENTS.md\",\"group\":\"read\",\"activity\":\"read\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 4>\",\"toolName\":\"read\",\"args\":{\"path\":\".pi/APPEND_SYSTEM.md\"},\"step\":{\"verb\":\"read\",\"target\":\".pi/APPEND_SYSTEM.md\",\"group\":\"read\",\"activity\":\"read\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 5>\",\"toolName\":\"read\",\"args\":{\"path\":\"missing\"},\"step\":{\"verb\":\"read\",\"target\":\"missing\",\"group\":\"read\",\"activity\":\"read\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 4>\"}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 5>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 10>\",\"toolName\":\"bash\",\"args\":{\"command\":\"echo first > order.txt\"},\"step\":{\"verb\":\"write\",\"target\":\"order.txt\",\"activity\":\"command\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 10>\"}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 11>\",\"toolName\":\"bash\",\"args\":{\"command\":\"echo second >> order.txt\"},\"step\":{\"verb\":\"write\",\"target\":\"order.txt\",\"activity\":\"command\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 11>\"}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 12>\",\"toolName\":\"read\",\"args\":{\"path\":\"order.txt\"},\"step\":{\"verb\":\"read\",\"target\":\"order.txt\",\"group\":\"read\",\"activity\":\"read\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 12>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Read.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 17>\",\"text\":\"several at once\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      },
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "05924cfef228",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "several at once"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 3>",
+                  "name": "read",
+                  "input": {
+                    "path": "AGENTS.md"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "id": "<id 4>",
+                  "name": "read",
+                  "input": {
+                    "path": ".pi/APPEND_SYSTEM.md"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "id": "<id 5>",
+                  "name": "read",
+                  "input": {
+                    "path": "missing"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 3>",
+                  "content": "# Repository rules\n\nLAB-REPO-AGENTS-MD run the linter before committing.\n",
+                  "is_error": false
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 4>",
+                  "content": "LAB-REPO-APPEND-SYSTEM-MD keep logs quiet.\n",
+                  "is_error": false
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 5>",
+                  "content": "ENOENT: no such file or directory, access '<root>/repo/missing'",
+                  "is_error": true
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 10>",
+                  "name": "bash",
+                  "input": {
+                    "command": "echo first > order.txt"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "id": "<id 11>",
+                  "name": "bash",
+                  "input": {
+                    "command": "echo second >> order.txt"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "id": "<id 12>",
+                  "name": "read",
+                  "input": {
+                    "path": "order.txt"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 10>",
+                  "content": "(no output)",
+                  "is_error": false
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 11>",
+                  "content": "(no output)",
+                  "is_error": false
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 12>",
+                  "content": "first\nsecond\n",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

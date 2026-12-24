@@ -18,7 +18,7 @@ import {
 import { saveIdentity } from "../src/gooko/identity.ts";
 import { isAutomationAllowed, shouldAutoGreetConversation } from "../src/gooko.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
-import { mcpLaunchArgs, saveMcpServer } from "../src/mcp.ts";
+import { mcpSetup, saveMcpServer } from "../src/mcp.ts";
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
 import { TEST_MAIN, TEST_USER, testStore, zhError } from "./helpers.ts";
 
@@ -100,22 +100,22 @@ describe("specialist assistants", () => {
     assert.deepEqual(listAssistants(home), []);
   });
 
-  it("gives specialist assistants the same MCP launch args as main", () => {
+  it("gives specialist assistants the same MCP servers as main", () => {
     const home = makeHome();
-    assert.deepEqual(mcpLaunchArgs(home, "assistant", {}), []);
+    assert.deepEqual(mcpSetup(home, "assistant", {}), {});
 
     saveMcpServer(home, { name: "linear", transport: "http", url: "https://mcp.linear.app/mcp", enabled: true });
     saveMcpServer(home, { name: "slack-bot", transport: "http", url: "https://mcp.slack.com/mcp", enabled: true });
     saveMcpServer(home, { name: "disabled-srv", transport: "http", url: "https://mcp.example.com/mcp", enabled: false });
 
     const defaultScopes = {};
-    assert.deepEqual(mcpLaunchArgs(home, "assistant", defaultScopes), mcpLaunchArgs(home, "main", defaultScopes));
-    assert.deepEqual(mcpLaunchArgs(home, "assistant", defaultScopes), []);
+    assert.deepEqual(mcpSetup(home, "assistant", defaultScopes), mcpSetup(home, "main", defaultScopes));
+    assert.deepEqual(mcpSetup(home, "assistant", defaultScopes), {});
 
     const scoped = { linear: { main: false, session: true, run: false } };
-    assert.deepEqual(mcpLaunchArgs(home, "assistant", scoped), ["--exclude-tools", "mcp__linear__*"]);
-    assert.deepEqual(mcpLaunchArgs(home, "assistant", scoped), mcpLaunchArgs(home, "main", scoped));
-    assert.deepEqual(mcpLaunchArgs(home, "run", scoped), ["--no-mcp"]);
+    assert.deepEqual(mcpSetup(home, "assistant", scoped), { withoutTools: ["mcp__linear__*"] });
+    assert.deepEqual(mcpSetup(home, "assistant", scoped), mcpSetup(home, "main", scoped));
+    assert.deepEqual(mcpSetup(home, "run", scoped), { mcp: false });
   });
 
   it("gives specialist assistants the same browser/computer automation access as main", () => {

@@ -166,6 +166,9 @@ By hand, to go back to a release from before a schema change: after a `rollback_
 database is at schema version …; this server knows up to …`, or by choice. What was written since the backup is not in
 it. On a Mac, for the default home and service:
 
+A server from before schema version 18 keeps conversations in Pi's own session files, which stay beside the stores that took their
+place. It goes on from those files: a conversation continued since the update is there as it was at the update.
+
 1. Quit the desktop app, which loads a service it finds unloaded, and stop the server:
    `launchctl bootout gui/$(id -u)/com.yikzero.gooko.server`. Wait until `launchctl print` of the same name fails:
    `bootout` returns before the server has ended.

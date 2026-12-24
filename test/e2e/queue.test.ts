@@ -1,14 +1,15 @@
-// Real Pi E2E for messages queued behind a running turn. Pi's RPC only takes `prompt` with a streaming behavior and
-// `clear_queue`, and reports its queue as plain strings (`queue_update`); src/conversation-queue.ts keeps each item's
-// id, mode and sender by matching those strings. test/queue.test.ts and test/models/message-queue.tear.ts check that
-// logic against a stand-in for Pi; this checks it against the Pi that is installed.
+// Real Pi E2E for messages queued behind a running turn. The server names each by an id
+// and the agent tells which of them still wait (`queue_update`, `arrange_queue`). test/queue.test.ts and
+// test/models/message-queue.tear.ts check each side without the other; this checks both together.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { ClientContext, QueuedMessage } from "../../src/protocol.ts";
 import { tmpRoot } from "../helpers.ts";
 import { realPi } from "./harness.ts";
+import { promptLab } from "./prompt-lab.ts";
 
 interface QueueEvent {
   readonly queue: readonly QueuedMessage[];
@@ -91,7 +92,7 @@ test("real Pi E2E queue: a skill command queued behind a turn is the person's on
   const skills = mkdtempSync(join(tmpRoot(), "gooko-e2e-skills-"));
   mkdirSync(join(skills, "foo"));
   writeFileSync(join(skills, "foo", "SKILL.md"), "---\nname: foo\ndescription: Does foo things\n---\n\nFOO SKILL BODY\n");
-  const pi = await realPi("queue-skill", [], { args: ["--skill", skills] });
+  const pi = await realPi("queue-skill", [], { skills: [skills] });
   const { host, store, conv } = pi;
   const docks = () => pi.live<{ type: "gooko_dock"; dock: { queue: QueueEvent["queue"] } }>("gooko_dock");
   const queue = () => docks().at(-1)?.dock.queue ?? [];
@@ -155,5 +156,41 @@ test("real Pi E2E queue: a skill command queued behind a turn is the person's on
   } finally {
     await pi.close();
     rmSync(skills, { recursive: true, force: true });
+  }
+});
+
+test("real Pi E2E queue: messages still show as waiting, and are answered, after Gooko cuts off a reply that writes a tool call as text", {
+  timeout: 90_000,
+}, async () => {
+  const lab = await promptLab("queue-leak", { mcp: false });
+  const { host, store } = lab;
+  const until = async (what: () => boolean) => {
+    while (!what()) await sleep(5);
+  };
+  const id = lab.gooko.createSession({ userId: lab.owner, project: lab.project, title: "leak", origin: "owner" });
+  await until(() => store.conversation(id)?.status === "ready");
+  lab.api.reply = (request) =>
+    JSON.stringify(request.body.messages).includes('"one"')
+      ? undefined
+      : { text: ['I will run it.\n<invoke name="bash">\n', '<parameter name="command">ls</parameter>\n</invoke>', "\nand on", " and on"], gapMs: 800 };
+  const shown: string[][] = [];
+  host.watchConversation(id, (frame) => {
+    if (frame.t === "live" && frame.event.type === "gooko_dock") shown.push(frame.event.dock.queue.map(({ text }) => text));
+  });
+  const said = () =>
+    store.entries(id, 50).flatMap((row) => {
+      const { message } = row.entry as { message?: { role: string; content: string | { text?: string }[] } };
+      return message?.role === "user" ? [typeof message.content === "string" ? message.content : message.content.map((part) => part.text).join("")] : [];
+    });
+  try {
+    await host.command("run", id, { type: "prompt", message: "write a call" });
+    await until(() => lab.api.requests.length > 0);
+    for (const text of ["one", "two"]) await host.command(text, id, { type: "follow_up", message: text });
+    await until(() => said().length === 3 && !host.isRunning(id));
+    assert.deepEqual(said(), ["write a call", "one", "two"]);
+    const steps = shown.map((queue) => queue.join()).filter((queue, at, all) => queue !== all[at - 1]);
+    assert.deepEqual(steps.slice(-4), ["one", "one,two", "two", ""]);
+  } finally {
+    await lab.close();
   }
 });

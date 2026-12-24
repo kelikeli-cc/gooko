@@ -1,0 +1,422 @@
+{
+  "notes": {
+    "Try default.": {
+      "model": "claude-sonnet-5-5",
+      "max_tokens": 128000,
+      "stream": true,
+      "thinking": {
+        "type": "adaptive",
+        "display": "summarized",
+        "block_binding": {
+          "prefix_mismatch_behavior": "drop_block"
+        }
+      },
+      "output_config": {
+        "effort": "low"
+      },
+      "said": [
+        {
+          "role": "system",
+          "content": [],
+          "output_config": {
+            "effort": "low"
+          }
+        }
+      ]
+    },
+    "Try high.": {
+      "model": "claude-sonnet-5-5",
+      "max_tokens": 128000,
+      "stream": true,
+      "thinking": {
+        "type": "adaptive",
+        "display": "summarized",
+        "block_binding": {
+          "prefix_mismatch_behavior": "drop_block"
+        }
+      },
+      "output_config": {
+        "effort": "low"
+      },
+      "said": [
+        {
+          "role": "system",
+          "content": [],
+          "output_config": {
+            "effort": "high"
+          }
+        }
+      ]
+    },
+    "Try max.": {
+      "model": "claude-sonnet-5-5",
+      "max_tokens": 128000,
+      "stream": true,
+      "thinking": {
+        "type": "adaptive",
+        "display": "summarized",
+        "block_binding": {
+          "prefix_mismatch_behavior": "drop_block"
+        }
+      },
+      "output_config": {
+        "effort": "low"
+      },
+      "said": [
+        {
+          "role": "system",
+          "content": [],
+          "output_config": {
+            "effort": "max"
+          }
+        }
+      ]
+    },
+    "Try off.": {
+      "model": "claude-sonnet-5-5",
+      "max_tokens": 128000,
+      "stream": true,
+      "thinking": {
+        "type": "adaptive",
+        "display": "summarized",
+        "block_binding": {
+          "prefix_mismatch_behavior": "drop_block"
+        }
+      },
+      "output_config": {
+        "effort": "low"
+      },
+      "said": [
+        {
+          "role": "system",
+          "content": [],
+          "output_config": {
+            "effort": "low"
+          }
+        }
+      ]
+    },
+    "Try full.": {
+      "model": "claude-haiku-4-5",
+      "max_tokens": 64000,
+      "stream": true,
+      "thinking": {
+        "type": "enabled",
+        "budget_tokens": 2048,
+        "display": "summarized"
+      },
+      "said": []
+    },
+    "Try bare.": {
+      "model": "claude-opus-4-5",
+      "max_tokens": 64000,
+      "stream": true,
+      "thinking": {
+        "type": "enabled",
+        "budget_tokens": 8192,
+        "display": "summarized"
+      },
+      "said": []
+    }
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "try the models"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "subagent",
+              "args": {
+                "label": "default",
+                "task": "Try default."
+              },
+              "step": {
+                "verb": "research",
+                "target": "default",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "echo: Try default."
+        },
+        {
+          "id": "<id 5>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 6>",
+              "name": "subagent",
+              "args": {
+                "label": "high",
+                "task": "Try high.",
+                "thinking": "high"
+              },
+              "step": {
+                "verb": "research",
+                "target": "high",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 7>",
+          "kind": "tool_result",
+          "callId": "<id 6>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "echo: Try high."
+        },
+        {
+          "id": "<id 8>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 9>",
+              "name": "subagent",
+              "args": {
+                "label": "max",
+                "task": "Try max.",
+                "thinking": "max"
+              },
+              "step": {
+                "verb": "research",
+                "target": "max",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 10>",
+          "kind": "tool_result",
+          "callId": "<id 9>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "echo: Try max."
+        },
+        {
+          "id": "<id 11>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 12>",
+              "name": "subagent",
+              "args": {
+                "label": "off",
+                "task": "Try off.",
+                "thinking": "off"
+              },
+              "step": {
+                "verb": "research",
+                "target": "off",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 13>",
+          "kind": "tool_result",
+          "callId": "<id 12>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "echo: Try off."
+        },
+        {
+          "id": "<id 14>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 15>",
+              "name": "subagent",
+              "args": {
+                "label": "full",
+                "task": "Try full.",
+                "model": "anthropic/claude-haiku-4-5"
+              },
+              "step": {
+                "verb": "research",
+                "target": "full",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 16>",
+          "kind": "tool_result",
+          "callId": "<id 15>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "echo: Try full."
+        },
+        {
+          "id": "<id 17>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 18>",
+              "name": "subagent",
+              "args": {
+                "label": "bare",
+                "task": "Try bare.",
+                "model": "claude-opus-4-5",
+                "thinking": "medium"
+              },
+              "step": {
+                "verb": "research",
+                "target": "bare",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 19>",
+          "kind": "tool_result",
+          "callId": "<id 18>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "echo: Try bare."
+        },
+        {
+          "id": "<id 20>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 21>",
+              "name": "subagent",
+              "args": {
+                "label": "unknown",
+                "task": "Try unknown.",
+                "model": "anthropic/claude-nothing"
+              },
+              "step": {
+                "verb": "research",
+                "target": "unknown",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 22>",
+          "kind": "tool_result",
+          "callId": "<id 21>",
+          "toolName": "subagent",
+          "isError": true,
+          "output": "Model \"anthropic/claude-nothing\" not found. Available models: anthropic/claude-fable-5, anthropic/claude-fable-5-1, anthropic/claude-fable-5-2, anthropic/claude-haiku-4-5, anthropic/claude-haiku-4-5-20251001, anthropic/claude-haiku-5-5, anthropic/claude-opus-4-5, anthropic/claude-opus-4-5-20251101, anthropic/claude-opus-4-6, anthropic/claude-opus-4-7, anthropic/claude-opus-4-8, anthropic/claude-opus-5, anthropic/claude-opus-5-5, anthropic/claude-opus-5-6, anthropic/claude-sonnet-4-6, anthropic/claude-sonnet-5, anthropic/claude-sonnet-5-5, anthropic/claude-sonnet-5-6"
+        },
+        {
+          "id": "<id 23>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 24>",
+              "name": "subagent",
+              "args": {
+                "label": "bare unknown",
+                "task": "Try bare unknown.",
+                "model": "nothing-at-all"
+              },
+              "step": {
+                "verb": "research",
+                "target": "bare unknown",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 25>",
+          "kind": "tool_result",
+          "callId": "<id 24>",
+          "toolName": "subagent",
+          "isError": true,
+          "output": "Model \"nothing-at-all\" not found among authenticated models. Available models: anthropic/claude-fable-5, anthropic/claude-fable-5-1, anthropic/claude-fable-5-2, anthropic/claude-haiku-4-5, anthropic/claude-haiku-4-5-20251001, anthropic/claude-haiku-5-5, anthropic/claude-opus-4-5, anthropic/claude-opus-4-5-20251101, anthropic/claude-opus-4-6, anthropic/claude-opus-4-7, anthropic/claude-opus-4-8, anthropic/claude-opus-5, anthropic/claude-opus-5-5, anthropic/claude-opus-5-6, anthropic/claude-sonnet-4-6, anthropic/claude-sonnet-5, anthropic/claude-sonnet-5-5, anthropic/claude-sonnet-5-6"
+        },
+        {
+          "id": "<id 26>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 27>",
+              "name": "subagent",
+              "args": {
+                "label": "no sign-in",
+                "task": "Try no sign-in.",
+                "model": "openai/gpt-5.1"
+              },
+              "step": {
+                "verb": "research",
+                "target": "no sign-in",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 28>",
+          "kind": "tool_result",
+          "callId": "<id 27>",
+          "toolName": "subagent",
+          "isError": true,
+          "output": "Model \"openai/gpt-5.1\" is not authenticated on this host. Available models: anthropic/claude-fable-5, anthropic/claude-fable-5-1, anthropic/claude-fable-5-2, anthropic/claude-haiku-4-5, anthropic/claude-haiku-4-5-20251001, anthropic/claude-haiku-5-5, anthropic/claude-opus-4-5, anthropic/claude-opus-4-5-20251101, anthropic/claude-opus-4-6, anthropic/claude-opus-4-7, anthropic/claude-opus-4-8, anthropic/claude-opus-5, anthropic/claude-opus-5-5, anthropic/claude-opus-5-6, anthropic/claude-sonnet-4-6, anthropic/claude-sonnet-5, anthropic/claude-sonnet-5-5, anthropic/claude-sonnet-5-6"
+        },
+        {
+          "id": "<id 29>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Tried."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

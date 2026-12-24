@@ -1,4 +1,4 @@
-// One conversation on a real `pi --mode rpc` with the zero-quota scripted provider (test/fixtures/scripted-provider-ext.ts)
+// One conversation on a real agent with the zero-quota scripted provider (test/fixtures/scripted-provider-ext.ts)
 // and whatever fixture extensions a test adds: the live frames it sent, and a way to wait for them.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -33,8 +33,8 @@ export interface RealPi {
 export interface RealPiSetup {
   readonly options?: Partial<HostOptions>;
   readonly hooks?: (host: ConversationHost, store: Store) => Omit<HostHooks, "launch">;
-  /** More Pi arguments for the launch (a `--skill` directory). */
-  readonly args?: readonly string[];
+  /** Directories with skills. */
+  readonly skills?: readonly string[];
 }
 
 export async function realPi(name: string, extensions: readonly string[] = [], setup: RealPiSetup = {}): Promise<RealPi> {
@@ -45,8 +45,8 @@ export async function realPi(name: string, extensions: readonly string[] = [], s
   const repo = join(root, "repo");
   execFileSync("git", ["init", "-q", "-b", "main", repo]);
   const host = new ConversationHost(home, store, { model: "gooko-scripted/default", stopTimeoutMs: 5_000, ...setup.options });
-  const args = ["--no-approve", "-e", fixture("scripted-provider-ext.ts"), ...extensions.flatMap((ext) => ["-e", fixture(ext)]), ...(setup.args ?? [])];
-  host.setHooks({ ...setup.hooks?.(host, store), launch: async () => ({ args, appendSystemPrompt: `Scripted E2E: ${name}.` }) });
+  const agent = { extensions: ["scripted-provider-ext.ts", ...extensions].map(fixture), skills: setup.skills };
+  host.setHooks({ ...setup.hooks?.(host, store), launch: async () => ({ agent, appendSystemPrompt: `Scripted E2E: ${name}.` }) });
   const owner = store.accounts.owner().id;
   ensurePersonPiDir(home, owner);
   const conv = `e2e-${name}`;

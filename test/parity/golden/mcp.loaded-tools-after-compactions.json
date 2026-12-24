@@ -1,0 +1,51 @@
+{
+  "notes": {
+    "loaded": {
+      "declared": [],
+      "added": [
+        "mcp__labdeferred__echo",
+        "mcp__labdeferred__fails",
+        "mcp__labdeferred__refuses"
+      ]
+    },
+    "after the first compaction": {
+      "declared": [
+        "mcp__labdeferred__echo",
+        "mcp__labdeferred__fails",
+        "mcp__labdeferred__refuses"
+      ],
+      "added": []
+    },
+    "after the second, one of them used since the first": {
+      "declared": [
+        "mcp__labdeferred__echo",
+        "mcp__labdeferred__fails",
+        "mcp__labdeferred__refuses"
+      ],
+      "added": []
+    },
+    "after the third": {
+      "declared": [
+        "mcp__labdeferred__echo"
+      ],
+      "added": []
+    },
+    "in a new process": {
+      "declared": [
+        "mcp__labdeferred__echo"
+      ],
+      "added": []
+    },
+    "found again": {
+      "declared": [
+        "mcp__labdeferred__echo"
+      ],
+      "added": [
+        "mcp__labdeferred__echo"
+      ]
+    }
+  },
+  "conversations": {
+    "main 1": {}
+  }
+}

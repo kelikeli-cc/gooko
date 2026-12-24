@@ -1,11 +1,9 @@
 // Pi bridge tools for tasks. Every session is one: an assistant reads and keeps the ones on its list, a session keeps
 // itself. Nobody sets where a task stands: the server works it out from the session's facts, these marks and whether its
 // person set it aside.
-import { defineTool, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-
-type HostCall = <T>(ctx: ExtensionContext, method: string, payload: unknown) => Promise<T | undefined>;
-type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
+import type { HostCall, JsonWrap } from "./host.ts";
 
 const STATES =
   "`attention` and `reason` are worked out by the server and cannot be set; the first that holds wins. blocked: question (a question waits on your person), failed (its last turn or its setup failed). parked: your person set it aside until `park_until` (`park_note`: why). yours: todo (something for them to look at or do; a session's `wrap_up` todo becomes one when its turn ends), ready (finished, for them to mark done), woke (their park's time came). Both blocked and yours are shown to them as waiting on them. running (`activity` says what keeps it busy). news: reply (a reply they have not read). quiet: idle (`activity` checks: its pull request's checks still run; `waiting_on`: who or what the work waits on). done (`done_by` server: finished by itself, its pull request merged or nothing moving on it for a week). `marked_by` says who wrote a waiting, ready or needs-you mark: an assistant, the task's session (your person talks to a session directly too; it says when their own message started that turn, and the session's digest shows what they said), or the server (what a follow-up found, a week without news).";
@@ -113,8 +111,8 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
             ),
             suggestions,
           }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "list_tasks", params));
+      async execute(_id, params) {
+        return json(await host("list_tasks", params));
       },
     });
   const assistant = [
@@ -138,8 +136,8 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
         ...marksFor(false),
         list: Type.Optional(Type.String({ description: "Gooko only: move it to this assistant's list (its id or name, `main` for Gooko's own)" })),
       }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "update_task", params));
+      async execute(_id, params) {
+        return json(await host("update_task", params));
       },
     }),
   ];
@@ -149,8 +147,8 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
       label: "Close task",
       description: `Mark ${session ? "this session's task" : "a task"} done, on your person's own word: it is refused unless their message started this turn, and is for when they say it is done or asks you to close it, or drops the work. Finished work that they have not called done is shown with ready_to_close instead. Nothing is deleted: ${session ? "this session stays, and your person writing here again opens the task again" : "its session stays, and your person writing there again opens the task again"}.`,
       parameters: session ? Type.Object({}) : Type.Object({ task: Type.String({ description: "The task's id" }) }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "close_task", params));
+      async execute(_id, params) {
+        return json(await host("close_task", params));
       },
     });
   const session = [
@@ -163,8 +161,8 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
         summary: Type.Optional(Type.String({ description: "One or two sentences on where the work stands, for someone who opens the task fresh" })),
         ...marksFor(true),
       }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "update_own_task", params));
+      async execute(_id, params) {
+        return json(await host("update_own_task", params));
       },
     }),
     closeTask(true),
@@ -186,8 +184,8 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
             ),
             project: Type.Optional(Type.String({ description: "With asked_by_person: the project it is about, for the session that starts on it" })),
           }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "suggest_task", params));
+      async execute(_id, params) {
+        return json(await host("suggest_task", params));
       },
     });
   const takeBack = [
@@ -197,8 +195,8 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
       description:
         "Take back a waiting suggestion that no longer holds: the message was answered, the bill was paid, the pull request was merged. A routine that suggests reads the ones it made before (list_tasks with `suggestions`) and takes back those. Not a way to decide for your person: one that still holds stays until they answer it.",
       parameters: Type.Object({ id: Type.String({ description: "The suggestion's id" }) }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "dismiss_suggestion", params));
+      async execute(_id, params) {
+        return json(await host("dismiss_suggestion", params));
       },
     }),
   ];

@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
+import type { AgentEvent } from "../src/agent/channel.ts";
 import { projectLiveEvent, reduceLiveDraft } from "../src/conversation-fit.ts";
 import { dockNextOf } from "../src/dock-next.ts";
 import { projectEntry } from "../src/entry-projection.ts";
@@ -164,8 +164,8 @@ describe("the to-do a reply ends on", () => {
   });
 
   it("is never streamed as a running tool", () => {
-    const start = { type: "tool_execution_start", toolCallId: "w1", toolName: "wrap_up", args: { todo: "x" } } as JsonAgentSessionEvent;
-    const end = { type: "tool_execution_end", toolCallId: "w1", toolName: "wrap_up", result: {}, isError: false } as JsonAgentSessionEvent;
+    const start = { type: "tool_execution_start", toolCallId: "w1", toolName: "wrap_up", args: { todo: "x" } } as AgentEvent;
+    const end = { type: "tool_execution_end", toolCallId: "w1", toolName: "wrap_up", result: {}, isError: false } as AgentEvent;
     assert.equal(projectLiveEvent(start), undefined);
     assert.equal(projectLiveEvent(end), undefined);
     const draft = { parts: [] };

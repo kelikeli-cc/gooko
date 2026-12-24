@@ -41,13 +41,11 @@ import {
   CLAIM_MARKED_COMMAND,
   cancelQueuedCommandRows,
   insertCommandRow,
-  type QueuedCommandRow,
   queryCommandMetaBatch,
   queryCommandsForRun,
   queryConversationCommandMessage,
   queryOwnerWrote,
   queryPersistedBackgroundIds,
-  queryQueuedCommands,
   queryToolResultRead,
   queryUndeliveredCommands,
   queryUnsentMessages,
@@ -1004,10 +1002,6 @@ export class Store {
   ownerWrote(conversationId: string): boolean {
     return queryOwnerWrote(this.#db, conversationId);
   }
-  /** Queued commands recorded for `conversationId`, used to recover origin/intent/details when reconciling Pi's string queue. */
-  queuedCommands(conversationId: string): QueuedCommandRow[] {
-    return queryQueuedCommands(this.#db, conversationId);
-  }
 
   commandState(key: string): { state: CommandState; error: string | null } | undefined {
     return this.#stmt("SELECT state, error FROM commands WHERE key = ?").get(key) as { state: CommandState; error: string | null } | undefined;
@@ -1049,9 +1043,9 @@ export class Store {
     return queryUnsentMessages(this.#db, conversationId);
   }
 
-  /** Stop dropped these queued messages (the texts Pi's clear_queue returned): the matching queued commands, once each. */
-  cancelQueued(conversationId: string, texts: readonly string[], keys: readonly string[]): void {
-    cancelQueuedCommandRows(this.#db, conversationId, texts, keys, (key, state) => this.setCommandState(key, state));
+  /** These queued messages were withdrawn. */
+  cancelQueued(conversationId: string, keys: readonly string[]): void {
+    cancelQueuedCommandRows(this.#db, conversationId, keys, (key, state) => this.setCommandState(key, state));
   }
 
   releaseClaims(conversationId: string): void {

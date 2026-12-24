@@ -1,0 +1,146 @@
+{
+  "notes": {},
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "wait"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "start_job",
+              "args": {
+                "command": "until [ -e go ]; do sleep 0.1; done",
+                "description": "Long"
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "Long",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "start_job",
+          "isError": false,
+          "output": "{\"id\":\"<id 5>\",\"description\":\"Long\",\"command\":\"until [ -e go ]; do sleep 0.1; done\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"30m <duration>\",\"notify\":\"on_complete\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 5>.log\",\"note\":\"Started in the background. Its output goes to log_path (read it any time). You get a message when it ends; until then, go on with other work or end your turn.\"}"
+        },
+        {
+          "id": "<id 7>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 8>",
+              "name": "job_status",
+              "args": {
+                "wait_seconds": 60
+              },
+              "step": {
+                "verb": "waitJobs",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 9>",
+          "kind": "tool_result",
+          "callId": "<id 8>",
+          "toolName": "job_status",
+          "isError": true,
+          "output": "aborted"
+        },
+        {
+          "id": "<id 10>",
+          "kind": "assistant",
+          "parts": [],
+          "stop": {
+            "kind": "aborted",
+            "brokenOff": [
+              "<id 8>"
+            ]
+          }
+        },
+        {
+          "id": "<id 11>",
+          "kind": "trigger",
+          "intent": "job",
+          "name": "Background command",
+          "absorb": true,
+          "details": {
+            "kind": "job",
+            "jobs": [
+              {
+                "id": "<id 5>",
+                "description": "Long",
+                "command": "until [ -e go ]; do sleep 0.1; done",
+                "outcome": "exited with code 0 after <duration>",
+                "duration": "<duration>",
+                "exitCode": 0,
+                "failed": false,
+                "logPath": "<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 5>.log"
+              }
+            ],
+            "failed": false
+          },
+          "line": {
+            "label": "job",
+            "name": "Long"
+          },
+          "body": ""
+        },
+        {
+          "id": "<id 12>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "It ended after all."
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"start_job\",\"args\":{\"command\":\"until [ -e go ]; do sleep 0.1; done\",\"description\":\"Long\"},\"step\":{\"verb\":\"startJob\",\"target\":\"Long\",\"activity\":\"generic\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 8>\",\"toolName\":\"job_status\",\"args\":{\"wait_seconds\":60},\"step\":{\"verb\":\"waitJobs\",\"activity\":\"generic\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 8>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: It ended after all.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 13>\",\"text\":\"wait\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      }
+    }
+  }
+}

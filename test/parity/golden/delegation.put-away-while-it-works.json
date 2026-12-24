@@ -1,0 +1,82 @@
+{
+  "notes": {},
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "work"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "start_job",
+              "args": {
+                "command": "sleep 73.125",
+                "description": "In the background"
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "In the background",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "start_job",
+          "isError": false,
+          "output": "{\"id\":\"<id 5>\",\"description\":\"In the background\",\"command\":\"sleep 73.125\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"30m <duration>\",\"notify\":\"on_complete\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-busy-<id 6>/<id 5>.log\",\"note\":\"Started in the background. Its output goes to log_path (read it any time). You get a message when it ends; until then, go on with other work or end your turn.\"}"
+        },
+        {
+          "id": "<id 7>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 8>",
+              "name": "bash",
+              "args": {
+                "command": "sleep 72.125"
+              },
+              "step": {
+                "verb": "run",
+                "target": "sleep 72.125",
+                "activity": "command"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 9>",
+          "kind": "tool_result",
+          "callId": "<id 8>",
+          "toolName": "bash",
+          "isError": true,
+          "output": "Command aborted"
+        },
+        {
+          "id": "<id 10>",
+          "kind": "assistant",
+          "parts": [],
+          "stop": {
+            "kind": "aborted",
+            "brokenOff": [
+              "<id 8>"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

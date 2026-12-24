@@ -1,0 +1,48 @@
+{
+  "notes": {
+    "notices": [
+      "Organizing memory now. You’ll see an update here when it’s done.",
+      "Couldn’t organize memory this time: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"no such thing\"}}. Your notes are still safe."
+    ],
+    "nothing of the run is left running": 0
+  },
+  "conversations": {
+    "main 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "hello"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: hello"
+            }
+          ]
+        },
+        {
+          "id": "<id 3>",
+          "kind": "notice",
+          "notice": {
+            "kind": "dream",
+            "body": "Organizing memory now. You’ll see an update here when it’s done.",
+            "preview": "Organizing memory now. You’ll see an update here when it’s done."
+          }
+        },
+        {
+          "id": "<id 4>",
+          "kind": "notice",
+          "notice": {
+            "kind": "dream",
+            "body": "Couldn’t organize memory this time: 400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"no such thing\"}}. Your notes are still safe.",
+            "preview": "Couldn’t organize memory this time: 400 {\"type\":\"error\",\"error\"…"
+          }
+        }
+      ]
+    }
+  }
+}

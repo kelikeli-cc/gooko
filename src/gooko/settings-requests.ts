@@ -272,7 +272,7 @@ const setupState = (ctx: GookoRequestContext, language?: ClientLanguage) =>
   setupStatus({ home: ctx.home, store: ctx.store, providers: () => ctx.modelAuth.providers(), firstModel: (l) => ctx.firstModel.view(l), language });
 
 async function knownModels(ctx: Pick<GookoRequestContext, "host">, models: readonly string[]): Promise<void> {
-  const known = (await ctx.host.availableModels()) as { provider: string; id: string }[];
+  const known = await ctx.host.availableModels();
   for (const m of models) if (!known.some((k) => `${k.provider}/${k.id}` === m)) throw clientError(`Model not found: ${m}`, `找不到这个模型：${m}`);
 }
 

@@ -50,14 +50,14 @@ test("recovery: handled commands are delivered, unmatched slash prompts are not 
   assert.deepEqual(store.undeliveredCommands("c", new Set()), []);
 });
 
-test("Stop cancels the cleared messages newest first, exact text before containment", async () => {
+test("only the withdrawn message is cancelled, also of two that say the same", async () => {
   const store = fresh();
   store.recordCommand("old", "c", { type: "prompt", message: "ok" });
   await new Promise((resolve) => setTimeout(resolve, 5));
   store.recordCommand("new", "c", { type: "prompt", message: "ok" });
   store.setCommandState("old", "sent", undefined, "queued");
   store.setCommandState("new", "sent", undefined, "queued");
-  store.cancelQueued("c", ["ok"], ["old", "new"]);
+  store.cancelQueued("c", ["new"]);
   assert.equal(store.commandState("new")?.state, "cancelled");
   assert.equal(store.commandState("old")?.state, "sent");
 });
@@ -364,12 +364,12 @@ test("attachment-only commands do not false-match empty strings in undeliveredCo
     ["att-1", "txt-1"],
   );
 
-  // Cancel matching only "hello" must not cancel the attachment-only command.
+  // The text is withdrawn, the attachment without one still waits.
   store.recordCommand("att-2", "c", { type: "prompt", message: "", files: [att] });
   store.setCommandState("att-2", "sent", undefined, "queued");
   store.recordCommand("txt-2", "c", { type: "prompt", message: "hello" });
   store.setCommandState("txt-2", "sent", undefined, "queued");
-  store.cancelQueued("c", ["hello"], ["att-2", "txt-2"]);
+  store.cancelQueued("c", ["txt-2"]);
   assert.equal(store.commandState("txt-2")?.state, "cancelled");
   assert.equal(store.commandState("att-2")?.state, "sent");
   // An unsent message with only an attachment comes back with it.

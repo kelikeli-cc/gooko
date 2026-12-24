@@ -1,11 +1,9 @@
 // Gooko's and assistants' tools for their person's own MCP servers (src/mcp/dialog.ts on the server): the layer
 // Settings writes too, so a server added in a conversation is the same as one added by hand, and the conversations
 // relaunch with it after their turn (no new conversation needed).
-import { defineTool, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-
-type HostCall = <T>(ctx: ExtensionContext, method: string, payload: unknown) => Promise<T | undefined>;
-type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
+import type { HostCall, JsonWrap } from "./host.ts";
 
 // What `{ secret, prefix }` means is said once, in save_mcp_server's description: this schema is repeated for every
 // header, env value and client secret.
@@ -22,8 +20,8 @@ export function createMcpTools(host: HostCall, json: JsonWrap) {
       parameters: Type.Object({
         probe: Type.Optional(Type.Boolean({ description: "Also connect to each server and report state, tool count and errors" })),
       }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "list_mcp_servers", params));
+      async execute(_id, params) {
+        return json(await host("list_mcp_servers", params));
       },
     }),
     defineTool({
@@ -69,8 +67,8 @@ export function createMcpTools(host: HostCall, json: JsonWrap) {
         in_routines: Type.Optional(Type.Boolean({ description: "Also usable in routines" })),
         resume: Type.Optional(Type.Boolean({ description: "Wake me once the server is usable" })),
       }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "save_mcp_server", params));
+      async execute(_id, params) {
+        return json(await host("save_mcp_server", params));
       },
     }),
   ];

@@ -6,7 +6,6 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { recoverQueuedItem } from "../src/conversation-input.ts";
 import { ConversationHost } from "../src/conversations.ts";
 import { projectEntries } from "../src/entry-projection-batch.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
@@ -15,7 +14,7 @@ import { parseMessage } from "../src/server-parse.ts";
 import { parseQuote } from "../src/shared/message-quote.ts";
 import { scratch, TEST_USER, testStore } from "./helpers.ts";
 
-const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-pi.mjs", import.meta.url));
+const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-agent.mjs", import.meta.url));
 
 async function until(check: () => boolean, what: string, ms = 6000): Promise<void> {
   const deadline = Date.now() + ms;
@@ -90,8 +89,5 @@ test("the model reads the quoted passage, and the apps get it beside the person'
   await host.updateQueue("c1", { action: "edit", itemId: queued()[0]!.id, text: "and after that?" });
   assert.equal(queued()[0]!.text, "and after that?");
   assert.deepEqual(queued()[0]!.quote, quote);
-  const recovered = recoverQueuedItem(home, store, "c1", "<!--gooko:cmd k-2-->\nwhatever Pi holds", "follow_up");
-  assert.equal(recovered?.text, "and after that?");
-  assert.deepEqual(recovered?.quote, quote);
   await host.command("k-stop", "c1", { type: "abort" });
 });

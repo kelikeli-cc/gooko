@@ -1,0 +1,39 @@
+{
+  "notes": {
+    "the connection test": {
+      "works": {
+        "model": "anthropic/claude-sonnet-5-5",
+        "ok": true
+      },
+      "with the proxy away": {
+        "model": "anthropic/claude-sonnet-5-5",
+        "ok": false,
+        "kind": "network",
+        "error": "Connection error.: connect ECONNREFUSED 127.0.0.1:<port>"
+      }
+    },
+    "a sign-in the proxy lets go nowhere": {
+      "steps": [
+        "text"
+      ],
+      "state": "error",
+      "error": "fetch failed"
+    },
+    "a sign-in renewed": {
+      "t": "checked",
+      "results": [
+        {
+          "provider": "github-copilot",
+          "ok": false,
+          "error": "OAuth refresh failed for github-copilot: fetch failed"
+        }
+      ]
+    },
+    "the proxy saw": [
+      "CONNECT api.ghe.lab.example.com",
+      "CONNECT ghe.lab.example.com",
+      "CONNECT model.lab.example.com"
+    ]
+  },
+  "conversations": {}
+}

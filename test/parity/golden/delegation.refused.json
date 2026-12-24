@@ -1,0 +1,375 @@
+{
+  "notes": {},
+  "conversations": {
+    "main 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "please have \"Open one\" done"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "create_session",
+              "args": {
+                "project": "lab-project-title-lab",
+                "title": "Open one",
+                "message": "Do it: Open one",
+                "separate": true
+              },
+              "step": {
+                "verb": "createSession",
+                "target": "Open one",
+                "quote": true,
+                "activity": "session"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "create_session",
+          "isError": false,
+          "output": "{\"session\":\"lab-project-title-lab-open-one-<id 5>\",\"note\":\"Created; the message is being sent.\"}"
+        },
+        {
+          "id": "<id 6>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "It is on its way."
+            }
+          ]
+        },
+        {
+          "id": "<id 7>",
+          "kind": "user",
+          "text": "try these"
+        },
+        {
+          "id": "<id 8>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 9>",
+              "name": "create_session",
+              "args": {
+                "project": "lab-project-title-lab",
+                "title": "Another",
+                "message": "Do it"
+              },
+              "step": {
+                "verb": "createSession",
+                "target": "Another",
+                "quote": true,
+                "activity": "session"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 10>",
+          "kind": "tool_result",
+          "callId": "<id 9>",
+          "toolName": "create_session",
+          "isError": true,
+          "output": "{\"error\":\"Your list already has open tasks in this project: lab-project-title-lab-open-one-<id 5> \\\"Open one\\\" (news: reply). Carry one of them on with send_to_session, or pass separate: true when this is a separate goal. Next time, look first with list_tasks and this project.\"}"
+        },
+        {
+          "id": "<id 11>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 12>",
+              "name": "create_session",
+              "args": {
+                "project": "p-unknown",
+                "title": "Nowhere",
+                "message": "Do it",
+                "separate": true
+              },
+              "step": {
+                "verb": "createSession",
+                "target": "Nowhere",
+                "quote": true,
+                "activity": "session"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 13>",
+          "kind": "tool_result",
+          "callId": "<id 12>",
+          "toolName": "create_session",
+          "isError": true,
+          "output": "{\"error\":\"Project not found: p-unknown\"}"
+        },
+        {
+          "id": "<id 14>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 15>",
+              "name": "create_session",
+              "args": {
+                "title": "Someone else's folder",
+                "message": "Do it",
+                "extra_dirs": [
+                  "p-unknown"
+                ]
+              },
+              "step": {
+                "verb": "createSession",
+                "target": "Someone else's folder",
+                "quote": true,
+                "activity": "session"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 16>",
+          "kind": "tool_result",
+          "callId": "<id 15>",
+          "toolName": "create_session",
+          "isError": true,
+          "output": "{\"error\":\"Extra folder does not exist: p-unknown\"}"
+        },
+        {
+          "id": "<id 17>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 18>",
+              "name": "send_to_session",
+              "args": {
+                "session": "session-unknown",
+                "message": "Hello"
+              },
+              "step": {
+                "verb": "messageSession",
+                "target": "session-unknown",
+                "ref": "session",
+                "quote": true,
+                "activity": "session"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 19>",
+          "kind": "tool_result",
+          "callId": "<id 18>",
+          "toolName": "send_to_session",
+          "isError": true,
+          "output": "{\"error\":\"No such task: session-unknown\"}"
+        },
+        {
+          "id": "<id 20>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 21>",
+              "name": "send_to_session",
+              "args": {
+                "session": "main_<owner>",
+                "message": "Hello"
+              },
+              "step": {
+                "verb": "messageSession",
+                "target": "main_<owner>",
+                "ref": "session",
+                "quote": true,
+                "activity": "session"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 22>",
+          "kind": "tool_result",
+          "callId": "<id 21>",
+          "toolName": "send_to_session",
+          "isError": true,
+          "output": "{\"error\":\"No such task: main_<owner>\"}"
+        },
+        {
+          "id": "<id 23>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 24>",
+              "name": "stop_session",
+              "args": {
+                "session": "session-unknown"
+              },
+              "step": {
+                "verb": "stopSession",
+                "target": "session-unknown",
+                "ref": "session",
+                "quote": true,
+                "activity": "session"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 25>",
+          "kind": "tool_result",
+          "callId": "<id 24>",
+          "toolName": "stop_session",
+          "isError": true,
+          "output": "{\"error\":\"No such task: session-unknown\"}"
+        },
+        {
+          "id": "<id 26>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 27>",
+              "name": "send_to_assistant",
+              "args": {
+                "assistant": "nobody",
+                "message": "Hello"
+              },
+              "step": {
+                "verb": "messageAssistant",
+                "target": "nobody",
+                "ref": "assistant",
+                "quote": true,
+                "activity": "session"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 28>",
+          "kind": "tool_result",
+          "callId": "<id 27>",
+          "toolName": "send_to_assistant",
+          "isError": true,
+          "output": "{\"error\":\"No such assistant: nobody\"}"
+        },
+        {
+          "id": "<id 29>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 30>",
+              "name": "send_to_assistant",
+              "args": {
+                "assistant": "main",
+                "message": "Hello"
+              },
+              "step": {
+                "verb": "messageAssistant",
+                "target": "main",
+                "ref": "assistant",
+                "quote": true,
+                "activity": "session"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 31>",
+          "kind": "tool_result",
+          "callId": "<id 30>",
+          "toolName": "send_to_assistant",
+          "isError": true,
+          "output": "{\"error\":\"You cannot message or look up yourself\"}"
+        },
+        {
+          "id": "<id 32>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 33>",
+              "name": "get_session_digest",
+              "args": {
+                "session": "session-unknown"
+              },
+              "step": {
+                "verb": "checkSession",
+                "target": "session-unknown",
+                "ref": "session",
+                "quote": true,
+                "activity": "session"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 34>",
+          "kind": "tool_result",
+          "callId": "<id 33>",
+          "toolName": "get_session_digest",
+          "isError": true,
+          "output": "{\"error\":\"No such task: session-unknown\"}"
+        },
+        {
+          "id": "<id 35>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "None of it."
+            }
+          ]
+        }
+      ]
+    },
+    "session 2": {
+      "entries": [
+        {
+          "id": "<id 36>",
+          "kind": "user",
+          "text": "Do it: Open one\n\n---\nYour person's own words that led to this, word for word. The brief above is your task; this is for their wording and the details a retelling loses, not for taking on parts of it the brief did not give you.\n\n> please have \"Open one\" done",
+          "peer": {
+            "id": "<id 37>",
+            "conversationId": "main_<owner>",
+            "name": "Gooko"
+          }
+        },
+        {
+          "id": "<id 38>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: <!--gooko:cmd first-lab-project-title-lab-open-one-<id 5>-0-->"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

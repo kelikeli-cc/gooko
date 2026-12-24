@@ -1,8 +1,9 @@
 // What the layer above the conversation host plugs in (src/conversations.ts): its options, a child's launch, hooks.
 
+import type { AgentSetup } from "./agent/channel.ts";
+import type { AgentProcessOptions } from "./agent/process.ts";
 import type { LocalText } from "./client-errors.ts";
 import type { CommandActor, SettledRun } from "./conversation-fit.ts";
-import type { PiProcessOptions } from "./pi/rpc.ts";
 import type { Command, ConversationInfo, DockNotice } from "./protocol.ts";
 import type { ConversationRow } from "./store.ts";
 
@@ -16,8 +17,8 @@ export interface HostOptions {
   readonly maxProcesses?: number;
   /** Each person's sessions running at once (other conversations do not count; default 3). A message over it waits its turn. */
   readonly maxRunningSessions?: number;
-  /** Wraps the child's command line (`PiProcessOptions.prepare`); tests run a scripted child through it. */
-  readonly prepare?: PiProcessOptions["prepare"];
+  /** Wraps the child's command line (`AgentProcessOptions.prepare`); tests run a scripted child through it. */
+  readonly prepare?: AgentProcessOptions["prepare"];
   /** How long Stop waits for each of Pi's answers (default: 30 s for the queue, 120 s for the abort); tests shorten it. */
   readonly stopTimeoutMs?: number;
   /** How long a message waits out one compaction before it is given up (default 15 min); tests shorten it. */
@@ -27,9 +28,9 @@ export interface HostOptions {
   readonly askPushGraceMs?: number;
 }
 
-/** How a conversation's Pi child is started: extra CLI arguments, the appended system prompt, extra environment. */
+/** How a conversation's agent is started: what it loads, the appended system prompt, extra environment. */
 export interface Launch {
-  readonly args: readonly string[];
+  readonly agent: AgentSetup;
   readonly appendSystemPrompt: string;
   readonly env?: Record<string, string>;
 }
@@ -45,7 +46,7 @@ export interface HostHooks {
   closing?(id: string): Promise<unknown> | undefined;
   /** A message the conversation's person typed themselves on one of their devices was admitted. */
   ownMessage?(row: ConversationRow, message: string): void;
-  /** A request from the bridge extension (`gooko:<method>`); the answer goes back as JSON. */
+  /** What one of Gooko's extensions asks the server (`host`, extensions/host.ts). */
   dialog?(row: ConversationRow, method: string, payload: unknown): Promise<unknown>;
   /**
    * A run of the conversation settled and everything it stored was projected. `fromSeq`: the projection's last seq when

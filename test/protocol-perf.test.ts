@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
+import type { AgentEvent } from "../src/agent/channel.ts";
+import { AgentProcess } from "../src/agent/process.ts";
 import { fitDraft, fitToolArgs, projectLiveEvent, reduceLiveDraft } from "../src/conversation-fit.ts";
 import { ConversationHost } from "../src/conversations.ts";
 import { gookoHome } from "../src/home.ts";
-import { type PiEvent, PiProcess } from "../src/pi/rpc.ts";
 import type { DraftToolCall, LiveDraft, ServerMessage } from "../src/protocol.ts";
 import { toolStepOf } from "../src/shared/tool-step.ts";
 import { scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
@@ -17,14 +17,14 @@ test("projectLiveEvent strips multi-MB tool results, message_start attachments, 
     toolName: "bash",
     result: { content: [{ type: "text", text: "x".repeat(500_000) }] },
     isError: false,
-  } as unknown as JsonAgentSessionEvent) as Record<string, unknown>;
+  } as unknown as AgentEvent) as Record<string, unknown>;
   assert.deepEqual(end, { type: "tool_execution_end", toolCallId: "tc-1" });
 
   // message_start drops user/toolResult payloads and strips assistant payload down to role
   // Clients (and the spikes) learn that a run is over from agent_settled: it must stay on the live stream.
-  assert.deepEqual(projectLiveEvent({ type: "agent_settled" } as unknown as JsonAgentSessionEvent), { type: "agent_settled" });
-  assert.equal(projectLiveEvent({ type: "message_start", message: { role: "user", content: "big" } } as unknown as JsonAgentSessionEvent), undefined);
-  assert.deepEqual(projectLiveEvent({ type: "message_start", message: { role: "assistant", content: [] } } as unknown as JsonAgentSessionEvent), {
+  assert.deepEqual(projectLiveEvent({ type: "agent_settled" } as unknown as AgentEvent), { type: "agent_settled" });
+  assert.equal(projectLiveEvent({ type: "message_start", message: { role: "user", content: "big" } } as unknown as AgentEvent), undefined);
+  assert.deepEqual(projectLiveEvent({ type: "message_start", message: { role: "assistant", content: [] } } as unknown as AgentEvent), {
     type: "message_start",
     message: { role: "assistant" },
   });
@@ -34,14 +34,14 @@ test("projectLiveEvent strips multi-MB tool results, message_start attachments, 
     projectLiveEvent({
       type: "message_update",
       assistantMessageEvent: { type: "toolcall_delta", contentIndex: 1, delta: '{"a":1}' },
-    } as unknown as JsonAgentSessionEvent),
+    } as unknown as AgentEvent),
     undefined,
   );
   assert.deepEqual(
     projectLiveEvent({
       type: "message_update",
       assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "hi", usage: { input: 100 } },
-    } as unknown as JsonAgentSessionEvent),
+    } as unknown as AgentEvent),
     {
       type: "message_update",
       assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "hi" },
@@ -56,7 +56,7 @@ test("projectLiveEvent strips multi-MB tool results, message_start attachments, 
 
   // A tool that starts is sent with its label, made from the whole arguments; the running tool of a snapshot keeps it.
   const pushes = { description: "Tidy up", command: `echo ${"a".repeat(6000)} && git push --force origin main` };
-  const started = projectLiveEvent({ type: "tool_execution_start", toolCallId: "tc-9", toolName: "bash", args: pushes } as unknown as JsonAgentSessionEvent);
+  const started = projectLiveEvent({ type: "tool_execution_start", toolCallId: "tc-9", toolName: "bash", args: pushes } as unknown as AgentEvent);
   assert.ok(started?.type === "tool_execution_start");
   assert.deepEqual(started.step, { verb: "say", target: "Tidy up", risks: ["push"], activity: "git" });
   assert.ok(!(started.args as { command: string }).command.includes("git push"));
@@ -65,7 +65,7 @@ test("projectLiveEvent strips multi-MB tool results, message_start attachments, 
     toolCallId: "tc-9",
     toolName: "bash",
     args: pushes,
-  } as unknown as JsonAgentSessionEvent);
+  } as unknown as AgentEvent);
   const call = (draft: LiveDraft, callId: string) =>
     draft.parts.find((part) => part.type === "tool_call" && part.callId === callId) as DraftToolCall | undefined;
   assert.deepEqual(call(running, "tc-9")?.step, started.step);
@@ -125,14 +125,14 @@ test("Pi retry and extension failure reach live subscribers and survive a delta 
   store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "c1", kind: "main", cwd: dir, title: "Main" });
   store.appendEntries("c1", [{ id: "pi-entry" }]);
   const host = new ConversationHost(gookoHome({ GOOKO_HOME: dir }), store, { model: "test/mock" });
-  let emit!: (event: PiEvent) => void;
-  t.mock.method(PiProcess.prototype, "onEvent", (listener: typeof emit) => {
+  let emit!: (event: AgentEvent) => void;
+  t.mock.method(AgentProcess.prototype, "onEvent", (listener: typeof emit) => {
     emit = listener;
     return () => {};
   });
-  t.mock.method(PiProcess.prototype, "start", async () => ({ isStreaming: false }));
-  t.mock.getter(PiProcess.prototype, "running", () => true);
-  t.mock.method(PiProcess.prototype, "call", async (command: { type: string; since?: string }) => {
+  t.mock.method(AgentProcess.prototype, "start", async () => ({ isStreaming: false }));
+  t.mock.getter(AgentProcess.prototype, "running", () => true);
+  t.mock.method(AgentProcess.prototype, "call", async (command: { type: string; since?: string }) => {
     if (command.type === "get_entries") {
       assert.equal(command.since, "pi-entry");
       return { entries: [] };
@@ -191,14 +191,14 @@ test("a turn_end extension warning follows the reply when its projection sync is
   const enteredSync = Promise.withResolvers<void>();
   const finishSync = Promise.withResolvers<void>();
   let hasReply = false;
-  let emit!: (event: PiEvent) => void;
-  t.mock.method(PiProcess.prototype, "onEvent", (listener: typeof emit) => {
+  let emit!: (event: AgentEvent) => void;
+  t.mock.method(AgentProcess.prototype, "onEvent", (listener: typeof emit) => {
     emit = listener;
     return () => {};
   });
-  t.mock.method(PiProcess.prototype, "start", async () => ({ isStreaming: false }));
-  t.mock.getter(PiProcess.prototype, "running", () => true);
-  t.mock.method(PiProcess.prototype, "call", async (command: { type: string; since?: string }) => {
+  t.mock.method(AgentProcess.prototype, "start", async () => ({ isStreaming: false }));
+  t.mock.getter(AgentProcess.prototype, "running", () => true);
+  t.mock.method(AgentProcess.prototype, "call", async (command: { type: string; since?: string }) => {
     if (command.type !== "get_entries") return {};
     if (!hasReply || command.since === reply.id) return { entries: [] };
     enteredSync.resolve();
@@ -215,7 +215,7 @@ test("a turn_end extension warning follows the reply when its projection sync is
   });
   emit({ type: "agent_start" });
   hasReply = true;
-  emit({ type: "message_end", message: reply.message } as JsonAgentSessionEvent);
+  emit({ type: "message_end", message: reply.message } as AgentEvent);
   await enteredSync.promise;
   emit({ type: "extension_error", extensionPath: "/plugins/example.ts", event: "turn_end", error: "Hook failed" });
   emit({ type: "agent_settled", aborted: false });
@@ -238,14 +238,14 @@ test("a burst of identical extension errors produces one notice per Pi turn", as
   t.after(() => store.close());
   store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "c1", kind: "main", cwd: dir, title: "Main" });
   const host = new ConversationHost(gookoHome({ GOOKO_HOME: dir }), store, { model: "test/mock" });
-  let emit!: (event: PiEvent) => void;
-  t.mock.method(PiProcess.prototype, "onEvent", (listener: typeof emit) => {
+  let emit!: (event: AgentEvent) => void;
+  t.mock.method(AgentProcess.prototype, "onEvent", (listener: typeof emit) => {
     emit = listener;
     return () => {};
   });
-  t.mock.method(PiProcess.prototype, "start", async () => ({ isStreaming: false }));
-  t.mock.getter(PiProcess.prototype, "running", () => true);
-  t.mock.method(PiProcess.prototype, "call", async () => ({ entries: [] }));
+  t.mock.method(AgentProcess.prototype, "start", async () => ({ isStreaming: false }));
+  t.mock.getter(AgentProcess.prototype, "running", () => true);
+  t.mock.method(AgentProcess.prototype, "call", async () => ({ entries: [] }));
   await host.internal("c1", "/test");
 
   const liveEntries: unknown[] = [];
@@ -262,7 +262,7 @@ test("a burst of identical extension errors produces one notice per Pi turn", as
   emit({ ...warning, extensionPath: "/plugins/other.ts" });
   emit({ ...warning, event: "message_end" });
   emit({ ...warning, error: "Different failure" });
-  emit({ type: "turn_end", message: { role: "assistant", content: [] }, toolResults: [] } as unknown as JsonAgentSessionEvent);
+  emit({ type: "turn_end", message: { role: "assistant", content: [] }, toolResults: [] } as unknown as AgentEvent);
   emit({ type: "turn_start" });
   emit(warning);
   emit(warning);

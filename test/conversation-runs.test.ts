@@ -53,22 +53,22 @@ function writeScriptedPi(scriptPath: string, sessionFile: string): void {
       "let streaming = false;",
       "let entrySeq = 0;",
       "const entries = [];",
-      "let steeringQueue = [];",
-      "let followUpQueue = [];",
+      "let queue = [];",
+      "const waiting = () => queue.map(({ id, mode }) => ({ id, mode }));",
       "let holdNextGetEntries = false;",
       "let heldGetEntries = [];",
-      "let settleOnClearQueue = false;",
+      "let takeOnArrange = false;",
       "let pendingSlowPrompt = null;",
       "const out = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n');",
       "const flushHeldEntries = () => {",
       "  for (const req of heldGetEntries.splice(0)) {",
-      '    out({ type: "response", id: req.id, command: "get_entries", success: true, data: { entries: [...entries] } });',
+      '    out({ type: "response", id: req.id, data: { entries: [...entries] } });',
       "  }",
       "};",
       'createInterface({ input: process.stdin }).on("line", (line) => {',
       "  const msg = JSON.parse(line);",
       '  if (msg.type === "get_state") {',
-      '    return out({ type: "response", id: msg.id, command: "get_state", success: true, data: { sessionFile: SESSION_FILE, isStreaming: streaming, isCompacting: false, model: { provider: "t", id: "m" }, thinkingLevel: "low" } });',
+      '    return out({ type: "response", id: msg.id, data: { sessionFile: SESSION_FILE, isStreaming: streaming, isCompacting: false, model: { provider: "t", id: "m" }, thinkingLevel: "low" } });',
       "  }",
       '  if (msg.type === "get_entries") {',
       "    if (holdNextGetEntries) {",
@@ -76,26 +76,29 @@ function writeScriptedPi(scriptPath: string, sessionFile: string): void {
       "      heldGetEntries.push(msg);",
       "      return;",
       "    }",
-      '    return out({ type: "response", id: msg.id, command: "get_entries", success: true, data: { entries: [...entries] } });',
+      '    return out({ type: "response", id: msg.id, data: { entries: [...entries] } });',
       "  }",
       '  if (msg.type === "clear_queue") {',
-      "    const s = steeringQueue;",
-      "    const f = followUpQueue;",
-      "    steeringQueue = [];",
-      "    followUpQueue = [];",
-      "    if (settleOnClearQueue && streaming) {",
-      "      settleOnClearQueue = false;",
-      "      streaming = false;",
-      '      out({ type: "agent_settled", aborted: false });',
-      "    }",
-      '    return out({ type: "response", id: msg.id, command: "clear_queue", success: true, data: { steering: s, followUp: f } });',
+      "    const withdrawn = waiting();",
+      "    queue = [];",
+      '    return out({ type: "response", id: msg.id, data: { withdrawn } });',
+      "  }",
+      '  if (msg.type === "arrange_queue") {',
+      "    const withdrawn = waiting().filter(({ id }) => !msg.order.some((item) => item.id === id));",
+      "    queue = msg.order.filter(({ id }) => queue.some((item) => item.id === id));",
+      '    out({ type: "response", id: msg.id, data: { waiting: waiting(), withdrawn } });',
+      "    if (!takeOnArrange) return;",
+      "    // The model gets the next message at that very moment.",
+      "    takeOnArrange = false;",
+      "    queue.shift();",
+      '    return out({ type: "queue_update", waiting: waiting() });',
       "  }",
       '  if (msg.type === "abort") {',
-      '    out({ type: "response", id: msg.id, command: "abort", success: true, data: {} });',
+      '    out({ type: "response", id: msg.id, data: {} });',
       "    if (pendingSlowPrompt) {",
       "      const p = pendingSlowPrompt;",
       "      pendingSlowPrompt = null;",
-      '      out({ type: "response", id: p.id, command: "prompt", success: false, error: "aborted" });',
+      '      out({ type: "response", id: p.id, error: "aborted" });',
       "    }",
       "    if (streaming) {",
       "      streaming = false;",
@@ -104,17 +107,17 @@ function writeScriptedPi(scriptPath: string, sessionFile: string): void {
       "    return;",
       "  }",
       '  if (msg.type === "prompt" && msg.message === "/release-sync") {',
-      '    out({ type: "response", id: msg.id, command: "prompt", success: true, data: { disposition: "handled" } });',
+      '    out({ type: "response", id: msg.id, data: { disposition: "handled" } });',
       "    flushHeldEntries();",
       "    return;",
       "  }",
       '  if (msg.type === "prompt" && msg.message === "/emit-bg-error") {',
-      '    out({ type: "response", id: msg.id, command: "prompt", success: true, data: { disposition: "handled" } });',
+      '    out({ type: "response", id: msg.id, data: { disposition: "handled" } });',
       '    out({ type: "extension_error", extensionPath: "gooko-bridge", event: "send_message", error: "bg failed" });',
       "    return;",
       "  }",
       '  if (msg.type === "prompt" && msg.message === "/finish-run") {',
-      '    out({ type: "response", id: msg.id, command: "prompt", success: true, data: { disposition: "handled" } });',
+      '    out({ type: "response", id: msg.id, data: { disposition: "handled" } });',
       "    if (streaming) {",
       "      streaming = false;",
       '      out({ type: "agent_settled", aborted: false });',
@@ -122,16 +125,16 @@ function writeScriptedPi(scriptPath: string, sessionFile: string): void {
       "    return;",
       "  }",
       '  if (msg.type === "prompt" && msg.message === "/compact-cycle") {',
-      '    out({ type: "response", id: msg.id, command: "prompt", success: true, data: { disposition: "handled" } });',
+      '    out({ type: "response", id: msg.id, data: { disposition: "handled" } });',
       '    out({ type: "compaction_start", reason: "auto" });',
       '    setTimeout(() => out({ type: "compaction_end" }), 20);',
       "    return;",
       "  }",
       '  if (msg.type === "prompt" && msg.message.includes("REFUSE_ME")) {',
-      '    return out({ type: "response", id: msg.id, command: "prompt", success: false, error: "model refused" });',
+      '    return out({ type: "response", id: msg.id, error: "model refused" });',
       "  }",
       '  if (msg.type === "prompt" && msg.message.includes("DIRECT_SETTLE")) {',
-      '    out({ type: "response", id: msg.id, command: "prompt", success: true, data: { disposition: "started" } });',
+      '    out({ type: "response", id: msg.id, data: { disposition: "started" } });',
       '    out({ type: "agent_settled", aborted: false });',
       "    return;",
       "  }",
@@ -144,7 +147,7 @@ function writeScriptedPi(scriptPath: string, sessionFile: string): void {
       '    out({ type: "extension_error", extensionPath: "gooko-bridge", event: "send_message", error: "bg lost race" });',
       "    setTimeout(() => {",
       "      streaming = true;",
-      '      out({ type: "response", id: msg.id, command: "prompt", success: true, data: { disposition: "started" } });',
+      '      out({ type: "response", id: msg.id, data: { disposition: "started" } });',
       '      out({ type: "agent_start" });',
       "      setTimeout(() => {",
       "        streaming = false;",
@@ -157,7 +160,7 @@ function writeScriptedPi(scriptPath: string, sessionFile: string): void {
       "    streaming = true;",
       "    holdNextGetEntries = true;",
       '    entries.push({ id: "e-" + (++entrySeq), type: "message", message: { role: "assistant", content: [{ type: "text", text: "Run 1 reply" }], stopReason: "stop" } });',
-      '    out({ type: "response", id: msg.id, command: "prompt", success: true, data: { disposition: "started" } });',
+      '    out({ type: "response", id: msg.id, data: { disposition: "started" } });',
       '    out({ type: "agent_start" });',
       "    setTimeout(() => {",
       "      streaming = false;",
@@ -167,7 +170,7 @@ function writeScriptedPi(scriptPath: string, sessionFile: string): void {
       "  }",
       '  if (msg.type === "prompt" && msg.message.includes("OVERLAP_RUN2")) {',
       "    streaming = true;",
-      '    out({ type: "response", id: msg.id, command: "prompt", success: true, data: { disposition: "started" } });',
+      '    out({ type: "response", id: msg.id, data: { disposition: "started" } });',
       '    out({ type: "agent_start" });',
       '    out({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Run 2 live draft" } });',
       "    // Release Run 1's held get_entries WHILE Run 2 is actively streaming!",
@@ -185,28 +188,27 @@ function writeScriptedPi(scriptPath: string, sessionFile: string): void {
       '    out({ type: "agent_settled", aborted: false });',
       "    setTimeout(() => {",
       "      streaming = true;",
-      '      out({ type: "response", id: msg.id, command: "prompt", success: true, data: { disposition: "started" } });',
+      '      out({ type: "response", id: msg.id, data: { disposition: "started" } });',
       '      out({ type: "agent_start" });',
       "      flushHeldEntries();",
       "    }, 1000);",
       "    return;",
       "  }",
       '  if (msg.type === "prompt" && msg.message.includes("HOLD_STREAMING")) {',
-      '    if (msg.message.includes("SETTLE_ON_CLEAR")) settleOnClearQueue = true;',
+      '    if (msg.message.includes("TAKE_ON_ARRANGE")) takeOnArrange = true;',
       "    streaming = true;",
-      '    out({ type: "response", id: msg.id, command: "prompt", success: true, data: { disposition: "started" } });',
+      '    out({ type: "response", id: msg.id, data: { disposition: "started" } });',
       '    out({ type: "agent_start" });',
       "    return;",
       "  }",
       '  if (msg.type === "prompt") {',
       "    if (streaming) {",
-      '      if (msg.streamingBehavior === "steer") steeringQueue.push(msg.message);',
-      "      else followUpQueue.push(msg.message);",
-      '      out({ type: "queue_update", steering: [...steeringQueue], followUp: [...followUpQueue] });',
-      '      return out({ type: "response", id: msg.id, command: "prompt", success: true, data: { disposition: "queued" } });',
+      "      queue.push(msg.queue);",
+      '      out({ type: "queue_update", waiting: waiting() });',
+      '      return out({ type: "response", id: msg.id, data: { disposition: "queued" } });',
       "    }",
       "    streaming = true;",
-      '    out({ type: "response", id: msg.id, command: "prompt", success: true, data: { disposition: "started" } });',
+      '    out({ type: "response", id: msg.id, data: { disposition: "started" } });',
       '    out({ type: "agent_start" });',
       "    setTimeout(() => {",
       "      streaming = false;",
@@ -214,7 +216,7 @@ function writeScriptedPi(scriptPath: string, sessionFile: string): void {
       "    }, 25);",
       "    return;",
       "  }",
-      '  out({ type: "response", id: msg.id, command: msg.type, success: true, data: {} });',
+      '  out({ type: "response", id: msg.id, command: msg.type, data: {} });',
       "});",
     ].join("\n"),
   );
@@ -322,7 +324,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
     const dir = scratch("runs-host-overlap");
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
-    const scriptPath = join(dir, "fake-pi.mjs");
+    const scriptPath = join(dir, "fake-agent.mjs");
     const sessionFile = join(dir, "session.jsonl");
     writeFileSync(sessionFile, "");
     writeScriptedPi(scriptPath, sessionFile);
@@ -340,7 +342,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
           failLaunchOnce = false;
           throw new Error("simulated early launch failure");
         }
-        return { args: [], env: {}, appendSystemPrompt: "" };
+        return { agent: {}, env: {}, appendSystemPrompt: "" };
       },
       runningChanged: (id) => runningTransitions.push(host.isRunning(id)),
       settled: (_row, run) =>
@@ -359,7 +361,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       });
       store.setSessionFile("s-runs", sessionFile);
 
-      // 0. Early #start throw before PiProcess spawn MUST NOT leak `process: "starting"` (`isBusy` returns to false).
+      // 0. Early #start throw before the agent's process spawns MUST NOT leak `process: "starting"` (`isBusy` returns to false).
       const earlyFail = await host.command("k-early-fail", "s-runs", { type: "prompt", message: "first" }, undefined, { kind: "owner" });
       assert.equal(earlyFail.t, "ack");
       assert.equal(earlyFail.status, "failed");
@@ -461,11 +463,11 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
     }
   });
 
-  it("tracks isOwnerDriving accurately and rebinds commands.run_id across updateQueue delete & mid-mutation start", async () => {
+  it("tracks isOwnerDriving accurately and rebinds commands.run_id when a waiting message is deleted", async () => {
     const dir = scratch("runs-owner-and-queue");
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
-    const scriptPath = join(dir, "fake-pi.mjs");
+    const scriptPath = join(dir, "fake-agent.mjs");
     const sessionFile = join(dir, "session.jsonl");
     writeFileSync(sessionFile, "");
     writeScriptedPi(scriptPath, sessionFile);
@@ -552,28 +554,28 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       await waitFor(() => settledRuns.length >= 2 && !host.isBusy("s-q"));
       assert.equal(settledRuns[1]?.continuation, true);
 
-      // 4. Mid-mutation settle in updateQueue: Run 1 (assistant) settles during clear_queue, so surviving owner item
-      //    starts Run 2 (`disposition: "started"`) and binds `run_id` to Run 2 (NOT Run 1)!
+      // 4. One message is deleted at the moment the model gets the other: the run it joined is that one's, not the other's.
       await host.command(
         "k-peer-2",
         "s-q",
-        { type: "prompt", message: "HOLD_STREAMING SETTLE_ON_CLEAR" },
+        { type: "prompt", message: "HOLD_STREAMING TAKE_ON_ARRANGE" },
         undefined,
         { kind: "assistant", conversationId: TEST_MAIN },
         false,
         { origin: `assistant:${TEST_MAIN}`, intent: "peer" },
       );
       await host.command("k-q-drop", "s-q", { type: "follow_up", message: "drop me" }, TEST_CLIENT, { kind: "owner" });
-      await host.command("k-q-start", "s-q", { type: "follow_up", message: "start run 2" }, TEST_CLIENT, { kind: "owner" });
+      await host.command("k-q-start", "s-q", { type: "follow_up", message: "keep me" }, TEST_CLIENT, { kind: "owner" });
       const snap2 = host.snapshot("s-q");
       assert.equal(snap2.t, "snapshot");
       const dropItem = snap2.draft.dock?.queue.find((q) => q.text === "drop me");
       assert.ok(dropItem);
       const mutRes = await host.updateQueue("s-q", { action: "delete", itemId: dropItem.id });
       assert.equal(mutRes.ok, true);
-      await waitFor(() => settledRuns.length >= 4 && !host.isBusy("s-q"));
-      assert.deepEqual(settledRuns[2]?.actors, [`assistant:${TEST_MAIN}`], "Run 1 must NOT claim drained surviving item");
-      assert.deepEqual(settledRuns[3]?.actors, ["owner"], "Run 2 started during updateQueue must settle with owner actor");
+      assert.equal(await host.internal("s-q", "/finish-run"), true);
+      await waitFor(() => settledRuns.length >= 3 && !host.isBusy("s-q"));
+      assert.deepEqual(settledRuns[2]?.actors, [`assistant:${TEST_MAIN}`, "owner"]);
+      assert.equal(store.commandState("k-q-drop")?.state, "cancelled");
     } finally {
       await host.drainAll();
       store.close();
@@ -585,7 +587,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
     const dir = scratch("runs-only-if-running");
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
-    const scriptPath = join(dir, "fake-pi.mjs");
+    const scriptPath = join(dir, "fake-agent.mjs");
     const sessionFile = join(dir, "session.jsonl");
     writeFileSync(sessionFile, "");
     writeScriptedPi(scriptPath, sessionFile);
@@ -741,7 +743,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
     const dir = scratch("runs-run-started-at");
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
-    const scriptPath = join(dir, "fake-pi.mjs");
+    const scriptPath = join(dir, "fake-agent.mjs");
     const sessionFile = join(dir, "session.jsonl");
     writeFileSync(sessionFile, "");
     writeScriptedPi(scriptPath, sessionFile);
@@ -751,7 +753,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
     });
     const heard: (number | undefined)[] = [];
     host.setHooks({
-      launch: async () => ({ args: [], env: {}, appendSystemPrompt: "" }),
+      launch: async () => ({ agent: {}, env: {}, appendSystemPrompt: "" }),
       runningChanged: (id) => heard.push(host.runStartedAt(id)),
     });
     const info = () => host.list().find((c) => c.id === "s-at");

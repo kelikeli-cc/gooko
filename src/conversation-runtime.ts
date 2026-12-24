@@ -1,11 +1,12 @@
 // One conversation's state in the host (src/conversations.ts): its Pi child, two-axis lifecycle (`ProcessPhase` + `Run[]`),
 // live projection, queue, and handoff bookkeeping.
-import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
+import type { AgentEvent, AgentState, QueuedId } from "./agent/channel.ts";
+import type { AgentProcess } from "./agent/process.ts";
 import { REFUSALS, refusalError } from "./command-refusals.ts";
 import type { CommandActor } from "./conversation-fit.ts";
 import { Handoff } from "./conversation-handoff.ts";
 import type { TrackedQueuedItem } from "./conversation-queue.ts";
-import { fitPendingNotes, type QueueMutation, reconcileQueueWithPi, settleQueuedInFlight, toPublicQueue } from "./conversation-queue.ts";
+import { arrangeAs, fitPendingNotes, type QueueMutation, toPublicQueue } from "./conversation-queue.ts";
 import {
   activeRunOf,
   awaitsItsMessage,
@@ -24,7 +25,6 @@ import { DOCK_NEXT_REACH, dockNextOf } from "./dock-next.ts";
 import { fitProjectedAround } from "./entry-projection-fit.ts";
 import { externalizeEntryImages } from "./files/ingest.ts";
 import type { GookoHome } from "./home.ts";
-import type { CommandBody, PiProcess } from "./pi/rpc.ts";
 import type {
   ClientContext,
   CompactionReason,
@@ -43,18 +43,30 @@ import type {
 } from "./protocol.ts";
 import { isLongTermId } from "./shared/conversation-ids.ts";
 import { plainPreview } from "./shared/plain-preview.ts";
+import type { ThinkingLevel } from "./shared/thinking.ts";
 import { TURN_REACH_MAX } from "./shared/turn-start.ts";
 import type { ConversationRow, EntryRow, Store } from "./store.ts";
 
 export type Listener = (message: ServerMessage) => void;
 
+/** A message on its way to the agent (`Runtime.inFlight`). */
+export interface InFlight {
+  readonly item: TrackedQueuedItem;
+  /** The `starting` run it owns, when no turn is running (any more). */
+  runId?: string | undefined;
+  /** The run that was going when it was sent. */
+  readonly sentDuringRunId?: string | undefined;
+  /** The agent has it, waiting or begun with. */
+  taken: boolean;
+}
+
 export interface Runtime {
   readonly id: string;
   /** The current child; events and syncs of an older child are ignored. */
-  pi?: PiProcess;
+  agent?: AgentProcess;
   /** Process lifecycle axis: `none | starting | ready | compacting | closing`. */
   process: ProcessPhase;
-  starting?: Promise<PiProcess>;
+  starting?: Promise<AgentProcess>;
   /** Turn lifecycle axis: at most one run in `starting | streaming`, plus zero or more in `settling`. */
   readonly runs: Run[];
   epoch: number;
@@ -68,7 +80,7 @@ export interface Runtime {
   tailSentAt?: number;
   /** A running tool's newer output line held back by the throttle (`holdToolTail`). */
   tailTimer?: ReturnType<typeof setTimeout>;
-  heldTail?: JsonAgentSessionEvent;
+  heldTail?: AgentEvent;
   readonly listeners: Set<Listener>;
   /** Serializes entry syncs so entries are broadcast in order. */
   sync: Promise<void>;
@@ -82,7 +94,7 @@ export interface Runtime {
   idleTimer?: NodeJS.Timeout;
   /** Commands and internal calls queued or in flight (a conversation with any is never reclaimed). */
   pending: number;
-  /** Questions its process is answering that are none of the conversation's (`borrowPi`). */
+  /** Questions its process is answering that are none of the conversation's (`borrowAgent`). */
   readonly borrowed: Set<Promise<unknown>>;
   /** Set while its Pi process is being stopped; a start waits for it. */
   closing?: Promise<void>;
@@ -94,26 +106,14 @@ export interface Runtime {
   retired: boolean;
   /** Counts Stops: a prompt queued in Gooko before a Stop is not handed over after it. */
   stopEpoch: number;
-  /** Commands this child queued (disposition "queued") in the current run: what a Stop's clear_queue can have dropped. */
-  queuedKeys: string[];
   /** A Stop on its way: over once the turn is, or its child was ended. What is sent meanwhile waits for it. */
   stopping?: Promise<unknown>;
-  /** Authoritative structured queue items reconciled with Pi's `queue_update` events. */
+  /** The messages that wait in the agent, as its `queue_update` events have them. */
   queuedItems: TrackedQueuedItem[];
   /** Messages taken here that Pi does not have yet, shown waiting on every device. */
   readonly handoff: Handoff;
-  inFlightPrompt?: TrackedQueuedItem;
-  /** The command being handed to Pi, until Pi answers: its own hand-off says what became of it. */
-  handing?: string;
-  /** Temporary `starting` run owned by `inFlightPrompt` (set on idle handoff or when a prior run settles mid-RPC). */
-  inFlightPromptRunId?: string;
-  /** Active run id at the instant `inFlightPrompt` was sent to Pi (scopes mid-RPC settle handoff & queued binding). */
-  inFlightPromptSentDuringRunId?: string;
-  /** Pi's queue of `inFlightPrompt`'s mode when it was sent: what Pi took since is its (expanded) string. */
-  inFlightSentAgainst?: readonly string[];
-  /** Pi's queue as its latest `queue_update` showed it, kept while a queue mutation ignores those for `queuedItems`. */
-  piQueue: { readonly steering: readonly string[]; readonly followUp: readonly string[] };
-  mutatingQueue: boolean;
+  /** The message being handed to the agent, until its sender hears what became of it. */
+  inFlight?: InFlight;
   /** Client connection that most recently sent a user prompt/steer/follow-up to this conversation. */
   lastClient?: ClientContext;
   /** Most recent non-abort actor that settled a turn in this conversation (for session_digest & PR follow-up). */
@@ -147,11 +147,8 @@ export function createRuntime(id: string, retired: boolean): Runtime {
     borrowed: new Set(),
     retired,
     stopEpoch: 0,
-    queuedKeys: [],
     queuedItems: [],
     handoff: new Handoff(),
-    piQueue: { steering: [], followUp: [] },
-    mutatingQueue: false,
     listeners: new Set(),
     appliedAttentionKeys: new Set(),
     queuedUnmarkedOwnerChats: 0,
@@ -189,17 +186,10 @@ export function clearRuntimeForExit(runtime: Runtime): boolean {
     process: "none" as ProcessPhase,
     retry: undefined,
     compactionReason: undefined,
-    inFlightPrompt: undefined,
-    handing: undefined,
-    inFlightPromptRunId: undefined,
-    inFlightPromptSentDuringRunId: undefined,
-    inFlightSentAgainst: undefined,
-    piQueue: { steering: [], followUp: [] },
-    mutatingQueue: false,
+    inFlight: undefined,
     queuedUnmarkedOwnerChats: 0,
   });
   runtime.draft = emptyDraft();
-  runtime.queuedKeys = [];
   runtime.pendingToolDurations.clear();
   runtime.recentToolResults.clear();
   const hadQueue = runtime.handoff.clearStarted() || runtime.queuedItems.length > 0;
@@ -210,7 +200,7 @@ export function clearRuntimeForExit(runtime: Runtime): boolean {
 export function buildConversationState(runtime: Runtime, row?: { readonly model?: string | null; readonly thinking?: string | null }): ConversationState {
   const compacting = runtime.process === "compacting";
   return {
-    running: Boolean(runtime.pi?.running),
+    running: Boolean(runtime.agent?.running),
     streaming: hasStreamingRun(runtime.runs),
     ...(compacting ? { compacting: true, ...(runtime.compactionReason ? { compactionReason: runtime.compactionReason } : {}) } : {}),
     ...(runtime.retry ? { retry: runtime.retry } : {}),
@@ -376,15 +366,15 @@ export function buildHistoryAround(
 
 /** Whether a conversation's process can be stopped now: idle, nothing queued, not starting or closing. */
 export function isReclaimable(r: Runtime): boolean {
-  return Boolean(r.pi?.running && r.process === "ready" && !hasActiveRun(r.runs) && r.pending === 0 && r.borrowed.size === 0 && !r.starting && !r.closing);
+  return Boolean(r.agent?.running && r.process === "ready" && !hasActiveRun(r.runs) && r.pending === 0 && r.borrowed.size === 0 && !r.starting && !r.closing);
 }
 
 /** Sets the model (provider/id) and the thinking level, each where given; what Pi made of them. */
-export async function setPiModel(pi: PiProcess, model?: string, thinking?: string): Promise<Awaited<ReturnType<PiProcess["getState"]>>> {
+export async function setAgentModel(agent: AgentProcess, model?: string, thinking?: string): Promise<AgentState> {
   const [provider = "", ...rest] = model?.split("/") ?? [];
-  if (model) await pi.call({ type: "set_model", provider, modelId: rest.join("/") });
-  if (thinking) await pi.call({ type: "set_thinking_level", level: thinking as Extract<CommandBody, { type: "set_thinking_level" }>["level"] });
-  return pi.getState();
+  if (model) await agent.call({ type: "set_model", provider, modelId: rest.join("/") });
+  if (thinking) await agent.call({ type: "set_thinking_level", level: thinking as ThinkingLevel });
+  return agent.getState();
 }
 
 /**
@@ -392,7 +382,7 @@ export async function setPiModel(pi: PiProcess, model?: string, thinking?: strin
  * stopped (`isReclaimable`, `ConversationHost.#ensure`), and one marked to relaunch meanwhile does so then. The
  * conversation does not count as busy for it.
  */
-export async function borrowPi<T>(r: Runtime, ask: () => Promise<T>, recycle: (id: string) => Promise<unknown>): Promise<T> {
+export async function borrowAgent<T>(r: Runtime, ask: () => Promise<T>, recycle: (id: string) => Promise<unknown>): Promise<T> {
   const answer = ask();
   r.borrowed.add(answer);
   try {
@@ -407,75 +397,48 @@ export async function borrowPi<T>(r: Runtime, ask: () => Promise<T>, recycle: (i
  * Marked to relaunch while busy (`recycle`) and now between turns: work queued meanwhile (a wake, routine results) kept
  * it from closing at the end of the run, and goes to a new child rather than this one.
  */
-export const isOutdated = (r: Runtime): boolean => Boolean(r.process === "ready" && r.pi?.running && r.stale && !r.retired && !hasActiveRun(r.runs));
+export const isOutdated = (r: Runtime): boolean => Boolean(r.process === "ready" && r.agent?.running && r.stale && !r.retired && !hasActiveRun(r.runs));
 
 /** Stops an outdated child once it has answered what it is being asked; false when it turns out to be in a run. */
 export async function stopOutdated(r: Runtime): Promise<boolean> {
   while (true) {
     while (r.borrowed.size > 0) await Promise.allSettled(r.borrowed);
-    const { pi } = r;
-    if (!pi || !isOutdated(r)) return true;
+    const { agent } = r;
+    if (!agent || !isOutdated(r)) return true;
     // Pi's own state has the last word: a run it has begun shows here only from agent_start.
-    const state = await borrowPi(
+    const state = await borrowAgent(
       r,
-      () => pi.getState(),
+      () => agent.getState(),
       async () => undefined,
     ).catch((error) => {
-      if (pi.running) throw error;
+      if (agent.running) throw error;
     });
-    if (!state || r.pi !== pi || !isOutdated(r)) return true;
+    if (!state || r.agent !== agent || !isOutdated(r)) return true;
     if (state.isStreaming || state.isCompacting) return false;
     if (r.borrowed.size > 0) continue; // asked something else meanwhile
     clearTimeout(r.idleTimer);
-    await closeRuntimePi(r, pi);
+    await closeAgent(r, agent);
     return true;
   }
 }
 
-/** Stops `pi` after a final projection sync; a start of the same conversation waits for this. */
-export function closeRuntimePi(runtime: Runtime, pi: PiProcess): Promise<void> {
+/** Stops `agent` after a final projection sync; a start of the same conversation waits for this. */
+export function closeAgent(runtime: Runtime, agent: AgentProcess): Promise<void> {
   runtime.process = "closing";
   runtime.stale = false;
   const closing = (async () => {
     await runtime.sync;
-    await pi.stop();
-    if (pi.running) pi.kill("SIGKILL");
+    await agent.stop();
+    if (agent.running) agent.kill("SIGKILL");
   })();
   runtime.closing = closing.finally(() => {
     if (runtime.closing === tracked) {
       runtime.closing = undefined;
-      if (runtime.pi === pi && runtime.process === "closing") runtime.process = "none";
+      if (runtime.agent === agent && runtime.process === "closing") runtime.process = "none";
     }
   });
   const tracked = runtime.closing;
   return tracked;
-}
-
-/** Binds surviving / immediately-started queue items to the active (or newly opened) run after `executeQueueMutation`. */
-export function bindQueueMutationRuns(
-  runtime: Runtime,
-  store: Store,
-  id: string,
-  startedItems: readonly TrackedQueuedItem[],
-  queuedItems: readonly TrackedQueuedItem[],
-  onRunningChanged?: () => void,
-): void {
-  if (startedItems.length > 0) {
-    let run = activeRunOf(runtime.runs);
-    if (!run) {
-      run = beginStartingRun(runtime.runs, "prompt", store.lastSeq(id));
-      if (run) onRunningChanged?.();
-    }
-    for (const item of startedItems) {
-      if (!item.commandKey) continue;
-      store.setCommandRunId(item.commandKey, run?.id ?? null);
-      store.setCommandState(item.commandKey, "sent", undefined, "started");
-    }
-  }
-  const activeRunId = activeRunOf(runtime.runs)?.id ?? null;
-  for (const item of queuedItems) {
-    if (item.commandKey) store.setCommandRunId(item.commandKey, activeRunId);
-  }
 }
 
 /**
@@ -508,82 +471,42 @@ export function resolveStartedPromptRun(
   if (targetRunId && awaitsItsMessage(runtime.runs, targetRunId)) runtime.handoff.started(key);
 }
 
-/** Reconciles Pi's `queue_update`, binding an adopted in-flight prompt to the active run and clearing stale prompt-run bookkeeping. */
-export function adoptQueueUpdate(
-  runtime: Runtime,
-  store: Store,
-  steering: readonly string[],
-  followUp: readonly string[],
-  recover: (raw: string, mode: "steer" | "follow_up") => TrackedQueuedItem | undefined,
-  onRunningChanged?: () => void,
-): void {
-  const inFlight = runtime.inFlightPrompt;
-  runtime.queuedItems = reconcileQueueWithPi(runtime.queuedItems, steering, followUp, inFlight, recover, runtime.inFlightSentAgainst);
-  runtime.queuedKeys = runtime.queuedItems.map((item) => item.commandKey).filter(Boolean);
-  if (inFlight && runtime.queuedItems.some((item) => item.id === inFlight.id)) {
-    if (runtime.inFlightPromptRunId && cancelStartingRun(runtime.runs, { id: runtime.inFlightPromptRunId })) onRunningChanged?.();
-    store.setCommandRunId(inFlight.commandKey, activeRunOf(runtime.runs)?.id ?? null);
-    runtime.inFlightPrompt = undefined;
-    runtime.inFlightPromptRunId = undefined;
-    runtime.inFlightPromptSentDuringRunId = undefined;
-  }
-}
-
-/** A prompt goes to Pi: it is in flight until Pi answers. Returns its mode's queue as Pi last showed it. */
-export function sendInFlight(runtime: Runtime, item: TrackedQueuedItem, runId: string | undefined, sentDuringRunId: string | undefined): readonly string[] {
-  const sentAgainst = [...(item.mode === "steer" ? runtime.piQueue.steering : runtime.piQueue.followUp)];
-  Object.assign(runtime, {
-    inFlightPrompt: item,
-    handing: item.commandKey,
-    inFlightPromptRunId: runId,
-    inFlightPromptSentDuringRunId: sentDuringRunId,
-    inFlightSentAgainst: sentAgainst,
-  });
-  return sentAgainst;
-}
-
-export function clearInFlight(runtime: Runtime): void {
-  Object.assign(runtime, {
-    inFlightPrompt: undefined,
-    handing: undefined,
-    inFlightPromptRunId: undefined,
-    inFlightPromptSentDuringRunId: undefined,
-    inFlightSentAgainst: undefined,
-  });
-}
-
-/** Pi answered "queued" for `item` (`settleQueuedInFlight`). True when the queue changed. */
-export function settleQueuedPrompt(runtime: Runtime, item: TrackedQueuedItem, sentAgainst: readonly string[]): boolean {
-  const settled = settleQueuedInFlight(runtime.queuedItems, item, sentAgainst);
-  if (settled.length === runtime.queuedItems.length && settled.every((one, at) => one === runtime.queuedItems[at])) return false;
-  runtime.queuedItems = settled;
-  return true;
+/** The agent's `queue_update`: a prompt on its way that waits now is bound to the active run, and needs none of its own. */
+export function adoptQueueUpdate(runtime: Runtime, store: Store, waiting: readonly QueuedId[], onRunningChanged?: () => void): void {
+  const { inFlight } = runtime;
+  runtime.queuedItems = arrangeAs(waiting, [...runtime.queuedItems, ...(inFlight ? [inFlight.item] : [])]);
+  if (!inFlight || inFlight.taken || !runtime.queuedItems.some((item) => item.id === inFlight.item.id)) return;
+  if (inFlight.runId && cancelStartingRun(runtime.runs, { id: inFlight.runId })) onRunningChanged?.();
+  store.setCommandRunId(inFlight.item.commandKey, activeRunOf(runtime.runs)?.id ?? null);
+  inFlight.runId = undefined;
+  inFlight.taken = true;
 }
 
 /** Cancels a `background` starting run, or hands it over to an in-flight user prompt that does not yet own a run. */
 export function cancelOrClaimBackgroundRun(runtime: Runtime, store: Store): "claimed" | "cancelled" | "none" {
   const bg = startingRunOf(runtime.runs);
   if (bg?.kind !== "background") return "none";
-  if (runtime.inFlightPrompt && !runtime.inFlightPromptRunId) {
+  const { inFlight } = runtime;
+  if (inFlight && !inFlight.taken && !inFlight.runId) {
     bg.kind = "prompt";
-    runtime.inFlightPromptRunId = bg.id;
-    store.setCommandRunId(runtime.inFlightPrompt.commandKey, bg.id);
+    inFlight.runId = bg.id;
+    store.setCommandRunId(inFlight.item.commandKey, bg.id);
     return "claimed";
   }
   return cancelStartingRun(runtime.runs, { id: bg.id }) ? "cancelled" : "none";
 }
 
 /**
- * If a prompt RPC sent during `settledRunId` is still in flight across settle, open Run N+1 in `starting`.
+ * If a prompt sent during `settledRunId` is still in flight across settle, open Run N+1 in `starting`.
  * True when it did: the conversation runs on without a pause, but from a new time the apps must hear about.
  */
 export function promoteInFlightOnSettle(runtime: Runtime, store: Store, id: string, settledRunId: string): boolean {
-  if (!runtime.inFlightPrompt || runtime.inFlightPromptRunId || settledRunId !== runtime.inFlightPromptSentDuringRunId || hasActiveRun(runtime.runs))
-    return false;
+  const { inFlight } = runtime;
+  if (!inFlight || inFlight.taken || inFlight.runId || settledRunId !== inFlight.sentDuringRunId || hasActiveRun(runtime.runs)) return false;
   const nextRun = beginStartingRun(runtime.runs, "prompt", store.lastSeq(id));
   if (!nextRun) return false;
-  runtime.inFlightPromptRunId = nextRun.id;
-  store.setCommandRunId(runtime.inFlightPrompt.commandKey, nextRun.id);
+  inFlight.runId = nextRun.id;
+  store.setCommandRunId(inFlight.item.commandKey, nextRun.id);
   return true;
 }
 
@@ -607,7 +530,6 @@ export function recordToolDuration(runtime: Runtime, store: Store, id: string, c
     .catch(() => undefined);
 }
 
-/** Records recently persisted `toolResult` rows and consumes matched pending durations. */
 /** Externalizes inline base64 images on unseen entries into the content-addressed files store before persisting. */
 export function externalizeFreshEntries(
   home: GookoHome,
@@ -628,6 +550,7 @@ export function externalizeFreshEntries(
   return { fresh, inlineFiles };
 }
 
+/** Records recently persisted `toolResult` rows and consumes matched pending durations. */
 export function trackPersistedToolResults(
   runtime: Runtime,
   added: readonly { readonly entryId: string; readonly entry: unknown; readonly toolDurationMs?: number }[],

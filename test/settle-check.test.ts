@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { connectHost } from "../extensions/host.ts";
 import {
   advisoryText,
   CHANGING_TOOLS,
@@ -198,13 +199,14 @@ function harness(config: unknown, answer: { text?: string; stopReason?: string; 
   const handlers = new Map<string, ((event: unknown, ctx: unknown) => unknown)[]>();
   const usage: unknown[] = [];
   const notes: string[] = [];
+  connectHost({ ask: async () => undefined, log: (line) => notes.push(line) });
   const asked: unknown[] = [];
   let hostCalls = 0;
   const pi = {
     on: (event: string, handler: (event: unknown, ctx: unknown) => unknown) => handlers.set(event, [...(handlers.get(event) ?? []), handler]),
     appendUsage: (record: unknown) => usage.push(record),
   } as unknown as ExtensionAPI;
-  const host = async <T>(_ctx: unknown, method: string): Promise<T | undefined> => {
+  const host = async <T>(method: string): Promise<T | undefined> => {
     assert.equal(method, "settle_check");
     hostCalls += 1;
     return config as T;
@@ -212,10 +214,8 @@ function harness(config: unknown, answer: { text?: string; stopReason?: string; 
   settleCheck(pi, host);
   const model = { provider: "acme", id: "m1", reasoning: true };
   const ctx = {
-    mode: "rpc",
     model,
     signal: undefined,
-    ui: { notify: (message: string) => notes.push(message) },
     modelRegistry: {
       find: () => undefined,
       getAvailable: () => [model],
@@ -307,11 +307,11 @@ test("ok, off, skipped or failed: nothing added, the session settles as it would
   assert.deepEqual(garbage.notes, []);
   const failed = harness({ enabled: true }, { stopReason: "error" });
   assert.equal(await failed.run(EDITED), undefined);
-  assert.deepEqual(failed.notes, ["gooko:settle-check-failed overloaded"]);
+  assert.deepEqual(failed.notes, ["settle-check-failed overloaded"]);
   const threw = harness({ enabled: true }, { throws: true });
   assert.equal(await threw.run(EDITED), undefined);
-  assert.deepEqual(threw.notes, ["gooko:settle-check-failed socket hang up"]);
+  assert.deepEqual(threw.notes, ["settle-check-failed socket hang up"]);
   const timedOut = harness({ enabled: true }, { stopReason: "aborted" });
   assert.equal(await timedOut.run(EDITED), undefined);
-  assert.match(timedOut.notes[0] ?? "", /^gooko:settle-check-failed no answer within \d+ s$/);
+  assert.match(timedOut.notes[0] ?? "", /^settle-check-failed no answer within \d+ s$/);
 });

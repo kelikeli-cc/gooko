@@ -1,0 +1,301 @@
+{
+  "notes": {
+    "model requests": 10,
+    "the proxy saw": [
+      "CONNECT model.lab.example.com"
+    ]
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "hello through the proxy"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: hello through the proxy"
+            }
+          ]
+        },
+        {
+          "id": "<id 3>",
+          "kind": "user",
+          "text": "stream it"
+        },
+        {
+          "id": "<id 4>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "thinking",
+              "text": "Slowly."
+            },
+            {
+              "type": "text",
+              "text": "In three pieces."
+            }
+          ]
+        },
+        {
+          "id": "<id 5>",
+          "kind": "user",
+          "text": "many calls"
+        },
+        {
+          "id": "<id 6>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 7>",
+              "name": "bash",
+              "args": {
+                "command": "echo call 0"
+              },
+              "step": {
+                "verb": "run",
+                "target": "echo call 0",
+                "activity": "command"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 8>",
+          "kind": "tool_result",
+          "callId": "<id 7>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "call 0"
+        },
+        {
+          "id": "<id 9>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 10>",
+              "name": "bash",
+              "args": {
+                "command": "echo call 1"
+              },
+              "step": {
+                "verb": "run",
+                "target": "echo call 1",
+                "activity": "command"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 11>",
+          "kind": "tool_result",
+          "callId": "<id 10>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "call 1"
+        },
+        {
+          "id": "<id 12>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 13>",
+              "name": "bash",
+              "args": {
+                "command": "echo call 2"
+              },
+              "step": {
+                "verb": "run",
+                "target": "echo call 2",
+                "activity": "command"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 14>",
+          "kind": "tool_result",
+          "callId": "<id 13>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "call 2"
+        },
+        {
+          "id": "<id 15>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 16>",
+              "name": "bash",
+              "args": {
+                "command": "echo call 3"
+              },
+              "step": {
+                "verb": "run",
+                "target": "echo call 3",
+                "activity": "command"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 17>",
+          "kind": "tool_result",
+          "callId": "<id 16>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "call 3"
+        },
+        {
+          "id": "<id 18>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 19>",
+              "name": "bash",
+              "args": {
+                "command": "echo call 4"
+              },
+              "step": {
+                "verb": "run",
+                "target": "echo call 4",
+                "activity": "command"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 20>",
+          "kind": "tool_result",
+          "callId": "<id 19>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "call 4"
+        },
+        {
+          "id": "<id 21>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 22>",
+              "name": "bash",
+              "args": {
+                "command": "echo call 5"
+              },
+              "step": {
+                "verb": "run",
+                "target": "echo call 5",
+                "activity": "command"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 23>",
+          "kind": "tool_result",
+          "callId": "<id 22>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "call 5"
+        },
+        {
+          "id": "<id 24>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 25>",
+              "name": "bash",
+              "args": {
+                "command": "echo together 0"
+              },
+              "step": {
+                "verb": "run",
+                "target": "echo together 0",
+                "activity": "command"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 26>",
+              "name": "bash",
+              "args": {
+                "command": "echo together 1"
+              },
+              "step": {
+                "verb": "run",
+                "target": "echo together 1",
+                "activity": "command"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 27>",
+              "name": "bash",
+              "args": {
+                "command": "echo together 2"
+              },
+              "step": {
+                "verb": "run",
+                "target": "echo together 2",
+                "activity": "command"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 28>",
+          "kind": "tool_result",
+          "callId": "<id 25>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "together 0"
+        },
+        {
+          "id": "<id 29>",
+          "kind": "tool_result",
+          "callId": "<id 26>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "together 1"
+        },
+        {
+          "id": "<id 30>",
+          "kind": "tool_result",
+          "callId": "<id 27>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "together 2"
+        },
+        {
+          "id": "<id 31>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

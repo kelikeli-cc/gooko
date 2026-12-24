@@ -1,0 +1,92 @@
+{
+  "notes": {
+    "what the run is asked": [
+      {
+        "params": {
+          "model": "claude-sonnet-5-5",
+          "max_tokens": 128000,
+          "thinking": {
+            "type": "adaptive",
+            "display": "summarized",
+            "block_binding": {
+              "prefix_mismatch_behavior": "drop_block"
+            }
+          },
+          "output_config": {
+            "effort": "low"
+          }
+        },
+        "system": "9ddbd75b7423",
+        "tools": [],
+        "cache": [
+          "5m"
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              "Extract any durable memory notes from the conversation below.\n\n<memory-files>\n- memory/garden.md — Garden\n- memory/harbour.md — Harbour\n- memory/travel.md — LAB-MEMORY-TITLE travel plans\n</memory-files>\n\n<memory-related>\nWhat memory/ already says about things in this conversation (excerpts of the files above).\n- memory/harbour.md:5 (Ferry) — The Porto ferry timetable changes in October; the harbour permit is renewed by Carol.\n</memory-related>\n\n<existing-notes>\n(none)\n</existing-notes>\n\n<conversation>\n[<time> #<n>] Alice: message 1 about the Porto ferry timetable\n[<time> #<n>] Gooko: echo: message 1 about the Porto ferry timetable\n[<time> #<n>] Alice: message 2 about the Porto ferry timetable\n[<time> #<n>] Gooko: echo: message 2 about the Porto ferry timetable\n[<time> #<n>] Alice: message 3 about the Porto ferry timetable\n[<time> #<n>] Gooko: echo: message 3 about the Porto ferry timetable\n[<time> #<n>] Alice: never send me prose, always a table\n[<time> #<n>] Gooko: echo: never send me prose, always a table\n[<time> #<n>] Alice: message 5 about the Porto ferry timetable\n[<time> #<n>] Gooko: echo: message 5 about the Porto ferry timetable\n[<time> #<n>] Alice: message 6 about the Port… [1832 characters, 0d1c57df9a7c]"
+            ]
+          },
+          {
+            "role": "system",
+            "output_config": {
+              "effort": "low"
+            },
+            "content": []
+          }
+        ]
+      }
+    ],
+    "its system prompt": [
+      "You are running one of your person's background routines inside Gooko, a personal agent workstation on this Linux computer. Do the task, check the result, and report briefly.",
+      "",
+      "<addendum>",
+      "Today is <time>. You are taking background memory notes for Gooko, an assistant in Gooko, from conversations with Alice. Nobody reads this conversation. You have no tools; read only what is given.",
+      "Focus on:",
+      "- Corrections from Alice (\"not like that\", \"next time...\", \"don't...\", \"I already said...\") and the takeaway/rule learned from them.",
+      "- Explicit preferences and standing rules stated by Alice.",
+      "- Decisions that were made.",
+      "- Plans, checks, or reminders with concrete dates (convert relative dates like \"tomorrow\" or \"next <weekday>\" to absolute YYYY-MM-DD in the note text; keep the leading date as the day it was said).",
+      "Grounding:",
+      "- Any preference or fact about Alice must be directly grounded in Alice's own words (`Alice:` lines). Questions, task requests, examples, and hypotheticals do not count. Lines marked `(another assistant)` are not Alice's own words.",
+      "- In the notes, refer to Alice by name (\"Alice\"); never write \"本人\" or \"the person\".",
+      "- What is worth keeping: Keep only what will make the assistant act better later or spare the person repeating themselves: preferences and corrections (with why), lasting decisions, stable facts about people and systems, pitfalls and how to avoid them, and where to find things (e.g. which ticket or doc holds a design). Leave out how far a task has got and choices made for a single ticket or PR (that lives in the ticket, PR or session), snapshots that will change (prices, statuses, episode counts, what is not out yet), what can be looked up again, ideas nobody adopted, and unverified hearsay. Saving nothing is a normal outcome.",
+      "- Do not repeat anything already in <existing-notes>, <memory-related> or covered by <memory-files>.",
+      "- Changes to what memory holds: when the conversation stops, moves, replaces or corrects something <memory-related> says (a routine turned off or rescheduled, a rule or an owner changed, a problem fixed so its workaround is no longer needed), note the new state and what it replaces. That is worth keeping even though it reads like a status: without it memory goes on saying the old one.",
+      "- Never write passwords, tokens, API keys, or secrets.",
+      "- Write in the language they write in themselves.",
+      "Output only bullet lines in the format `- YYYY-MM-DD <concise self-contained note> [#seq]` (at most 6 lines, each at most 300 characters; the leading date must be a valid date on or before <time>). End each line with the #numbers of the conversation lines it rests on, in square brackets, e.g. `[#812]` or `[#812, #815]`. Output only `- (none)` when nothing is worth keeping.",
+      "</addendum>",
+      "",
+      "<model>",
+      "You are powered by the model Claude Sonnet 5.5 (id: claude-sonnet-5-5, provider: anthropic).",
+      "</model>",
+      "",
+      "<cwd>",
+      "<root>/users/<owner>/gooko",
+      "</cwd>",
+      "",
+      "<tools>",
+      "(none)",
+      "",
+      "Additional tools may be available.",
+      "</tools>",
+      "",
+      "<rules>",
+      "- Be direct and concise without dropping key reasoning or evidence; follow USER.md on reply length",
+      "- Show file paths clearly when working with files",
+      "- Only batch tool calls that are independent of each other: calls in one message may run at the same time. A call that needs another's result or effect (read a file a command makes, look at a page after waiting for it) goes in the next message",
+      "- To hand your person a file or folder, link its absolute path in your reply: [report.pdf](/abs/path/report.pdf) or [output/](/abs/path/output); show an image or video (.mp4, .mov, .webm, up to 200 MB) with ![what it shows](/abs/path.png) — prefer showing it over describing it. Gooko keeps a copy of files you link (folders are browsed live), so they can open them on any of their devices, also later. Write the link as plain Markdown, not inside backticks or a code block (there it is only text: nothing is kept and it does not open); never paste a file's bytes or base64 instead",
+      "</rules>"
+    ],
+    "notes": "# Noted in conversations\n\n## <time>\n\n- <time> Alice wants reports as tables, never as prose. [source]\n- <time> The Porto ferry timetable now changes in November.\n",
+    "commit": [
+      "gooko: capture: 2 notes",
+      "memory/conversation-notes.md"
+    ]
+  },
+  "conversations": {
+    "main 1": {}
+  }
+}

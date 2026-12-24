@@ -487,7 +487,7 @@ export class DreamRunner {
     const run = this.#runs.get(row.id);
     if (!run) return undefined;
     return {
-      args: ["--no-approve", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-mcp", "--tools", "read,edit,write,ls"],
+      agent: { personal: false, mcp: false, tools: ["read", "edit", "write", "ls"] },
       appendSystemPrompt: run.brief,
       // GOOKO_DREAM: the bridge holds the file tools to the copy (extensions/dream-guard.ts).
       env: { GOOKO_DREAM: "1", GOOKO_BROWSER_ENABLED: "0", GOOKO_COMPUTER_ENABLED: "0" },
