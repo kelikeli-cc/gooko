@@ -491,6 +491,8 @@ export class Session {
   async #turnOver(): Promise<boolean> {
     const turnIndex = this.#turn;
     this.#turn += 1;
+    const last = this.#core.lastMessage("assistant");
+    if (last) this.#core.emit({ type: "turn_end", message: last, toolResults: [] });
     if (!this.#core.runner.hasHandlers("turn_end")) return false;
     const branch = this.transcript.getBranch().filter((entry) => entry.type === "message");
     const at = branch.findLastIndex((entry) => entry.message.role === "assistant");
