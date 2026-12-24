@@ -92,8 +92,6 @@ export interface Runtime {
   /** A message here took one of its person's session slots and is being handed over (counts against the cap). */
   slotHeld: boolean;
   lastActive: number;
-  /** How long `lastActive` may stay behind. */
-  touchEveryMs: number;
   idleTimer?: NodeJS.Timeout;
   /** Commands and internal calls queued or in flight (a conversation with any is never reclaimed). */
   pending: number;
@@ -146,7 +144,6 @@ export function createRuntime(id: string, retired: boolean): Runtime {
     awaitingSlot: false,
     slotHeld: false,
     lastActive: Date.now(),
-    touchEveryMs: 0,
     pending: 0,
     borrowed: new Set(),
     retired,

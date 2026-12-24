@@ -891,14 +891,12 @@ export class ConversationHost {
   #touch(id: string): void {
     const runtime = this.#runtime(id);
     const now = Date.now();
-    if (runtime.idleTimer && now - runtime.lastActive < runtime.touchEveryMs) return;
+    const { idleMs = 30 * 60_000, longTermIdleMs = this.#options.idleMs ?? 65 * 60_000 } = this.#options;
+    if (runtime.idleTimer && now - runtime.lastActive < Math.min(30_000, idleMs / 4, longTermIdleMs / 4)) return;
     const kind = this.#store.conversation(id)?.kind;
-    const idleMs =
-      kind === "main" || kind === "assistant" ? (this.#options.longTermIdleMs ?? this.#options.idleMs ?? 65 * 60_000) : (this.#options.idleMs ?? 30 * 60_000);
-    runtime.touchEveryMs = Math.min(30_000, Math.floor(idleMs / 4));
     runtime.lastActive = now;
     clearTimeout(runtime.idleTimer);
-    runtime.idleTimer = setTimeout(() => void this.#reclaim(id), idleMs);
+    runtime.idleTimer = setTimeout(() => void this.#reclaim(id), kind === "main" || kind === "assistant" ? longTermIdleMs : idleMs);
     runtime.idleTimer.unref();
   }
 

@@ -530,7 +530,7 @@ export class Session {
   async #prepare(trigger: Trigger): Promise<Start> {
     await this.#endLeft();
     const last = this.#core.lastMessage("assistant");
-    if (last) await this.#compactor.check(last, false);
+    if (last && !this.#stopped) await this.#compactor.check(last, false);
     const said = await this.#beforeStart(trigger);
     const input =
       trigger.messageType === "custom" ? customInput(trigger.message) : { content: await fitPrompt(trigger.prompt, trigger.images ?? [], this.#core) };
@@ -561,8 +561,7 @@ export class Session {
     const end = (submission: Submission | undefined) => Promise.race([submission?.wait(ctx), run.rested.promise]);
     let last: Awaited<ReturnType<typeof end>>;
     for (const id of inputs) last = await end(await this.#harness.submission(id, ctx));
-    // A message handed over between two requests may have had to begin anew, where a tool ended the round for good. While
-    // it is answered another may be handed over.
+    // Messages handed over between two requests, also during this, may have had to begin anew: a tool ended the round for good.
     for (let asked = run.asked.shift(); asked; asked = run.asked.shift()) {
       last = await end(asked.submission);
       // Withdrawn by a Stop before it had its place.
@@ -772,7 +771,10 @@ export class Session {
   /** The person or an extension asks for a compaction. */
   async compact(instructions?: string): Promise<CompactionResult> {
     await this.abort();
-    await this.#endRest();
+    if (!(await this.#endRest())) {
+      this.#becameIdle();
+      throw new Error("Compaction cancelled");
+    }
     return this.#compactor.byHand(instructions);
   }
 

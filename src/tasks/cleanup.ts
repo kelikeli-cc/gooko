@@ -33,7 +33,8 @@ export interface AutoDoneSession {
 }
 
 /** When something last moved on a task: its marks (`updatedAt`, which taking it up again also bumps) or what is said in it. */
-export const lastMoved = (task: Pick<TaskRow, "updatedAt">, session: AutoDoneSession): number => Math.max(task.updatedAt, session.lastActivity ?? 0);
+export const lastMoved = (task: Pick<TaskRow, "updatedAt">, session: Pick<AutoDoneSession, "lastActivity">): number =>
+  Math.max(task.updatedAt, session.lastActivity ?? 0);
 
 /**
  * What the server does with an open task nothing moved on for a week: `finish` it, or `ask` its person about the one
@@ -82,7 +83,7 @@ export function weekOldTasks(store: Store, tasks: Tasks, userId: string, prOf: P
     if (!session) return [];
     const lastActivity = sessionLastActivity(session);
     // Most moved within the week: where each of those stands need not be worked out.
-    if (now - lastMoved(row, { prOpen: false, lastActivity }) < WEEK_OLD_MS) return [];
+    if (now - lastMoved(row, { lastActivity }) < WEEK_OLD_MS) return [];
     const task = tasks.view(row);
     const does = weekOld(task, { prOpen: sessionPrs(store, task.id, prOf(task.id)).open, followedUp: store.tasks.followedUp(task.id), lastActivity }, now);
     return does ? [{ task, does }] : [];
