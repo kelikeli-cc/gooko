@@ -115,7 +115,7 @@ export function AssistantColorPicker({
             <span {...stylex.props(styles.reply, styles.replyShort, dark ? styles.barDark : styles.barLight)} />
             <span {...stylex.props(styles.composer, dark ? styles.lineDark : styles.lineLight)}>
               <span {...stylex.props(styles.send)}>
-                <Icon icon={IconArrowUp} size={10} />
+                <Icon icon={IconArrowUp} size={12} />
               </span>
             </span>
           </span>

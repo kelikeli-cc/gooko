@@ -268,13 +268,13 @@ export function CommandPalette({ client, conversations, projects, assistants, on
       const brand = asLinkIconKind(e.iconKind);
       const fallbackIcon =
         e.kind === "pr" ? (
-          <Icon icon={IconPullRequest} size={15} />
+          <Icon icon={IconPullRequest} />
         ) : e.kind === "ticket" ? (
-          <Icon icon={IconTicket} size={15} />
+          <Icon icon={IconTicket} />
         ) : e.kind === "file" ? (
-          <Icon icon={IconFileBend} size={15} />
+          <Icon icon={IconFileBend} />
         ) : (
-          <Icon icon={IconChainLink1} size={15} />
+          <Icon icon={IconChainLink1} />
         );
       const icon = brand ? <LinkBrandIcon kind={brand} className={stylex.props(styles.brandIcon).className} /> : fallbackIcon;
       const displaySub = e.kind === "file" && e.subtitle ? shortHome(e.subtitle) : e.subtitle;
@@ -310,7 +310,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
         ) : specialist ? (
           <SpecialistAvatar id={specialist.id} name={specialist.name} avatar={specialist.avatar} size={20} />
         ) : (
-          <Icon icon={IconBubble3} size={14} />
+          <Icon icon={IconBubble3} />
         );
       return {
         key: `msg:${m.conversationId}:${m.seq}`,
@@ -341,7 +341,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
                 kind: "setting",
                 title: t(item.labelKey),
                 subtitle: t(group.labelKey),
-                icon: <Icon icon={item.icon} size={15} />,
+                icon: <Icon icon={item.icon} />,
                 onSelect: () => {
                   onClose();
                   onPage({ kind: "settings", section: item.id });
@@ -401,7 +401,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
           kind: "setting",
           title: t("search.createTask", { query: trimmed }),
           subtitle: project ? projectTitle(project) : undefined,
-          icon: <Icon icon={IconPlusMedium} size={15} />,
+          icon: <Icon icon={IconPlusMedium} />,
           onSelect: () => {
             onClose();
             onNewTask({ text: trimmed, ...(project ? { project } : {}) });
@@ -550,7 +550,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
             }}
           >
             <label {...stylex.props(styles.searchHeader)}>
-              <Icon icon={IconMagnifyingGlass} size={16} className={stylex.props(styles.searchIcon).className} />
+              <Icon icon={IconMagnifyingGlass} className={stylex.props(styles.searchIcon).className} />
               <input
                 ref={inputRef}
                 type="text"

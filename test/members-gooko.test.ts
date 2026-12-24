@@ -139,6 +139,7 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     browser: {} as never,
     computer: {} as never,
     macApps: {} as never,
+    machines: {} as never,
     secrets: {} as never,
     scheduler: {} as never,
     activeRuns: new Map(),

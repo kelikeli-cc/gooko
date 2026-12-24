@@ -77,8 +77,8 @@ function buildDiffFileTree(files: readonly SessionDiffFile[]): { nodes: TreeNode
       out.push({
         id,
         label,
-        icon: <Icon icon={IconFolder1} size={14} />,
-        openIcon: <Icon icon={IconFolderOpen} size={14} />,
+        icon: <Icon icon={IconFolder1} />,
+        openIcon: <Icon icon={IconFolderOpen} />,
         meta: total > 1 ? String(total) : undefined,
         children: toNodes(d),
       });

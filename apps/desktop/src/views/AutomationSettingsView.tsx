@@ -120,7 +120,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
     <Button
       size="sm"
       variant="secondary"
-      icon={<Icon icon={IconSquareArrowTopRight} size={14} />}
+      icon={<Icon icon={IconSquareArrowTopRight} />}
       loading={browserBusy === "open"}
       disabled={!browser.available || browserBusy !== null}
       onClick={() => openLoginBrowser()}
@@ -148,7 +148,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
         action={
           <Tooltip content={t("automation.refresh")} side="bottom">
             <IconButton
-              icon={<Icon icon={IconArrowRotateClockwise} size={15} className={stylex.props(refreshing && settingsStyles.spinIcon).className} />}
+              icon={<Icon icon={IconArrowRotateClockwise} className={stylex.props(refreshing && settingsStyles.spinIcon).className} />}
               label={t("automation.refresh")}
               title=""
               disabled={refreshing}
@@ -186,7 +186,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                 <div {...stylex.props(settingsStyles.row)}>
                   <span {...stylex.props(settingsStyles.rowMain)}>
                     <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                      <Icon icon={IconGlobe2} size={15} />
+                      <Icon icon={IconGlobe2} />
                     </span>
                     <span {...stylex.props(settingsStyles.label)}>
                       <b {...stylex.props(settingsStyles.labelTitle)}>
@@ -224,7 +224,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                         <Button
                           size="sm"
                           variant="ghost"
-                          icon={<Icon icon={IconStopCircle} size={14} />}
+                          icon={<Icon icon={IconStopCircle} />}
                           loading={browserBusy === "stop"}
                           disabled={browserBusy !== null}
                           onClick={() => stopBrowser()}
@@ -259,7 +259,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                   <div {...stylex.props(settingsStyles.row)}>
                     <span {...stylex.props(settingsStyles.rowMain)}>
                       <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                        <Icon icon={IconMacbook} size={15} />
+                        <Icon icon={IconMacbook} />
                       </span>
                       <span {...stylex.props(settingsStyles.label)}>
                         <b {...stylex.props(settingsStyles.labelTitle)}>
@@ -307,7 +307,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                 </section>
 
                 <p {...stylex.props(settingsStyles.noteBox)}>
-                  <Icon icon={IconCircleInfo} size={14} className={stylex.props(settingsStyles.noteBoxIcon).className} />
+                  <Icon icon={IconCircleInfo} className={stylex.props(settingsStyles.noteBoxIcon).className} />
                   <span>{t(hasOthers ? "automation.guardrailsSummary" : "automation.guardrailsSummarySolo")}</span>
                 </p>
               </>

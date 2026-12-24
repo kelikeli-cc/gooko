@@ -15,7 +15,7 @@ import { type Accepted, AgentProcess, NoAnswer } from "./agent/process.ts";
 import { applyInputToAttention, applyPersistedEntriesToAttention, markAttentionKeyApplied } from "./attention/rules.ts";
 import { clientError, errorText, type LocalText, pick } from "./client-errors.ts";
 import { failedAck, REFUSALS, RoomFull, refusalError } from "./command-refusals.ts";
-import { type AskOutcome, goesOnFrom, InTurnAsks, personWrites, waitsForAnswer } from "./conversation-asks.ts";
+import { type AskOutcome, answeredCall, goesOnFrom, InTurnAsks, personWrites, waitsForAnswer } from "./conversation-asks.ts";
 import {
   type CommandActor,
   composeLiveDraft,
@@ -46,9 +46,10 @@ import { projectEntries } from "./entry-projection-batch.ts";
 import { fitProjectedEntry, fitProjectedPage } from "./entry-projection-fit.ts";
 import { loadPiImagesForFiles } from "./files/ingest.ts";
 import { FileProjectionScanner } from "./files/projection.ts";
-import { conversationMark, conversationSessionDir, type GookoHome, piEnv, userEnv } from "./home.ts";
+import { conversationMark, conversationSessionDir, type GookoHome, piEnv } from "./home.ts";
 import { jobsDir } from "./jobs/jobs.ts";
 import { LiveDeltaCoalescer } from "./live-coalesce.ts";
+import { userEnv } from "./login-path.ts";
 import { mainOf, personHome } from "./people.ts";
 import type {
   ClientContext,
@@ -130,6 +131,8 @@ export class ConversationHost {
   }
   /** The `ask_user` call waiting in the conversation's turn, if one is. */
   readonly askWaiting = (id: string): string | undefined => this.#asks.waiting(id);
+  /** A card its agent goes on without (`keepWorking`) was opened: its person is told if it stays open. */
+  readonly askedMeanwhile = (id: string, callId: string): void => void this.#asks.pushLater(id, callId);
   /** The command `key` is on its way to the agent now. */
   readonly isHandedOver = (id: string, key: string): boolean => this.#runtimes.get(id)?.inFlight?.item.commandKey === key;
   /** An update holds new work: cards waiting in their turns are parked, and later ones park at once. */
@@ -601,6 +604,7 @@ export class ConversationHost {
         this.#inFlight.delete(key);
         runtime.pending -= 1;
         if (runtime.handoff.release(key)) this.broadcastDock(id);
+        if (command.type === "answer") this.#hooks.runningChanged?.(id); // its card needs nobody now, or is open again
         // Handed over (a run it started counts as starting now) or not: either way its slot is let go.
         const releasedSlot = runtime.slotHeld;
         runtime.slotHeld = false;
@@ -823,7 +827,7 @@ export class ConversationHost {
       runtime.inFlight = inFlight;
       try {
         const queue = { id: tracked.id, mode: agentMode(tracked.mode), shown: tracked };
-        const answers = command.type === "answer" ? command.request : undefined;
+        const answers = answeredCall(this.#store.attention, command);
         const body = { type: "prompt", message: tracked.rawMessage, ...(images.length > 0 ? { images } : {}), queue, answers } as const;
         disposition = await agent.prompt(body, () => runtime.stopEpoch === stopEpoch, this.#options.compactionWaitMs);
       } finally {
@@ -863,7 +867,7 @@ export class ConversationHost {
       // The person wrote while a card waits in the turn: it gives way now, or the message would wait behind it.
       const writesPast = disposition === "queued" && this.#asks.waiting(id) && personWrites(prepared);
       if (writesPast && markAttentionKeyApplied(runtime.appliedAttentionKeys, key))
-        applyInputToAttention(this.#store.attention, { conversationId: id, commandKey: key, origin: "owner", intent: prepared.intent });
+        applyInputToAttention(this.#store.attention, { conversationId: id, commandKey: key, origin: "owner", intent: prepared.intent, joinsTurn: true });
       if (disposition === "queued" && isUnmarkedOwnerChat(tracked)) runtime.queuedUnmarkedOwnerChats += 1;
       // No message of its own is stored for an answer its turn went on with: "handled", as when the turn waited for it.
       this.#store.setCommandState(key, "sent", undefined, disposition === "resumed" ? "handled" : disposition);
@@ -1112,10 +1116,10 @@ export class ConversationHost {
         ...this.#options.env,
       },
       ...(this.#options.prepare ? { prepare: this.#options.prepare } : {}),
-      onHostCall: async (method, payload) => {
+      onHostCall: async (method, payload, signal) => {
         if (!current() || !this.#hooks.dialog) return undefined;
         try {
-          return (await this.#hooks.dialog(this.#store.conversation(id) ?? row, method, payload)) ?? null;
+          return (await this.#hooks.dialog(this.#store.conversation(id) ?? row, method, payload, signal)) ?? null;
         } catch (error) {
           return { error: error instanceof Error ? error.message : String(error) };
         }

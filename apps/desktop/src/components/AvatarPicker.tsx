@@ -122,7 +122,7 @@ export function AvatarPicker({
     >
       <div {...stylex.props(styles.head)}>
         <span {...stylex.props(styles.label)}>{t("avatar.label")}</span>
-        <Button size="sm" variant="ghost" icon={<Icon icon={IconArrowRotateClockwise} size={14} />} onClick={() => void design()}>
+        <Button size="sm" variant="ghost" icon={<Icon icon={IconArrowRotateClockwise} />} onClick={() => void design()}>
           {t("avatar.more")}
         </Button>
       </div>
@@ -151,7 +151,7 @@ export function AvatarPicker({
           {...stylex.props(styles.tile, styles.add)}
           onClick={() => inputRef.current?.click()}
         >
-          <Icon icon={IconPlusMedium} size={18} />
+          <Icon icon={IconPlusMedium} size={20} />
         </button>
       </div>
       <input

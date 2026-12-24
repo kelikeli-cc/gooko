@@ -13,6 +13,7 @@ const styles = stylex.create({
     gap: 3,
     flexShrink: 0,
     fontFamily: typography.mono,
+    fontSize: 12,
     fontWeight: 500,
     fontVariantNumeric: "tabular-nums",
     lineHeight: 1,
@@ -22,19 +23,16 @@ const styles = stylex.create({
   merged: { color: colors.merged },
   failed: { color: colors.warn },
   closed: { textDecoration: "line-through" },
-  sm: { fontSize: 11.5 },
-  md: { fontSize: 12 },
+  numbered: { "--icon-stroke": 1.75 },
 });
 
 export function PrMark({
   number,
   tone,
-  size = "sm",
   iconOnly = false,
 }: {
   number: number;
   tone: PrTone;
-  size?: "sm" | "md";
   /** The icon alone, without color: a list of rows is not the place to say how each pull request stands. */
   iconOnly?: boolean;
 }) {
@@ -42,14 +40,14 @@ export function PrMark({
     <span
       {...stylex.props(
         styles.mark,
-        size === "md" ? styles.md : styles.sm,
+        !iconOnly && styles.numbered,
         !iconOnly && tone === "open" && styles.open,
         !iconOnly && tone === "merged" && styles.merged,
         !iconOnly && tone === "failed" && styles.failed,
       )}
       data-tone={tone}
     >
-      <Icon icon={tone === "merged" ? IconMerged : IconPullRequest} size={iconOnly ? 13 : size === "md" ? 12 : 11} />
+      <Icon icon={tone === "merged" ? IconMerged : IconPullRequest} />
       {!iconOnly && <span {...stylex.props(tone === "closed" && styles.closed)}>#{number}</span>}
     </span>
   );

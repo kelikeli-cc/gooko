@@ -35,5 +35,5 @@ export function SignInSkeleton() {
 
 const styles = stylex.create({
   // As wide as the list's arrow.
-  chevron: { width: 15 },
+  chevron: { width: 12 },
 });

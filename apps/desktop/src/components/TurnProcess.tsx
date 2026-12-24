@@ -351,7 +351,7 @@ function Row({
       <button type="button" {...stylex.props(styles.row, turnHeadMarker)} aria-expanded={open} onClick={onToggle}>
         <span {...stylex.props(styles.rowText, running && styles.rowRunning, thought && styles.rowThought)}>{text}</span>
         {error && <span {...stylex.props(styles.rowTag)}>{t(interrupted ? "chat.step.interrupted" : "chat.step.failed")}</span>}
-        <Icon icon={IconChevronRightMedium} size={11} className={stylex.props(styles.rowChevron, open && styles.chevronOpen).className} />
+        <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.rowChevron, open && styles.chevronOpen).className} />
         {time && (
           <span {...stylex.props(styles.rowTime)} aria-hidden="true">
             {time}
@@ -492,7 +492,7 @@ function DetailThought({ thought, persistKey }: { thought: { text: string; durat
         onClick={() => setOpen(!open)}
       >
         {thoughtLabel(t, thought.duration)}
-        <Icon icon={IconChevronRightMedium} size={10} className={stylex.props(styles.rowChevron, open && styles.chevronOpen).className} />
+        <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.rowChevron, open && styles.chevronOpen).className} />
       </button>
       {open && <div {...stylex.props(styles.thought, styles.detailThought)}>{thought.text}</div>}
     </>
@@ -575,7 +575,7 @@ const NarrationStep = memo(function NarrationStep({ step, client, scopeKey }: { 
           onClick={() => setOpen(!open)}
         >
           {thoughtLabel(t, thought.duration)}
-          <Icon icon={IconChevronRightMedium} size={10} className={stylex.props(styles.rowChevron, open && styles.chevronOpen).className} />
+          <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.rowChevron, open && styles.chevronOpen).className} />
         </button>
       )}
       {client ? (

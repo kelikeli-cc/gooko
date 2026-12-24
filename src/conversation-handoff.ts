@@ -28,7 +28,8 @@ export class Handoff {
   static track(key: string, command: MessageCommand, prepared: PreparedCommand, fromPerson = false): TrackedQueuedItem {
     return buildTrackedQueuedItem({
       commandKey: key,
-      mode: command.type === "steer" ? "steer" : "follow_up",
+      // An answer joins the turn that runs at its next step: what waits for it there need not wait for the end.
+      mode: command.type === "steer" || command.type === "answer" ? "steer" : "follow_up",
       rawMessage: prepared.rawMessage,
       originalMessage: prepared.displayText,
       files: prepared.files,
@@ -48,7 +49,7 @@ export class Handoff {
     const item = Handoff.track(key, command, prepared, fromPerson);
     // Behind another message Gooko holds, it queues too: that one starts the run.
     const queues = busy || this.#held.length > 0;
-    this.#held.push({ item, mode: !queues ? "prompt" : command.type === "steer" ? "steer" : "follow_up", afterSeq, started: false, answered: false });
+    this.#held.push({ item, mode: queues ? item.mode : "prompt", afterSeq, started: false, answered: false });
   }
 
   item(key: string): TrackedQueuedItem | undefined {

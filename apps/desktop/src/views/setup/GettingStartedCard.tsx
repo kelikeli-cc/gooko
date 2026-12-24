@@ -56,7 +56,7 @@ const styles = stylex.create({
   },
   chevron: { flexShrink: 0, color: colors.hint },
   doneIcon: { flexShrink: 0, color: colors.ok },
-  count: { fontSize: 11.5, fontWeight: 400, color: colors.muted, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
+  count: { fontSize: 12, fontWeight: 400, color: colors.muted, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
   track: { height: 3, borderRadius: radii.pill, backgroundColor: colors.chip, overflow: "hidden" },
   fill: {
     height: "100%",
@@ -101,7 +101,7 @@ const styles = stylex.create({
     borderRadius: radii.sm,
     backgroundColor: { default: "transparent", ":hover": colors.hover },
     color: colors.text,
-    fontSize: 12.5,
+    fontSize: 13,
     textAlign: "start",
     transitionProperty: "background-color",
     transitionDuration: motion.fast,
@@ -142,7 +142,7 @@ const styles = stylex.create({
   },
   nextMark: { marginTop: 2 },
   nextText: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flex: 1 },
-  nextTitle: { fontSize: 12.5, fontWeight: 500, color: colors.strong },
+  nextTitle: { fontSize: 13, fontWeight: 500, color: colors.strong },
   nextWhy: { fontSize: 12, lineHeight: 1.4, color: colors.muted },
   nextChevron: { marginTop: 3 },
   mark: {
@@ -173,7 +173,7 @@ const styles = stylex.create({
     borderTopStyle: "solid",
     borderTopColor: colors.line,
   },
-  optionalHead: { paddingInline: 6, paddingBottom: 2, fontSize: 11.5, color: colors.muted },
+  optionalHead: { paddingInline: 6, paddingBottom: 2, fontSize: 12, color: colors.muted },
 });
 
 interface Props {
@@ -250,7 +250,7 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
             >
               <span {...stylex.props(styles.mark, styles.markOptional)} aria-hidden="true" />
               <span {...stylex.props(styles.label)}>{t(item.label)}</span>
-              <Icon icon={IconChevronRightMedium} size={11} className={stylex.props(styles.rowChevron).className} />
+              <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.rowChevron).className} />
             </button>
           </li>
         ))}
@@ -266,13 +266,13 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
           allDone ? (
             // Nothing left to open: the title says so, and closing is all there is to do.
             <span {...stylex.props(styles.toggle)}>
-              <Icon icon={IconCheckCircle2} size={13} className={stylex.props(styles.doneIcon).className} />
+              <Icon icon={IconCheckCircle2} className={stylex.props(styles.doneIcon).className} />
               <span>{t("guide.done")}</span>
               <span {...stylex.props(styles.count)}>{t("guide.progress", { done, total: steps.length })}</span>
             </span>
           ) : (
             <button type="button" aria-expanded={open} {...stylex.props(styles.toggle)} onClick={toggle}>
-              <Icon icon={open ? IconChevronDownMedium : IconChevronRightMedium} size={11} className={stylex.props(styles.chevron).className} />
+              <Icon icon={open ? IconChevronDownMedium : IconChevronRightMedium} size={12} className={stylex.props(styles.chevron).className} />
               <span>{t("guide.title")}</span>
               <span {...stylex.props(styles.count)}>{t("guide.progress", { done, total: steps.length })}</span>
             </button>
@@ -301,7 +301,7 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
             <span {...stylex.props(styles.nextTitle)}>{stepLabel(nextId)}</span>
             <span {...stylex.props(styles.nextWhy)}>{t(STEP_WHY[nextId], { name })}</span>
           </span>
-          <Icon icon={IconChevronRightMedium} size={11} className={stylex.props(styles.rowChevron, styles.chevronShown, styles.nextChevron).className} />
+          <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.rowChevron, styles.chevronShown, styles.nextChevron).className} />
         </button>
       )}
       {!allDone && (
@@ -327,7 +327,7 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
                     {!step.done && (
                       <Icon
                         icon={IconChevronRightMedium}
-                        size={11}
+                        size={12}
                         className={stylex.props(styles.rowChevron, step.id === nextId && styles.chevronShown).className}
                       />
                     )}

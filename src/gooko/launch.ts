@@ -7,6 +7,7 @@ import { findCuaDriverBinary } from "../computer-control.ts";
 import type { Launch } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { MAC_APPS, type MacApps } from "../mac-apps/helper.ts";
+import type { Machines } from "../machines/machines.ts";
 import { mcpSetup } from "../mcp.ts";
 import { isMainId, personDataDir, personDir, personGookoDir, personHome } from "../people.ts";
 import { projectResources } from "../project.ts";
@@ -219,6 +220,8 @@ export interface LaunchContext {
   readonly cuaDriverInstalled?: () => boolean;
   /** Reminders, Calendar and Shortcuts of the host Mac; without it, or where they are unavailable, nothing is offered or said. */
   readonly macApps?: Pick<MacApps, "unavailable">;
+  /** The person's other computers that their agents may work on; without it, or with none, nothing is offered or said. */
+  readonly machines?: Pick<Machines, "list">;
 }
 
 /** A person's Gooko and assistants get their own block too: a preview they start stays out of every session's block. */
@@ -280,6 +283,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
   const macAppsHere = !member && ctx.macApps !== undefined && !ctx.macApps.unavailable;
   const macApps = macAppsHere ? MAC_APPS.filter((app) => isAutomationAllowed(settings.macApps[app], row.kind)) : [];
   const macAppsNote = macAppsHere && macApps.length === 0 ? MAC_APPS_OFF : undefined;
+  const machines = row.kind === "run" ? [] : (ctx.machines?.list(row.userId) ?? []).map(({ id, name }) => ({ id, name }));
   const sharedData = personDataDir(ctx.home, row.userId);
   const sharedDataHint = `Shared cross-assistant data directory: ${sharedData} ($GOOKO_SHARED_DATA_DIR). Store watchlists, scraped data, and cross-assistant state files in topic subfolders there so they persist independently of individual assistants.`;
   const multiUser = otherPeople(ctx.store, row.userId).length > 0;
@@ -291,6 +295,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     GOOKO_BROWSER_ENABLED: browserEnabled ? "1" : "0",
     GOOKO_COMPUTER_ENABLED: computerEnabled ? "1" : "0",
     ...(macApps.length ? { GOOKO_MAC_APPS: macApps.join(",") } : {}),
+    ...(machines.length ? { GOOKO_MACHINES: JSON.stringify(machines) } : {}),
     ...(member ? { GOOKO_MEMBER: "1" } : {}),
     ...(multiUser ? { GOOKO_USERS_ROOT: join(ctx.home.root, "users"), GOOKO_USER_DIR: personDir(ctx.home, row.userId) } : {}),
   };

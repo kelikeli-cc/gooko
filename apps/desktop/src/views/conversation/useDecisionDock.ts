@@ -41,7 +41,7 @@ export function useDecisionDock({
   const submittingCallIdRef = useRef<string | null>(null);
 
   const pendingBatch = useMemo<PendingDecisionBatch | undefined>(() => {
-    // A card its running turn waits on shows now; any other waits for the turn to end.
+    // A card its running turn waits on, or goes on without, shows now; any other waits for the turn to end.
     if (!canAttach || !pendingDecision || (running && !pendingDecision.inTurn)) return undefined;
     if (pendingDecision.update) {
       return formatUpdateDecisionCard(pendingDecision.callId, pendingDecision.update, {
@@ -55,6 +55,11 @@ export function useDecisionDock({
     }
     return pendingDecision.questions.length > 0 ? { callId: pendingDecision.callId, questions: pendingDecision.questions } : undefined;
   }, [pendingDecision, running, canAttach, t]);
+
+  const shownCallIdRef = useRef(pendingBatch?.callId);
+  useLayoutEffect(() => {
+    shownCallIdRef.current = pendingBatch?.callId;
+  }, [pendingBatch?.callId]);
 
   // Keep the dock hidden after an accepted send until `pendingBatch` actually clears or rotates,
   // avoiding a flash-back-open window between `command_result` and the next streaming/entry event.
@@ -113,7 +118,8 @@ export function useDecisionDock({
         }
         if (activeIdRef.current === targetId) {
           setSubmittingCallId((cur) => (cur === callId ? null : cur));
-          setDecisionResetTick((n) => n + 1);
+          // The next card may be there by now, with an answer begun.
+          if (shownCallIdRef.current === callId) setDecisionResetTick((n) => n + 1);
         }
       };
       try {

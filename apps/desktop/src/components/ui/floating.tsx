@@ -72,7 +72,7 @@ export const floatingStyles = stylex.create({
   itemRich: { minHeight: 44, paddingBlock: 6 },
   itemDanger: { color: colors.danger },
   itemDisabled: { color: colors.faint },
-  itemChecked: { fontWeight: 500 },
+  itemChecked: { fontWeight: 500, "--icon-stroke": 1.75 },
   icon: { display: "grid", flex: "none", placeItems: "center", width: 16, height: 16, color: colors.text },
   iconDanger: { color: colors.danger },
   iconDisabled: { opacity: 0.5 },
@@ -87,7 +87,7 @@ export const floatingStyles = stylex.create({
     color: colors.muted,
   },
   trailing: { flex: "none", paddingInlineStart: 16, fontSize: 12, letterSpacing: "0.04em", color: colors.muted },
-  mark: { display: "grid", flex: "none", placeItems: "center", width: 14, height: 14, color: colors.ink },
+  mark: { display: "grid", flex: "none", placeItems: "center", width: 16, height: 16, color: colors.ink },
   more: { display: "grid", flex: "none", placeItems: "center", width: 14, height: 14, color: colors.muted },
   title: {
     display: "block",
@@ -191,7 +191,7 @@ export function Tick(): ReactNode {
 
 const draw = stylex.keyframes({ from: { strokeDashoffset: 1 }, to: { strokeDashoffset: 0 } });
 const tickStyles = stylex.create({
-  svg: { display: "block", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round" },
+  svg: { display: "block", fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round", strokeLinejoin: "round" },
   path: {
     strokeDasharray: 1,
     animationName: { default: draw, "@media (prefers-reduced-motion: reduce)": "none" },

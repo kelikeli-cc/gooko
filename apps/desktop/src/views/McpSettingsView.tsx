@@ -279,17 +279,17 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
             <>
               <Tooltip content={t("mcp.probe")} side="bottom">
                 <IconButton
-                  icon={<Icon icon={IconArrowRotateClockwise} size={15} className={stylex.props(probing && settingsStyles.spinIcon).className} />}
+                  icon={<Icon icon={IconArrowRotateClockwise} className={stylex.props(probing && settingsStyles.spinIcon).className} />}
                   label={t("mcp.probe")}
                   title=""
                   disabled={probing}
                   onClick={() => void runProbe(false)}
                 />
               </Tooltip>
-              <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowDownWall} size={14} />} onClick={() => setDiscoverOpen(true)}>
+              <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowDownWall} />} onClick={() => setDiscoverOpen(true)}>
                 {t("mcp.discover")}
               </Button>
-              <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setAdding("")}>
+              <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} />} onClick={() => setAdding("")}>
                 {t("mcp.add")}
               </Button>
             </>
@@ -304,7 +304,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
             size="sm"
             aria-label={t("mcp.searchServers")}
             placeholder={t("mcp.searchServers")}
-            prefix={<Icon icon={IconMagnifyingGlass} size={14} />}
+            prefix={<Icon icon={IconMagnifyingGlass} />}
             value={query}
             clearable
             onClear={() => setQuery("")}
@@ -341,10 +341,10 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
           xstyle={settingsStyles.empty}
           action={
             <span {...stylex.props(settingsStyles.control)}>
-              <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowDownWall} size={14} />} onClick={() => setDiscoverOpen(true)}>
+              <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowDownWall} />} onClick={() => setDiscoverOpen(true)}>
                 {t("mcp.discover")}
               </Button>
-              <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setAdding("")}>
+              <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} />} onClick={() => setAdding("")}>
                 {t("mcp.add")}
               </Button>
             </span>
@@ -358,7 +358,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
             title={t("mcp.noMatch", { query: query.trim() })}
             xstyle={settingsStyles.empty}
             action={
-              <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setAdding(query.trim())}>
+              <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} />} onClick={() => setAdding(query.trim())}>
                 {t("mcp.add")}
               </Button>
             }

@@ -190,7 +190,7 @@ export const SecretRequestCard = memo(function SecretRequestCard({ client, conve
           {routine && routineBox}
           {error && <p {...stylex.props(styles.errorText)}>{error}</p>}
           <div {...stylex.props(styles.actions)}>
-            <Button size="sm" variant="primary" loading={busy} icon={<Icon icon={IconKey1} size={14} />} onClick={() => void handleAuthorizeExisting()}>
+            <Button size="sm" variant="primary" loading={busy} icon={<Icon icon={IconKey1} />} onClick={() => void handleAuthorizeExisting()}>
               {t("secrets.authorizeExisting")}
             </Button>
             <Button size="sm" variant="secondary" disabled={busy} onClick={enterOverwriteMode}>
@@ -208,7 +208,7 @@ export const SecretRequestCard = memo(function SecretRequestCard({ client, conve
             ref={inputRef}
             type="password"
             size="md"
-            prefix={<Icon icon={IconLock} size={14} />}
+            prefix={<Icon icon={IconLock} />}
             value={value}
             onChange={(e) => {
               setValue(e.target.value);
@@ -296,7 +296,7 @@ const styles = stylex.create({
   },
   namePill: {
     fontFamily: typography.mono,
-    fontSize: 11.5,
+    fontSize: 12,
     paddingBlock: 1,
     paddingInline: 6,
     borderRadius: radii.xs,
@@ -312,7 +312,7 @@ const styles = stylex.create({
   },
   reason: {
     margin: 0,
-    fontSize: 12.5,
+    fontSize: 12,
     lineHeight: "18px",
     color: colors.muted,
   },
@@ -323,7 +323,7 @@ const styles = stylex.create({
   },
   safeHint: {
     margin: 0,
-    fontSize: 12.5,
+    fontSize: 12,
     color: colors.muted,
     lineHeight: "18px",
   },

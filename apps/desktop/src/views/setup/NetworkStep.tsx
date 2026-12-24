@@ -102,7 +102,7 @@ export function NetworkStep({
 
   const failure = error && (
     <div {...stylex.props(styles.alert)} role="alert">
-      <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
+      <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
       <span>{error}</span>
     </div>
   );
@@ -113,7 +113,7 @@ export function NetworkStep({
         <OnboardingHead title={t("setup.networkFoundTitle")} subtitle={t("setup.networkFoundDesc")} />
         <div {...stylex.props(styles.pane)}>
           <div {...stylex.props(local.found)}>
-            <Icon icon={IconGlobe2} size={16} className={stylex.props(local.foundIcon).className} />
+            <Icon icon={IconGlobe2} className={stylex.props(local.foundIcon).className} />
             <code {...stylex.props(sharedStyles.mono, local.foundAddress)}>{proxy}</code>
             <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setManual(true)}>
               {t("setup.networkManual")}

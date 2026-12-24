@@ -121,4 +121,6 @@ export type FromAgent =
   | AgentEvent
   | { readonly type: "response"; readonly id: string; readonly data?: unknown; readonly error?: string }
   | { readonly type: "host_call"; readonly id: string; readonly method: string; readonly payload: unknown }
+  /** Nobody waits for the answer of that call any more: its turn was stopped. */
+  | { readonly type: "host_drop"; readonly id: string }
   | { readonly type: "log"; readonly line: string };

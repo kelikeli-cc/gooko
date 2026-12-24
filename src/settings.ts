@@ -7,6 +7,7 @@ import { isAbsolute, join } from "node:path";
 import { writeFileAtomic } from "./atomic-write.ts";
 import { clientError } from "./client-errors.ts";
 import type { GookoHome } from "./home.ts";
+import { type SavedMachines, savedMachines } from "./machines/saved.ts";
 import { collectHostLanAddresses, isLoopbackBind, isMeshVpnAddress } from "./pairing.ts";
 import { personDir } from "./people.ts";
 import type { AutomationControlSettings, KeepAwakeMode, MacAppId, McpRoleScope, PersonPushSettings, QuietHoursSettings, TrustedShortcut } from "./protocol.ts";
@@ -526,6 +527,8 @@ export interface PersonSettings {
   readonly autoFollowPrs: boolean;
   /** Personal iOS push notification preferences. */
   readonly push: PersonPushSettings;
+  /** The computers their agents may work on, beside the one Gooko runs on (src/machines). */
+  readonly machines: SavedMachines;
 }
 
 const personSettingsFile = (home: Pick<GookoHome, "root">, userId: string) => join(personDir(home, userId), "settings.json");
@@ -547,6 +550,7 @@ export function loadPersonSettings(home: Pick<GookoHome, "root">, userId: string
     aiTimeSensitive: raw.aiTimeSensitive !== false,
     autoFollowPrs: raw.autoFollowPrs === true,
     push: parsePersonPush(raw.push),
+    machines: savedMachines(raw.machines),
   };
 }
 

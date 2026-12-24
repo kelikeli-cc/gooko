@@ -2,9 +2,8 @@
 // models.dev), drawn in the text color; a provider without one gets the processor icon.
 
 import * as stylex from "@stylexjs/stylex";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { IconProcessor } from "@/icons/central";
-import { Icon } from "../icon.tsx";
 
 const FILES = import.meta.glob<string>("../assets/providers/*.svg", { eager: true, query: "?raw", import: "default" });
 // A data address, not the file's: the page is a file:// one, where a mask from another file is refused.
@@ -22,17 +21,11 @@ function logoFor(provider: string): string | undefined {
   return undefined;
 }
 
-export function ProviderMark({ provider, size = 15, className, style }: { provider: string; size?: number; className?: string; style?: CSSProperties }) {
+export function ProviderMark({ provider, size = 16 }: { provider: string; size?: number }) {
   const logo = logoFor(provider);
-  if (!logo) return <Icon icon={IconProcessor} size={size} className={className} />;
+  if (!logo) return <IconProcessor size={size} />;
   const own = stylex.props(styles.logo);
-  return (
-    <span
-      aria-hidden="true"
-      className={className ? `${own.className ?? ""} ${className}` : own.className}
-      style={{ ...(className ? {} : { width: size, height: size }), ...own.style, ...style, maskImage: logo }}
-    />
-  );
+  return <span aria-hidden="true" className={own.className} style={{ ...own.style, width: size, height: size, maskImage: logo }} />;
 }
 
 export const providerIcon = (provider: string): ReactNode => <ProviderMark provider={provider} />;

@@ -31,7 +31,7 @@ export function SettingsSidebarNav({ section, anim, onBack, onPage, showMembers,
         variant="ghost"
         xstyle={[styles.back, stylex.defaultMarker()]}
         aria-label={t("settings.back")}
-        icon={<Icon icon={IconChevronLeftMedium} size={14} className={stylex.props(styles.backIcon).className} />}
+        icon={<Icon icon={IconChevronLeftMedium} className={stylex.props(styles.backIcon).className} />}
         onClick={onBack}
       >
         {t("settings.title")}
@@ -51,7 +51,7 @@ export function SettingsSidebarNav({ section, anim, onBack, onPage, showMembers,
                 onClick={() => onPage({ kind: "settings", section: item.id })}
               >
                 <span {...stylex.props(styles.leadSlot)} aria-hidden="true">
-                  <Icon icon={item.icon} size={15} className={stylex.props(styles.navItemIcon, isItemCurrent && styles.navItemIconCurrent).className} />
+                  <Icon icon={item.icon} className={stylex.props(styles.navItemIcon, isItemCurrent && styles.navItemIconCurrent).className} />
                 </span>
                 <span {...stylex.props(styles.navTitle)}>{t(item.labelKey)}</span>
                 {item.id === "devices" && devicesBadge && <span {...stylex.props(styles.navTrail)}>{devicesBadge}</span>}

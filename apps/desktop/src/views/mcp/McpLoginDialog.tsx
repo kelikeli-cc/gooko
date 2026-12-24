@@ -105,7 +105,7 @@ export function McpLoginDialog({
       <div {...stylex.props(sharedStyles.form)}>
         {session.state === "done" ? (
           <div {...stylex.props(styles.loginDone)}>
-            <Icon icon={IconCheckCircle2} size={18} />
+            <Icon icon={IconCheckCircle2} size={20} />
             <span>{t("mcp.loginSuccess")}</span>
           </div>
         ) : (
@@ -115,7 +115,7 @@ export function McpLoginDialog({
                 <span {...stylex.props(mcpStyles.fieldLabel)}>{isLocalLogin ? t("mcp.loginLocalStep") : t("mcp.loginStep1")}</span>
                 <Button
                   variant="secondary"
-                  icon={<Icon icon={IconSquareArrowTopRight} size={14} />}
+                  icon={<Icon icon={IconSquareArrowTopRight} />}
                   onClick={() => window.open(session.authUrl, "_blank", "noopener,noreferrer")}
                 >
                   {t("mcp.openAuthPage")}

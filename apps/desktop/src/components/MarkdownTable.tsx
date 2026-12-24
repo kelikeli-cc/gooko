@@ -50,7 +50,7 @@ export function MarkdownTable({ children }: { children?: ReactNode }) {
         </table>
       </div>
       <button type="button" data-streamdown="table-copy-button" aria-label={label} title={label} onClick={copy}>
-        <Icon icon={copied ? IconCheckmark1 : IconSquareBehindSquare1} size={14} />
+        <Icon icon={copied ? IconCheckmark1 : IconSquareBehindSquare1} />
       </button>
     </div>
   );

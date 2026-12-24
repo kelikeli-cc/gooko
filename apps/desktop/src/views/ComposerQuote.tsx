@@ -25,7 +25,7 @@ export function ComposerQuote({ quote, onRemove }: { quote?: MessageQuote /** No
   return (
     <div role="note" aria-label={t("composer.quote")} {...stylex.props(styles.bar, !onRemove && styles.fixed)}>
       <span {...stylex.props(styles.icon)} aria-hidden="true">
-        <Icon icon={IconCloseQuote2} size={14} />
+        <Icon icon={IconCloseQuote2} />
       </span>
       <span {...stylex.props(styles.text)} title={quote.text}>
         {quote.text}

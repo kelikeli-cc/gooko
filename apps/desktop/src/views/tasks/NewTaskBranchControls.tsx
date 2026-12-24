@@ -284,15 +284,15 @@ export function NewTaskBranchControls({
                 {...stylex.props(newTaskPillStyles.pill, newTaskPillStyles.pillActive, open && newTaskPillStyles.pillOpen)}
                 {...triggerProps}
               >
-                <Icon icon={IconBranch} size={13} className={stylex.props(newTaskPillStyles.pillIcon).className} />
+                <Icon icon={IconBranch} className={stylex.props(newTaskPillStyles.pillIcon).className} />
                 <span {...stylex.props(newTaskPillStyles.pillLabel)}>{branchChipLabel}</span>
                 {options.worktree && options.skipSetup && <span {...stylex.props(styles.pillTag)}>{t("new.skipSetupShort")}</span>}
                 {warmChip && (
                   <span {...stylex.props(styles.pillWarm)} role="img" aria-label={t("new.warmReadyShort")}>
-                    <Icon icon={IconBoltFill} size={11} />
+                    <Icon icon={IconBoltFill} size={12} />
                   </span>
                 )}
-                <Icon icon={IconChevronDownMedium} size={11} className={stylex.props(newTaskPillStyles.pillCaret).className} />
+                <Icon icon={IconChevronDownMedium} size={12} className={stylex.props(newTaskPillStyles.pillCaret).className} />
               </button>
             </Tooltip>
           )}
@@ -305,7 +305,7 @@ export function NewTaskBranchControls({
           width={280}
           trigger={({ open, triggerProps }) => (
             <button type="button" {...stylex.props(newTaskPillStyles.pill, newTaskPillStyles.pillActive, open && newTaskPillStyles.pillOpen)} {...triggerProps}>
-              <Icon icon={options.worktree ? IconBranch : IconImac} size={13} className={stylex.props(newTaskPillStyles.pillIcon).className} />
+              <Icon icon={options.worktree ? IconBranch : IconImac} className={stylex.props(newTaskPillStyles.pillIcon).className} />
               <span {...stylex.props(newTaskPillStyles.pillLabel)}>
                 {options.worktree
                   ? activeWorktreeCount > 1
@@ -314,7 +314,7 @@ export function NewTaskBranchControls({
                   : t("new.modeLocalPlain")}
               </span>
               {options.worktree && options.skipSetup && <span {...stylex.props(styles.pillTag)}>{t("new.skipSetupShort")}</span>}
-              <Icon icon={IconChevronDownMedium} size={11} className={stylex.props(newTaskPillStyles.pillCaret).className} />
+              <Icon icon={IconChevronDownMedium} size={12} className={stylex.props(newTaskPillStyles.pillCaret).className} />
             </button>
           )}
         />
@@ -340,7 +340,7 @@ export function NewTaskBranchControls({
                 aria-label={t("new.extraDirs")}
                 {...triggerProps}
               >
-                <Icon icon={IconFolderAddRight} size={13} className={stylex.props(newTaskPillStyles.pillIcon).className} />
+                <Icon icon={IconFolderAddRight} className={stylex.props(newTaskPillStyles.pillIcon).className} />
                 {options.extraDirs.length > 0 && <span {...stylex.props(newTaskPillStyles.pillLabel)}>+{options.extraDirs.length}</span>}
               </button>
             </Tooltip>
@@ -369,7 +369,7 @@ export function NewTaskBranchControls({
                 <div key={folder.path} {...stylex.props(styles.configureRow, index === gitFolders.length - 1 && styles.configureRowLast)}>
                   <div {...stylex.props(styles.configureTop)}>
                     <span {...stylex.props(styles.configureRepo)} title={folder.path}>
-                      <Icon icon={IconFolder1} size={14} className={stylex.props(newTaskPillStyles.pillIcon).className} />
+                      <Icon icon={IconFolder1} className={stylex.props(newTaskPillStyles.pillIcon).className} />
                       <span {...stylex.props(styles.configureRepoName)}>{folder.name}/</span>
                       {(folder.primary || !cfg.worktree) && (
                         <StatusText dot={false}>

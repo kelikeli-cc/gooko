@@ -166,6 +166,40 @@ test("input to a conversation with open cards: the owner's resolves them, other 
   assert.deepEqual(unblocked, ["c1"]);
 });
 
+test("a question the agent goes on without holds nothing and nobody takes its place; only a message that begins a turn closes it", () => {
+  const attn = new AttentionStore(new MemoryAttentionBackend(), { scheduleTimer: false });
+  const unblocked: string[] = [];
+  attn.setCallbacks({ onUnblocked: (id) => unblocked.push(id) });
+  const open = () => attn.openRows("c1").map((row) => row.id);
+  const ask = (id: string, keepsWorking?: true) =>
+    attn.open({
+      id,
+      conversationId: "c1",
+      kind: "question",
+      payload: { ...SAMPLE_QUESTION_PAYLOAD, callId: id, ...(keepsWorking ? { keepsWorking } : {}) },
+    });
+  ask("k1", true);
+  ask("k2", true);
+  assert.equal(attn.hasBlocking("c1"), false, "background work goes on");
+  assert.equal(attn.checkPeerHold("c1", "peer-a", true), undefined, "another assistant's message is not held");
+  ask("q1");
+  assert.equal(attn.hasBlocking("c1"), true);
+  ask("q2");
+  assert.deepEqual(open(), ["q2", "k1", "k2"], "a question that waits only replaces one that waited, and shows first");
+
+  const chat = { conversationId: "c1", commandKey: "k", origin: "owner", intent: "chat" } as const;
+  applyInputToAttention(attn, { ...chat, joinsTurn: true });
+  assert.deepEqual(unblocked, ["c1"], "what waited in the background is looked at again, though these stay open");
+  assert.deepEqual(open(), ["k1", "k2"], "the message lets the waiting one go, and may be of something else than the others");
+  attn.claimForAnswer("c1", "k1", "answer-1");
+  assert.equal(attn.asksWhileWorking("c1"), true);
+  assert.equal(attn.openItems("c1")[0]?.id, "k2", "the next card shows while an answer waits for the running turn's next step");
+  attn.claimForAnswer("c1", "k2", "answer-2");
+  assert.equal(attn.asksWhileWorking("c1"), false, "answered, though the agent has not read it yet");
+  applyInputToAttention(attn, chat);
+  assert.deepEqual(open(), []);
+});
+
 test("Two-phase answer claim blocks second device, recovers on failure, and commits cleanly on Pi accept", async () => {
   const root = scratch("attention-host-claim-stop");
   const home = testHome(root);

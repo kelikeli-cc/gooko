@@ -3,7 +3,7 @@
 ## Scope
 
 Read this before changing the Electron main process (`apps/desktop/electron/`, above all `main.ts`,
-`main-runtime.ts`, `preload.ts`, `ipc-contract.ts`, `ipc-main.ts`, `desktop-policy.ts`, `server-install.ts`,
+`main-runtime.ts`, `machine-access.ts`, `preload.ts`, `ipc-contract.ts`, `ipc-main.ts`, `desktop-policy.ts`, `server-install.ts`,
 `updater.ts`, `updater-stage.ts`, `delta-update.ts`, `transport.ts`, `local.ts` and `identity.json` there), its build
 (`apps/desktop/scripts/build-electron.mjs`, `apps/desktop/scripts/package.mjs`), the server's self-update
 (`src/update/`, `src/lock.ts`), `scripts/launchd.sh` or the standalone server's service (`src/standalone/`,
@@ -118,6 +118,11 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   `NSAppleEventsUsageDescription` and `com.apple.security.automation.apple-events`; `gooko-mac-apps`
   (`apps/desktop/scripts/gooko-mac-apps.swift`) reaches them from inside the bundle. Changing the bundle's identifier or
   signing identity makes macOS ask everyone again.
+- **I19 Only this computer lets agents in.** The switch of `apps/desktop/electron/machine-access.ts` is kept in the app's
+  own window state with the pairing it was made for, is off by default, and is changed by the window alone: no message
+  from the server may turn it on, and a new pairing starts without it. The app starts nothing but `pi-env`'s daemon
+  out of its own bundle, only on the pinned connection, and ends it with the connection. What the server sends before the
+  daemon runs is kept for it: the server speaks first.
 
 ## Before you change it
 
@@ -155,7 +160,7 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
 - `pnpm verify`: `test/electron-runtime.test.ts`, `test/desktop-app-menu.test.ts`, `test/desktop-updater.test.ts`,
   `test/desktop-public-release.test.ts`, `test/desktop-server-install.test.ts`, `test/pairing.test.ts`, `test/pairing-code.test.ts`,
   `test/launcher.test.ts`, `test/lock.test.ts`, `test/update-app-source.test.ts`,
-  `test/update-engine.test.ts`, `test/update-service.test.ts`, `test/update-system.test.ts`.
+  `test/update-engine.test.ts`, `test/update-service.test.ts`, `test/update-system.test.ts`, `test/machines.test.ts`.
 - `pnpm test:macos`: the launchd, lock and updater suites on a Mac, including the delta update under real
   Electron (`test/desktop-updater.test.ts`).
 - CI (`app` job): `apps/desktop/scripts/app-smoke.mjs` starts the packaged app's copy of the server and checks that

@@ -121,7 +121,7 @@ export const QueueDock = memo(function QueueDock({
                   aria-label={t("queue.clearAll")}
                   onClick={onClearAll}
                 >
-                  <Icon icon={IconCrossMedium} size={16} />
+                  <Icon icon={IconCrossMedium} />
                 </button>
               </Tooltip>
             )}
@@ -150,7 +150,7 @@ export const QueueDock = memo(function QueueDock({
                     </span>
                     {firstAttachment && item.text && !isSystem && (
                       <QueueChip
-                        mark={<FileMark name={firstAttachment.name} mediaType={firstAttachment.mediaType} size={14} />}
+                        mark={<FileMark name={firstAttachment.name} mediaType={firstAttachment.mediaType} size={16} />}
                         title={item.files?.map((att) => att.name).join("\n")}
                         more={attachmentCount - 1}
                       >
@@ -189,7 +189,7 @@ export const QueueDock = memo(function QueueDock({
                     }}
                     onDragEnd={endDrag}
                   >
-                    <Icon icon={IconDotGrid2x3} size={16} />
+                    <Icon icon={IconDotGrid2x3} />
                   </button>
                   <button type="button" {...stylex.props(styles.textBtn)} title={item.text || undefined} disabled={isBusy} onClick={() => onEdit(item)}>
                     <span {...stylex.props(styles.text, !item.text && styles.textEmpty)}>
@@ -197,16 +197,13 @@ export const QueueDock = memo(function QueueDock({
                     </span>
                   </button>
                   {item.quote && (
-                    <QueueChip
-                      mark={<Icon icon={IconCloseQuote2} size={14} className={stylex.props(styles.attachmentIcon).className} />}
-                      title={item.quote.text}
-                    >
+                    <QueueChip mark={<Icon icon={IconCloseQuote2} />} title={item.quote.text}>
                       {item.quote.text}
                     </QueueChip>
                   )}
                   {firstAttachment && item.text && (
                     <QueueChip
-                      mark={<FileMark name={firstAttachment.name} mediaType={firstAttachment.mediaType} size={14} />}
+                      mark={<FileMark name={firstAttachment.name} mediaType={firstAttachment.mediaType} size={16} />}
                       title={item.files?.map((att) => att.name).join("\n")}
                       more={attachmentCount - 1}
                     >
@@ -222,7 +219,7 @@ export const QueueDock = memo(function QueueDock({
                         aria-label={t("queue.edit")}
                         onClick={() => onEdit(item)}
                       >
-                        <Icon icon={IconPencil} size={16} />
+                        <Icon icon={IconPencil} />
                       </button>
                     </Tooltip>
                     <Tooltip content={t("queue.delete")} side="top">
@@ -233,7 +230,7 @@ export const QueueDock = memo(function QueueDock({
                         aria-label={t("queue.delete")}
                         onClick={() => onDelete(item)}
                       >
-                        <Icon icon={IconTrashCan} size={16} />
+                        <Icon icon={IconTrashCan} />
                       </button>
                     </Tooltip>
                     <Tooltip content={t("queue.steerNow")} side="top">
@@ -244,7 +241,7 @@ export const QueueDock = memo(function QueueDock({
                         aria-label={t("queue.steerNow")}
                         onClick={() => onSteerNow(item)}
                       >
-                        <Icon icon={IconArrowCornerUpLeft} size={16} />
+                        <Icon icon={IconArrowCornerUpLeft} />
                       </button>
                     </Tooltip>
                   </div>

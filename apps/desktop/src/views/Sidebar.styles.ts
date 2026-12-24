@@ -211,7 +211,7 @@ export const styles = stylex.create({
     paddingRight: 3,
     paddingBottom: 0,
     paddingLeft: 8,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: 500,
     color: colors.muted,
   },
@@ -301,7 +301,7 @@ export const styles = stylex.create({
   },
   navMeta: {
     flexShrink: 0,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
   },
@@ -477,6 +477,7 @@ export const styles = stylex.create({
     color: colors.strong,
   },
   folderToggle: {
+    "--icon-stroke": 1.75,
     flex: 1,
     minWidth: 0,
     display: "flex",
@@ -522,7 +523,7 @@ export const styles = stylex.create({
   },
   folderCount: {
     flexShrink: 0,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: 400,
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",

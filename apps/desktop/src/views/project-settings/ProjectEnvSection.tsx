@@ -120,7 +120,7 @@ export function ProjectEnvSection({ detail, patchProject }: ProjectEnvSectionPro
           <Button
             size="sm"
             variant="secondary"
-            icon={<Icon icon={IconPlusLarge} size={14} />}
+            icon={<Icon icon={IconPlusLarge} />}
             onClick={() => {
               setEnvRows((rows) => [...rows, { id: nextRowId.current++, key: "", value: "" }]);
               setEnvError("");
@@ -216,7 +216,7 @@ export function ProjectEnvSection({ detail, patchProject }: ProjectEnvSectionPro
             <span>{t("project.availableEnvTitle")}</span>
             <Icon
               icon={IconChevronDownMedium}
-              size={14}
+              size={12}
               className={stylex.props(styles.collapseChevron, showAvailableEnv && styles.collapseChevronOpen).className}
             />
           </button>

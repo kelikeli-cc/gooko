@@ -8,21 +8,31 @@ import Testing
 /// the call's result and is the turn's receipt.
 @Suite("A card the running turn waits on")
 struct InTurnAskTests {
+    /// A dock with one card; what is given goes into the card, and into its payload.
+    private func dock(_ card: String, payload: String = "") throws -> Dock {
+        let json = """
+            {"queue":[],"handoff":[],"notes":[],"notices":[],"attention":[{"id":"ask-3","kind":"question",\
+            "createdAt":1,\(card)"payload":{"callId":"ask-3",\(payload)"questions":[{"id":"ask-3:0","callId":"ask-3",\
+            "index":0,"question":"Which branch?","kind":"decision","multiSelect":false,"options":[]}]}}]}
+            """
+        return try JSONDecoder().decode(Dock.self, from: Data(json.utf8))
+    }
+
     @Test("The dock marks the card its turn waits on; a parked one, and an older server's, are not")
     func dockDecodesInTurn() throws {
-        func dock(_ inTurn: String) throws -> Dock {
-            let json = """
-                {"queue":[],"handoff":[],"notes":[],"notices":[],"attention":[{"id":"ask-3","kind":"question",\
-                "createdAt":1,\(inTurn)"payload":{"callId":"ask-3","questions":[{"id":"ask-3:0","callId":"ask-3",\
-                "index":0,"question":"Which branch?","kind":"decision","multiSelect":false,"options":[]}]}}]}
-                """
-            return try JSONDecoder().decode(Dock.self, from: Data(json.utf8))
-        }
         #expect(try dock(#""inTurn":true,"#).pendingDecision?.inTurn == true)
         #expect(try dock("").pendingDecision?.inTurn == false)
         let encoded = try JSONEncoder().encode(try dock(#""inTurn":true,"#).attention[0])
         #expect(
             try JSONDecoder().decode(AttentionItem.self, from: encoded) == (try dock(#""inTurn":true,"#).attention[0]))
+    }
+
+    @Test("A card the turn goes on without shows while it runs, and does not hold it")
+    func cardTheTurnGoesOnWithout() throws {
+        let batch = try #require(
+            dock(#""inTurn":true,"#, payload: #""keepsWorking":true,"#).pendingDecision)
+        #expect(batch.inTurn)
+        #expect(!batch.holdsTurn)
     }
 
     @Test("What the cards got while the turn waited is its receipt, ahead of a later card answered by message")

@@ -241,7 +241,7 @@ function GitStep({ client, onStatus }: { client: GookoClient; onStatus: (next: S
       )}
       {error && (
         <div {...stylex.props(styles.alert)} role="alert">
-          <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
+          <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
           <span>{error}</span>
         </div>
       )}
@@ -421,7 +421,7 @@ function ModelStep({
 
       {stage.at === "choosing" && failed && (
         <div {...stylex.props(styles.alert)} role="alert">
-          <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
+          <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
           <span {...stylex.props(local.alertBody)}>
             {t(FAILED[failed.kind])}
             {failed.error && <small {...stylex.props(local.detail)}>{providerMessage(failed.error)}</small>}
@@ -431,7 +431,7 @@ function ModelStep({
 
       {error && (
         <div {...stylex.props(styles.alert)} role="alert">
-          <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
+          <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
           <span>{error}</span>
         </div>
       )}

@@ -25,7 +25,7 @@ export function mayResume(store: Store, id: string, run: Run): boolean {
   if (!row || row.kind === "run" || row.status === "archived" || run.abortedBy) return false;
   if (store.accounts.user(row.userId)?.status !== "active") return false;
   // An older secret request can stay open beside any number of turns; the other cards are of the last one.
-  return !store.attention.openItems(id).some((item) => item.kind !== "secret" || item.createdAt >= run.startedAt);
+  return !store.attention.blockingRows(id).some((open) => open.kind !== "secret" || open.createdAt >= run.startedAt);
 }
 
 /** What to do with a turn that no agent is at work on: go on with it, tell its person that it is over, or (nobody waits for it) forget it. */

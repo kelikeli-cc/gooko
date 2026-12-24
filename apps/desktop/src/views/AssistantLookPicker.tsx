@@ -37,7 +37,7 @@ export function AssistantLookPicker({
       <Popover.Trigger aria-label={label} title={label} className={() => sx(styles.trigger)}>
         <Avatar name={name || "A"} seed={seed} shape="square" size={SIZE} src={src} aria-hidden="true" />
         <span {...stylex.props(styles.badge)}>
-          <Icon icon={IconPencil} size={11} />
+          <Icon icon={IconPencil} size={12} />
         </span>
       </Popover.Trigger>
       {/* Kept mounted: the picker holds the picture just cut until the dialog saves it. */}

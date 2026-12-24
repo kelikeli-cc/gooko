@@ -282,9 +282,6 @@ export async function changeQueue(
   const changed = await executeQueueMutation({ ...input, personOnly: true });
   const { queue, store } = input;
   queue.queuedUnmarkedOwnerChats = Math.max(0, queue.queuedUnmarkedOwnerChats - changed.withdrawn.filter(isUnmarkedOwnerChat).length);
-  store.attention.releaseAnswerClaimsByKeys(
-    changed.withdrawn.map((item) => item.commandKey),
-    { silentChanged: true },
-  );
+  store.attention.releaseAnswerClaimsByKeys(changed.withdrawn.map((item) => item.commandKey));
   return changed;
 }

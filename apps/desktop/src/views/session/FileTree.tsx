@@ -216,7 +216,7 @@ function index(items: TreeNode[]) {
 
 const styles = stylex.create({
   tree: {
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: "20px",
     color: colors.ink,
   },

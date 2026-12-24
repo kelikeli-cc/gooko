@@ -100,7 +100,7 @@ public struct ChatView: View {
         viewModel.state.streaming || (conversationInfo?.running == true)
     }
 
-    /// The card to show: once its turn has ended, or now when the running turn waits on it (`inTurn`).
+    /// The card to show: once its turn has ended, or now when the running turn waits on it or goes on without it (`inTurn`).
     private var activePendingDecisions: PendingDecisionBatch? {
         guard !isReadOnly,
             conversationInfo?.setup != "preparing",
@@ -649,10 +649,13 @@ public struct ChatView: View {
                 if submittingDecisionCallId != nil && viewModel.pendingDecisions?.callId != submittingDecisionCallId {
                     submittingDecisionCallId = nil
                 }
-                guard let newCallId = activePendingDecisions?.callId else {
+                guard let batch = activePendingDecisions else {
                     showDecisionSheet = false
                     return
                 }
+                let newCallId = batch.callId
+                // Nothing waits on it: it does not cover what is being written. Its bar above the composer opens it.
+                if batch.keepsWorking && isInputFocused { return }
                 if !viewModel.anchorHasNewer && autoPresentedDecisionCallId != newCallId {
                     autoPresentedDecisionCallId = newCallId
                     isInputFocused = false

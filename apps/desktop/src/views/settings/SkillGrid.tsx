@@ -124,7 +124,7 @@ export function SkillFileDrop({ title, subtitle, onFile }: { title: string; subt
       onDragLeave={() => setOver(false)}
       onDrop={onDrop}
     >
-      <Icon icon={IconFileText} size={16} />
+      <Icon icon={IconFileText} />
       <span {...stylex.props(styles.dropText)}>
         <span {...stylex.props(styles.dropTitle)}>{title}</span>
         {subtitle && <span>{subtitle}</span>}
@@ -266,7 +266,7 @@ const styles = stylex.create({
     backgroundColor: "transparent",
     color: colors.muted,
     font: "inherit",
-    fontSize: 12.5,
+    fontSize: 12,
     textAlign: "start",
     outline: { default: "none", ":focus-visible": `2px solid ${colors.focus}` },
     transitionProperty: "background-color, border-color",

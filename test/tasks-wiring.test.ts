@@ -115,6 +115,7 @@ function setup(name: string) {
     browser: {} as never,
     computer: {} as never,
     macApps: {} as never,
+    machines: {} as never,
     secrets: {} as never,
     scheduler: {} as never,
     activeRuns: new Map(),
