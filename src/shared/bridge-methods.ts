@@ -22,6 +22,8 @@ export interface BridgeMethodSpec {
    * drives the browser or the computer. A general subagent gets every other tool.
    */
   readonly parentOnly?: true;
+  /** Changes files or runs commands, as `edit` and `bash` do: a run that used it is worth checking (extensions/settle-check.ts). */
+  readonly changesFiles?: true;
   /** Changes the shared setup, which is the owner's (docs/multi-user.md §0.1). */
   readonly ownerOnly?: true;
   /** Names a project: another person's is not there for this conversation. */
@@ -105,7 +107,7 @@ export const BRIDGE_METHODS = {
   dream_report: { for: ASSISTANTS, area: "memory", tool: false },
 
   // Background commands: they outlive the turn and wake the conversation, which a subagent or a run is not there for.
-  start_job: { for: INTERACTIVE, area: "jobs", parentOnly: true },
+  start_job: { for: INTERACTIVE, area: "jobs", parentOnly: true, changesFiles: true },
   job_status: { for: INTERACTIVE, area: "jobs", parentOnly: true },
   stop_job: { for: INTERACTIVE, area: "jobs", parentOnly: true },
   job_wait: { for: INTERACTIVE, area: "jobs", tool: false },
@@ -115,7 +117,7 @@ export const BRIDGE_METHODS = {
 
   // Secrets: a routine uses what its person gave it and cannot ask for more.
   list_available_secrets: { for: WORKING, area: "secrets", parentOnly: true },
-  run_with_secrets: { for: WORKING, area: "secrets", parentOnly: true },
+  run_with_secrets: { for: WORKING, area: "secrets", parentOnly: true, changesFiles: true },
   request_secret: { for: INTERACTIVE, area: "secrets", parentOnly: true },
 
   // MCP servers and the assistant's avatar.
@@ -143,12 +145,12 @@ export const BRIDGE_METHODS = {
 
   // Another computer of the person's, once they let their agents in there (src/machines). Not for a background run,
   // which nobody watches.
-  machine_info: { for: INTERACTIVE, area: "machines", tool: false },
-  machine_bash: { for: INTERACTIVE, area: "machines", parentOnly: true },
+  machine_path: { for: INTERACTIVE, area: "machines", tool: false },
+  machine_bash: { for: INTERACTIVE, area: "machines", parentOnly: true, changesFiles: true },
   machine_read: { for: INTERACTIVE, area: "machines", parentOnly: true },
-  machine_write: { for: INTERACTIVE, area: "machines", parentOnly: true },
-  machine_edit: { for: INTERACTIVE, area: "machines", parentOnly: true },
-  machine_copy: { for: INTERACTIVE, area: "machines", parentOnly: true },
+  machine_write: { for: INTERACTIVE, area: "machines", parentOnly: true, changesFiles: true },
+  machine_edit: { for: INTERACTIVE, area: "machines", parentOnly: true, changesFiles: true },
+  machine_copy: { for: INTERACTIVE, area: "machines", parentOnly: true, changesFiles: true },
 } as const satisfies Record<string, BridgeMethodSpec>;
 
 const specs: Readonly<Record<string, BridgeMethodSpec>> = BRIDGE_METHODS;
@@ -187,6 +189,9 @@ export const READ_ONLY_BRIDGE_TOOLS: ReadonlySet<string> = namesWhere((spec) => 
 
 /** Bridge tools no subagent gets, whatever its type (any audience's name for them). */
 export const PARENT_ONLY_BRIDGE_TOOLS: ReadonlySet<string> = namesWhere((spec) => spec.parentOnly === true);
+
+/** Bridge tools that change files or run commands (any audience's name for them). */
+export const CHANGING_BRIDGE_TOOLS: ReadonlySet<string> = namesWhere((spec) => spec.changesFiles === true);
 
 /** Every bridge tool name (any audience's), so a subagent can tell bridge tools from the rest. */
 export const BRIDGE_TOOLS: ReadonlySet<string> = namesWhere(() => true);

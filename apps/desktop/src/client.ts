@@ -33,7 +33,6 @@ import type {
 import { runningParts } from "../../../src/shared/draft-parts.ts";
 import type { SystemSettingsPane } from "../electron/ipc-contract.ts";
 import type { MacAppIcons } from "../electron/mac-app-icons.ts";
-import type { MachineAccess } from "../electron/machine-access.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "../electron/open-in-apps.ts";
 import { NO_LIMITS } from "./attachments.ts";
 import type { Bridge } from "./clientBridge.ts";
@@ -349,9 +348,9 @@ export class GookoClient {
     return (await this.#bridge?.macAppIcons?.()) ?? {};
   }
 
-  /** Whether the person's agents may work on this computer; `on` changes it. Undefined in an app that cannot let them. */
-  async machineAccess(on?: boolean): Promise<MachineAccess | undefined> {
-    return await this.#bridge?.machineAccess?.(on);
+  /** Whether the person's agents may work on this computer; `on` changes it. Null where they cannot. */
+  async machineAccess(on?: boolean): Promise<boolean | null> {
+    return (await this.#bridge?.machineAccess?.(on)) ?? null;
   }
 
   /** Uploads a File over pinned-TLS binary HTTPS (`POST /v1/files`). */

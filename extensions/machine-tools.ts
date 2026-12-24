@@ -48,9 +48,8 @@ export function createMachineTools(host: HostCall, json: JsonWrap, names: readon
 
   /** Pi's tools would put `~` and a relative path on this computer. */
   const placed = async <T extends { machine: string; path: string }>({ machine: name, ...input }: T, signal: AbortSignal | undefined) => {
-    const { home } = await ask<{ home: string }>("machine_info", { machine: name }, signal);
-    const { path } = input;
-    return { ...input, path: path.startsWith("/") ? path : path === "~" ? home : `${home}/${path.replace(/^~?\//, "")}` };
+    if (input.path.startsWith("/")) return input;
+    return { ...input, path: (await ask<{ path: string }>("machine_path", { machine: name, path: input.path }, signal)).path };
   };
 
   const pi = { read: createReadToolDefinition("/"), edit: createEditToolDefinition("/"), write: createWriteToolDefinition("/") };
@@ -135,17 +134,14 @@ export function createMachineTools(host: HostCall, json: JsonWrap, names: readon
 
 const WHY_NO_CODE = {
   timeout: "Stopped: it ran into its time limit",
-  stopped: "Stopped",
   unknown: "Nobody knows how it ended, or whether it did all of its work",
 } as const;
 
 /** What a command printed, and where the rest is, as bash says it here. */
-function said(machine: string, { output, cut, file, end, why }: MachineCommandResult): string {
+function said(machine: string, { output, file, end, why }: MachineCommandResult): string {
   const { content, truncated } = truncateTail(output);
   const notes = [
-    ...(cut || truncated
-      ? [`[Showing the last ${formatSize(Buffer.byteLength(content))} of the output.${file ? ` Full output on ${machine}: ${file}` : ""}]`]
-      : []),
+    ...(truncated ? [`[Showing the last ${formatSize(Buffer.byteLength(content))} of the output.${file ? ` Full output on ${machine}: ${file}` : ""}]`] : []),
     ...(end === 0 ? [] : [typeof end === "number" ? `Command exited with code ${end}` : `${WHY_NO_CODE[end]}${why ? `: ${why}` : ""}`]),
   ];
   return [content.trimEnd() || "(no output)", ...notes].join("\n\n");

@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { createServer as createNetServer } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -16,7 +15,7 @@ import { type RunningServer, startServer } from "../src/server.ts";
 import { startListeners } from "../src/server-listen.ts";
 import { type ListenHost, listenAddress, loadSettings, openForPairing, pinListenOnNetwork, saveSettings } from "../src/settings.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
-import { scratch, TEST_USER, testStore, zhError } from "./helpers.ts";
+import { freePort, scratch, TEST_USER, testStore, zhError } from "./helpers.ts";
 
 const raw = (home: GookoHome) => JSON.parse(readFileSync(join(home.root, "settings.json"), "utf8")) as Record<string, unknown>;
 const NO_BIND: NodeJS.ProcessEnv = {};
@@ -138,14 +137,6 @@ test("a server that is no Mac opens on its mesh VPN address alone, and only its 
   saveSettings(vps, { listenOnNetwork: false, listenOn: "0.0.0.0" });
   assert.deepEqual(openForPairing(vps, NO_BIND, onVps), { address: "0.0.0.0", source: "settings", turnedOn: true });
 });
-
-async function freePort(): Promise<number> {
-  const probe = createNetServer();
-  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-  const { port } = probe.address() as { port: number };
-  await new Promise<void>((resolve) => probe.close(() => resolve()));
-  return port;
-}
 
 /** An authenticated client: its welcome, and the next message it is sent. */
 function connect(address: string, port: number, token: string) {

@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Connection, localDaemon, RemoteExecutionEnv } from "@earendil-works/pi-env";
+import { isAlive } from "../../src/jobs/command.ts";
 import { handleMachineDialog } from "../../src/machines/dialog.ts";
 import type { Machines } from "../../src/machines/machines.ts";
 import { tmpRoot } from "../helpers.ts";
@@ -14,7 +15,7 @@ test("real Pi E2E machines: a command runs on the computer it names, and Stop en
   const there = mkdtempSync(join(tmpRoot(), "gooko-e2e-there-"));
   const connection = new Connection({ command: [localDaemon()] });
   const env = new RemoteExecutionEnv({ connection, id: "there", cwd: there });
-  const machines = { use: (_user: string, name: string, work: Parameters<Machines["use"]>[2]) => work({ name, env, home: there, platform: process.platform }) };
+  const machines = { use: (_user: string, _name: string, work: Parameters<Machines["use"]>[2]) => work(env) };
   const pi = await realPi("machines", [], {
     env: { GOOKO_MACHINES: JSON.stringify(["Laptop"]) },
     hooks: () => ({
@@ -44,13 +45,7 @@ test("real Pi E2E machines: a command runs on the computer it names, and Stop en
     const pid = Number(readFileSync(file, "utf8"));
     assert.equal((await host.command("s1", conv, { type: "abort" })).t, "ack");
     await pi.until(() => pi.live("agent_settled").length === 2, "the turn to stop", 15_000);
-    await running(() => {
-      try {
-        return !process.kill(pid, 0);
-      } catch {
-        return true;
-      }
-    }, "the command to end there");
+    await running(() => !isAlive(pid), "the command to end there");
   } finally {
     await pi.close();
     await connection.close();

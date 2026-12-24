@@ -4,7 +4,7 @@
 // is needed. A call names its machine, and one that cannot be reached fails: nothing meant for it ever runs elsewhere.
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import type { Connection, RemoteExecutionEnv, RemoteInfo, SshConnectOptions } from "@earendil-works/pi-env";
+import type { Connection, RemoteExecutionEnv, SshConnectOptions } from "@earendil-works/pi-env";
 import type { WebSocket } from "ws";
 import { clientError } from "../client-errors.ts";
 import type { GookoHome } from "../home.ts";
@@ -21,23 +21,15 @@ const piEnv = () => import("@earendil-works/pi-env");
 const IDLE_MS = 10 * 60_000;
 const NAME_CHARS = 60;
 
-/** A machine at work: its files and commands, and what it said of itself. */
-export interface Machine {
-  readonly name: string;
-  readonly env: RemoteExecutionEnv;
-  readonly home: string;
-  readonly platform: string;
-}
-
 interface Opened {
-  readonly connection: Connection;
+  readonly connection: Promise<Connection>;
   uses: number;
   idle?: NodeJS.Timeout;
 }
 
-export interface MachinesOptions {
+interface MachinesOptions {
   readonly home: GookoHome;
-  readonly store: Pick<Store, "listDevices" | "isDeviceActive" | "accounts" | "listConversations">;
+  readonly store: Pick<Store, "listDevices" | "accounts" | "listConversations">;
   /** Starts a conversation's agent again, after its turn: it has the tools it started with. */
   readonly recycle: (conversationId: string) => Promise<unknown>;
 }
@@ -48,8 +40,6 @@ export class Machines {
   readonly #links = new Map<string, MachineLink>();
   /** By machine id. */
   readonly #opened = new Map<string, Opened>();
-  /** What `checkSsh` showed: only a key its person has seen is trusted. */
-  readonly #shownKeys = new Map<string, { readonly lines: string[]; readonly fingerprints: readonly string[] }>();
 
   constructor(options: MachinesOptions) {
     this.#options = options;
@@ -96,14 +86,8 @@ export class Machines {
     if (this.#saved(userId).devices.includes(id)) this.#changed(userId);
   }
 
-  /** Drops the connections of devices that no longer count (revoked, or their person disabled). */
-  dropInactive(): void {
-    for (const [id, link] of this.#links) if (!this.#options.store.isDeviceActive(id)) link.close(4403, "device revoked");
-  }
-
-  /** Runs `work` on the person's machine called `name`; when it cannot, says why in words for the agent that asked. */
-  async use<T>(userId: string, name: string, work: (machine: Machine) => Promise<T>): Promise<T> {
-    this.dropInactive();
+  /** Runs `work` with the files and commands of the person's machine called `name`; when it cannot, says why in words for the agent that asked. */
+  async use<T>(userId: string, name: string, work: (env: RemoteExecutionEnv) => Promise<T>): Promise<T> {
     const machines = this.list(userId);
     const machine = machines.find((one) => sameName(one.name) === sameName(name));
     if (!machine) throw new Error(`No machine is called "${name}". Your person's machines: ${machines.map((one) => one.name).join(", ") || "none"}.`);
@@ -111,23 +95,19 @@ export class Machines {
       throw new Error(
         `${machine.name} is offline: it has to be awake with the Gooko app open. Nothing was done, there or anywhere else. Tell your person, and do not do it on another machine instead.`,
       );
-    const opened = this.#opened.get(machine.id) ?? (await this.#open(userId, machine));
-    clearTimeout(opened.idle);
-    opened.uses += 1;
-    try {
-      const { RemoteExecutionEnv, nodePlatform } = await piEnv();
-      const info: RemoteInfo = await opened.connection.info().catch((error: Error) => {
-        // pi-env's own words say to remove the key: an agent could take them up on it.
-        const why = error.message.startsWith("The host key of")
-          ? "it does not show an SSH key your person has trusted. Only they can say that it is right, with Check in Settings → Computer & devices"
+    const { HostKeyUnknownError, HostKeyChangedError } = await piEnv();
+    const { env, release } = await this.#hold(userId, machine).catch((error: Error) => {
+      // pi-env's own words say to remove the key: an agent could take them up on it.
+      const why =
+        error instanceof HostKeyUnknownError || error instanceof HostKeyChangedError
+          ? "it does not show an SSH key your person has trusted. Only they can say that it is right, with Test connection in Settings → Computer & devices"
           : error.message;
-        throw new Error(`${machine.name} could not be reached: ${why}. Nothing was done, there or anywhere else.`);
-      });
-      const env = new RemoteExecutionEnv({ connection: opened.connection, id: `machine:${machine.id}`, cwd: info.home });
-      return await work({ name: machine.name, env, home: info.home, platform: nodePlatform(info).platform });
+      throw new Error(`${machine.name} could not be reached: ${why}. Nothing was done, there or anywhere else.`);
+    });
+    try {
+      return await work(env);
     } finally {
-      opened.uses -= 1;
-      if (opened.uses === 0) opened.idle = setTimeout(() => this.#close(machine.id, opened), IDLE_MS).unref();
+      release();
     }
   }
 
@@ -135,7 +115,7 @@ export class Machines {
   addSsh(userId: string, input: { readonly name: string; readonly address: string }): string {
     const address = input.address.trim();
     if (!sshAddress(address))
-      throw clientError("Enter a host, user@host or a name from the SSH configuration", "请输入服务器地址、user@host，或 SSH 配置里的名字");
+      throw clientError("Enter a server address, user@host, or a name from the SSH configuration", "请输入服务器地址、user@host，或 SSH 配置里的名字");
     const name = (input.name.trim() || address).replace(/\s+/g, " ").slice(0, NAME_CHARS);
     if (this.list(userId).some((one) => sameName(one.name) === sameName(name)))
       throw clientError(`There is already a computer called ${name}`, `已经有一台叫「${name}」的电脑`);
@@ -147,67 +127,82 @@ export class Machines {
   async removeSsh(userId: string, id: string): Promise<void> {
     const machine = this.#ssh(userId, id);
     this.#close(id);
-    this.#shownKeys.delete(id);
     this.#save(userId, { ssh: this.#saved(userId).ssh.filter((one) => one.id !== id) });
     await (await piEnv()).forgetHostKey(this.#target(userId, machine));
   }
 
   async checkSsh(userId: string, id: string): Promise<MachineCheck> {
-    const machine = this.#ssh(userId, id);
-    const target = this.#target(userId, machine);
-    const { detectPlatform, scanHostKey, HostKeyUnknownError, HostKeyChangedError } = await piEnv();
+    const target = this.#target(userId, this.#ssh(userId, id));
+    const { connectSsh, HostKeyUnknownError, HostKeyChangedError } = await piEnv();
     try {
-      await detectPlatform(target);
-      const name = this.list(userId).find((one) => one.id === id)?.name ?? machine.name;
-      return { status: "ok", platform: await this.use(userId, name, async ({ platform }) => platform) };
+      // A connection of its own: one that is open may be dead, and commands may be running on it.
+      const { connection } = await connectSsh(target);
+      try {
+        await connection.info();
+      } finally {
+        await connection.close();
+      }
+      return { status: "ok" };
     } catch (error) {
       const changed = error instanceof HostKeyChangedError;
-      if (!changed && !(error instanceof HostKeyUnknownError)) return { status: "failed", error: messageOf(error) };
-      try {
-        const { lines, fingerprints: found } = await scanHostKey(target);
-        // As ssh-keygen says them, with the alias the key is kept under: "256 SHA256:… gooko-… (ED25519)".
-        const fingerprints = found.map((one) => one.replace(/^\d+ (\S+) .*\((.+)\)$/, "$2 $1"));
-        this.#shownKeys.set(id, { lines, fingerprints });
-        return { status: changed ? "changed_key" : "unknown_key", fingerprints };
-      } catch (scanning) {
-        return { status: "failed", error: messageOf(scanning) };
-      }
+      if (!changed && !(error instanceof HostKeyUnknownError)) return { status: "failed", error: whySsh(error) };
+      return await scanKey(target).then(
+        ({ fingerprints }) => ({ status: changed ? "changed_key" : "unknown_key", fingerprints }),
+        (scanning) => ({ status: "failed", error: whySsh(scanning) }),
+      );
     }
   }
 
-  /** Trusts the key `checkSsh` showed, in place of any other. */
+  /** Trusts the key `checkSsh` showed (`fingerprints`), in place of any other, if that is still the server's. */
   async trustSsh(userId: string, id: string, fingerprints: readonly string[]): Promise<void> {
     const target = this.#target(userId, this.#ssh(userId, id));
-    const shown = this.#shownKeys.get(id);
-    if (!shown || shown.fingerprints.join() !== fingerprints.join()) throw clientError("Check the connection again first", "请先重新检查连接");
+    const now = await scanKey(target);
+    if (now.fingerprints.join() !== fingerprints.join())
+      throw clientError("The server’s key is not the one shown. Test the connection again.", "服务器密钥和刚才显示的不一样，请重新测试连接");
     const { acceptHostKey, forgetHostKey } = await piEnv();
     await forgetHostKey(target);
-    await acceptHostKey(target, shown.lines);
-    this.#shownKeys.delete(id);
+    await acceptHostKey(target, now.lines);
   }
 
   close(): void {
     for (const id of [...this.#opened.keys()]) this.#close(id);
   }
 
-  async #open(userId: string, machine: MachineInfo): Promise<Opened> {
-    const { Connection, sshConnection } = await piEnv();
-    // Another call may have opened it meanwhile.
-    const there = this.#opened.get(machine.id);
-    if (there) return there;
-    const connection =
-      machine.kind === "app"
-        ? new Connection({
-            transport: async (token, events) => {
-              const link = this.#links.get(machine.id);
-              if (!link) throw new Error("it is offline");
-              return link.serve(token, events);
-            },
-          })
-        : sshConnection({ ...this.#target(userId, this.#ssh(userId, machine.id)), loginShell: true }).connection;
-    const opened: Opened = { connection, uses: 0 };
+  /** The machine, connected, until `release`: some time after its last use the connection is closed. */
+  async #hold(userId: string, machine: MachineInfo): Promise<{ readonly env: RemoteExecutionEnv; readonly release: () => void }> {
+    const kept = this.#opened.get(machine.id);
+    const opened = kept ?? { connection: this.#connect(userId, machine), uses: 0 };
     this.#opened.set(machine.id, opened);
-    return opened;
+    clearTimeout(opened.idle);
+    opened.uses += 1;
+    const release = () => {
+      opened.uses -= 1;
+      if (opened.uses === 0) opened.idle = setTimeout(() => this.#close(machine.id, opened), IDLE_MS).unref();
+    };
+    try {
+      const { RemoteExecutionEnv } = await piEnv();
+      const connection = await opened.connection;
+      const { home } = await connection.info();
+      return { env: new RemoteExecutionEnv({ connection, id: `machine:${machine.id}`, cwd: home }), release };
+    } catch (error) {
+      release();
+      this.#close(machine.id, opened);
+      // One that was open only says that it ended. Made anew it works, or says why not: a key that changed.
+      if (kept) return await this.#hold(userId, machine);
+      throw error;
+    }
+  }
+
+  async #connect(userId: string, machine: MachineInfo): Promise<Connection> {
+    const { Connection, connectSsh } = await piEnv();
+    if (machine.kind === "ssh") return (await connectSsh(this.#target(userId, this.#ssh(userId, machine.id)))).connection;
+    return new Connection({
+      transport: async (token, events) => {
+        const link = this.#links.get(machine.id);
+        if (!link) throw new Error("it is offline");
+        return link.serve(token, events);
+      },
+    });
   }
 
   #close(id: string, only?: Opened): void {
@@ -215,13 +210,13 @@ export class Machines {
     if (!opened || (only && opened !== only)) return;
     clearTimeout(opened.idle);
     this.#opened.delete(id);
-    void opened.connection.close();
+    void opened.connection.then((connection) => connection.close()).catch(() => undefined);
   }
 
   #target(userId: string, { id, address }: SshMachine): SshConnectOptions {
     const place = sshAddress(address);
     if (!place) throw new Error(`not an SSH address: ${address}`);
-    return { ...place, hostKeyAlias: `gooko-${id}`, knownHostsFile: join(personDir(this.#options.home, userId), "known_hosts") };
+    return { ...place, hostKeyAlias: `gooko-${id}`, knownHostsFile: join(personDir(this.#options.home, userId), "known_hosts"), loginShell: true };
   }
 
   #ssh(userId: string, id: string): SshMachine {
@@ -259,4 +254,16 @@ export class Machines {
 
 /** Names are compared as they are read: macOS writes "Alice’s Mac", a model or a person "alice's mac". */
 const sameName = (name: string) => name.trim().toLowerCase().replaceAll("’", "'");
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** The key a server shows now; its fingerprints as ssh-keygen says them, without the alias it is kept under. */
+async function scanKey(target: SshConnectOptions): Promise<{ readonly lines: readonly string[]; readonly fingerprints: readonly string[] }> {
+  const { lines, fingerprints } = await (await piEnv()).scanHostKey(target);
+  // "256 SHA256:… gooko-… (ED25519)"
+  return { lines, fingerprints: fingerprints.map((one) => one.replace(/^\d+ (\S+) .*\((.+)\)$/, "$2 $1")) };
+}
+
+/** Why SSH did not get there, in its own words when it said any (`stderr` of pi-env's `SshError`). */
+function whySsh(error: unknown): string {
+  const said = error instanceof Error && "stderr" in error ? String(error.stderr).trim() : "";
+  return said || (error instanceof Error ? error.message : String(error));
+}

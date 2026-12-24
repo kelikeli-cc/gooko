@@ -10,7 +10,7 @@ export async function handleMachineRequest(
   method: MethodsIn<"machines">,
   { params, client }: RequestCall,
 ): Promise<{ readonly machines: MachineInfo[]; readonly added?: string } | MachineCheck> {
-  const { need, str } = makeParamHelpers(params);
+  const { need, str, strings } = makeParamHelpers(params);
   const { userId } = client;
   switch (method) {
     case "list_machines":
@@ -26,8 +26,7 @@ export async function handleMachineRequest(
       return await machines.checkSsh(userId, need("id"));
     case "trust_machine": {
       const id = need("id");
-      const shown = Array.isArray(params.fingerprints) ? params.fingerprints.filter((one): one is string => typeof one === "string") : [];
-      await machines.trustSsh(userId, id, shown);
+      await machines.trustSsh(userId, id, strings("fingerprints") ?? []);
       return await machines.checkSsh(userId, id);
     }
     default:

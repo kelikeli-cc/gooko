@@ -10,24 +10,19 @@ import type WebSocket from "ws";
 import { loginShellPath } from "../../../src/login-path.ts";
 import { type FromMachine, pieces, type ToMachine } from "../../../src/machines/link.ts";
 import { handleIpc, type IpcRegistrar, type Trusted } from "./ipc-main.ts";
+import { bundledServerTree } from "./server-install.ts";
 import { openAny } from "./transport.ts";
 import type { WindowState } from "./window-state.ts";
 
-/** What the window shows of it: `available` when this computer can be worked on at all. */
-export interface MachineAccess {
-  readonly available: boolean;
-  readonly on: boolean;
-}
-
 /** The pairing in use: where the server may be, and what proves who this is. */
-export interface PairedWith {
+interface PairedWith {
   readonly deviceId: string;
   readonly fp: string;
   readonly token: string;
   readonly urls: () => readonly string[];
 }
 
-export interface MachineAccessOptions {
+interface MachineAccessOptions {
   readonly ipcMain: IpcRegistrar;
   readonly trusted: Trusted;
   /** Where pi-env's program for this computer is. */
@@ -51,7 +46,12 @@ const REFUSED = new Set([4400, 4401, 4403]);
 /** How much may wait to be sent before the daemon is held back. */
 const HIGH_WATER = 8 * 2 ** 20;
 
-const shellEnv = async () => ({ ...process.env, PATH: await loginShellPath(process.env.PATH ?? "") });
+/** Asked once: it starts the person's whole shell, and a daemon starts again after every pause. */
+let shellPath: Promise<string> | undefined;
+const shellEnv = async () => {
+  shellPath ??= loginShellPath(process.env.PATH ?? "");
+  return { ...process.env, PATH: await shellPath };
+};
 
 export function createMachineAccess(options: MachineAccessOptions) {
   const { daemon, isHere, saved, save, env = shellEnv } = options;
@@ -91,11 +91,10 @@ export function createMachineAccess(options: MachineAccessOptions) {
     if (!opened) return again();
     const line = opened.socket;
     socket = line;
-    let quiet: NodeJS.Timeout | undefined;
+    const quiet = setTimeout(() => line.terminate(), QUIET_MS).unref();
     const heard = () => {
       tries = 0;
-      clearTimeout(quiet);
-      quiet = setTimeout(() => line.terminate(), QUIET_MS).unref();
+      quiet.refresh();
     };
     const stop = serveDaemon(line, daemon(), env);
     line.on("ping", heard);
@@ -109,16 +108,16 @@ export function createMachineAccess(options: MachineAccessOptions) {
       if (!kept.on && code === 1000) save(undefined);
       else if (!REFUSED.has(code)) again();
     });
-    quiet = setTimeout(() => line.terminate(), QUIET_MS).unref();
     line.send(JSON.stringify({ t: "machine", token: to.token, on: kept.on }));
   }
 
-  const state = (): MachineAccess => ({ available: available(), on: choice()?.on === true });
+  /** Whether the switch is on; null where there is none: this computer cannot be worked on. */
+  const state = (): boolean | null => (available() ? choice()?.on === true : null);
 
   const channels = handleIpc(options.ipcMain, {
     "gooko:machineAccess": async (event, on) => {
       if (!options.trusted(event)) throw new Error("untrusted sender");
-      if (typeof on === "boolean" && pairing && on !== state().on && (!on || available())) {
+      if (typeof on === "boolean" && pairing && state() === !on) {
         save({ deviceId: pairing.deviceId, on });
         tries = 0;
         void connect();
@@ -153,7 +152,7 @@ export function createMachineAccess(options: MachineAccessOptions) {
 }
 
 /** Runs the daemon the server asks for on `socket`, one at a time; returns how to stop it. */
-export function serveDaemon(socket: WebSocket, daemon: string, env: () => Promise<NodeJS.ProcessEnv>): () => void {
+function serveDaemon(socket: WebSocket, daemon: string, env: () => Promise<NodeJS.ProcessEnv>): () => void {
   /** `early`: what the server sent before the daemon was there to hear it; it speaks first. */
   let running: { readonly token: string; readonly early: Buffer[]; child?: ChildProcess } | undefined;
 
@@ -214,8 +213,6 @@ function parse(data: Buffer): ToMachine | undefined {
 
 /** Where pi-env is: in the server's copy inside the packaged app, or in the checkout's own packages. */
 export function piEnvDaemon(app: { readonly isPackaged: boolean; getAppPath(): string }): string {
-  const modules = app.isPackaged
-    ? path.join(process.resourcesPath, "..", "Helpers", "Gooko Server.app", "Contents", "Resources", "server", "node_modules")
-    : path.join(app.getAppPath(), "..", "..", "node_modules");
-  return path.join(modules, "@earendil-works", "pi-env", "bin", `pi-env-${process.platform}-${process.arch}`, "pi-env");
+  const server = bundledServerTree(app) ?? path.join(app.getAppPath(), "..", "..");
+  return path.join(server, "node_modules", "@earendil-works", "pi-env", "bin", `pi-env-${process.platform}-${process.arch}`, "pi-env");
 }

@@ -169,11 +169,12 @@ export function saveWindowState(filePath: string, state: unknown): void {
   }
 }
 
+const SAVE_AFTER_MS = 400;
+
 /** What `window-state.json` keeps while the app runs, written a moment after it changed (or at once, with `flush`). */
 export function createKeptWindowState(
   getFilePath: () => string,
   getWindow: () => (Parameters<typeof nextWindowState>[1] & { isDestroyed(): boolean }) | null | undefined,
-  delayMs = 400,
 ) {
   let state: WindowState = {};
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -187,7 +188,7 @@ export function createKeptWindowState(
   };
   const schedule = () => {
     clearTimeout(timer);
-    timer = setTimeout(flush, delayMs);
+    timer = setTimeout(flush, SAVE_AFTER_MS);
     timer.unref?.();
   };
   return {

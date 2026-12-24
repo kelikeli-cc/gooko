@@ -766,7 +766,7 @@ export default function gookoBridge(pi: ExtensionAPI) {
   }
   // Their other computers (src/machines).
   const machines = JSON.parse(process.env.GOOKO_MACHINES ?? "[]") as string[];
-  if (machines.length > 0) for (const tool of createMachineTools(host, json, machines)) pi.registerTool(tool);
+  if (machines.length > 0) for (const tool of createMachineTools(host, json, machines)) if (allowed.includes(tool.name)) pi.registerTool(tool);
   // A person's own conversations; not background runs, which nobody watches.
   if (["main", "assistant", "session"].includes(process.env.GOOKO_KIND ?? "")) {
     setupSubagent(pi);

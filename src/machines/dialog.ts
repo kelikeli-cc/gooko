@@ -3,22 +3,22 @@
 // that cannot be used throws.
 import { randomUUID } from "node:crypto";
 import { mkdir, open, rename, rm, stat } from "node:fs/promises";
-import { homedir } from "node:os";
-import { basename, dirname, join, posix } from "node:path";
+import { basename, dirname, join, posix, resolve } from "node:path";
 import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { FileError, Result } from "@earendil-works/pi-durable/env";
+import type { RemoteExecutionEnv } from "@earendil-works/pi-env";
+import { makeParamHelpers } from "../gooko/helpers.ts";
+import { expandPath } from "../settings.ts";
 import type { ConversationRow } from "../store.ts";
-import type { Machine, Machines } from "./machines.ts";
+import type { Machines } from "./machines.ts";
 
-/** What a command answers: the end of what it printed, and where all of it is when that is more. */
+/** What a command answers: the end of what it printed (more than a tool result shows, when there is more), and where all of it is. */
 export interface MachineCommandResult {
   readonly output: string;
-  /** Something came before `output`. */
-  readonly cut: boolean;
   /** The file on that machine with everything it printed. */
   readonly file?: string;
   /** `exit` with its code, or why it has none. */
-  readonly end: number | "timeout" | "stopped" | "unknown";
+  readonly end: number | "timeout" | "unknown";
   /** What is known of an `unknown` end (not `error`: the call was answered). */
   readonly why?: string;
 }
@@ -38,99 +38,90 @@ export async function handleMachineDialog(
   input: Readonly<Record<string, unknown>>,
   signal: AbortSignal,
 ): Promise<unknown> {
-  const need = (key: string): string => {
-    const value = input[key];
-    if (typeof value !== "string" || !value) throw new Error(`${key} is required`);
-    return value;
-  };
+  const { need, str } = makeParamHelpers(input);
   const context = withAbortSignal(signal, BACKGROUND_CONTEXT);
-  return await ctx.machines.use(row.userId, need("machine"), async (machine) => {
-    const path = (key: string) => onMachine(machine, need(key));
+  return await ctx.machines.use(row.userId, need("machine"), async (env) => {
+    /** As that machine means it: `~` and relative ones start at the home of its account. */
+    const path = async (key: string) => must(await env.absolutePath(need(key), context));
     switch (method) {
-      case "machine_info":
-        return { home: machine.home, platform: machine.platform };
+      case "machine_path":
+        return { path: await path("path") };
       case "machine_bash":
-        return await run(machine, need("command"), input, context);
+        return await run(env, need("command"), { cwd: str("cwd"), timeout: Number(input.timeout) }, context);
       case "machine_read":
-        return await read(machine, path("path"), context);
+        return await read(env, await path("path"), context);
       case "machine_write":
       case "machine_edit": {
-        if (typeof input.content !== "string") throw new Error("content is required");
-        const file = path("path");
-        const made = method === "machine_write" ? await machine.env.createDir(posix.dirname(file), { recursive: true }, context) : undefined;
+        const content = str("content");
+        if (content === undefined) throw new Error("content is required");
+        const file = await path("path");
+        const made = method === "machine_write" ? await env.createDir(posix.dirname(file), { recursive: true }, context) : undefined;
         if (made && !made.ok) return failed(made.error);
-        const written = await machine.env.writeFile(file, input.content, context);
+        const written = await env.writeFile(file, content, context);
         return written.ok ? { ok: true } : failed(written.error);
       }
       case "machine_copy":
         return input.direction === "from_machine"
-          ? await copyFrom(machine, path("source"), here(row, need("destination")), context)
-          : await copyTo(machine, here(row, need("source")), path("destination"), context);
+          ? await copyFrom(env, await path("source"), here(row, need("destination")), context)
+          : await copyTo(env, here(row, need("source")), await path("destination"), context);
       default:
         throw new Error(`unknown method ${method}`);
     }
   });
 }
 
-/** A path as that machine means it: `~` and relative ones start at the home of its account. */
-const onMachine = (machine: Machine, path: string) => posix.resolve(machine.home, path.replace(/^~(?=\/|$)/, "."));
-const here = (row: ConversationRow, path: string) =>
-  /^~(?=\/|$)/.test(path) ? join(homedir(), path.slice(1)) : join(path.startsWith("/") ? "" : row.cwd, path);
+const here = (row: ConversationRow, path: string) => resolve(row.cwd, expandPath(path));
 
 const failed = (error: FileError) => ({ error: error.message, code: error.code === "not_found" ? "ENOENT" : error.code });
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 function must<T>(result: Result<T, Error>): T {
   if (!result.ok) throw result.error;
   return result.value;
 }
 
-async function run(machine: Machine, command: string, input: Readonly<Record<string, unknown>>, context: Context): Promise<MachineCommandResult> {
-  const asked = Number(input.timeout);
-  const timeout = asked > 0 ? Math.min(asked, MAX_TIMEOUT_S) : DEFAULT_TIMEOUT_S;
+async function run(
+  env: RemoteExecutionEnv,
+  command: string,
+  asked: { readonly cwd: string | undefined; readonly timeout: number },
+  context: Context,
+): Promise<MachineCommandResult> {
   let output = "";
-  let cut = false;
-  const result = await machine.env.exec(
+  const result = await env.exec(
     command,
     {
-      ...(typeof input.cwd === "string" && input.cwd ? { cwd: onMachine(machine, input.cwd) } : {}),
-      timeout,
+      ...(asked.cwd ? { cwd: asked.cwd } : {}),
+      timeout: asked.timeout > 0 ? Math.min(asked.timeout, MAX_TIMEOUT_S) : DEFAULT_TIMEOUT_S,
       spill: SPILL,
-      window: { ...TAIL, minIntervalMs: 1_000, bytesPerSecond: 2 ** 20 },
+      // Nobody watches it run: it is sent once, at the end.
+      window: { ...TAIL, minIntervalMs: MAX_TIMEOUT_S * 1_000, bytesPerSecond: 2 ** 20 },
       onOutput: (text, _context, { skipped }) => {
         output = skipped ? text : output + text;
-        cut ||= skipped !== undefined;
-        if (output.length <= TAIL.maxBytes * 2) return;
-        output = output.slice(-TAIL.maxBytes);
-        cut = true;
+        if (output.length > TAIL.maxBytes * 2) output = output.slice(-TAIL.maxBytes);
       },
     },
     context,
   );
-  const said = { output, cut };
-  if (result.ok) return { ...said, end: result.value.exitCode, ...(result.value.spillPath ? { file: result.value.spillPath } : {}) };
+  if (result.ok) return { output, end: result.value.exitCode, ...(result.value.spillPath ? { file: result.value.spillPath } : {}) };
   const { code, message, spillPath } = result.error;
-  const end = code === "timeout" ? "timeout" : code === "aborted" ? "stopped" : "unknown";
-  return { ...said, end, ...(spillPath ? { file: spillPath } : {}), ...(end === "unknown" ? { why: message } : {}) };
+  return { output, ...(spillPath ? { file: spillPath } : {}), ...(code === "timeout" ? { end: "timeout" } : { end: "unknown", why: message }) };
 }
 
-async function read(machine: Machine, path: string, context: Context) {
-  const info = await machine.env.fileInfo(path, context);
+async function read(env: RemoteExecutionEnv, path: string, context: Context) {
+  const info = await env.fileInfo(path, context);
   if (!info.ok) return failed(info.error);
   if (info.value.size > MAX_FILE_BYTES)
     return {
       error: `${path} is ${Math.round(info.value.size / 2 ** 20)} MB, too large to read whole: take the part you need with machine_bash.`,
       code: "EFBIG",
     };
-  const bytes = await machine.env.readBinaryFile(path, context);
+  const bytes = await env.readBinaryFile(path, context);
   return bytes.ok ? { data: Buffer.from(bytes.value).toString("base64") } : failed(bytes.error);
 }
 
 /** A copy is made beside its place and moved there once whole: one cut off leaves what was there before. */
 const partOf = (path: string) => `${path}.${randomUUID().slice(0, 8)}.part`;
 
-async function copyTo(machine: Machine, from: string, to: string, context: Context) {
-  const { env } = machine;
+async function copyTo(env: RemoteExecutionEnv, from: string, to: string, context: Context) {
   const file = await open(from, "r");
   try {
     if (!(await file.stat()).isFile()) throw new Error(`${from} is not a file: pack a folder first (tar)`);
@@ -159,8 +150,8 @@ async function copyTo(machine: Machine, from: string, to: string, context: Conte
   }
 }
 
-async function copyFrom(machine: Machine, from: string, to: string, context: Context) {
-  const reader = must(await machine.env.openBinaryReader(from, undefined, context));
+async function copyFrom(env: RemoteExecutionEnv, from: string, to: string, context: Context) {
+  const reader = must(await env.openBinaryReader(from, undefined, context));
   try {
     const folder = await stat(to).then(
       (info) => info.isDirectory(),
@@ -184,7 +175,7 @@ async function copyFrom(machine: Machine, from: string, to: string, context: Con
     } catch (error) {
       await file.close().catch(() => undefined);
       await rm(part, { force: true });
-      throw new Error(messageOf(error));
+      throw error;
     }
   } finally {
     await reader.close(BACKGROUND_CONTEXT);
