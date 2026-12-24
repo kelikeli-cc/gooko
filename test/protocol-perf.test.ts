@@ -130,7 +130,7 @@ test("Pi retry and extension failure reach live subscribers and survive a delta 
     emit = listener;
     return () => {};
   });
-  t.mock.method(AgentProcess.prototype, "start", async () => ({ isStreaming: false }));
+  t.mock.method(AgentProcess.prototype, "start", async () => ({ isStreaming: false, waiting: [] }));
   t.mock.getter(AgentProcess.prototype, "running", () => true);
   t.mock.method(AgentProcess.prototype, "call", async (command: { type: string; since?: string }) => {
     if (command.type === "get_entries") {
@@ -196,7 +196,7 @@ test("a turn_end extension warning follows the reply when its projection sync is
     emit = listener;
     return () => {};
   });
-  t.mock.method(AgentProcess.prototype, "start", async () => ({ isStreaming: false }));
+  t.mock.method(AgentProcess.prototype, "start", async () => ({ isStreaming: false, waiting: [] }));
   t.mock.getter(AgentProcess.prototype, "running", () => true);
   t.mock.method(AgentProcess.prototype, "call", async (command: { type: string; since?: string }) => {
     if (command.type !== "get_entries") return {};
@@ -243,7 +243,7 @@ test("a burst of identical extension errors produces one notice per Pi turn", as
     emit = listener;
     return () => {};
   });
-  t.mock.method(AgentProcess.prototype, "start", async () => ({ isStreaming: false }));
+  t.mock.method(AgentProcess.prototype, "start", async () => ({ isStreaming: false, waiting: [] }));
   t.mock.getter(AgentProcess.prototype, "running", () => true);
   t.mock.method(AgentProcess.prototype, "call", async () => ({ entries: [] }));
   await host.internal("c1", "/test");
