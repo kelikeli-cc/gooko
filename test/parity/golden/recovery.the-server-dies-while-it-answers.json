@@ -14,12 +14,7 @@
         "disposition": "queued"
       }
     ],
-    "unsent": [
-      {
-        "mode": "follow_up",
-        "text": "then this"
-      }
-    ],
+    "unsent": [],
     "told": "[[{\"type\":\"text\",\"text\":\"are you there?\"}],[{\"type\":\"text\",\"text\":\"Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it.\",\"cache_control\":{\"type\":\"ephemeral\"}}],[]]",
     "the person sees": [
       "user: first",
@@ -27,6 +22,8 @@
       "user: a long story",
       "assistant: Once upon",
       "assistant: echo: a long story",
+      "user: then this",
+      "assistant: echo: then this",
       "user: are you there?",
       "assistant: echo: are you there?"
     ]
@@ -80,10 +77,25 @@
         {
           "id": "<id 6>",
           "kind": "user",
-          "text": "are you there?"
+          "text": "then this"
         },
         {
           "id": "<id 7>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: then this"
+            }
+          ]
+        },
+        {
+          "id": "<id 8>",
+          "kind": "user",
+          "text": "are you there?"
+        },
+        {
+          "id": "<id 9>",
           "kind": "assistant",
           "parts": [
             {
@@ -273,6 +285,36 @@
               "role": "assistant",
               "content": [
                 "echo: a long story"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "then this"
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: then this"
               ]
             },
             {

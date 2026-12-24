@@ -126,7 +126,8 @@ scenario("recovery/killed-with-messages-waiting", {}, async (lab) => {
   });
   await after(lab, id);
   lab.note("unsent", unsent(lab, id));
-  assert.equal(JSON.stringify(unsent(lab, id)).split("then this").length, 2, "reported once");
+  assert.deepEqual(unsent(lab, id), [], "what waited was kept");
+  for (const message of ["user: then this", "user: and mind that"]) assert.equal(shown(lab, id).filter((line) => line === message).length, 1, message);
   // The same key again, as an app does that never got its answer.
   lab.note("sent again", await lab.send(id, { type: "follow_up", message: "then this" }, "parity-2"));
 });
