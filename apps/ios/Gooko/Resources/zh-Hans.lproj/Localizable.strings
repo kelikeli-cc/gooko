@@ -95,7 +95,7 @@
 "export.title" = "导出你的数据";
 "export.withFiles" = "包含图片和文件";
 "export.action" = "导出…";
-"export.hint" = "把对话、任务、助手的记忆和项目笔记存成一个 ZIP：Markdown 方便阅读，JSON 供程序处理。里面有私人内容，请妥善保管。保存的密钥和登录信息不会导出。";
+"export.hint" = "把对话、任务、助手的记忆和项目笔记存成一个 ZIP：Markdown 方便阅读，JSON 供程序处理。里面有私人内容，请妥善保管。已保存的密钥和登录信息不会导出。";
 "export.keepOpen" = "完成前请保持 Gooko 打开。";
 "export.unsupported" = "更新服务端后才能导出数据";
 "export.failedHttp" = "导出失败（HTTP %lld）";
@@ -141,16 +141,19 @@
 "pairing.scanQR" = "扫码配对";
 "pairing.useCode" = "输入配对码";
 "pairing.code" = "配对码";
-"pairing.codeFooter" = "在电脑上打开「设置 → 电脑与设备 → 配对新设备」查看";
-"pairing.address" = "电脑地址";
-"pairing.addressFooter" = "在配对窗口的「其他连接方式」里";
+"pairing.help" = "如何获取配对码";
+"pairing.helpMac" = "设置 → 电脑与设备 → 配对新设备";
+"pairing.address" = "地址";
 "pairing.addressByHand" = "手动填写地址";
 "pairing.addressNearby" = "改用附近的电脑";
 "pairing.nearby" = "附近的电脑";
-"pairing.badAddress" = "这不是一个地址，地址类似 192.168.1.20";
-"pairing.pasteLink" = "粘贴配对链接";
+"pairing.looking" = "正在查找附近的电脑…";
+"pairing.none" = "没找到附近的电脑";
+"pairing.localNetworkDenied" = "允许 Gooko 访问本地网络，才能找到并连接附近的电脑";
+"pairing.badAddress" = "请输入有效的地址，例如 192.168.1.20";
+"pairing.paste" = "粘贴配对码或链接";
 "pairing.stoppedReconnect" = "已停止自动重连，重新扫码配对即可";
-"pairing.clipboardEmpty" = "剪贴板里没有配对链接";
+"pairing.clipboardEmpty" = "剪贴板里没有配对码或链接";
 "pairing.hostName" = "名称";
 "pairing.confirmHostTitle" = "确认电脑";
 "pairing.fingerprintFooter" = "请确认与电脑上显示的校验码一致";
@@ -176,7 +179,7 @@
 "error.pairing.used" = "这个配对码已经用过了，重新生成一个";
 "error.pairing.expired" = "配对码过期了（10 分钟内有效），重新生成一个";
 "error.pairing.locked" = "这个配对码试错太多次，重新生成一个";
-"error.pairing.rateLimited" = "试得太频繁，10 分钟后再试";
+"error.pairing.rateLimited" = "尝试过于频繁，10 分钟后再试";
 "error.transport.invalidUrl" = "连接地址格式有误：%@";
 "error.transport.fingerprintMismatch" = "安全校验码不一致，请重新扫码配对";
 "error.transport.handshakeTimeout" = "连接超时（%@）";
@@ -262,7 +265,7 @@
 "chat.file.saveToFiles" = "存储到文件";
 "chat.file.copyPath" = "复制路径";
 "chat.file.keptCopyTitle" = "%@（当时保存的副本）";
-"chat.file.startTitle" = "%@（只显示开头 2 MB）";
+"chat.file.startTitle" = "%@（仅显示前 2 MB）";
 "chat.file.downloading" = "正在下载…";
 "chat.dir.empty" = "空目录";
 "chat.dir.truncated" = "仅显示前 500 项";
@@ -343,7 +346,7 @@
 "chat.history.empty.media" = "还没有图片或视频";
 "chat.history.empty.file" = "还没有文件";
 "chat.history.empty.link" = "还没有链接";
-"chat.history.failed" = "没能读取聊天记录";
+"chat.history.failed" = "无法加载聊天记录";
 "chat.history.offlineHint" = "仍可搜索离线保存的消息";
 "chat.history.offlineResults" = "离线保存的消息";
 
@@ -407,7 +410,7 @@
 "media.longImage" = "长图";
 "media.saveToPhotos" = "存储到照片";
 "media.savedToPhotos" = "已存储到照片";
-"media.photosDenied" = "请先在系统设置里允许 Gooko 添加照片，再试一次";
+"media.photosDenied" = "请在「设置」里允许 Gooko 添加照片后再试";
 "media.loadFailed" = "图片加载失败";
 "media.videoLoading" = "加载中 %lld%%";
 "media.shareVideoA11y" = "分享或存储视频";

@@ -40,6 +40,8 @@ public final class AppState {
     var pendingShares: [SharedItem] = []
     public var isPairing = false
     public var pairingError: String?
+    /// What the server answered the last pairing with, when it refused it; nil when it was not reached.
+    private(set) var pairingRefusal: TransportError?
 
     public let fileCache = FileCache()
     public let historyCache: HistoryCacheStore
@@ -218,7 +220,7 @@ public final class AppState {
         await pair { try await self.connection.pair(link: link, deviceName: $0) }
     }
 
-    /// Pairs with the 8 digits a computer shows, at its address.
+    /// Pairs with the 6 digits a computer shows, at its address.
     public func pair(digits: String, at url: String) async {
         await pair { try await self.connection.pair(digits: digits, at: url, deviceName: $0) }
     }
@@ -229,6 +231,7 @@ public final class AppState {
         let gen = pairingGeneration
         isPairing = true
         pairingError = nil
+        pairingRefusal = nil
 
         let deviceName = UIDevice.current.name
         let task = Task { @MainActor in
@@ -258,6 +261,9 @@ public final class AppState {
             } catch {
                 guard self.pairingGeneration == gen, !Task.isCancelled else { return }
                 self.pairingError = error.localizedDescription
+                if let refusal = error as? TransportError, case .pairingFailed = refusal {
+                    self.pairingRefusal = refusal
+                }
             }
         }
         pairingTask = task

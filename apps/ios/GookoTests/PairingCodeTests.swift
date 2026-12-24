@@ -132,7 +132,7 @@ private final class FakeServer: WebSocketDialer, WebSocketHandle, Sendable {
         let exchange = try CPace(.responder, input)
         let keys = try exchange.finish(try #require(PairingLinkParser.decodeBase64URL(message["share"] ?? "")))
         let (share, proof) = (PairingCodeExchange.encode(exchange.share), PairingCodeExchange.encode(keys.tag))
-        return #"{"t":"pair_share","share":"\#(share)","proof":"\#(proof)"}"#
+        return #"{"t":"pair_share","offers":[{"share":"\#(share)","proof":"\#(proof)"}]}"#
     }
 
     func receiveText() async throws -> String {
@@ -148,12 +148,12 @@ private final class FakeServer: WebSocketDialer, WebSocketHandle, Sendable {
 @Suite("Short pairing code: pairing")
 struct PairingCodeConnectionTests {
     private func pair(_ server: FakeServer) async throws -> StoredPairing {
-        try await GookoConnection(dialer: server).pair(digits: "48291730", at: server.url, deviceName: "Phone")
+        try await GookoConnection(dialer: server).pair(digits: "482917", at: server.url, deviceName: "Phone")
     }
 
     @Test("Keeps the certificate the server proved")
     func pairs() async throws {
-        let stored = try await pair(FakeServer(shown: "AA:BB", digits: "48291730", fingerprint: "AA:BB"))
+        let stored = try await pair(FakeServer(shown: "AA:BB", digits: "482917", fingerprint: "AA:BB"))
         #expect(stored.fp == "AA:BB")
         #expect(stored.token == "abc")
         #expect(stored.urls == ["wss://host.local:4801"])
@@ -162,9 +162,9 @@ struct PairingCodeConnectionTests {
     @Test(
         "Refuses, and tells nothing about this phone to, a server that did not prove the code",
         arguments: [
-            FakeServer(shown: "AA:BB", digits: "48291731", fingerprint: "AA:BB"),
+            FakeServer(shown: "AA:BB", digits: "482918", fingerprint: "AA:BB"),
             // Someone in between: their certificate, the real server's answers.
-            FakeServer(shown: "CC:DD", digits: "48291730", fingerprint: "AA:BB"),
+            FakeServer(shown: "CC:DD", digits: "482917", fingerprint: "AA:BB"),
             // One that skips the exchange.
             FakeServer(
                 shown: "CC:DD", digits: "", fingerprint: "",
@@ -174,6 +174,34 @@ struct PairingCodeConnectionTests {
         await #expect(throws: TransportError.pairingFailed("unknown")) { try await pair(server) }
         #expect(server.sent.count == 1)
         #expect(server.sent.allSatisfy { $0["name"] == nil })
+    }
+}
+
+@Suite("Short pairing code: several codes open on the server")
+struct PairingOffersTests {
+    /// What a server with these codes open answers.
+    private func offers(_ codes: [String], to first: ClientMessage) throws -> [PairingOffer] {
+        guard case .pairCode(let sid, let share) = first else { return [] }
+        let theirs = try #require(PairingLinkParser.decodeBase64URL(share))
+        return try codes.map { digits in
+            let input = PairingCodeExchange.input(
+                digits: digits, fingerprint: "AA:01", sid: try #require(PairingLinkParser.decodeBase64URL(sid)))
+            let exchange = try CPace(.responder, input)
+            return PairingOffer(
+                share: PairingCodeExchange.encode(exchange.share),
+                proof: PairingCodeExchange.encode(try exchange.finish(theirs).tag))
+        }
+    }
+
+    @Test("Finds the one typed here, and looks at no more answers than a server can have codes")
+    func severalOffers() throws {
+        func proof(_ codes: [String]) throws -> String? {
+            let device = try PairingCodeExchange(digits: "482917", fingerprint: "AA:01")
+            return device.prove(try offers(codes, to: device.first))
+        }
+        #expect(try proof(["000001", "000002", "482917"]) != nil)
+        #expect(try proof(["000001", "000002"]) == nil)
+        #expect(try proof(["000001", "000002", "000003", "482917"]) == nil)
     }
 }
 
@@ -192,10 +220,25 @@ struct LearnedCertificateTests {
 struct PairingCodeTextTests {
     @Test("Reads the digits however they are spaced, and nothing else as digits")
     func digits() {
-        #expect(PairingCodeText.digits(in: "4829 1730") == "48291730")
-        #expect(PairingCodeText.digits(in: "４８２９-17") == "482917")
-        #expect(PairingCodeText.digits(in: "482917301") == nil)
+        #expect(PairingCodeText.digits(in: "482 917") == "482917")
+        #expect(PairingCodeText.digits(in: "４８２-91") == "48291")
+        #expect(PairingCodeText.digits(in: "4829173") == nil)
         #expect(PairingCodeText.digits(in: "ABCD2345") == nil)
+    }
+
+    @Test("A whole code pasted beside digits already there takes their place")
+    func pastedCode() {
+        #expect(PairingCodeText.digits(in: "4829", replacing: "482") == "4829")
+        #expect(PairingCodeText.digits(in: "123456654 321", replacing: "123456") == "654321")
+        #expect(PairingCodeText.digits(in: "123654321", replacing: "123") == "654321")
+        #expect(PairingCodeText.digits(in: "1234567", replacing: "123456") == nil)
+    }
+
+    @Test("Only a refused code has to be typed anew")
+    func refusedCode() {
+        #expect(["unknown", "used", "expired", "locked"].allSatisfy { TransportError.pairingFailed($0).refusesCode })
+        #expect(!TransportError.pairingFailed("rate_limited").refusesCode)
+        #expect(!TransportError.handshakeTimeout(url: "wss://host.local:4801").refusesCode)
     }
 
     @Test(

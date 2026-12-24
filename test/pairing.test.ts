@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import type { NetworkInterfaceInfo } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { pairingAttempts, pairingErrorMessage, parseClientPairingLink } from "../apps/desktop/src/pairing.ts";
+import { codeRefused, pairingAttempts, pairingErrorMessage, parseClientPairingLink } from "../apps/desktop/src/pairing.ts";
 import { ConversationHost } from "../src/conversations.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import {
@@ -451,5 +451,12 @@ test("the app shows the local secret only to the server its pairing is pinned to
   } finally {
     if (before === undefined) delete process.env.GOOKO_HOME;
     else process.env.GOOKO_HOME = before;
+  }
+});
+
+test("a refused code is told apart from a computer that could not be reached, or that takes no more tries for now", () => {
+  for (const reason of ["unknown", "used", "expired", "locked"]) assert.equal(codeRefused(new Error(`pairing failed: ${reason}`)), true, reason);
+  for (const message of ["pairing failed: rate_limited", 'ECONNREFUSED attempts=[{"url":"wss://host.local:4801","reason":"ECONNREFUSED"}]']) {
+    assert.equal(codeRefused(new Error(message)), false, message);
   }
 });

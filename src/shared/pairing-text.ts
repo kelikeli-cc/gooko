@@ -1,12 +1,12 @@
-// What a person reads and types to pair with a short code: the 8 digits, and the server's address. Used by the CLI and
+// What a person reads and types to pair with a short code: the 6 digits, and the server's address. Used by the CLI and
 // the desktop app; iOS has the same in apps/ios/Gooko/Network/PairingCode.swift.
 
-export const SHORT_CODE_DIGITS = 8;
+export const SHORT_CODE_DIGITS = 6;
 /** The port an address without one means. */
 const DEFAULT_PORT = "4801";
 
-/** `4829 1730`: how the digits are shown, also while they are typed. */
-export const spacedCode = (digits: string): string => digits.replace(/^(\d{4})(\d)/, "$1 $2");
+/** `482 917`: how the digits are shown, also while they are typed. */
+export const spacedCode = (digits: string): string => digits.replace(/^(\d{3})(\d)/, "$1 $2");
 
 /** The digits typed so far (full-width ones too), without the spaces or dashes between them; undefined for any other text. */
 export function codeDigits(text: string): string | undefined {

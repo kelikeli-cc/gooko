@@ -183,7 +183,7 @@ of asking a model.
 - Commands are serialized per conversation and carry an idempotency key; a command counts as sent only once the
   server has stored it. Stop (`abort`), steer, and structured card answers (`answer`, carrying `request` id and answers
   formatted server-side) are distinct commands.
-- Pairing: a short-lived one-time code plus the certificate fingerprint in a pairing link or QR code, or 8 digits to
+- Pairing: a short-lived one-time code plus the certificate fingerprint in a pairing link or QR code, or 6 digits to
   type, which prove the certificate through a password-authenticated key exchange (`src/pairing-code.ts`,
   `src/cpace.ts`; tries are counted in `src/accounts.ts`). Devices can be revoked, which disconnects them at once.
 

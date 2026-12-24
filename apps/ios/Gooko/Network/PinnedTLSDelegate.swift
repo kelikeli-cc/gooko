@@ -48,6 +48,12 @@ public enum TransportError: LocalizedError, Sendable, Equatable {
     case disconnected
     case noAddresses
 
+    /// The server refused the pairing code itself: the same digits will not do, unlike after a server that did not answer.
+    var refusesCode: Bool {
+        guard case .pairingFailed(let reason) = self else { return false }
+        return ["unknown", "used", "expired", "locked"].contains(reason)
+    }
+
     public var errorDescription: String? {
         switch self {
         case .invalidURL(let url): L10n.t("error.transport.invalidUrl", url)

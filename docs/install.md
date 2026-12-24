@@ -212,7 +212,7 @@ stays in Settings → General.
 
 - **Desktop app on the host**: `pnpm desktop:dev` (or a packaged build, `pnpm desktop:package`), then choose
   **Get started**.
-- **Other devices**: type the 8-digit pairing code the host shows, or scan its QR code with the phone. The desktop app
+- **Other devices**: type the 6-digit pairing code the host shows, or scan its QR code with the phone. The desktop app
   shows both (Settings → Computer & devices → Pair new device); in a terminal on the host:
 
   ```bash

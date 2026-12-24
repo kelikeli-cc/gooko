@@ -100,7 +100,7 @@ export function x25519(scalar: Uint8Array, point: Uint8Array): Buffer {
 /** What each side says of itself (`ADa`, `ADb`): its role, so neither one's proof can be played back to it. */
 const ROLE_DATA: Readonly<Record<CPaceRole, Buffer>> = { initiator: Buffer.from("initiator"), responder: Buffer.from("responder") };
 
-/** One side of one exchange. Its secret is used once: `finish` answers a single time. */
+/** One side of one exchange. Its secret is used once: `finish` or `finishEach` answers a single time. */
 export class CPace {
   readonly share: Buffer;
   readonly #role: CPaceRole;
@@ -116,9 +116,18 @@ export class CPace {
 
   /** The keys, from the other side's share. Throws on a share that forces a known result. */
   finish(peerShare: Uint8Array, data: Readonly<Record<CPaceRole, Uint8Array>> = ROLE_DATA): CPaceKeys {
-    if (!this.#scalar) throw new Error("this exchange is over");
-    const secret = x25519(this.#scalar, peerShare);
+    return this.finishEach([peerShare], data)[0]!;
+  }
+
+  /** The same with an answer for each of several passwords the other side has: the keys of each, in their order. */
+  finishEach(peerShares: readonly Uint8Array[], data: Readonly<Record<CPaceRole, Uint8Array>> = ROLE_DATA): CPaceKeys[] {
+    const scalar = this.#scalar;
+    if (!scalar) throw new Error("this exchange is over");
     this.#scalar = undefined;
+    return peerShares.map((share) => this.#keys(x25519(scalar, share), share, data));
+  }
+
+  #keys(secret: Uint8Array, peerShare: Uint8Array, data: Readonly<Record<CPaceRole, Uint8Array>>): CPaceKeys {
     const mine = this.#role === "initiator";
     const first = lvCat(mine ? this.share : peerShare, data.initiator);
     const second = lvCat(mine ? peerShare : this.share, data.responder);

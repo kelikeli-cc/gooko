@@ -41,17 +41,19 @@ Run Gooko on a Mac and a user account whose contents you are willing to let an a
 - The connection is TLS with a self-signed certificate. A client learns the certificate's SHA-256 fingerprint from the
   pairing link (or QR code) and accepts only that certificate. Treat a pairing link like a password: anyone who has an
   unused one can pair a device.
-- The 8-digit pairing code replaces the link for a person who types it. It is too short to carry the fingerprint, so
+- The 6-digit pairing code replaces the link for a person who types it. It is too short to carry the fingerprint, so
   both sides run a password-authenticated key exchange over the digits and the certificate (CPace,
   `src/pairing-code.ts`): someone in between with another certificate fails, learns nothing to test guesses against, and
   the client accepts a certificate only after the server proved the code. A code works once and for 10 minutes, and 5
-  tries end it, from however many addresses; the most a stranger gets at a code is 5 guesses at 7 secret digits, 1 in
-  2 million. Someone who can reach the server can use the tries up, so that you need a new code or the QR code; they get
-  nothing else. Someone who poses as the server gets one guess at the device each time a person types a code to them, 1
-  in 10 million; the apps never try again by themselves. Making a new code ends the one before it, link and QR code
-  included. The key exchange is our own code around the X25519 of OpenSSL and CryptoKit, checked against the draft's test
-  vectors; its map to the curve does not run in constant time, as the draft asks, which five tries over a network cannot
-  make use of.
+  tries end it, from however many addresses; the most a stranger gets at a code is 5 guesses at 6 digits, 1 in 200,000.
+  Up to 3 codes, each for another person, can be open at a time (a fourth ends the digits of the oldest, not its link).
+  Nothing sent says which of them is meant, so every try counts for all of them, and is a guess at each: with 3 open, 5
+  tries hit one of them 3 times in 200,000. Someone who can reach the server can use the tries up, so that you need a
+  new code or the QR code; they get nothing else. Someone who poses as the server gets 3 guesses at the device each time
+  a person types a code to them, 3 in a million: an app looks at no more answers than there can be codes. The apps never
+  try again by themselves. Making a new code ends the one before it, link and QR code included. The key exchange is our
+  own code around the X25519 of OpenSSL and CryptoKit, checked against the draft's test vectors; its map to the curve
+  does not run in constant time, as the draft asks, which five tries over a network cannot make use of.
 - While a pairing code can be used, a Mac that listens on every interface announces its name and address on the local
   network (Bonjour, `_gooko._tcp`), so that the other device finds it. It stops when the code is used or runs out. Nothing
   announced is trusted.

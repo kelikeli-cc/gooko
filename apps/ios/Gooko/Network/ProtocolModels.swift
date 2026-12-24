@@ -442,7 +442,7 @@ public enum ClientMessage: Sendable, Encodable {
         conversationId: String? = nil)
     case pair(code: String, name: String)
     /// Pairing with a short code (`PairingCodeExchange`): the start, and the proof after the server's own.
-    case pairCode(slot: String, sid: String, share: String)
+    case pairCode(sid: String, share: String)
     case pairProof(proof: String, name: String)
     case subscribe(conversation: String, since: SubscribeSince? = nil)
     case unsubscribe(conversation: String)
@@ -452,7 +452,7 @@ public enum ClientMessage: Sendable, Encodable {
 
     private enum CodingKeys: String, CodingKey {
         case t, token, platform, subscribe, state, conversationId, code, name, conversation, since, beforeSeq, limit,
-            key, command, method, params, language, timeZone, slot, sid, share, proof
+            key, command, method, params, language, timeZone, sid, share, proof
         case protocolVersion = "protocol"
     }
 
@@ -475,9 +475,8 @@ public enum ClientMessage: Sendable, Encodable {
             try c.encode("pair", forKey: .t)
             try c.encode(code, forKey: .code)
             try c.encode(name, forKey: .name)
-        case .pairCode(let slot, let sid, let share):
+        case .pairCode(let sid, let share):
             try c.encode("pair_code", forKey: .t)
-            try c.encode(slot, forKey: .slot)
             try c.encode(sid, forKey: .sid)
             try c.encode(share, forKey: .share)
         case .pairProof(let proof, let name):
@@ -608,7 +607,7 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
     case error(message: String)
     case paired(deviceId: String, token: String)
     case pairFailed(reason: String)
-    case pairShare(share: String, proof: String)
+    case pairShare(offers: [PairingOffer])
     case snapshot(SnapshotPayload)
     case entry(conversation: String, epoch: Int, seq: Int, entry: ProjectedEntry)
     case entryUpdated(conversation: String, epoch: Int, seq: Int, mediaRev: Int, entry: ProjectedEntry)
@@ -622,7 +621,7 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
     private enum CodingKeys: String, CodingKey {
         case t, onlineDevices, conversations, projects, assistants, tasks, suggestions, key, result, error, message
         case deviceId, token, reason, conversation, epoch, seq, mediaRev, entry, event, state, entries, status, dropped,
-            taskCounts, badge, share, proof
+            taskCounts, badge, offers
     }
 
     public init(from decoder: Decoder) throws {
@@ -667,10 +666,7 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
         case "pair_failed":
             self = .pairFailed(reason: try c.decode(String.self, forKey: .reason))
         case "pair_share":
-            self = .pairShare(
-                share: try c.decode(String.self, forKey: .share),
-                proof: try c.decode(String.self, forKey: .proof)
-            )
+            self = .pairShare(offers: try c.decode([PairingOffer].self, forKey: .offers))
         case "snapshot":
             self = .snapshot(try SnapshotPayload(from: decoder))
         case "entry":

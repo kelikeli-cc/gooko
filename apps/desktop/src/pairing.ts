@@ -84,6 +84,9 @@ export function pairingAttempts(reason: unknown): { url: string; why: PlainMessa
 export const pathBlocked = (attempts: readonly { readonly why: PlainMessageKey }[]): boolean =>
   attempts.some(({ why }) => why === "pair.tried.unreachable" || why === "pair.tried.timeout" || why === "pair.tried.notFound");
 
+/** The server refused the code itself: the same digits will not do, unlike after an address that did not answer. */
+export const codeRefused = (reason: unknown): boolean => /pairing failed: (?:unknown|used|expired|locked)\b/.test(String(reason));
+
 /** Maps raw IPC/transport errors into localized user-facing pairing errors. */
 export function pairingErrorMessage(reason: unknown, t: (key: PlainMessageKey) => string, local = false): string {
   const unreachable = local ? "pair.localUnreachable" : "pair.unreachable";

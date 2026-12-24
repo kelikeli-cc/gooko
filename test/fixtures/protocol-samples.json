@@ -2547,8 +2547,12 @@
     "name": "pair_share",
     "message": {
       "t": "pair_share",
-      "share": "sssssssssssssssssssssssssssssssssssssssssss",
-      "proof": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+      "offers": [
+        {
+          "share": "sssssssssssssssssssssssssssssssssssssssssss",
+          "proof": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+        }
+      ]
     }
   }
 ]

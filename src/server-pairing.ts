@@ -72,7 +72,7 @@ export function pairingDesk(options: {
       return invite;
     },
     peer({ address, forwarded, send, close }) {
-      let exchange: { codeHash: string; proves(proof: string): boolean } | undefined;
+      let exchange: { proven(proof: string): { readonly codeHash: string } | undefined } | undefined;
       const refuse = (reason: string, code = 4401, why = "pairing failed") => {
         exchange = undefined;
         send({ t: "pair_failed", reason });
@@ -92,13 +92,13 @@ export function pairingDesk(options: {
       const start = (first: Extract<ClientMessage, { t: "pair_code" }>) => {
         if (exchange) return refuse("unknown");
         if (!within()) return;
-        const tried = store.accounts.tryShortCode(first.slot);
+        const tried = store.accounts.tryShortCodes();
         beacon.refresh();
         if (!tried.ok) return refuse(tried.reason);
         if (tried.last) console.warn(`pairing: the last try of a short code went to ${address}; it takes no more after this one`);
-        const started = pairAsServer(tried.digits, fingerprint, first);
+        const started = pairAsServer(tried.codes, fingerprint, first);
         if (!started) return refuse("unknown");
-        exchange = { codeHash: tried.codeHash, proves: started.proves };
+        exchange = started;
         send(started.reply);
       };
       return (message) => {
@@ -110,9 +110,9 @@ export function pairingDesk(options: {
             start(message);
             return true;
           case "pair_proof": {
-            const open = exchange;
+            const code = exchange?.proven(message.proof);
             exchange = undefined;
-            if (open?.proves(message.proof)) answer(store.accounts.redeemCodeHash(open.codeHash, message.name));
+            if (code) answer(store.accounts.redeemCodeHash(code.codeHash, message.name));
             else refuse("unknown");
             return true;
           }

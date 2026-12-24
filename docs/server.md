@@ -29,7 +29,7 @@ Then sign in to a model provider, here or later in the app, and pair a device:
 
 ```bash
 gooko-server auth login anthropic   # --api-key for a key
-gooko-server pair                   # 8 digits and an address to type in the desktop app or on the iPhone
+gooko-server pair                   # 6 digits and an address to type in the desktop app or on the iPhone
 ```
 
 In the desktop app that is **Connect to another computer**. The code works once, within 10 minutes, and five wrong tries

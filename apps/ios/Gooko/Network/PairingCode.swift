@@ -1,22 +1,33 @@
 import CryptoKit
 import Foundation
 
-/// The 8 digits a computer shows for pairing and the address they are used at, as a person types them
+/// The 6 digits a computer shows for pairing and the address they are used at, as a person types them
 /// (`src/shared/pairing-text.ts`).
 public enum PairingCodeText {
-    public static let digitCount = 8
+    public static let digitCount = 6
     /// The port an address without one means.
     private static let defaultPort = 4801
 
-    /// `4829 1730`: how the digits are shown, also while they are typed.
+    /// `482 917`: how the digits are shown, also while they are typed.
     public static func spaced(_ digits: String) -> String {
-        digits.count > 4 ? "\(digits.prefix(4)) \(digits.dropFirst(4))" : digits
+        digits.count > 3 ? "\(digits.prefix(3)) \(digits.dropFirst(3))" : digits
     }
 
     /// The digits typed so far, without the spaces or dashes between them; nil for any other text.
     public static func digits(in text: String) -> String? {
         let digits = text.precomposedStringWithCompatibilityMapping.filter { !$0.isWhitespace && $0 != "-" }
         return digits.utf8.allSatisfy { (48...57).contains($0) } && digits.count <= digitCount ? digits : nil
+    }
+
+    /// What the field holds after a change to `current`: a whole code pasted beside digits already there takes their
+    /// place. Nil for anything that is no code.
+    public static func digits(in text: String, replacing current: String) -> String? {
+        if let typed = digits(in: text) { return typed }
+        // The field is only written at its end.
+        guard !current.isEmpty, text.hasPrefix(current), let pasted = digits(in: String(text.dropFirst(current.count))),
+            pasted.count == digitCount
+        else { return nil }
+        return pasted
     }
 
     /// `wss://192.168.1.20:4801` as a person would type it: `192.168.1.20`.
@@ -59,16 +70,25 @@ public struct NearbyServer: Identifiable, Equatable, Sendable {
     }
 }
 
+/// A server's half of the exchange for one code open there, with its proof that it has it (base64url).
+public struct PairingOffer: Decodable, Equatable, Sendable {
+    let share: String
+    let proof: String
+}
+
 /// This device's side of pairing with a short code; `src/pairing-code.ts` says how it goes and why it is safe.
 /// `fingerprint` is the certificate the connection showed: another one in between, like a wrong code, fails.
 struct PairingCodeExchange {
+    /// Short codes open at a time on one server. Every offer is a guess of whoever answers: more are not looked at.
+    static let codesOpen = 3
+
     let first: ClientMessage
     private let exchange: CPace
 
     init(digits: String, fingerprint: String) throws {
         let sid = SymmetricKey(size: .bits128).withUnsafeBytes { Data($0) }
         exchange = try CPace(.initiator, Self.input(digits: digits, fingerprint: fingerprint, sid: sid))
-        first = .pairCode(slot: String(digits.prefix(1)), sid: Self.encode(sid), share: Self.encode(exchange.share))
+        first = .pairCode(sid: Self.encode(sid), share: Self.encode(exchange.share))
     }
 
     static func input(digits: String, fingerprint: String, sid: Data) -> CPace.Input {
@@ -79,12 +99,16 @@ struct PairingCodeExchange {
     }
 
     /// This device's proof once the server's is right; nil for another code or another certificate.
-    func prove(share: String, proof: String) -> String? {
-        guard let share = PairingLinkParser.decodeBase64URL(share),
-            let proof = PairingLinkParser.decodeBase64URL(proof),
-            let keys = try? exchange.finish(share), keys.verify(proof)
-        else { return nil }
-        return Self.encode(keys.tag)
+    func prove(_ offers: [PairingOffer]) -> String? {
+        guard offers.count <= Self.codesOpen else { return nil }
+        for offer in offers {
+            guard let share = PairingLinkParser.decodeBase64URL(offer.share),
+                let proof = PairingLinkParser.decodeBase64URL(offer.proof),
+                let keys = try? exchange.finish(share)
+            else { return nil }
+            if keys.verify(proof) { return Self.encode(keys.tag) }
+        }
+        return nil
     }
 
     static func encode(_ data: Data) -> String {

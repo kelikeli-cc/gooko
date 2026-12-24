@@ -1768,10 +1768,10 @@ export type ClientMessage =
   /** First contact of a new device: a one-time code from `gooko pair`. Answered with a device token, once. */
   | { readonly t: "pair"; readonly code: string; readonly name: string }
   /**
-   * Pairing with a short code instead (src/pairing-code.ts): `slot` is the code's first digit, `sid` and `share` this
-   * device's start of the exchange (base64url). Answered with `pair_share`, or `pair_failed`.
+   * Pairing with a short code instead (src/pairing-code.ts): `sid` and `share` are this device's start of the
+   * exchange (base64url). Answered with `pair_share`, or `pair_failed`.
    */
-  | { readonly t: "pair_code"; readonly slot: string; readonly sid: string; readonly share: string }
+  | { readonly t: "pair_code"; readonly sid: string; readonly share: string }
   /** The device's proof that it has the code, on the same connection. Answered as `pair` is. */
   | { readonly t: "pair_proof"; readonly proof: string; readonly name: string }
   /** Loopback auto-pairing using the server's 0600 local credential. Answered with a normal device token. */
@@ -1849,8 +1849,8 @@ export type ServerMessage =
   | { readonly t: "error"; readonly message: string }
   | { readonly t: "paired"; readonly deviceId: string; readonly token: string }
   | { readonly t: "pair_failed"; readonly reason: string }
-  /** The server's half of a short code exchange, with its proof that it has the code (base64url). */
-  | { readonly t: "pair_share"; readonly share: string; readonly proof: string }
+  /** The server's half of a short code exchange for each code open there, with its proof that it has it (base64url). */
+  | { readonly t: "pair_share"; readonly offers: readonly { readonly share: string; readonly proof: string }[] }
   | {
       readonly t: "snapshot";
       readonly conversation: string;

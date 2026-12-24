@@ -1135,7 +1135,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
   { name: "error", message: { t: "error", message: "bad request" } },
   { name: "paired", message: { t: "paired", deviceId: "dev-9", token: "t".repeat(40) } },
   { name: "pair_failed", message: { t: "pair_failed", reason: "expired" } },
-  { name: "pair_share", message: { t: "pair_share", share: "s".repeat(43), proof: "p".repeat(86) } },
+  { name: "pair_share", message: { t: "pair_share", offers: [{ share: "s".repeat(43), proof: "p".repeat(86) }] } },
 ];
 
 test("the protocol samples the iOS tests decode are the ones written here", () => {

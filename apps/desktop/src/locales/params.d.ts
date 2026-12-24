@@ -12,7 +12,6 @@ export interface MessageParams {
   "guide.why.profile": { readonly name: string | number };
   "guide.why.project": { readonly name: string | number };
   "guide.why.task": { readonly name: string | number };
-  "onboarding.remoteHintLinux": { readonly command: string | number; readonly install: string | number };
   "nav.projectMenu": { readonly project: string | number };
   "nav.inboxWaiting": { readonly count: string | number };
   "nav.inboxNews": { readonly count: string | number };
@@ -354,10 +353,10 @@ export interface MessageParams {
   "tasks.park.until": { readonly when: string | number };
   "mcp.importSecrets": { readonly keys: string | number };
   "mcp.valueFromSecret": { readonly name: string | number };
-  "onboarding.remoteWhere": { readonly path: string | number };
   "onboarding.progress": { readonly step: string | number; readonly total: string | number };
   "onboarding.preview.accountBusy": { readonly name: string | number };
   "onboarding.preview.accountDone": { readonly name: string | number };
+  "onboarding.codeDigit": { readonly place: string | number; readonly total: string | number };
   "onboarding.addressFound": { readonly name: string | number };
   "modelAuth.titleKey": { readonly name: string | number };
   "automation.setup.driverRemote": { readonly host: string | number };

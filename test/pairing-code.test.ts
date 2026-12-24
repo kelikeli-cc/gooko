@@ -7,7 +7,7 @@ import { type TestContext, test } from "node:test";
 import WebSocket, { WebSocketServer } from "ws";
 import { pairingAttempts } from "../apps/desktop/src/pairing.ts";
 import { pairingBeacon, parseBeacons } from "../src/pairing-beacon.ts";
-import { pairAsDevice, pairAsServer } from "../src/pairing-code.ts";
+import { pairAsDevice, pairAsServer, SHORT_CODES_OPEN } from "../src/pairing-code.ts";
 import type { ClientMessage, ServerMessage } from "../src/protocol.ts";
 import { pairingDesk } from "../src/server-pairing.ts";
 import { addressUrl, codeDigits, shortAddress, spacedCode } from "../src/shared/pairing-text.ts";
@@ -18,7 +18,7 @@ const { pair } = createRequire(import.meta.url)("../apps/desktop/electron/transp
   pair(target: unknown, name: string): Promise<{ urls: string[]; fp: string; token: string }>;
 };
 
-/** A digit off by one, in the secret part. */
+/** The last digit off by one. */
 const wrong = (digits: string) => `${digits.slice(0, -1)}${(Number(digits.at(-1)) + 1) % 10}`;
 
 /** A TLS WebSocket on loopback; `peer` answers each connection's messages. */
@@ -105,7 +105,7 @@ test("a server that skips its proof and says it is done is not believed", async 
   const url = await listen(t, ensureTlsIdentity(join(scratch("skips-"), "tls")), (ws) => {
     ws.on("message", () => ws.send(JSON.stringify({ t: "paired", deviceId: "d", token: "t" })));
   });
-  await assert.rejects(pair({ digits: "48291730", url }, "Laptop"), /pairing failed: unknown/);
+  await assert.rejects(pair({ digits: "482917", url }, "Laptop"), /pairing failed: unknown/);
 });
 
 test("a server nobody verified yet cannot put a text of its own before the person", async (t) => {
@@ -114,16 +114,16 @@ test("a server nobody verified yet cannot put a text of its own before the perso
     const answers = await listen(t, ensureTlsIdentity(join(scratch("says-"), "tls")), (ws) => {
       ws.on("message", () => ws.send(JSON.stringify({ t: "pair_failed", reason })));
     });
-    await assert.rejects(pair({ digits: "48291730", url: answers }, "Laptop"), /pairing failed: unknown$/);
+    await assert.rejects(pair({ digits: "482917", url: answers }, "Laptop"), /pairing failed: unknown$/);
   }
   const hangsUp = await listen(t, ensureTlsIdentity(join(scratch("says-"), "tls")), (ws) => {
     ws.on("message", () => ws.close(4000, says));
   });
-  await assert.rejects(pair({ digits: "48291730", url: hangsUp }, "Laptop"), /closed 4000$/);
+  await assert.rejects(pair({ digits: "482917", url: hangsUp }, "Laptop"), /closed 4000$/);
 });
 
 test("an address nothing answers at is told apart from a wrong code", async () => {
-  const failed = await pair({ digits: "48291730", url: "wss://127.0.0.1:1" }, "Laptop").catch((error: unknown) => error);
+  const failed = await pair({ digits: "482917", url: "wss://127.0.0.1:1" }, "Laptop").catch((error: unknown) => error);
   assert.deepEqual(pairingAttempts(failed), [{ url: "wss://127.0.0.1:1", why: "pair.tried.refused" }]);
 });
 
@@ -170,9 +170,10 @@ test("the owner's log says once that a code ran out of tries and where from, and
 });
 
 test("the server takes only a session id of the length devices make", () => {
-  const { first } = pairAsDevice("48291730", "AA:01");
-  assert.ok(pairAsServer("48291730", "AA:01", first));
-  for (const bytes of [0, 15, 48]) assert.equal(pairAsServer("48291730", "AA:01", { ...first, sid: Buffer.alloc(bytes).toString("base64url") }), undefined);
+  const { first } = pairAsDevice("482917", "AA:01");
+  assert.ok(pairAsServer([{ digits: "482917" }], "AA:01", first));
+  for (const bytes of [0, 15, 48])
+    assert.equal(pairAsServer([{ digits: "482917" }], "AA:01", { ...first, sid: Buffer.alloc(bytes).toString("base64url") }), undefined);
 });
 
 test("a connection gets one exchange: no second guess, and no proof without a start", () => {
@@ -219,32 +220,61 @@ test("the digits stop working after ten minutes", (t) => {
   assert.deepEqual(attempt(shortCode), { t: "pair_failed", reason: "unknown" });
 });
 
-test("people pairing at the same time each get their own digits and their own device", () => {
-  const { store, desk, attempt } = host();
-  const invites = Array.from({ length: 9 }, (_, i) => {
+/** Invites for that many people, each for a device of their own. */
+const invitePeople = ({ store, desk }: ReturnType<typeof host>, count: number) =>
+  Array.from({ length: count }, (_, i) => {
     const { id } = store.accounts.createMember(`Member ${i}`);
-    return { id, shortCode: desk.invite(id).shortCode };
+    return { id, ...desk.invite(id) };
   });
-  assert.equal(new Set(invites.map(({ shortCode }) => shortCode[0])).size, invites.length);
-  for (const { id, shortCode } of invites) {
-    const reply = attempt(shortCode, `192.168.2.${shortCode[0]}`) as Extract<ServerMessage, { t: "paired" }>;
-    assert.equal(store.accounts.deviceByToken(reply.token)?.userId, id);
+
+test("people pairing at the same time each get their own device, whichever of them types first", () => {
+  const server = host();
+  const invites = invitePeople(server, SHORT_CODES_OPEN);
+  for (const [i, { id, shortCode }] of [...invites.entries()].reverse()) {
+    const reply = server.attempt(shortCode, `192.168.2.${i}`);
+    assert.ok(reply?.t === "paired");
+    assert.equal(server.store.accounts.deviceByToken(reply.token)?.userId, id);
   }
 });
 
+test("one code more than can be open ends the digits of the oldest, not its link", () => {
+  const server = host();
+  const [oldest, ...others] = invitePeople(server, SHORT_CODES_OPEN + 1);
+  assert.deepEqual(server.attempt(oldest!.shortCode), { t: "pair_failed", reason: "unknown" });
+  for (const { shortCode } of others) assert.equal(server.attempt(shortCode)?.t, "paired");
+  assert.equal(server.store.redeemPairingCode(oldest!.code, "Phone").ok, true);
+});
+
+test("a wrong guess counts for every open code: having more of them open gives nobody more guesses at one", () => {
+  const server = host();
+  const [first, second] = invitePeople(server, 2);
+  for (let i = 0; i < 5; i++) server.attempt(wrong(first!.shortCode), `192.168.1.${i}`);
+  assert.deepEqual(server.attempt(second!.shortCode, "192.168.1.99"), { t: "pair_failed", reason: "locked" });
+});
+
+test("a device looks at no more answers than a server can have codes: each is a guess at what was typed", () => {
+  const answered = (count: number) => {
+    const device = pairAsDevice("482917", "AA:01");
+    const guesses = Array.from({ length: count }, (_, i) => ({ digits: i === count - 1 ? "482917" : `00000${i}` }));
+    return device.prove(pairAsServer(guesses, "AA:01", device.first)!.reply);
+  };
+  assert.ok(answered(SHORT_CODES_OPEN));
+  assert.equal(answered(SHORT_CODES_OPEN + 1), undefined);
+});
+
 test("a share the exchange cannot take ends it instead of the server", () => {
-  const { first } = pairAsDevice("48291730", "AA");
+  const { first } = pairAsDevice("482917", "AA");
   for (const share of ["", "AAAA", Buffer.alloc(32).toString("base64url"), "!".repeat(43)]) {
-    assert.equal(pairAsServer("48291730", "AA", { ...first, share }), undefined, share);
+    assert.equal(pairAsServer([{ digits: "482917" }], "AA", { ...first, share }), undefined, share);
   }
 });
 
 test("typed digits and addresses are read as people write them", () => {
-  assert.equal(codeDigits("4829 1730"), "48291730");
-  assert.equal(codeDigits("４８２９-17"), "482917");
-  assert.equal(codeDigits("482917301"), undefined);
+  assert.equal(codeDigits("482 917"), "482917");
+  assert.equal(codeDigits("４８２-91"), "48291");
+  assert.equal(codeDigits("4829173"), undefined);
   assert.equal(codeDigits("ABCD2345"), undefined);
-  assert.deepEqual(["4829", "48291", "48291730"].map(spacedCode), ["4829", "4829 1", "4829 1730"]);
+  assert.deepEqual(["482", "4829", "482917"].map(spacedCode), ["482", "482 9", "482 917"]);
   for (const [typed, url] of [
     ["192.168.1.20", "wss://192.168.1.20:4801"],
     ["host.local:5000", "wss://host.local:5000"],

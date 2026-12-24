@@ -229,13 +229,7 @@ export const styles = stylex.create({
   cta: { height: 36, minWidth: 88, paddingInline: 16, borderRadius: radii.md, fontSize: 13 },
   // The way out of a step, not one of its answers.
   leave: { minWidth: 0, color: colors.muted },
-  // How to get the code, numbered, with a line from one step to the next.
-  menuPath: {
-    color: colors.ink,
-    // Broken between the menus, not within a name.
-    wordBreak: "keep-all",
-  },
-  // No device paired yet: a quiet disclosure under the field's hint, starting where the hint does (the chevron trails).
+  // Where the code is: a quiet disclosure under the form (the chevron trails).
   remoteGuide: {
     display: "flex",
     flexDirection: "column",
@@ -287,12 +281,17 @@ export const styles = stylex.create({
     minHeight: 0,
     overflow: "hidden",
   },
-  remoteGuideParagraph: {
+  remoteGuideRows: {
+    display: "grid",
+    gridTemplateColumns: "auto minmax(0, 1fr)",
+    columnGap: 16,
+    rowGap: 8,
     margin: 0,
-    paddingTop: 6,
-    lineHeight: "20px",
-    textWrap: "pretty",
+    paddingTop: 10,
   },
+  // Broken between the menus, not within a name.
+  remoteGuideWhere: { margin: 0, color: colors.ink, wordBreak: "keep-all" },
+  remoteGuideLinks: { display: "flex", flexWrap: "wrap", columnGap: 12, rowGap: 4 },
   remoteGuideCode: {
     paddingBlock: 1,
     paddingInline: 5,

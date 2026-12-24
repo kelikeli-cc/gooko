@@ -31,6 +31,7 @@ const PAIR_STATUS: Partial<Record<ConnectionStatus, PlainMessageKey>> = {
 
 const INSTALL_CMD = "scripts/launchd.sh install";
 const SECURITY_URL = "https://github.com/yikZero/gooko/blob/main/SECURITY.md";
+const DOWNLOAD_URL = "https://github.com/yikZero/gooko/releases/latest";
 const SERVER_GUIDE_URL = "https://github.com/yikZero/gooko/blob/main/docs/server.md";
 
 interface Props {
@@ -208,17 +209,6 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
   ) : null;
   const stepAnim = navDir === "forward" ? styles.paneForward : navDir === "back" ? styles.paneBack : null;
 
-  // The menu path is a shade darker: it is what to look for on the host.
-  const [pathBefore, pathAfter] = t("onboarding.remoteWhere", { path: "\u0000" }).split("\u0000");
-  const whereTheCodeIs = (
-    <>
-      {pathBefore}
-      <span {...stylex.props(styles.menuPath)}>{t("onboarding.remotePairPath")}</span>
-      {pathAfter}
-    </>
-  );
-  const linuxHint = t("onboarding.remoteHintLinux", { install: "\u0000install\u0000", command: "\u0000command\u0000" }).split("\u0000");
-
   // Said before the server is installed: the install button is the consent. One line, or nobody reads it.
   const accessNote = (
     <>
@@ -245,7 +235,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
       ) : (
         <OnboardingHead
           title={t(parsedLink ? "onboarding.confirmTitle" : "onboarding.remoteTitle")}
-          subtitle={parsedLink ? t("onboarding.confirmFingerprintHint") : whereTheCodeIs}
+          subtitle={parsedLink ? t("onboarding.confirmFingerprintHint") : undefined}
         />
       )}
 
@@ -443,8 +433,8 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
             <div key="code" {...stylex.props(styles.pane)}>
               <PairByCode client={client} busy={remoteBusy} clipLink={clipLink} onPair={pairWith} onLink={setLink} />
 
-              {/* No device paired yet: pair from the host Mac's own app, or, on Linux, from the server's command there.
-                  Folded: most people never need it. It hangs from the column, so opening it moves nothing. */}
+              {/* Where the code is, a row for each kind of computer. The one place that explains, and folded: most
+                  people have the code before them. It hangs from the column, so opening it moves nothing. */}
               <div {...stylex.props(styles.remoteGuide)}>
                 <button
                   type="button"
@@ -463,23 +453,28 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
                 <div {...stylex.props(shellStyles.hang)}>
                   <div id="ob-remote-cli" inert={!cliOpen} {...stylex.props(styles.fold, cliOpen && styles.foldOpen)}>
                     <div {...stylex.props(styles.remoteGuideBody)}>
-                      <p {...stylex.props(styles.remoteGuideParagraph)}>{t("onboarding.remoteHintMac")}</p>
-                      <p {...stylex.props(styles.remoteGuideParagraph)}>
-                        {linuxHint.map((part) =>
-                          part === "install" ? (
-                            <a key={part} href={SERVER_GUIDE_URL} target="_blank" rel="noopener noreferrer" {...stylex.props(styles.noteLink)}>
-                              {t("onboarding.remoteHintInstall")}
-                            </a>
-                          ) : part === "command" ? (
-                            <code key={part} {...stylex.props(styles.remoteGuideCode)}>
-                              {/* biome-ignore lint/plugin: a command, not interface text */}
-                              gooko-server pair
-                            </code>
-                          ) : (
-                            part
-                          ),
-                        )}
-                      </p>
+                      <dl {...stylex.props(styles.remoteGuideRows)}>
+                        {/* biome-ignore lint/plugin: a name */}
+                        <dt>Mac</dt>
+                        <dd {...stylex.props(styles.remoteGuideWhere)}>{t("onboarding.remotePairPath")}</dd>
+                        {/* biome-ignore lint/plugin: a name */}
+                        <dt>Linux</dt>
+                        <dd {...stylex.props(styles.remoteGuideWhere)}>
+                          <code {...stylex.props(styles.remoteGuideCode)}>
+                            {/* biome-ignore lint/plugin: a command, not interface text */}
+                            gooko-server pair
+                          </code>
+                        </dd>
+                        <dt>{t("onboarding.remoteHintNew")}</dt>
+                        <dd {...stylex.props(styles.remoteGuideWhere, styles.remoteGuideLinks)}>
+                          <a href={DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" {...stylex.props(styles.noteLink)}>
+                            {t("onboarding.remoteHintDownload")}
+                          </a>
+                          <a href={SERVER_GUIDE_URL} target="_blank" rel="noopener noreferrer" {...stylex.props(styles.noteLink)}>
+                            {t("onboarding.remoteHintInstall")}
+                          </a>
+                        </dd>
+                      </dl>
                     </div>
                   </div>
                 </div>

@@ -5,6 +5,8 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { clientError } from "./client-errors.ts";
+import { SHORT_CODES_OPEN } from "./pairing-code.ts";
+import { SHORT_CODE_DIGITS } from "./shared/pairing-text.ts";
 
 export type Role = "owner" | "member";
 export type UserStatus = "invited" | "active" | "disabled";
@@ -34,10 +36,9 @@ export type PairingResult = { ok: true; device: DeviceRow; token: string } | { o
 /** Pairing codes: 8 characters without look-alikes (0/O, 1/I/L). */
 const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 /**
- * Short codes: 8 digits to type instead of the link. The first says which open code is meant (its slot, no secret);
- * the 7 after it are the secret, and nobody gets more than SHORT_CODE_TRIES guesses at them, from however many addresses.
+ * Short codes: 6 digits to type instead of the link (src/pairing-code.ts). Nobody gets more than SHORT_CODE_TRIES guesses
+ * at one, from however many addresses. A try says nothing about which code it is for, so it counts for every open one.
  */
-const SLOTS = "0123456789";
 const SHORT_CODE_TRIES = 5;
 const hash = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
@@ -102,8 +103,7 @@ export function initAccounts(db: DatabaseSync): void {
       used_at INTEGER
     );
     CREATE TABLE IF NOT EXISTS short_codes (
-      slot TEXT PRIMARY KEY,
-      digits TEXT NOT NULL,
+      digits TEXT PRIMARY KEY,
       code_hash TEXT NOT NULL,
       tries INTEGER NOT NULL DEFAULT 0
     );
@@ -212,34 +212,42 @@ export class Accounts {
   }
 
   /**
-   * A person has one short code at a time. Kept in the clear, as the exchange needs it (src/cpace.ts), until it is
-   * used, replaced or out of date: a hash of 8 digits would hide nothing.
+   * A person has one short code at a time, and SHORT_CODES_OPEN are open in all: one more ends the digits of the oldest,
+   * whose link still works. Kept in the clear, as the exchange needs it (src/cpace.ts), until it is used, replaced or
+   * out of date: a hash of 6 digits would hide nothing.
    */
   #createShortCode(userId: string, codeHash: string): string {
     this.#db
       .prepare(`DELETE FROM short_codes WHERE code_hash NOT IN (SELECT code_hash FROM pairing_codes WHERE used_at IS NULL AND expires_at > ? AND user_id <> ?)`)
       .run(Date.now(), userId);
-    const taken = new Set((this.#db.prepare("SELECT slot FROM short_codes").all() as { slot: string }[]).map((row) => row.slot));
-    const free = [...SLOTS].filter((slot) => !taken.has(slot));
-    const slot = free[randomInt(free.length || 1)];
-    if (slot === undefined) throw clientError("Too many people are pairing right now. Try again in a few minutes.", "同时配对的人太多，过几分钟再试");
-    const digits = `${slot}${String(randomInt(10 ** 7)).padStart(7, "0")}`;
-    this.#db.prepare("INSERT INTO short_codes (slot, digits, code_hash) VALUES (?, ?, ?)").run(slot, digits, codeHash);
+    this.#db.prepare("DELETE FROM short_codes WHERE rowid NOT IN (SELECT rowid FROM short_codes ORDER BY rowid DESC LIMIT ?)").run(SHORT_CODES_OPEN - 1);
+    const taken = new Set((this.#db.prepare("SELECT digits FROM short_codes").all() as { digits: string }[]).map((row) => row.digits));
+    let digits: string;
+    do digits = String(randomInt(10 ** SHORT_CODE_DIGITS)).padStart(SHORT_CODE_DIGITS, "0");
+    while (taken.has(digits));
+    this.#db.prepare("INSERT INTO short_codes (digits, code_hash) VALUES (?, ?)").run(digits, codeHash);
     return digits;
   }
 
-  /** Counts one try at the short code of a slot and hands out what the exchange needs, while there are tries left. */
-  tryShortCode(slot: string): { ok: true; digits: string; codeHash: string; last: boolean } | { ok: false; reason: "unknown" | "locked" } {
-    const row = this.#db
-      .prepare(
-        `SELECT s.digits, s.code_hash, s.tries FROM short_codes s JOIN pairing_codes p ON p.code_hash = s.code_hash
-          WHERE s.slot = ? AND p.used_at IS NULL AND p.expires_at > ?`,
-      )
-      .get(slot, Date.now()) as { digits: string; code_hash: string; tries: number } | undefined;
-    if (!row) return { ok: false, reason: "unknown" };
-    if (row.tries >= SHORT_CODE_TRIES) return { ok: false, reason: "locked" };
-    this.#db.prepare("UPDATE short_codes SET tries = tries + 1 WHERE slot = ?").run(slot);
-    return { ok: true, digits: row.digits, codeHash: row.code_hash, last: row.tries + 1 >= SHORT_CODE_TRIES };
+  /**
+   * Counts one try at every short code that has some left and hands out what the exchange needs. `last`: it was the last
+   * of one of them.
+   */
+  tryShortCodes(): { ok: true; codes: readonly { digits: string; codeHash: string }[]; last: boolean } | { ok: false; reason: "unknown" | "locked" } {
+    const usable = "code_hash IN (SELECT code_hash FROM pairing_codes WHERE used_at IS NULL AND expires_at > ?)";
+    // One statement: the tries of all of them are spent, or of none.
+    const tried = this.#db
+      .prepare(`UPDATE short_codes SET tries = tries + 1 WHERE tries < ? AND ${usable} RETURNING digits, code_hash, tries`)
+      .all(SHORT_CODE_TRIES, Date.now()) as { digits: string; code_hash: string; tries: number }[];
+    if (tried.length === 0) {
+      const locked = this.#db.prepare(`SELECT 1 FROM short_codes WHERE ${usable}`).get(Date.now());
+      return { ok: false, reason: locked ? "locked" : "unknown" };
+    }
+    return {
+      ok: true,
+      codes: tried.map((row) => ({ digits: row.digits, codeHash: row.code_hash })),
+      last: tried.some((row) => row.tries >= SHORT_CODE_TRIES),
+    };
   }
 
   /** Whether some short code can still be used. */
@@ -259,7 +267,7 @@ export class Accounts {
     return this.redeemCodeHash(hash(attempted.trim().toUpperCase()), deviceName);
   }
 
-  /** The same for the code a finished short code exchange stood for (`tryShortCode`). */
+  /** The same for the code a finished short code exchange stood for (`tryShortCodes`). */
   redeemCodeHash(codeHash: string, deviceName: string): PairingResult {
     const now = Date.now();
     const row = this.#db.prepare("SELECT code_hash, expires_at, used_at, user_id FROM pairing_codes WHERE code_hash = ?").get(codeHash) as

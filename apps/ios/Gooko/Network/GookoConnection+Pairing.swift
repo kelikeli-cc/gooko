@@ -32,7 +32,7 @@ extension GookoConnection {
             throw TransportError.pairingFailed(reason)
         }
         // Nothing else counts before the proof, a `paired` least of all: it would pin whoever answered.
-        guard case .pairShare(let share, let proof) = answer, let mine = exchange.prove(share: share, proof: proof)
+        guard case .pairShare(let offers) = answer, let mine = exchange.prove(offers)
         else { throw TransportError.pairingFailed("unknown") }
         let reply = try await Self.ask(.pairProof(proof: mine, name: deviceName), on: socket)
         return try paired(reply, urls: [url], fp: fingerprint)
