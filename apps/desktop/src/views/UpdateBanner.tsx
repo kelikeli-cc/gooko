@@ -12,6 +12,7 @@ import { colors, motion, radii, typography } from "@/theme/tokens.stylex";
 import { cancelDesktopUpdate, dismissDesktopUpdate, installDesktopUpdate, openDesktopUpdateDmg, releaseNotes, useDesktopUpdate } from "../desktopUpdate.ts";
 import { useT } from "../i18n.ts";
 import { plainReleaseSummary } from "../releaseNotesText.ts";
+import { versionLabel, versionTooltip } from "./settings/settingsRules.ts";
 
 const styles = stylex.create({
   card: {
@@ -98,7 +99,8 @@ export function UpdateBanner({ onOpenNotes }: { onOpenNotes: () => void }) {
   if (!showBanner || !update.release) return null;
 
   const pct = update.totalBytes > 0 ? Math.min(100, Math.max(0, Math.round((update.downloadedBytes / update.totalBytes) * 100))) : 0;
-  const versionLabel = `v${update.release.version} (${update.release.build})`;
+  const release = `${update.release.version}+${update.release.build}`;
+  const current = `${update.current.version}+${update.current.build}`;
   const summary = plainReleaseSummary(releaseNotes(update.release));
 
   const headingText =
@@ -162,7 +164,9 @@ export function UpdateBanner({ onOpenNotes }: { onOpenNotes: () => void }) {
       )}
 
       <CardFooter xstyle={styles.footer}>
-        <span {...stylex.props(styles.version)}>{versionLabel}</span>
+        <span {...stylex.props(styles.version)} title={versionTooltip(release)}>
+          {versionLabel(release, current)}
+        </span>
         {update.phase === "downloading" ? (
           <Button size="sm" variant="ghost" xstyle={styles.footerAction} onClick={() => void cancelDesktopUpdate()}>
             {t("common.cancel")}
