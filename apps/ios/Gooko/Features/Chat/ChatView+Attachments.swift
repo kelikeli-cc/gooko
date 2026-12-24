@@ -147,9 +147,9 @@ extension ChatView {
         stagedAttachments = appState.draftStore.attachments(for: conversationId)
     }
 
-    /// Still in the tray: one taken out while it was read is not uploaded.
+    /// Still in the draft: one taken out while it was read is not uploaded.
     private func isStaged(_ id: UUID) -> Bool {
-        appState.draftStore.attachments(for: conversationId).contains { $0.id == id }
+        appState.draftStore.holdsAttachment(id, for: conversationId)
     }
 
     private func fail(_ id: UUID, _ message: String) {
@@ -248,7 +248,7 @@ extension ChatView {
                 }
             } catch {
                 guard !Task.isCancelled else { return }
-                kept = store.attachments(for: convId).contains { $0.id == id }
+                kept = store.holdsAttachment(id, for: convId)
                 store.updateAttachment(id: id, for: convId) {
                     $0.error = error.localizedDescription
                     $0.retryData = data

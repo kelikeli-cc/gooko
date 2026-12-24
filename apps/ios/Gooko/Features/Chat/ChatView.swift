@@ -657,6 +657,9 @@ public struct ChatView: View {
                 }
             }
             .task(id: conversationId) {
+                queueEditor.restoreLeftDraft(
+                    appState: appState, conversationId: conversationId, draftText: $draftText,
+                    stagedAttachments: $stagedAttachments)
                 if let seq = initialJumpSeq {
                     appState.subscribe(conversation: conversationId)
                     await jumpToSeq(seq)
@@ -877,7 +880,12 @@ public struct ChatView: View {
         scrollToBottomTick += 1
         let putBack = {
             viewModel.removeSending(key: key)
-            if queueEditor.putBackAside(text: rawDraft, attachments: readyItems, quote: quote) { return }
+            if queueEditor.putBackAside(
+                text: rawDraft, attachments: readyItems, quote: quote, appState: appState,
+                conversationId: conversationId)
+            {
+                return
+            }
             // Before whatever was typed or came back meanwhile. (Left meanwhile, the draft is in the store alone.)
             let since = store.text(for: conversationId)
             let text = since == rawDraft ? rawDraft : ComposerDraftStore.joined(rawDraft, since)

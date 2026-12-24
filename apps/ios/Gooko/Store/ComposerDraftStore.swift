@@ -34,6 +34,12 @@ public final class ComposerDraftStore {
         var record: DraftRecord { DraftRecord(text: text, updatedAt: updatedAt, files: files, quote: quote) }
     }
 
+    private struct DraftAside {
+        var text = ""
+        var attachments: [StagedAttachment] = []
+        var quote: MessageQuote?
+    }
+
     /// Monotonically incremented on attachment/composer state changes.
     public private(set) var revision: Int = 0
     /// Bumped only when list previews actually need refreshing (empty<->non-empty, flush, clear, remote sync),
@@ -57,6 +63,8 @@ public final class ComposerDraftStore {
     @ObservationIgnored private let cloudDebounceNs: UInt64
     @ObservationIgnored private var textDrafts: [String: StoredDraft] = [:]
     @ObservationIgnored private var stagedAttachments: [String: [StagedAttachment]] = [:]
+    /// Drafts that made room for a queued message being edited in their composer. Their uploads go on.
+    @ObservationIgnored private var draftsAside: [String: DraftAside] = [:]
     @ObservationIgnored private var uploadTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var cloudTasks: [String: Task<Void, Never>] = [:]
@@ -233,7 +241,53 @@ public final class ComposerDraftStore {
         return taken
     }
 
+    /// Empties the composer for a queued message to be edited in it; the draft, with `text` as typed, waits aside.
+    func setAside(text: String, for key: String) {
+        addAside(text: text, attachments: attachments(for: key), quote: textDrafts[key]?.quote, for: key)
+        // Out of the tray first: emptying it would end their uploads.
+        if stagedAttachments.removeValue(forKey: key) != nil { revision &+= 1 }
+        clear(for: key)
+    }
+
+    /// More for the draft set aside, before what it has.
+    func addAside(text: String, attachments: [StagedAttachment], quote: MessageQuote?, for key: String) {
+        var aside = draftsAside[key] ?? DraftAside()
+        aside.text = Self.joined(text, aside.text)
+        aside.attachments =
+            attachments.filter { item in !aside.attachments.contains { $0.id == item.id } }
+            + aside.attachments
+        aside.quote = aside.quote ?? quote
+        draftsAside[key] = aside
+    }
+
+    func hasAside(for key: String) -> Bool { draftsAside[key] != nil }
+
+    /// The draft set aside is the draft again, its attachments as they are by now. What was edited in its place goes, or
+    /// with `edited` stays under it. Returns the words for the composer (a draft here is cut at `maxDraftChars`).
+    func restoreAside(for key: String, keeping edited: String? = nil) -> String {
+        guard let aside = draftsAside.removeValue(forKey: key) else {
+            let words = Self.joined(text(for: key), edited ?? "")
+            setText(words, for: key)
+            return words
+        }
+        if edited == nil { clear(for: key) }
+        let words = Self.joined(aside.text, edited ?? "")
+        setText(words, for: key)
+        setQuote(aside.quote, for: key)
+        setAttachments(aside.attachments + attachments(for: key), for: key)
+        return words
+    }
+
+    /// Whether the draft still has it, in the tray or set aside.
+    func holdsAttachment(_ id: UUID, for key: String) -> Bool {
+        (attachments(for: key) + (draftsAside[key]?.attachments ?? [])).contains { $0.id == id }
+    }
+
     public func updateAttachment(id: UUID, for key: String, mutate: (inout StagedAttachment) -> Void) {
+        if let idx = draftsAside[key]?.attachments.firstIndex(where: { $0.id == id }) {
+            mutate(&draftsAside[key]!.attachments[idx])
+            return
+        }
         guard var list = stagedAttachments[key], let idx = list.firstIndex(where: { $0.id == id }) else { return }
         mutate(&list[idx])
         stagedAttachments[key] = list
@@ -389,6 +443,8 @@ public final class ComposerDraftStore {
         previewCache.removeAll()
         for removed in stagedAttachments.values { release(removed) }
         stagedAttachments.removeAll()
+        for aside in draftsAside.values { release(aside.attachments) }
+        draftsAside.removeAll()
         dirty = true
         flush()
         if hadAny {
