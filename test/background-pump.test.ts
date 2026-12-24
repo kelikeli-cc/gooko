@@ -755,6 +755,35 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
     }
   });
 
+  it("notes whose wake failed wait for no batch the second time", () => {
+    const dir = scratch("pump-notes-release");
+    const store = testStore(join(dir, "app.sqlite"));
+    try {
+      store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: TEST_MAIN, kind: "main", cwd: dir, title: "Main", status: "ready" });
+      const notes = new NotesBackgroundSource({
+        store,
+        isRunning: () => false,
+        waitingForBatch: () => true,
+        onBeforeClaim: () => undefined,
+        onNotesDelivered: () => undefined,
+        debounceMs: 0,
+      });
+      store.addNote(TEST_MAIN, "Session stopped on an error.", "s1", "action");
+      notes.noteArrived(TEST_MAIN, { urgent: true });
+      const claim = notes.claim(TEST_MAIN);
+      assert.ok(claim);
+      notes.release(TEST_MAIN, claim.ids);
+      assert.equal(notes.pending(TEST_MAIN), true);
+      // The person writes before the retry and reads them on their turn; a later result waits for its batch as usual.
+      notes.delivered(TEST_MAIN, claim.ids);
+      store.addNote(TEST_MAIN, "Session stopped.", "s2", "action");
+      assert.equal(notes.pending(TEST_MAIN), false);
+    } finally {
+      store.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("ConversationHost rejects unready Pi in beginBackgroundRun, never swallows repeat send_message errors, and records system actor", async () => {
     const dir = scratch("pump-host-integration");
     const home = testHome(dir);

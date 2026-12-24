@@ -122,13 +122,15 @@ of asking a model.
   result carries it (`tellEndedJobs`, `extensions/job-tools.ts`), and a turn with nothing left to do can wait for one
   with `job_status` (`wait_seconds`, `src/jobs/wait.ts`).
 - **Waking assistants**: a session an assistant started and asked to report back writes an action note when it stops
-  (work handed out in one turn waits for the rest of that turn's, at most 10 minutes), and so does a session reply that
-  names it with @; `BackgroundPump` wakes the assistant when ready. Notes that do not wake (a session failed to start,
-  a stop it was waiting on) wait for the person's next message. A note on how a run ended also carries a card for the
-  person, the run's reply and screenshots as the desktop shows them, so the assistant adds only what the card does not
-  say (`src/sessions/result-cards.ts`). Notes are brought up to date when claimed: one the person overtook by talking
-  to the session directly wakes nobody, and `send_to_session` holds a message once to show what the person said there
-  (`src/sessions/news.ts`; `docs/follow-ups.md` for follow-ups and the built-in daily routines).
+  (work handed out in one turn waits for the rest of that turn's, at most 10 minutes; a word steered into work already
+  running does not make it part of this turn's), and so does what any session sends it with `send_to_assistant`, which
+  waits for no other work (an @ in a reply only shows a name); `BackgroundPump` wakes the assistant when ready. Notes
+  that do not wake (a session failed to start, a stop it was waiting on) wait for the person's next message. A note on
+  how a run ended also carries a card for the person, the run's reply and screenshots as the desktop shows them, so
+  the assistant adds only what the card does not say (`src/sessions/result-cards.ts`). Notes are brought up to date
+  when claimed: one the person overtook by talking to the session directly wakes nobody, and `send_to_session` holds a
+  message once to show what the person said there (`src/sessions/news.ts`; `docs/follow-ups.md` for follow-ups and the
+  built-in daily routines).
 - **Settle check** (opt-in, the owner's `settleCheck` setting, Settings → Projects): before a session's run that
   changed something (an `edit`, `write`, `bash` or similar call) settles with a closing reply, one model request
   without tools reads the person's request and the run (`extensions/settle-check.ts`) and looks only for a claim of

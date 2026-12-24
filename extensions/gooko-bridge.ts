@@ -581,6 +581,23 @@ const assistantTools = [
   ...routineTools.manage,
 ];
 
+/** A session's own way to an assistant; an assistant's `send_to_assistant` leads a turn there and can wait for its result. */
+const notifyAssistantTool = defineTool({
+  name: "send_to_assistant",
+  label: "Message assistant",
+  description:
+    "Pass something on to one of your person's assistants (see <gooko-assistants>) that it has to act on: your person says to let it do it, or it is that assistant's to do (open a ticket, take something over). It starts a turn there. Whether something needs passing on is yours to judge: not a mention, nor the result of work an assistant handed you (that is your final reply), unless your person asks. Say you passed something on only after this succeeded.",
+  parameters: Type.Object({
+    assistant: Type.String({ description: "Its id or name" }),
+    message: Type.String({
+      description: "What it should do and what it needs for that (links, paths, what your person decided); it does not see this conversation",
+    }),
+  }),
+  async execute(_id, params, _signal, _onUpdate, ctx) {
+    return json(await host(ctx, "notify_assistant", params));
+  },
+});
+
 const runTools = [routineTools.notifyOwner, routineTools.reportRoutineIssue, ...routineTools.read, getProjectTool, listSessionsTool, getSessionDigestTool];
 
 function setupAssistantConversation(pi: ExtensionAPI, options: { readonly isMain: boolean }) {
@@ -747,6 +764,7 @@ export default function gookoBridge(pi: ExtensionAPI) {
   registerTurnContext(pi);
   if (process.env.GOOKO_KIND === "session") {
     setupSessionWorkspaces(pi, host, json);
+    pi.registerTool(notifyAssistantTool);
     for (const tool of taskTools.session) pi.registerTool(tool);
     for (const tool of createPrFollowTools(host, json, process.env.GOOKO_PR_FOLLOW === "auto")) pi.registerTool(tool);
     // A project note added while it runs (dialog-projects.ts) waits for the person's next message.

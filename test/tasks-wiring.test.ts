@@ -562,6 +562,11 @@ test("a session for work that is not code: the assistant's memory to read, a res
   assert.match(own.appendSystemPrompt, /^You are running inside Gooko as a task session: your person opened it/);
   assert.match(own.appendSystemPrompt, /<gooko-memory>\nFiles in Gooko's memory\//);
   assert.doesNotMatch(own.appendSystemPrompt, /opened this session/);
+  assert.match(
+    own.appendSystemPrompt,
+    /<gooko-assistants>\n[^\n]*\n- main \(Gooko\)[^\n]*\n(?:- [^\n]*\n)*- [^\n]*\(Biscuit\)/,
+    "whom it can pass something on to",
+  );
   assert.equal(own.env?.GOOKO_TASK_SESSION, "1");
   // Told to commit what it finished only on a branch of its own: elsewhere a commit could take in the person's changes.
   assert.doesNotMatch(own.appendSystemPrompt, /commit it on/);

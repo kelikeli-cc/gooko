@@ -4,7 +4,7 @@
 //
 // How the main conversation hears about sessions (two tiers):
 // - A session Gooko opened with follow_up_on_complete wakes it when it settles (`/gooko-wake`, a bridge command that
-//   injects the notes as a custom message and starts a turn), and so does a reply naming it with @ (src/sessions/news.ts).
+//   injects the notes as a custom message and starts a turn), and so does what a session sends it (`send_to_assistant`).
 // - Other sessions report nothing when they stop: Gooko looks one up (list_sessions, get_session_digest) when it needs
 //   to. Notes that do not wake (a session it made failed to start, a stop it was waiting on) reach Gooko at the start of
 //   the owner's next message.
@@ -410,7 +410,8 @@ export class Gooko {
         // A disabled person's conversations take no new work (wake-ups, routines, notes); stopping still works.
         if (cmd.type !== "abort" && this.#store.accounts.user(this.#store.conversation(id)?.userId ?? "")?.status === "disabled") return REFUSALS.disabled;
         if (actor.kind === "owner" || actor.kind === "assistant") this.#consecutiveErrorWakes.delete(id);
-        if (actor.kind === "assistant" && cmd.type !== "abort") this.#batches.prompted(this.#store.conversation(id), actor.conversationId);
+        if (actor.kind === "assistant" && cmd.type !== "abort")
+          this.#batches.prompted(this.#store.conversation(id), actor.conversationId, cmd.type === "steer" && host.isRunning(id));
         return undefined;
       },
       ownMessage: (row, message) => this.tasks.personWrote(row, message),

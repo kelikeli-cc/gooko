@@ -16,8 +16,17 @@ export interface RunNoteDetails {
   readonly fromSeq: number;
   readonly toSeq: number;
   readonly questions?: readonly string[];
-  /** The run's reply named the assistant with @ (`addressedReply`): a request to it, which nothing later overtakes. */
-  readonly addressed?: true;
+}
+
+/**
+ * What a session told an assistant it has to act on (its `send_to_assistant`), as it wrote it. A request, not a report
+ * on its run: nothing the session does later overtakes it.
+ */
+export interface RequestNoteDetails {
+  readonly kind: "request";
+  readonly conversationId: string;
+  readonly title: string;
+  readonly message: string;
 }
 
 /** A note from a routine (a finding, or its runs failing): its name, and a suggestion the person can accept inline. */
@@ -34,7 +43,7 @@ export interface MemberNoteDetails {
   readonly assistant: string;
 }
 
-export type NoteDetails = RunNoteDetails | RoutineNoteDetails | MemberNoteDetails;
+export type NoteDetails = RunNoteDetails | RequestNoteDetails | RoutineNoteDetails | MemberNoteDetails;
 
 export interface NoteRow {
   readonly id: number;
@@ -68,7 +77,7 @@ export function insertNote(
 function parseDetails(raw: string | null): NoteDetails | undefined {
   if (!raw) return undefined;
   try {
-    const value = JSON.parse(raw) as Partial<RunNoteDetails> & Partial<RoutineNoteDetails> & Partial<MemberNoteDetails>;
+    const value = JSON.parse(raw) as Partial<RunNoteDetails> & Partial<RequestNoteDetails> & Partial<RoutineNoteDetails> & Partial<MemberNoteDetails>;
     if (value?.kind === "routine" && typeof value.routine === "string" && value.routine.trim()) {
       const suggestionId = typeof value.suggestionId === "string" && value.suggestionId ? value.suggestionId : undefined;
       return { kind: "routine", routine: value.routine.trim(), ...(suggestionId ? { suggestionId } : {}) };
@@ -77,6 +86,12 @@ function parseDetails(raw: string | null): NoteDetails | undefined {
       const person = typeof value.person === "string" ? value.person.trim() : "";
       const assistant = typeof value.assistant === "string" ? value.assistant.trim() : "";
       return person && assistant ? { kind: "member", person, assistant } : undefined;
+    }
+    if (value?.kind === "request") {
+      const { conversationId, title, message } = value;
+      return typeof conversationId === "string" && typeof title === "string" && typeof message === "string"
+        ? { kind: "request", conversationId, title, message }
+        : undefined;
     }
     return typeof value?.conversationId === "string" && typeof value.fromSeq === "number" && typeof value.toSeq === "number"
       ? (value as RunNoteDetails)

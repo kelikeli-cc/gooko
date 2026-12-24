@@ -5,7 +5,6 @@ import type { SettledRun } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import type { PendingSecretRequest } from "../protocol.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
-import { addressedReply } from "../sessions/news.ts";
 import { settledReport } from "../sessions/result-cards.ts";
 import type { ConversationRow, NoteDetails, NotePriority, Store } from "../store.ts";
 import { evaluateAssistantSettlement, evaluateSessionSettlement, formatActorLabel } from "./helpers.ts";
@@ -83,7 +82,7 @@ export function reportAssistantSettlement(
   if (decision.unblockSiblings) deps.wakeOwnerIfUnblocked(targetOwner, row.id);
 }
 
-/** Reports a coding/task session's settled turn back to its owning assistant (or `@`-addressed reply) and updates error breaker state. */
+/** Reports a coding/task session's settled turn back to its owning assistant and updates error breaker state. */
 export function reportSessionSettlement(
   deps: SettlementReportDeps,
   row: ConversationRow,
@@ -126,10 +125,8 @@ export function reportSessionSettlement(
   console.log(
     `${new Date().toISOString()} settle ${row.id} owner=${ownerId} wake=${decision.wake} urgent=${decision.urgent} priority=${decision.notePriority} followUp=${row.followUp}->${decision.nextFollowUp} reason=${decision.reason} actors=${actorList}`,
   );
-  const addressed = addressedReply(row, decision.reason, run.actors, last?.text, () => resolveAssistantSender(deps.home, deps.store, ownerId).name);
-  if (addressed) deps.noteTo(ownerId, row.id, addressed, { wake: true, priority: "action", details: { ...details, addressed: true } });
   // Only to an assistant waiting on the run; one that is not looks the session up when it needs to.
-  else if (row.followUp || decision.wake) {
+  if (row.followUp || decision.wake) {
     const waiting = decision.reason === "delegated_waiting";
     deps.noteTo(ownerId, row.id, `Session "${row.title}" (${row.id}) ${waiting ? WAITING : `${outcome}.`} ${questionNote}${reply}`, {
       wake: decision.wake,

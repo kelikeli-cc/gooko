@@ -242,6 +242,10 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     project: "site",
   });
   await assert.rejects(handleGookoDialog(ctx, store.conversation("s-on-site")!, "save_project", { instructions: "x" }), zhError(/没有这个项目/));
+  await assert.rejects(
+    handleGookoDialog(ctx, store.conversation("s-on-site")!, "notify_assistant", { assistant: "Biscuit", message: "hi" }),
+    zhError(/没有这个助手/),
+  );
   await assert.rejects(handleGookoDialog(ctx, hers, "delete_skill", { scope: "shared", name: "x" }), /shared skills are the owner's/);
 
   assert.deepEqual(await handleGookoDialog(ctx, hers, "send_to_member", { member: "alice", message: "晚饭吃什么？" }), {

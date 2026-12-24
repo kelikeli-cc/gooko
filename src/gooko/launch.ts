@@ -41,6 +41,15 @@ export function buildAssistantsSummary(assistants: readonly AssistantInfo[], exc
   return `${lines.join("\n")}\n(Each line: id (name). Use send_to_assistant to hand off or delegate tasks to another assistant, or get_assistant_digest to inspect its status/reply.${manageHint})`;
 }
 
+/** Whom a session can pass something on to (its `send_to_assistant`). */
+function assistantsForSession(home: GookoHome, userId: string): string {
+  const main = { id: MAIN, name: readIdentity(home, userId).name, description: "Oversees everything: personal projects and personal matters" };
+  const lines = [main, ...listAssistants(home).filter((a) => a.userId === userId)].map(
+    (a) => `- ${a.id} (${a.name})${a.description ? ` — ${a.description}` : ""}`,
+  );
+  return `<gooko-assistants>\nYour person's assistants, each line: id (name) — its area.\n${lines.join("\n")}\n</gooko-assistants>`;
+}
+
 /** What a routine of the person's Gooko knows of the other assistants: whose area is what, to suggest work for. It cannot message them. */
 function assistantsForRun(home: GookoHome, userId: string): string | undefined {
   const lines = listAssistants(home)
@@ -452,7 +461,6 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     .join(" ");
   const granted = project && project.userId === row.userId ? projectSecretNames(ctx, row.userId, project.id) : [];
   const projectNotesLine = projectNotesHint(ctx.home, project, row.userId);
-  // How the session reaches the assistant that opened it on a turn the person started (src/sessions/news.ts).
   const opener = row.origin === "gooko" ? resolveAssistantSender(ctx.home, ctx.store, row.ownerConversation).name : undefined;
   // Work that is not code, handed out by an assistant or opened by the person: no project, the memory of the
   // assistant whose task it is to read, and a result that stands by itself.
@@ -469,9 +477,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     extra,
     placeNote,
     projectNotesLine,
-    opener
-      ? `${opener} opened this session. Write @${opener} in your final reply only when ${opener} has to act on it (open a ticket, take something over): that reply is then passed to ${opener}.`
-      : undefined,
+    opener && !taskSession ? `${opener} opened this session.` : undefined,
     granted.length
       ? `Secrets your person allowed every session of this project to use: ${granted.join(", ")}. Run commands that need them with \`run_with_secrets\` (no request_secret needed); never print their values.`
       : undefined,
@@ -490,6 +496,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
       brief,
       BASE_RULES,
       ownerPromptBlock(ctx.home, row.userId),
+      assistantsForSession(ctx.home, row.userId),
       taskSession
         ? `<gooko-memory>\nFiles in ${keeper}'s memory/ at ${join(ownerHome, "memory")} (title — path), for you to read: open the ones relevant to the task. They are not yours to change; what is worth keeping from this work goes in your final reply, for ${keeper} to note.\n${memoryIndex(ownerHome)}\n</gooko-memory>`
         : undefined,
