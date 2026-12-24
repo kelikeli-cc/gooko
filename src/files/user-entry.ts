@@ -10,7 +10,8 @@ import { parseQuote } from "../shared/message-quote.ts";
 import { materializeAttachmentForPi } from "./blobs.ts";
 
 const ROUTINE_RUN_RE = /\n*<routine-run>\n[\s\S]*?\n<\/routine-run>/g;
-const PI_IMAGE_RESIZE_NOTE_RE = /\[Image: original [^\]\n]*\]/g;
+/** What the model is told of a picture made to fit (src/agent/images.ts), and as Pi said it in older messages. */
+const IMAGE_NOTE_RE = /\[Image(?: note:|: original) [^\]\n]*\]/g;
 
 export const ATTACHMENT_ONLY_TEXT = {
   images: "See the attached images.",
@@ -53,9 +54,7 @@ export function projectUserText(rawJoined: string, commandMessage: string | unde
   if (commandMessage === undefined) text = text.replace(ROUTINE_RUN_RE, "");
   if (opts?.stripCommandKey) text = stripCommandKeyMarker(text);
   if (opts?.stripPeerPrefix) text = stripAssistantPrefix(text);
-  if (opts?.hasFiles && text.includes("[Image: original ")) {
-    text = text.replace(PI_IMAGE_RESIZE_NOTE_RE, "");
-  }
+  if (opts?.hasFiles) text = text.replace(IMAGE_NOTE_RE, "");
   const trimmed = text.trim();
   if (opts?.hasFiles && ATTACHMENT_ONLY_LINES.has(trimmed)) return "";
   return trimmed;
