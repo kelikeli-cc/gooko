@@ -1,7 +1,8 @@
 // 2-step OAuth sign-in modal with live status polling and remote loopback callback relay.
 
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { TextField } from "@/components/ui/TextField";
@@ -24,6 +25,9 @@ export interface LoginSession {
   isLocal?: boolean;
 }
 
+type LoginStatus = Pick<LoginSession, "state" | "authUrl" | "message">;
+const isFinished = ({ state }: LoginStatus) => state === "done" || state === "error";
+
 export function McpLoginDialog({
   client,
   initial,
@@ -37,76 +41,45 @@ export function McpLoginDialog({
 }) {
   const t = useT();
   const clientIsLocal = useClient(client, () => client.isLocal);
-  const [session, setSession] = useState<LoginSession>(initial);
   const [redirectUrl, setRedirectUrl] = useState("");
-  const [completing, setCompleting] = useState(false);
-  const [error, setError] = useState("");
-  const mountedRef = useRef(true);
-  const signedInRef = useRef(false);
+  const queryClient = useQueryClient();
+  const { loginId } = initial;
+  const queryKey = ["mcp-login", loginId];
+  // Asked every 2 s until it ends, also while the window is hidden: the person is in the browser then.
+  const { data: status } = useQuery({
+    queryKey,
+    queryFn: () => client.request<LoginStatus>("mcp_login_status", { loginId }),
+    enabled: ({ state }) => !isFinished(state.data ?? initial),
+    refetchInterval: 2000,
+    refetchIntervalInBackground: true,
+    gcTime: 0,
+  });
+  const session: LoginSession = { ...initial, ...status };
   const isLocalLogin = session.isLocal ?? clientIsLocal;
 
+  const notifySignedIn = useEffectEvent(onSignedIn);
+  const signedIn = session.state === "done";
   useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
+    if (signedIn) notifySignedIn();
+  }, [signedIn]);
 
-  const notifySignedIn = useCallback(() => {
-    if (signedInRef.current) return;
-    signedInRef.current = true;
-    onSignedIn();
-  }, [onSignedIn]);
-
-  useEffect(() => {
-    if (session.state === "done" || session.state === "error") return;
-    const loginId = session.loginId;
-    let live = true;
-    let inFlight = false;
-    const timer = setInterval(() => {
-      if (inFlight) return;
-      inFlight = true;
-      void client
-        .request<{ state: LoginSession["state"]; authUrl?: string; message: string }>("mcp_login_status", { loginId })
-        .then((next) => {
-          if (!live) return;
-          setSession((prev) => (prev.loginId === loginId ? { ...prev, ...next } : prev));
-          if (next.state === "done") notifySignedIn();
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          inFlight = false;
-        });
-    }, 2000);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-  }, [session.loginId, session.state, client, notifySignedIn]);
-
-  const completeLogin = async () => {
-    if (!redirectUrl.trim() || completing) return;
-    setCompleting(true);
-    setError("");
-    try {
-      const res = await client.request<{ state: LoginSession["state"]; message: string }>("mcp_login_complete", {
-        loginId: session.loginId,
-        redirectUrl: redirectUrl.trim(),
-      });
-      if (!mountedRef.current) return;
-      setSession((prev) => ({ ...prev, ...res }));
-      if (res.state === "done") notifySignedIn();
-    } catch (reason) {
-      if (mountedRef.current) setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      if (mountedRef.current) setCompleting(false);
-    }
+  const complete = useMutation({
+    mutationFn: () => client.request<LoginStatus>("mcp_login_complete", { loginId, redirectUrl: redirectUrl.trim() }),
+    onSuccess: async (next) => {
+      // A status asked for before this must not land after it.
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData<LoginStatus>(queryKey, (prev) => ({ ...prev, ...next }));
+    },
+  });
+  const completing = complete.isPending;
+  const completeLogin = () => {
+    if (redirectUrl.trim() && !completing) complete.mutate();
   };
 
-  const finished = session.state === "done" || session.state === "error";
+  const finished = isFinished(session);
   // Closed before it finished: the server stops waiting for the browser.
   const close = () => {
-    if (!finished) void client.request("mcp_login_cancel", { loginId: session.loginId }).catch(() => undefined);
+    if (!finished) void client.request("mcp_login_cancel", { loginId }).catch(() => undefined);
     onClose();
   };
 
@@ -118,7 +91,7 @@ export function McpLoginDialog({
       description={session.message}
       size="md"
       closeLabel={t("common.close")}
-      error={error}
+      error={complete.error?.message}
       footer={
         session.state === "done" ? (
           <Button onClick={onClose}>{t("common.done")}</Button>
@@ -164,13 +137,11 @@ export function McpLoginDialog({
                     value={redirectUrl}
                     onChange={(e) => setRedirectUrl(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229 && redirectUrl.trim() && !completing) {
-                        void completeLogin();
-                      }
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) completeLogin();
                     }}
                     placeholder="http://localhost:8765/callback?code=…"
                   />
-                  <Button variant="primary" loading={completing} disabled={!redirectUrl.trim()} onClick={() => void completeLogin()}>
+                  <Button variant="primary" loading={completing} disabled={!redirectUrl.trim()} onClick={completeLogin}>
                     {t("mcp.redirectSubmit")}
                   </Button>
                 </div>

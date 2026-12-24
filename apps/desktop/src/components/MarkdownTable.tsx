@@ -1,7 +1,8 @@
 // A Markdown table with a copy button on hover: Markdown as text, a plain HTML table for apps that paste tables.
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef } from "react";
 import { extractTableDataFromElement, tableDataToMarkdown } from "streamdown";
+import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
 import { IconCheckmark1, IconSquareBehindSquare1 } from "@/icons/central";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
@@ -27,13 +28,7 @@ function plainTableHtml(table: HTMLTableElement): string {
 export function MarkdownTable({ children }: { children?: ReactNode }) {
   const t = useT();
   const tableRef = useRef<HTMLTableElement>(null);
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 1600);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
+  const { copied, mark } = useCopyFeedback();
 
   const copy = () => {
     const table = tableRef.current;
@@ -43,10 +38,7 @@ export function MarkdownTable({ children }: { children?: ReactNode }) {
       "text/plain": new Blob([markdown], { type: "text/plain" }),
       "text/html": new Blob([plainTableHtml(table)], { type: "text/html" }),
     });
-    navigator.clipboard.write([item]).then(
-      () => setCopied(true),
-      () => {},
-    );
+    navigator.clipboard.write([item]).then(mark, () => {});
   };
 
   const label = copied ? t("tool.copied") : t("chat.copyTable");

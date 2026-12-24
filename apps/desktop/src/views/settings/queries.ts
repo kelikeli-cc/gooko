@@ -16,6 +16,8 @@ export const settingsKeys = {
   secrets: ["settings", "secrets"],
   skills: ["settings", "skills"],
   routines: ["settings", "routines"],
+  /** Followed by the routine's id. */
+  routineRuns: ["settings", "routine-runs"],
   members: ["settings", "members"],
   modelAuth: ["settings", "model-auth"],
   models: ["settings", "models"],

@@ -1,9 +1,9 @@
 // Global ⌘K search: tasks (finished ones too), PRs and issues, links and files the conversations mention, and on
 // request the messages themselves. Opens on the recent tasks; the project is the first filter, the type the second.
 
+import { Dialog } from "@base-ui/react/dialog";
 import * as stylex from "@stylexjs/stylex";
-import { type KeyboardEvent, memo, type ReactNode, useCallback, useDeferredValue, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { type KeyboardEvent, memo, type ReactNode, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
@@ -11,6 +11,7 @@ import { Kbd } from "@/components/ui/Kbd";
 import { DropdownMenu } from "@/components/ui/Menu";
 import { SegmentedControl, type SegmentOption } from "@/components/ui/SegmentedControl";
 import { Spinner } from "@/components/ui/Spinner";
+import { sx } from "@/components/ui/sx";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import {
@@ -50,7 +51,6 @@ import { markOf } from "../views/tasks/sidebarTasks.ts";
 import { ALERT_TONE } from "../views/tasks/TaskRow.tsx";
 import { styles } from "./CommandPalette.styles.ts";
 import { conversationState, narrowResponse, type SearchScopeTab, TAB_KINDS } from "./commandPaletteRows.ts";
-import { handleFocusTrapTab } from "./focusTrap.ts";
 import { HighlightedSnippet } from "./HighlightedSnippet.tsx";
 import { LinkBrandIcon } from "./LinkBrandIcon.tsx";
 import { AssistantAvatar, SessionGlyph, SpecialistAvatar } from "./StatusMark.tsx";
@@ -72,8 +72,6 @@ interface PaletteRow {
 }
 
 type PaletteSection = { readonly id: string; readonly label: string; readonly rows: readonly PaletteRow[] };
-// The type filter's menu, while it is open and not fading out: Escape and Tab are its own.
-const OPEN_MENU = "[data-menu]:not([data-ending-style])";
 
 export interface CommandPaletteProps {
   client: GookoClient;
@@ -89,7 +87,6 @@ export function CommandPalette({ client, conversations, projects, assistants, on
   const t = useT();
   const isOwner = useClient(client, () => client.selfInfo?.user.role === "owner");
   const inputRef = useRef<HTMLInputElement>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<SearchScopeTab>("all");
@@ -104,10 +101,6 @@ export function CommandPalette({ client, conversations, projects, assistants, on
   const reqIdRef = useRef(0);
   const byKeyboardRef = useRef(false);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
-
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
 
   const trimmed = query.trim();
   const deferredTrimmed = useDeferredValue(trimmed);
@@ -485,22 +478,8 @@ export function CommandPalette({ client, conversations, projects, assistants, on
     setActiveKey(null);
   };
 
-  const handleEscape = () => {
-    if (query) {
-      setQuery("");
-      setActiveKey(null);
-    } else onClose();
-  };
-
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-    if (e.key === "Escape") {
-      if (document.querySelector(OPEN_MENU)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      handleEscape();
-      return;
-    }
     // Keys on a focused control (Clear, a project tab, the Type menu, a row's Copy/Open) are that control's own.
     const target = e.target as HTMLElement;
     const ours = target === inputRef.current || target.getAttribute("role") === "option";
@@ -536,183 +515,182 @@ export function CommandPalette({ client, conversations, projects, assistants, on
     }
   };
 
-  const onEscapeEvent = useEffectEvent(handleEscape);
-
-  // Keep focus trapped inside the palette while open (App.tsx restores opener focus on close).
-  useEffect(() => {
-    const onWinKey = (e: globalThis.KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
-      if (e.key === "Escape") {
-        if (document.querySelector(OPEN_MENU)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        onEscapeEvent();
-      } else if (!document.querySelector(OPEN_MENU)) {
-        handleFocusTrapTab(e, cardRef.current);
-      }
-    };
-    window.addEventListener("keydown", onWinKey);
-    return () => window.removeEventListener("keydown", onWinKey);
-  }, []);
-
-  return createPortal(
-    <div
-      {...stylex.props(styles.scrim)}
-      role="dialog"
-      aria-modal="true"
-      aria-label={t("cmd.title")}
-      onKeyDown={onKeyDown}
-      onMouseDown={(e) => {
-        const target = e.target as HTMLElement | null;
-        if (target?.closest("[data-palette-card]") && !target.closest("input, textarea, button, a, [tabindex]")) {
-          e.preventDefault();
-          inputRef.current?.focus();
-        }
+  // Base UI keeps the focus inside, hides the rest from screen readers, closes on a press outside and gives the focus
+  // back. `data-modal`: focusTrap.ts `modalIsOpen()`.
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(open, details) => {
+        if (open) return;
+        // The first Escape clears what was typed, the next one closes.
+        if (details.reason === "escape-key" && query) {
+          details.cancel();
+          setQuery("");
+          setActiveKey(null);
+        } else onClose();
       }}
     >
-      <button type="button" {...stylex.props(styles.backdrop)} aria-label={t("common.close")} tabIndex={-1} onClick={onClose} />
-      <div ref={cardRef} {...stylex.props(styles.card)} data-palette-card="">
-        <label {...stylex.props(styles.searchHeader)}>
-          <Icon icon={IconMagnifyingGlass} size={16} className={stylex.props(styles.searchIcon).className} />
-          <input
-            ref={inputRef}
-            type="text"
-            role="combobox"
-            aria-expanded={true}
-            aria-controls={listboxId}
-            aria-autocomplete="list"
-            aria-activedescendant={currentRow ? optionDomId(currentRow.key) : undefined}
-            value={query}
-            dir="auto"
-            placeholder={t("search.placeholder")}
-            aria-label={t("search.placeholder")}
-            {...stylex.props(styles.input)}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActiveKey(null);
+      <Dialog.Portal>
+        <Dialog.Backdrop className={sx(styles.backdrop)} />
+        <Dialog.Viewport className={sx(styles.scrim)}>
+          <Dialog.Popup
+            data-modal=""
+            aria-label={t("cmd.title")}
+            initialFocus={inputRef}
+            className={sx(styles.card)}
+            onKeyDown={onKeyDown}
+            onMouseDown={(e) => {
+              // A press on the card's own surface (not on a control, nor in the type menu, which is portaled) stays in the field.
+              const target = e.target as HTMLElement;
+              const control = target.closest("input, textarea, button, a, [tabindex]");
+              if (e.currentTarget.contains(target) && (!control || control === e.currentTarget)) {
+                e.preventDefault();
+                inputRef.current?.focus();
+              }
             }}
-          />
-          {query && (
-            <Tooltip content={t("common.clear")} side="bottom">
-              <IconButton
-                icon={IconCrossMedium}
-                size="sm"
-                label={t("common.clear")}
-                title=""
-                onClick={() => {
-                  setQuery("");
+          >
+            <label {...stylex.props(styles.searchHeader)}>
+              <Icon icon={IconMagnifyingGlass} size={16} className={stylex.props(styles.searchIcon).className} />
+              <input
+                ref={inputRef}
+                type="text"
+                role="combobox"
+                aria-expanded={true}
+                aria-controls={listboxId}
+                aria-autocomplete="list"
+                aria-activedescendant={currentRow ? optionDomId(currentRow.key) : undefined}
+                value={query}
+                dir="auto"
+                placeholder={t("search.placeholder")}
+                aria-label={t("search.placeholder")}
+                {...stylex.props(styles.input)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
                   setActiveKey(null);
-                  inputRef.current?.focus();
                 }}
               />
-            </Tooltip>
-          )}
-          {loading && <Spinner size={13} />}
-          {response?.offline && (
-            <Badge size="sm" tone="warning">
-              {t("search.offlineBadge")}
-            </Badge>
-          )}
-        </label>
+              {query && (
+                <Tooltip content={t("common.clear")} side="bottom">
+                  <IconButton
+                    icon={IconCrossMedium}
+                    size="sm"
+                    label={t("common.clear")}
+                    title=""
+                    onClick={() => {
+                      setQuery("");
+                      setActiveKey(null);
+                      inputRef.current?.focus();
+                    }}
+                  />
+                </Tooltip>
+              )}
+              {loading && <Spinner size={13} />}
+              {response?.offline && (
+                <Badge size="sm" tone="warning">
+                  {t("search.offlineBadge")}
+                </Badge>
+              )}
+            </label>
 
-        {/* Scope filter tabs (SegmentedControl's underline variant) */}
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: prevents scope tab mousedown from stealing focus from the search input */}
-        <div {...stylex.props(styles.scopeBar)} onMouseDown={(e) => e.preventDefault()}>
-          <SegmentedControl
-            kind="tabs"
-            variant="underline"
-            size="sm"
-            options={projectOptions}
-            value={project ?? ""}
-            xstyle={styles.projectTabs}
-            aria-label={t("search.byProject")}
-            onChange={(next) => {
-              setProject(next || undefined);
-              setActiveKey(null);
-              requestAnimationFrame(() => inputRef.current?.focus());
-            }}
-          />
-          <DropdownMenu
-            aria-label={t("search.byType")}
-            align="end"
-            width={160}
-            items={(Object.keys(typeLabels) as SearchScopeTab[]).map((value) => ({
-              label: typeLabels[value],
-              type: "radio",
-              checked: tab === value,
-              onSelect: () => {
-                setTab(value);
-                setActiveKey(null);
-                requestAnimationFrame(() => inputRef.current?.focus());
-              },
-            }))}
-            trigger={({ open, triggerProps }) => (
-              <button type="button" {...triggerProps} {...stylex.props(styles.typeTrigger, (open || tab !== "all") && styles.typeTriggerOn)}>
-                {tab === "all" ? t("search.byType") : typeLabels[tab]}
-                <Icon icon={IconChevronDownMedium} size={12} />
-              </button>
-            )}
-          />
-          {response?.indexing && (
-            <span {...stylex.props(styles.indexingHint)}>{t("search.indexing", { done: response.indexing.done, total: response.indexing.total })}</span>
-          )}
-        </div>
-
-        {/* Scrollable results list */}
-        <div id={listboxId} ref={listRef} {...stylex.props(styles.list)} role="listbox" aria-label={t("cmd.title")}>
-          {flatRows.length === 0 && !loading ? (
-            <div {...stylex.props(styles.emptyWrap)}>
-              <EmptyState
-                bare
-                icon={IconMagnifyingGlass}
-                title={trimmed ? t("search.emptyTitle") : tab === "messages" ? t("search.inConversationPlaceholder") : t("search.browseEmpty")}
-                text={trimmed ? (project ? t("search.emptyHintAllProjects") : t("search.emptyHint")) : undefined}
+            {/* Scope filter tabs (SegmentedControl's underline variant) */}
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: prevents scope tab mousedown from stealing focus from the search input */}
+            <div {...stylex.props(styles.scopeBar)} onMouseDown={(e) => e.preventDefault()}>
+              <SegmentedControl
+                kind="tabs"
+                variant="underline"
+                size="sm"
+                options={projectOptions}
+                value={project ?? ""}
+                xstyle={styles.projectTabs}
+                aria-label={t("search.byProject")}
+                onChange={(next) => {
+                  setProject(next || undefined);
+                  setActiveKey(null);
+                  requestAnimationFrame(() => inputRef.current?.focus());
+                }}
               />
+              <DropdownMenu
+                aria-label={t("search.byType")}
+                align="end"
+                width={160}
+                items={(Object.keys(typeLabels) as SearchScopeTab[]).map((value) => ({
+                  label: typeLabels[value],
+                  type: "radio",
+                  checked: tab === value,
+                  onSelect: () => {
+                    setTab(value);
+                    setActiveKey(null);
+                    requestAnimationFrame(() => inputRef.current?.focus());
+                  },
+                }))}
+                trigger={({ open, triggerProps }) => (
+                  <button type="button" {...triggerProps} {...stylex.props(styles.typeTrigger, (open || tab !== "all") && styles.typeTriggerOn)}>
+                    {tab === "all" ? t("search.byType") : typeLabels[tab]}
+                    <Icon icon={IconChevronDownMedium} size={12} />
+                  </button>
+                )}
+              />
+              {response?.indexing && (
+                <span {...stylex.props(styles.indexingHint)}>{t("search.indexing", { done: response.indexing.done, total: response.indexing.total })}</span>
+              )}
             </div>
-          ) : (
-            sections.map((section) => (
-              <div key={section.id} {...stylex.props(styles.section)}>
-                <div {...stylex.props(styles.sectionLabel)}>{section.label}</div>
-                {section.rows.map((row) => (
-                  <ResultRow key={row.key} domId={optionDomId(row.key)} row={row} selected={currentRow?.key === row.key} actions={rowActions} />
-                ))}
-              </div>
-            ))
-          )}
-        </div>
 
-        {/* Quiet keyboard hint footer */}
-        <footer {...stylex.props(styles.footer)}>
-          <div {...stylex.props(styles.footerGroup)}>
-            <span {...stylex.props(styles.hintItem)}>
-              <Kbd>↑↓</Kbd> {t("search.footerMove")}
-            </span>
-            <span {...stylex.props(styles.hintItem)}>
-              <Kbd keys="enter" /> {t("search.footerJump")}
-            </span>
-            {projectOptions.length > 1 && (
+            {/* Scrollable results list */}
+            <div id={listboxId} ref={listRef} {...stylex.props(styles.list)} role="listbox" aria-label={t("cmd.title")}>
+              {flatRows.length === 0 && !loading ? (
+                <div {...stylex.props(styles.emptyWrap)}>
+                  <EmptyState
+                    bare
+                    icon={IconMagnifyingGlass}
+                    title={trimmed ? t("search.emptyTitle") : tab === "messages" ? t("search.inConversationPlaceholder") : t("search.browseEmpty")}
+                    text={trimmed ? (project ? t("search.emptyHintAllProjects") : t("search.emptyHint")) : undefined}
+                  />
+                </div>
+              ) : (
+                sections.map((section) => (
+                  <div key={section.id} {...stylex.props(styles.section)}>
+                    <div {...stylex.props(styles.sectionLabel)}>{section.label}</div>
+                    {section.rows.map((row) => (
+                      <ResultRow key={row.key} domId={optionDomId(row.key)} row={row} selected={currentRow?.key === row.key} actions={rowActions} />
+                    ))}
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Quiet keyboard hint footer */}
+            <footer {...stylex.props(styles.footer)}>
+              <div {...stylex.props(styles.footerGroup)}>
+                <span {...stylex.props(styles.hintItem)}>
+                  <Kbd>↑↓</Kbd> {t("search.footerMove")}
+                </span>
+                <span {...stylex.props(styles.hintItem)}>
+                  <Kbd keys="enter" /> {t("search.footerJump")}
+                </span>
+                {projectOptions.length > 1 && (
+                  <span {...stylex.props(styles.hintItem)}>
+                    <Kbd>←→</Kbd> {t("search.footerTab")}
+                  </span>
+                )}
+                {currentRow?.copyValue && (
+                  <span {...stylex.props(styles.hintItem)}>
+                    <Kbd keys={["mod", "C"]} /> {t("search.footerCopy")}
+                  </span>
+                )}
+                {currentRow?.url && (
+                  <span {...stylex.props(styles.hintItem)}>
+                    <Kbd keys={["mod", "enter"]} /> {t("search.footerOpenUrl")}
+                  </span>
+                )}
+              </div>
               <span {...stylex.props(styles.hintItem)}>
-                <Kbd>←→</Kbd> {t("search.footerTab")}
+                <Kbd keys={["mod", "K"]} />
               </span>
-            )}
-            {currentRow?.copyValue && (
-              <span {...stylex.props(styles.hintItem)}>
-                <Kbd keys={["mod", "C"]} /> {t("search.footerCopy")}
-              </span>
-            )}
-            {currentRow?.url && (
-              <span {...stylex.props(styles.hintItem)}>
-                <Kbd keys={["mod", "enter"]} /> {t("search.footerOpenUrl")}
-              </span>
-            )}
-          </div>
-          <span {...stylex.props(styles.hintItem)}>
-            <Kbd keys={["mod", "K"]} />
-          </span>
-        </footer>
-      </div>
-    </div>,
-    document.body,
+            </footer>
+          </Dialog.Popup>
+        </Dialog.Viewport>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 

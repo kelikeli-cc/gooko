@@ -1,8 +1,8 @@
 // Settings -> Routines: a timeline and a row per routine, a detail dialog per routine with
-// its runs (each opens read-only), and the editor. Runs live on the server; this page polls while one is running.
+// its runs (each opens read-only), and the editor. Runs live on the server; this page asks again while one is running.
 import * as stylex from "@stylexjs/stylex";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -47,18 +47,23 @@ export function RoutinesSettingsView({
   const { t, cadence } = useRoutineText();
   const own = useGookoIdentity();
   const queryClient = useQueryClient();
+  const [startingIds, setStartingIds] = useState<ReadonlySet<string>>(() => new Set());
   const schedulesQuery = useQuery({
     queryKey: settingsKeys.routines,
     queryFn: async () => (await client.request<{ schedules: ScheduleInfo[] }>("list_schedules")).schedules,
+    // While a run is going, so its status, the timeline and the open run list follow it.
+    refetchInterval: ({ state }) => (startingIds.size > 0 || state.data?.some((s) => s.lastStatus === "running") ? 2500 : false),
   });
   const schedules = schedulesQuery.data;
   const loading = schedulesQuery.isFetching;
   const error = schedulesQuery.isError ? errorText(schedulesQuery.error) : "";
   const [now, setNow] = useState(() => Date.now());
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [runsById, setRunsById] = useState<Record<string, ScheduleRunInfo[]>>({});
-  const [runsLoading, setRunsLoading] = useState(false);
-  const [startingIds, setStartingIds] = useState<ReadonlySet<string>>(() => new Set());
+  const runsQuery = useQuery({
+    queryKey: [...settingsKeys.routineRuns, selectedId],
+    queryFn: async () => (await client.request<{ runs: ScheduleRunInfo[] }>("schedule_runs", { id: selectedId, limit: 30 })).runs,
+    enabled: selectedId !== null,
+  });
   const [editor, setEditor] = useState<{ editing?: ScheduleInfo } | null>(null);
   const [deleting, setDeleting] = useState<ScheduleInfo | undefined>();
   const [endedOpen, setEndedOpen] = useState(false);
@@ -73,23 +78,19 @@ export function RoutinesSettingsView({
       setPausing(undefined);
     }
   };
-  const mounted = useRef(true);
-  const selectedRef = useRef(selectedId);
-  selectedRef.current = selectedId;
   const toggling = useRef(new Set<string>());
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
 
   const { refetch, dataUpdatedAt } = schedulesQuery;
   const fetchSchedules = useCallback(async () => (await refetch({ throwOnError: true })).data ?? [], [refetch]);
-  // "Next in …" counts from each new list.
+  // With each new list: "Next in …" counts from it, a run started here is over once it no longer says so, and the open
+  // run list is asked for after it (at the end of a run too, when nothing polls any more).
+  const onSchedules = useEffectEvent(() => {
+    setNow(Date.now());
+    setStartingIds((prev) => (prev.size === 0 ? prev : new Set([...prev].filter((id) => schedules?.find((s) => s.id === id)?.lastStatus === "running"))));
+    void queryClient.invalidateQueries({ queryKey: settingsKeys.routineRuns });
+  });
   useEffect(() => {
-    if (dataUpdatedAt) setNow(Date.now());
+    if (dataUpdatedAt) onSchedules();
   }, [dataUpdatedAt]);
   // A switch moved here wins over a list still on its way.
   const setSchedules = (update: (prev: ScheduleInfo[] | undefined) => ScheduleInfo[] | undefined) => {
@@ -97,46 +98,10 @@ export function RoutinesSettingsView({
     queryClient.setQueryData(settingsKeys.routines, update);
   };
 
-  const fetchRuns = useCallback(
-    async (id: string) => {
-      setRunsLoading(true);
-      try {
-        const res = await client.request<{ runs: ScheduleRunInfo[] }>("schedule_runs", { id, limit: 30 });
-        if (mounted.current) setRunsById((prev) => ({ ...prev, [id]: res.runs }));
-      } catch {
-        // Keep the last list on a transient error.
-      } finally {
-        if (mounted.current) setRunsLoading(false);
-      }
-    },
-    [client],
-  );
-
   useEffect(() => {
     const timer = window.setInterval(() => document.visibilityState !== "hidden" && setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
-
-  // While a run is going, poll so its status, the timeline and the open run list follow it.
-  const anyRunning = startingIds.size > 0 || Boolean(schedules?.some((s) => s.lastStatus === "running"));
-  useEffect(() => {
-    if (!anyRunning) return;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "hidden") return;
-      void fetchSchedules()
-        .then((next) => {
-          setStartingIds((prev) => new Set([...prev].filter((id) => next.find((s) => s.id === id)?.lastStatus === "running")));
-          if (selectedRef.current) void fetchRuns(selectedRef.current);
-        })
-        .catch(() => undefined);
-    }, 2500);
-    return () => window.clearInterval(timer);
-  }, [anyRunning, fetchSchedules, fetchRuns]);
-
-  const openDetail = (id: string) => {
-    setSelectedId(id);
-    void fetchRuns(id);
-  };
 
   const toggle = async (item: ScheduleInfo, enabled: boolean) => {
     if (toggling.current.has(item.id)) return;
@@ -160,7 +125,6 @@ export function RoutinesSettingsView({
     try {
       await client.request("run_schedule", { id: item.id });
       await fetchSchedules();
-      if (selectedRef.current === item.id) void fetchRuns(item.id);
     } catch (reason) {
       setStartingIds((prev) => new Set([...prev].filter((id) => id !== item.id)));
       toast.error(reason instanceof Error ? reason.message : String(reason));
@@ -172,7 +136,7 @@ export function RoutinesSettingsView({
     if (!target) return;
     await client.request("delete_schedule", { id: target.id });
     setDeleting(undefined);
-    if (selectedRef.current === target.id) setSelectedId(null);
+    setSelectedId((current) => (current === target.id ? null : current));
     await fetchSchedules();
   };
 
@@ -221,7 +185,7 @@ export function RoutinesSettingsView({
       next={raw.enabled && !allPaused ? (raw.nextRunAt ?? undefined) : undefined}
       now={now}
       selected={selectedId === raw.id}
-      onOpen={() => openDetail(raw.id)}
+      onOpen={() => setSelectedId(raw.id)}
       onPause={canPause && raw.kind !== "manual" ? (paused) => void toggle(raw, !paused) : undefined}
     />
   );
@@ -283,7 +247,7 @@ export function RoutinesSettingsView({
               </div>
             </div>
           </section>
-          {showTimeline && <ScheduleTimeline schedules={items.map((item) => item.ui)} now={now} onOpen={openDetail} />}
+          {showTimeline && <ScheduleTimeline schedules={items.map((item) => item.ui)} now={now} onOpen={setSelectedId} />}
           {active.map(({ raw }) =>
             raw.missingSecrets?.length ? (
               <RoutineSecretWarning
@@ -317,8 +281,8 @@ export function RoutinesSettingsView({
           client={client}
           item={selected.ui}
           schedule={selected.raw}
-          runs={runsById[selected.raw.id]}
-          runsLoading={runsLoading && !runsById[selected.raw.id]}
+          runs={runsQuery.data}
+          runsLoading={runsQuery.isLoading}
           running={selected.running}
           targetName={assistantName(selected.raw.assistant) ?? own.name}
           onRunNow={() => void runNow(selected.raw)}

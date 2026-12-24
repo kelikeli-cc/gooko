@@ -162,7 +162,6 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
   const currentPageRef = useRef<Page>({ kind: "conversation", id: "" });
   const returnPage = useRef<Exclude<Page, { kind: "settings" }>>({ kind: "conversation", id: "" });
   const navHistoryRef = useRef<{ stack: Page[]; index: number }>({ stack: [{ kind: "conversation", id: "" }], index: 0 });
-  const previousFocusRef = useRef<HTMLElement | null>(null);
   const commitPage = useCallback((next: Page) => {
     const prev = currentPageRef.current;
     currentPageRef.current = next;
@@ -268,13 +267,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
     if (key === "k" && !e.shiftKey) {
       if (!commandOpen && modalOpen) return;
       e.preventDefault();
-      if (commandOpen) {
-        setCommandOpen(false);
-        previousFocusRef.current?.focus();
-      } else {
-        previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        setCommandOpen(true);
-      }
+      setCommandOpen(!commandOpen);
     } else if (key === "n" && !e.shiftKey && !commandOpen && !addProjectOpen && !modalOpen) {
       e.preventDefault();
       setNewTask({});
@@ -339,22 +332,8 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
   }, []);
   const onCollapseSidebar = useCallback(() => setSidebar(true), [setSidebar]);
   const onExpandSidebar = useCallback(() => setSidebar(false), [setSidebar]);
-  const onOpenCommand = useCallback(() => {
-    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setCommandOpen(true);
-  }, []);
-  const onCloseCommand = useCallback(() => {
-    setCommandOpen(false);
-    const prev = previousFocusRef.current;
-    previousFocusRef.current = null;
-    if (prev) {
-      requestAnimationFrame(() => {
-        if (prev.isConnected && (!document.activeElement || document.activeElement === document.body)) {
-          prev.focus();
-        }
-      });
-    }
-  }, []);
+  const onOpenCommand = useCallback(() => setCommandOpen(true), []);
+  const onCloseCommand = useCallback(() => setCommandOpen(false), []);
   const onOpenAddProject = useCallback(() => setAddProjectOpen(true), []);
   const onOpenAddAssistant = useCallback(() => setAssistantModal({ mode: "create" }), []);
   const onOpenEditAssistant = useCallback(
