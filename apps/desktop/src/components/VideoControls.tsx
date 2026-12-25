@@ -20,11 +20,13 @@ export interface VideoControlsProps {
   readonly shown: boolean;
   readonly fullScreen: boolean;
   readonly onToggleFullScreen: () => void;
+  /** Its size in pixels and bytes, above the items of "···" */
+  readonly facts: string;
   readonly moreItems: () => MenuItem[];
   readonly onMenuOpenChange: (open: boolean) => void;
 }
 
-export function VideoControls({ video, state, shown, fullScreen, onToggleFullScreen, moreItems, onMenuOpenChange }: VideoControlsProps) {
+export function VideoControls({ video, state, shown, fullScreen, onToggleFullScreen, facts, moreItems, onMenuOpenChange }: VideoControlsProps) {
   const t = useT();
   const speed = (playing: HTMLVideoElement): MenuItem => ({
     label: t("media.speed"),
@@ -65,7 +67,7 @@ export function VideoControls({ video, state, shown, fullScreen, onToggleFullScr
           />
         </>
       )}
-      <BarMore items={video ? [speed(video), ...moreItems()] : moreItems()} onOpenChange={onMenuOpenChange} />
+      <BarMore facts={facts} items={video ? [speed(video), ...moreItems()] : moreItems()} onOpenChange={onMenuOpenChange} />
     </div>
   );
 }

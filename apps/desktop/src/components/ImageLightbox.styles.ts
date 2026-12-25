@@ -76,24 +76,14 @@ export const lightboxStyles = stylex.create({
     color: "rgba(255, 255, 255, 0.88)",
     pointerEvents: "none",
   },
-  captionCount: {
-    flexShrink: 0,
-    paddingBlock: 1,
-    paddingInline: 6,
-    borderRadius: radii.pill,
-    backgroundColor: "rgba(255, 255, 255, 0.12)",
-    fontSize: 11,
-    fontWeight: 500,
-    fontVariantNumeric: "tabular-nums",
-    color: "rgba(255, 255, 255, 0.92)",
-  },
   captionName: {
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     fontWeight: 500,
   },
-  captionMeta: {
+  /** Which one of how many, and what the picture is not */
+  captionNote: {
     flexShrink: 0,
     color: "rgba(255, 255, 255, 0.52)",
     fontVariantNumeric: "tabular-nums",

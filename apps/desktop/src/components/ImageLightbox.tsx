@@ -54,6 +54,7 @@ export interface LightboxImage {
   readonly thumbUrl?: string;
   readonly name: string;
   readonly alt?: string;
+  /** Its size in pixels and bytes, for the "···" menu */
   readonly meta?: string;
   /** Canonical path on the execution host (used for direct open/reveal when connected locally). */
   readonly hostPath?: string;
@@ -597,7 +598,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
   if (!active || !current) return null;
 
   const { url, name, alt } = current;
-  const meta = current.oversized && current.thumbUrl ? [current.meta, t("media.thumbnailShown")].filter(Boolean).join(" · ") : current.meta;
   const caption = alt || name;
 
   const onMenuOpenChange = (menuOpen: boolean) => {
@@ -710,17 +710,15 @@ export function ImageLightbox(props: ImageLightboxProps) {
       )}
 
       <div {...stylex.props(styles.chrome, !isChromeVisible && styles.chromeHidden)} {...chromeProps}>
-        {(caption || meta || hasGallery) && (
-          <div {...stylex.props(styles.caption)}>
-            {hasGallery && (
-              <span {...stylex.props(styles.captionCount)}>
-                {activeIndex + 1} / {items.length}
-              </span>
-            )}
-            {caption && <span {...stylex.props(styles.captionName)}>{caption}</span>}
-            {meta && <span {...stylex.props(styles.captionMeta)}>{meta}</span>}
-          </div>
-        )}
+        <div {...stylex.props(styles.caption)}>
+          {hasGallery && (
+            <span {...stylex.props(styles.captionNote)}>
+              {activeIndex + 1} / {items.length}
+            </span>
+          )}
+          <span {...stylex.props(styles.captionName)}>{caption}</span>
+          {current.oversized && current.thumbUrl && <span {...stylex.props(styles.captionNote)}>{t("media.thumbnailShown")}</span>}
+        </div>
 
         {hasGallery && <ImageLightboxNav canPrev={canPrev} canNext={canNext} onStep={goStep} />}
 
@@ -733,7 +731,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
               disabled={copying}
               onClick={() => void copyFromDock()}
             />
-            <BarMore items={actions.moreItems()} onOpenChange={onMenuOpenChange} />
+            <BarMore facts={current.meta} items={actions.moreItems()} onOpenChange={onMenuOpenChange} />
           </div>
         </div>
       </div>

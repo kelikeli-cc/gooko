@@ -168,7 +168,6 @@ export function VideoViewer({ client, source, onClose }: { client: GookoClient; 
           <div {...stylex.props(lightboxStyles.chrome, !chromeShown && lightboxStyles.chromeHidden)} {...chromeProps}>
             <div {...stylex.props(lightboxStyles.caption)}>
               <span {...stylex.props(lightboxStyles.captionName)}>{caption}</span>
-              {meta && <span {...stylex.props(lightboxStyles.captionMeta)}>{meta}</span>}
             </div>
             <div {...stylex.props(lightboxStyles.dock)}>
               <VideoControls
@@ -177,6 +176,7 @@ export function VideoViewer({ client, source, onClose }: { client: GookoClient; 
                 shown={chromeShown}
                 fullScreen={fullScreen}
                 onToggleFullScreen={toggleFullScreen}
+                facts={meta}
                 moreItems={actions.moreItems}
                 onMenuOpenChange={onMenuOpenChange}
               />

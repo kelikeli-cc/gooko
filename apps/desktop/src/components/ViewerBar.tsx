@@ -25,15 +25,16 @@ export function BarButton({ icon, label, shortcut, disabled, onClick }: BarButto
   );
 }
 
-/** What else can be done with the file; nothing when there is nothing. */
-export function BarMore({ items, onOpenChange }: { items: MenuItem[]; onOpenChange: (open: boolean) => void }) {
+/** What else can be done with the file, under its `facts` (size in pixels and bytes); nothing when there is nothing. */
+export function BarMore({ facts, items, onOpenChange }: { facts?: string; items: MenuItem[]; onOpenChange: (open: boolean) => void }) {
   const t = useT();
   if (items.length === 0) return null;
   return (
     <DropdownMenu
       align="end"
       side="top"
-      aria-label={t("session.more")}
+      title={facts || undefined}
+      aria-label={facts || t("session.more")}
       items={items}
       onOpenChange={onOpenChange}
       trigger={({ triggerProps }) => (
