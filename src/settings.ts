@@ -1,6 +1,6 @@
 // Gooko-wide settings (~/.gooko/settings.json): defaults every project and session can override. Edited from the app.
 
-import { copyFileSync, existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isIP } from "node:net";
 import { homedir, type NetworkInterfaceInfo } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -480,7 +480,7 @@ function settingsToChange(file: string): Record<string, unknown> {
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
   } catch {}
   const kept = `${file}.broken-${Date.now()}`;
-  copyFileSync(file, kept);
+  writeFileAtomic(kept, text, 0o600);
   console.error(`settings.json does not parse and is written anew; what was in it is kept in ${kept}`);
   return {};
 }
@@ -603,7 +603,9 @@ export function settingsFor(home: Pick<GookoHome, "root">, userId: string): Sett
       delete own[thinking];
     }
   }
-  return { ...settings, ...own };
+  // Their own default for assistants goes before what the owner chose for Gooko.
+  const { mainModel, mainThinkingLevel, ...instance } = settings;
+  return { ...instance, ...(own.assistantModel ? {} : { mainModel }), ...(own.assistantThinkingLevel ? {} : { mainThinkingLevel }), ...own };
 }
 
 /** Whether the instance offers `model`: on its list (empty: every model), or one of its own defaults. */

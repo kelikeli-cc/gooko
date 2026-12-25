@@ -7,7 +7,7 @@ import { handleSkillRequest } from "../src/gooko/skill-requests.ts";
 import { readRawMcpFile, saveMcpServer } from "../src/mcp/config.ts";
 import { effectiveMcp, listLayeredMcp, personalMcp, sharedMcp, writeEffectiveMcp } from "../src/mcp/layers.ts";
 import { mainOf } from "../src/people.ts";
-import { loadPersonSettings, savePersonSettings, saveSettings, settingsFor } from "../src/settings.ts";
+import { loadPersonSettings, mainUses, savePersonSettings, saveSettings, settingsFor } from "../src/settings.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
 
 function setup() {
@@ -118,6 +118,18 @@ test("Gooko and an assistant think as much as was chosen for each; without a cho
   assert.deepEqual(await save({ assistantThinkingLevel: "default" }), [`${TEST_MAIN} a/one medium`]);
   // Another model says nothing about the level, which may have been picked in the conversation.
   assert.deepEqual(await save({ assistantModel: "a/two" }), [`${TEST_MAIN} a/two `, "asst_a1 a/two "]);
+  // The tasks' level goes back to its default: the assistants, which followed it, keep theirs.
+  saveSettings(home, { thinkingLevel: "high", assistantThinkingLevel: "" });
+  assert.deepEqual(await save({ thinkingLevel: "" }), []);
+});
+
+test("a member's own default for assistants goes before what the owner chose for Gooko", () => {
+  const { home, bob } = setup();
+  saveSettings(home, { model: "a/one", mainModel: "a/big", mainThinkingLevel: "max" });
+  assert.deepEqual(mainUses(settingsFor(home, bob.id)), { model: "a/big", thinking: "max" });
+  savePersonSettings(home, bob.id, { defaults: { assistantModel: "a/one", assistantThinkingLevel: "low" } });
+  assert.deepEqual(mainUses(settingsFor(home, bob.id)), { model: "a/one", thinking: "low" });
+  assert.deepEqual(mainUses(settingsFor(home, TEST_USER)), { model: "a/big", thinking: "max" });
 });
 
 test("skills: shared ones everyone uses and only the owner changes; which are on is each person's own", () => {

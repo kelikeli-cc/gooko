@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -77,6 +77,7 @@ test("a change to settings that do not parse keeps what was written in them", ()
       kept.map((name) => readFileSync(join(dir, name), "utf8")),
       [byHand],
     );
+    assert.equal(statSync(join(dir, kept[0]!)).mode & 0o777, 0o600, "it may hold a proxy password");
   }
   assert.equal(loadSettings(home).model, "x/y");
 });

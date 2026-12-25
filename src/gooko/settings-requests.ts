@@ -104,7 +104,7 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
   // The two defaults are independent: changing the sessions' one first pins the assistants' to what they used.
   const current = settingsFor(ctx.home, client.userId);
   if (patch.model && current.assistantModel === undefined && patch.assistantModel === undefined) patch.assistantModel = current.model;
-  if (patch.thinkingLevel && current.assistantThinkingLevel === undefined && patch.assistantThinkingLevel === undefined) {
+  if (patch.thinkingLevel !== undefined && current.assistantThinkingLevel === undefined && patch.assistantThinkingLevel === undefined) {
     patch.assistantThinkingLevel = current.thinkingLevel ?? "default";
   }
   const chosen = [str("model"), str("mainModel"), str("assistantModel")].filter((m): m is string => Boolean(m));
