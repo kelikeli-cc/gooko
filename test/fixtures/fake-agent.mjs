@@ -8,7 +8,8 @@
 // in the queue at once and answered 300 ms later; one "busy when it comes" keeps it from reading anything for 200 ms.
 // FAKE_AGENT_QUEUE_FILE: where the messages that wait are kept for the next one, as the real one keeps them.
 // It keeps nothing else of the turn an earlier one died in: FAKE_AGENT_GO_ON says what going on with it does ("answer", the
-// default; "hold"; "crash"; "nothing left").
+// default; "hold"; "crash"; "nothing left"; "late start": the first dies as it begins, and is read to begin after that).
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 
@@ -131,6 +132,11 @@ function handle(command) {
     case "go_on": {
       const does = process.env.FAKE_AGENT_GO_ON ?? "answer";
       if (does === "nothing left") return reply({ goesOn: false });
+      if (does === "late start" && command.time === 1) {
+        // Whoever holds its stdout writes after it is gone.
+        spawn("sh", ["-c", `sleep 0.1; echo '{"type":"agent_start"}'`], { detached: true, stdio: ["ignore", "inherit", "ignore"] });
+        return process.exit(1);
+      }
       reply({ goesOn: true });
       next = command.time * 1000; // its entries are new ones
       return run(`go on ${command.time}: ${does}`, "custom");

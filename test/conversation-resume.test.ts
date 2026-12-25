@@ -21,7 +21,7 @@ const PHONE = {
 /** `goOn`: what an agent does with a turn it takes up. */
 function lab(
   t: TestContext,
-  goOn: "answer" | "hold" | "crash" | "nothing left" = "answer",
+  goOn: "answer" | "hold" | "crash" | "nothing left" | "late start" = "answer",
   kind: "assistant" | "session" | "run" = "session",
   maxProcesses = 8,
 ) {
@@ -106,6 +106,15 @@ test("a turn whose agent dies goes on in the same run, and is reported once, as 
   assert.equal(settled[0]!.actors.length, 1, "whoever began it is still known");
   assert.ok(!running.slice(0, -1).includes(false), "nobody took it for over meanwhile");
   assert.deepEqual(open(), []);
+});
+
+test("a turn goes on though the last its dead agent wrote, that it begins, is read after its exit", async (t) => {
+  const { host, settled, begins, said } = lab(t, "late start");
+  await begins();
+  host.kill("c1");
+  await until(() => settled.length > 0, "the turn to end");
+  assert.deepEqual(said(), ["hold", "go on 2: late start", "echo go on 2: late start"]);
+  assert.equal(host.isRunning("c1"), false);
 });
 
 test("a turn that keeps losing its agent is given up after a few, reported and unread, and the next message works", async (t) => {

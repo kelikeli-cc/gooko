@@ -1160,7 +1160,8 @@ export class ConversationHost {
     let startCompacting: boolean | undefined;
     const deduped = dedupeExtensionErrors((event) => current() && this.#onEvent(id, event));
     agent.onEvent((event) => {
-      if (!current()) return;
+      // Its last lines can be read after its exit: a turn does not begin with a dead agent.
+      if (!current() || (event.type === "agent_start" && !agent.running)) return;
       if (runtime.process === "starting") {
         if (event.type === "compaction_start") startCompacting = true;
         else if (event.type === "compaction_end") startCompacting = false;
