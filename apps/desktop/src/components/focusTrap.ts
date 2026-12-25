@@ -1,12 +1,13 @@
 // Shared keyboard focus-trap helper for modal dialogs and overlays rendered outside native `<dialog>`.
 const FOCUSABLE_SELECTOR =
-  'a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
+  ':is(a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]):not([tabindex="-1"])';
 
 /** Keeps Tab / Shift+Tab cycling inside `root`. Returns true when it handled the key event. */
 export function handleFocusTrapTab(e: KeyboardEvent, root: HTMLElement | null): boolean {
   if (e.key !== "Tab" || !root) return false;
+  // Not `offsetParent`: it is null for what is `position: fixed`, as the image viewer's close button and arrows are.
   const focusable = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (el) => el.offsetParent !== null || el === document.activeElement,
+    (el) => el === document.activeElement || el.checkVisibility({ visibilityProperty: true }),
   );
   if (focusable.length === 0) {
     e.preventDefault();
