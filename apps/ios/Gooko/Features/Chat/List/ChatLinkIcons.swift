@@ -47,8 +47,30 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
 
     static let trailingGap: CGFloat = 4
 
-    static func glyphSize(for font: UIFont) -> CGFloat {
-        round(font.pointSize * 0.88 * 2) / 2
+    /// The space between the text and a mark right after it, where none is written.
+    static func leadingGap(for font: UIFont) -> CGFloat { font.pointSize * 0.32 }
+
+    /// The side of the grid the mark is drawn on. A site's mark fills it, a file's is an outline with room around it:
+    /// these sizes make them about equally tall, as on the desktop (`LinkBrandIcon.tsx`).
+    func glyphSize(for font: UIFont) -> CGFloat {
+        round(font.pointSize * (isFile ? 16 : 13) / 14 * 2) / 2
+    }
+
+    private var isFile: Bool { ChatFileMarkShapes.shared.marks[rawValue] != nil }
+
+    /// The part of the grid that is drawn on, from left to right.
+    private var span: ClosedRange<CGFloat> {
+        if self == .figma || self == .stripe { return 3.5...20.5 }
+        guard let span = ChatFileMarkShapes.shared.marks[rawValue]?.span, span.count == 2, span[0] < span[1] else {
+            return 0...24
+        }
+        return span[0]...span[1]
+    }
+
+    /// Where the grid goes when the mark starts at `x`: its empty side hangs out to the left.
+    func textRect(x: CGFloat, midY: CGFloat, font: UIFont) -> CGRect {
+        let side = glyphSize(for: font)
+        return CGRect(x: x - span.lowerBound * side / 24, y: midY - side / 2, width: side, height: side)
     }
 
     /// Creates a `\u{FFFC}\u{2060}` (object replacement + word joiner) inline prefix that reserves exact icon space
@@ -61,8 +83,9 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
         paragraphStyle: NSParagraphStyle? = nil,
         darkSurface: Bool = false
     ) -> NSAttributedString {
-        let side = glyphSize(for: font)
-        let tenths = max(10, Int(round(side * 10)))
+        let span = icon.span
+        let width = icon.glyphSize(for: font) * (span.upperBound - span.lowerBound) / 24
+        let tenths = max(10, Int(round(width * 10)))
         var callbacks = CTRunDelegateCallbacks(
             version: kCTRunDelegateVersion1,
             dealloc: { _ in },
@@ -124,16 +147,16 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
         case .slack: 0x611F69
         case .discord: 0x5865F2
         case .googleDrive: 0x1FA463
-        case .gmail, .youtube, .pdf: 0xD92D20
+        case .gmail, .youtube, .pdf: 0xCF4A3F
         case .airtable, .bilibili: 0x0EA5E9
-        case .supabase, .spreadsheet: 0x1D8348
-        case .document: 0x2563EB
-        case .slides: 0xD96B16
-        case .archive: 0xB45309
+        case .supabase, .spreadsheet: 0x2E8B57
+        case .document: 0x3F74D1
+        case .slides: 0xC56A2C
+        case .archive: 0xA8712B
         case .code, .file: 0x6B7280
-        case .image: 0x7C3AED
-        case .video: 0x0891B2
-        case .audio: 0xDB2777
+        case .image: 0x7A55C7
+        case .video: 0x2B8A9E
+        case .audio: 0xC04A7D
         }
     }
 
@@ -147,16 +170,16 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
         case .slack: 0xE05288
         case .discord: 0x7B85FF
         case .googleDrive: 0x34D399
-        case .gmail, .youtube, .pdf: 0xFF6961
+        case .gmail, .youtube, .pdf: 0xF0857C
         case .airtable, .bilibili: 0x38BDF8
-        case .supabase, .spreadsheet: 0x34C759
-        case .document: 0x60A5FA
-        case .slides: 0xFB923C
-        case .archive: 0xFBBF24
+        case .supabase, .spreadsheet: 0x5CC98A
+        case .document: 0x7FB0F5
+        case .slides: 0xEDA066
+        case .archive: 0xD9AE62
         case .code, .file: 0xA1A1AA
-        case .image: 0xA78BFA
-        case .video: 0x22D3EE
-        case .audio: 0xF472B6
+        case .image: 0xB39AE8
+        case .video: 0x5CC0D2
+        case .audio: 0xEA8FB5
         }
     }
 
@@ -222,14 +245,18 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
     }
 
     /// Cached immutable `CGPath` on a 24x24 coordinate grid (built once per icon, thread-safe).
-    private static let pathCache: [ChatLinkIcon: ImmutablePath] = {
+    private static let pathCache = paths(inText: false)
+    private static let textPathCache = paths(inText: true)
+
+    private static func paths(inText: Bool) -> [ChatLinkIcon: ImmutablePath] {
         var out: [ChatLinkIcon: ImmutablePath] = [:]
         for icon in ChatLinkIcon.allCases {
             out[icon] = ImmutablePath(
-                path: ChatFileMarkShapes.shared.path(for: icon.rawValue) ?? SVGPathParser.parse(icon.svgPathData))
+                path: ChatFileMarkShapes.shared.path(for: icon.rawValue, inText: inText)
+                    ?? SVGPathParser.parse(icon.svgPathData))
         }
         return out
-    }()
+    }
 
     var cgPath: CGPath {
         Self.pathCache[self]?.path ?? CGMutablePath()
@@ -239,13 +266,13 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
         raw.flatMap(ChatLinkIcon.init(rawValue:))
     }
 
-    func draw(in ctx: CGContext, rect: CGRect, color: CGColor) {
+    func draw(in ctx: CGContext, rect: CGRect, color: CGColor, inText: Bool = false) {
         guard rect.width > 0.5, rect.height > 0.5 else { return }
         ctx.saveGState()
         ctx.translateBy(x: rect.minX, y: rect.minY)
         ctx.scaleBy(x: rect.width / 24.0, y: rect.height / 24.0)
         ctx.setFillColor(color)
-        ctx.addPath(cgPath)
+        ctx.addPath(inText ? Self.textPathCache[self]?.path ?? cgPath : cgPath)
         ctx.fillPath()
         ctx.restoreGState()
     }

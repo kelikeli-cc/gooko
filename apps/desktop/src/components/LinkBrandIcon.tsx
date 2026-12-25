@@ -1,6 +1,7 @@
 // Inline brand & file-type SVG marks (24x24 viewBox: Simple Icons CC0, and Central Icons for the files, see LICENSE).
 // The brands' paths are the same as iOS `ChatLinkIcons.swift`; the files' are read by both from src/shared/file-icons.json. Which link gets which mark is src/shared/link-icons.ts.
 import * as stylex from "@stylexjs/stylex";
+import type { ReactNode } from "react";
 import { mergeStylexClass } from "@/theme/shared.styles";
 import FILE_ICONS from "../../../../src/shared/file-icons.json";
 import { filePreviewIcon, filePreviewKind } from "../../../../src/shared/file-preview.ts";
@@ -32,12 +33,14 @@ interface IconSpec {
   readonly line?: string;
   /** StyleX token tone; omit to follow the parent link color (`currentColor`). */
   readonly tone?: BrandTone;
+  /** Where it is drawn from left to right on the 24 grid, if that is not all of it: in text the empty sides are cut. */
+  readonly span?: readonly [from: number, to: number];
 }
 
 /** A file's mark: an outline in the kind's color. The iOS app draws the same shapes. */
 const fileMark = (mark: keyof typeof FILE_ICONS.marks, tone: BrandTone): IconSpec => {
-  const shape: { line: string; fill?: string } = FILE_ICONS.marks[mark];
-  return { line: shape.line, path: shape.fill, tone };
+  const shape: { line: string; fill?: string; span: number[] } = FILE_ICONS.marks[mark];
+  return { line: shape.line, path: shape.fill, tone, span: [shape.span[0] ?? 0, shape.span[1] ?? 24] };
 };
 
 const ICONS: Record<LinkIconKind, IconSpec> = {
@@ -62,6 +65,7 @@ const ICONS: Record<LinkIconKind, IconSpec> = {
   },
   figma: {
     tone: "figma",
+    span: [3.5, 20.5],
     path: "M15.852 8.981h-4.588V0h4.588c2.476 0 4.49 2.014 4.49 4.49s-2.014 4.491-4.49 4.491zM12.735 7.51h3.117c1.665 0 3.019-1.355 3.019-3.019s-1.355-3.019-3.019-3.019h-3.117V7.51zm0 1.471H8.148c-2.476 0-4.49-2.014-4.49-4.49S5.672 0 8.148 0h4.588v8.981zm-4.587-7.51c-1.665 0-3.019 1.355-3.019 3.019s1.354 3.02 3.019 3.02h3.117V1.471H8.148zm4.587 15.019H8.148c-2.476 0-4.49-2.014-4.49-4.49s2.014-4.49 4.49-4.49h4.588v8.98zM8.148 8.981c-1.665 0-3.019 1.355-3.019 3.019s1.355 3.019 3.019 3.019h3.117V8.981H8.148zM8.172 24c-2.489 0-4.515-2.014-4.515-4.49s2.014-4.49 4.49-4.49h4.588v4.441c0 2.503-2.047 4.539-4.563 4.539zm-.024-7.51a3.023 3.023 0 0 0-3.019 3.019c0 1.665 1.365 3.019 3.044 3.019 1.705 0 3.093-1.376 3.093-3.068v-2.97H8.148zm7.704 0h-.098c-2.476 0-4.49-2.014-4.49-4.49s2.014-4.49 4.49-4.49h.098c2.476 0 4.49 2.014 4.49 4.49s-2.014 4.49-4.49 4.49zm-.097-7.509c-1.665 0-3.019 1.355-3.019 3.019s1.355 3.019 3.019 3.019h.098c1.665 0 3.019-1.355 3.019-3.019s-1.355-3.019-3.019-3.019h-.098z",
   },
   notion: {
@@ -104,6 +108,7 @@ const ICONS: Record<LinkIconKind, IconSpec> = {
   },
   stripe: {
     tone: "linear",
+    span: [3.5, 20.5],
     path: "M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.683-1.305 1.901-1.305 2.227 0 4.515.858 6.09 1.631l.89-5.494C18.252.975 15.697 0 12.165 0 9.667 0 7.589.654 6.104 1.872 4.56 3.147 3.757 4.992 3.757 7.218c0 4.039 2.467 5.76 6.476 7.219 2.585.92 3.445 1.574 3.445 2.583 0 .98-.84 1.545-2.354 1.545-1.875 0-4.965-.921-6.99-2.109l-.9 5.555C5.175 22.99 8.385 24 11.714 24c2.641 0 4.843-.624 6.328-1.813 1.664-1.305 2.525-3.236 2.525-5.732 0-4.128-2.524-5.851-6.594-7.305h.003z",
   },
   supabase: {
@@ -132,17 +137,21 @@ const ICONS: Record<LinkIconKind, IconSpec> = {
   audio: fileMark("audio", "audio"),
 };
 
+const PLAIN_PAGE = fileMark("file", "code");
+
 /** A line grows with its mark: on a preview's card the usual one would be a heavy frame. */
 const LARGE_STROKE = 1;
 
 function Mark({ spec, className, size }: { spec: IconSpec; className?: string; size?: number }) {
+  const inline = !className && size === undefined;
+  const [from, to] = (inline && spec.span) || [0, 24];
   return (
     <svg
       {...mergeStylexClass(
         className,
-        stylex.props(!className && !size && styles.inline, size !== undefined && styles.block, spec.tone && toneStyles[spec.tone]),
+        stylex.props(inline && (spec.line ? inlineMark.file : inlineMark.brand), size !== undefined && styles.block, spec.tone && toneStyles[spec.tone]),
       )}
-      viewBox="0 0 24 24"
+      viewBox={`${from} 0 ${to - from} 24`}
       width={size}
       height={size}
       aria-hidden="true"
@@ -153,7 +162,7 @@ function Mark({ spec, className, size }: { spec: IconSpec; className?: string; s
           d={spec.line}
           fill="none"
           stroke="currentColor"
-          strokeWidth={size && size > 32 ? LARGE_STROKE : FILE_ICONS.strokeWidth}
+          strokeWidth={inline ? FILE_ICONS.textStrokeWidth : size && size > 32 ? LARGE_STROKE : FILE_ICONS.strokeWidth}
           strokeLinecap="round"
           strokeLinejoin="round"
         />
@@ -162,27 +171,74 @@ function Mark({ spec, className, size }: { spec: IconSpec; className?: string; s
   );
 }
 
+/**
+ * What stands before a link in text: its mark, on the middle of the letters and kept on their line. The space before it
+ * is one of the text's own, so there is none at the start of a line and no second one after a written space; it goes
+ * before the link (`MarkGap`), or the underline would run under it.
+ */
+export function InlineMark({ children }: { children: ReactNode }) {
+  return <span {...stylex.props(styles.mark)}>{children}</span>;
+}
+
+export const MarkGap = () => <span aria-hidden="true" {...stylex.props(styles.gap)} />;
+
+/** A file's mark in text, by the file's name or media type. */
+export function InlineFileMark({ name, mediaType }: { name: string; mediaType?: string }) {
+  return <Mark spec={fileSpec(name, mediaType)} />;
+}
+
 export function LinkBrandIcon({ kind, className }: { kind: LinkIconKind; className?: string }) {
   return <Mark spec={ICONS[kind]} className={className} />;
 }
 
 /** The mark of a file by its name, else its media type; a plain page for a kind without one. */
 export function FileMark({ name, mediaType, size }: { name: string; mediaType?: string; size: number }) {
-  const kind = asLinkIconKind(filePreviewIcon(filePreviewKind(name, mediaType)));
-  return <Mark spec={kind ? ICONS[kind] : PLAIN_PAGE} size={size} />;
+  return <Mark spec={fileSpec(name, mediaType)} size={size} />;
 }
 
-const PLAIN_PAGE = fileMark("file", "code");
+const fileSpec = (name: string, mediaType?: string): IconSpec => {
+  const kind = asLinkIconKind(filePreviewIcon(filePreviewKind(name, mediaType)));
+  return kind ? ICONS[kind] : PLAIN_PAGE;
+};
+
+/**
+ * The marks in text (`InlineMark`), in the text's own size: each on the middle of the letters. A site's fills its box,
+ * a file's and an icon are outlines with room around them; these sizes make them about equally tall.
+ */
+export const inlineMark = stylex.create({
+  brand: {
+    display: "inline-block",
+    height: "calc(13em / 14)",
+    verticalAlign: "calc(-1.5em / 14)",
+  },
+  file: {
+    display: "inline-block",
+    height: "calc(16em / 14)",
+    // Its line ends on the edge of the cut box.
+    overflow: "visible",
+    verticalAlign: "calc(-3em / 14)",
+  },
+  icon: {
+    // As thick at 18 px as a file's mark is in its size.
+    "--icon-stroke": 1.75,
+    display: "inline-block",
+    width: "calc(18em / 14)",
+    height: "calc(18em / 14)",
+    marginInline: "calc(-1.5em / 14)",
+    verticalAlign: "calc(-4em / 14)",
+  },
+});
 
 const styles = stylex.create({
-  inline: {
-    display: "inline-block",
-    width: "0.96em",
-    height: "0.96em",
-    marginLeft: "0.2em",
-    marginRight: "0.3em",
-    verticalAlign: "-0.15em",
-    flexShrink: 0,
+  // A line may not end on the mark, with the words on the next one: a word joiner follows it.
+  mark: {
+    marginInlineEnd: "0.28em",
+    whiteSpace: "nowrap",
+    "::after": { content: '"\\2060"' },
+  },
+  gap: {
+    wordSpacing: "0.06em",
+    "::before": { content: '" "' },
   },
   block: {
     display: "block",

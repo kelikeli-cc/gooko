@@ -497,6 +497,20 @@ struct ChatTextLayoutTests {
         #expect(label.contains("现有详情抽屉"))
     }
 
+    @Test("A mark stands off the text it follows, but not a space, an opening bracket or a full-width comma")
+    func gapBeforeLinkIcon() throws {
+        func gap(_ before: String) throws -> CGFloat {
+            let blocks = ChatMarkdown.blocks("\(before)[报告](https://example.com/a.pdf)", style: style)
+            let attributed = try #require(text(blocks.first))
+            let mark = (attributed.string as NSString).range(of: "\u{FFFC}").location
+            return attributed.attribute(.kern, at: mark - 1, effectiveRange: nil) as? CGFloat ?? 0
+        }
+        #expect(try gap("今年的") > 0)
+        #expect(try gap("see ") == 0)
+        #expect(try gap("看（") == 0)
+        #expect(try gap("还有，") == 0)
+    }
+
     @Test("ChatMarkdown gooko:// links and prose images vs table images work cleanly while raw paths stay plain")
     func hostLinksAndProseVsTableImagesBaseline() {
         let fid = String(repeating: "c", count: 64)

@@ -231,9 +231,12 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
                 }
                 if let icon = attrs[.gookoLinkIcon] as? ChatLinkIcon {
                     let font = (attrs[.font] as? UIFont) ?? ChatMetrics.body
-                    let side = ChatLinkIcon.glyphSize(for: font)
-                    let midY = origin.y - font.capHeight * 0.48
-                    let iconRect = CGRect(x: x, y: midY - side / 2, width: side, height: side)
+                    // Where the mark's own room starts: the caret position (`x`) is before the gap of the character
+                    // in front (`addMarkGap`).
+                    var position = CGPoint.zero
+                    CTRunGetPositions(run, CFRange(location: 0, length: 1), &position)
+                    let iconRect = icon.textRect(
+                        x: origin.x + position.x, midY: origin.y - font.capHeight * 0.48, font: font)
                     let value = attrs[.ctForegroundColor] as CFTypeRef?
                     let fallback =
                         value.flatMap { CFGetTypeID($0) == CGColor.typeID ? ($0 as! CGColor) : nil } ?? palette?.link
@@ -341,7 +344,7 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
         }
         ctx.restoreGState()
         for (rect, icon, color) in linkIcons where clip?.intersects(rect) ?? true {
-            icon.draw(in: ctx, rect: rect, color: color)
+            icon.draw(in: ctx, rect: rect, color: color, inText: true)
         }
         for (rect, avatar, isDark) in mentionAvatars where clip?.intersects(rect) ?? true {
             avatar.draw(in: ctx, rect: rect, isDark: isDark)

@@ -8,18 +8,24 @@ struct ChatFileMarkShapes: Decodable, Sendable {
     struct Mark: Decodable, Sendable {
         let line: String
         let fill: String?
+        /// Where it is drawn from left to right on the grid: in text the empty sides are cut.
+        let span: [CGFloat]
     }
 
     let strokeWidth: CGFloat
+    /// In text the line is as thick as the medium weight of the link.
+    let textStrokeWidth: CGFloat
     let marks: [String: Mark]
 
-    static let shared = SharedTable.load("file-icons", empty: ChatFileMarkShapes(strokeWidth: 0, marks: [:]))
+    static let shared = SharedTable.load(
+        "file-icons", empty: ChatFileMarkShapes(strokeWidth: 0, textStrokeWidth: 0, marks: [:]))
 
     /// The mark as one shape to fill, its line at full width; nil for a kind that is not a file's.
-    func path(for kind: String) -> CGPath? {
+    func path(for kind: String, inText: Bool = false) -> CGPath? {
         guard let mark = marks[kind] else { return nil }
         let line = SVGPathParser.parse(mark.line).copy(
-            strokingWithWidth: strokeWidth, lineCap: .round, lineJoin: .round, miterLimit: 10)
+            strokingWithWidth: inText ? textStrokeWidth : strokeWidth, lineCap: .round, lineJoin: .round, miterLimit: 10
+        )
         // A union: in one path, a part drawn the other way round than the line leaves a gap where they overlap.
         return mark.fill.map { line.union(SVGPathParser.parse($0)) } ?? line
     }

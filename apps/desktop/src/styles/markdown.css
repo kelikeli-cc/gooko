@@ -46,6 +46,13 @@
   color: var(--link-hover);
   text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);
 }
+/* Medium, so that the calm blue holds its own beside the text; what is bold already stays so. */
+.gooko-prose :is(a, [role="link"]) {
+  font-weight: 500;
+}
+.gooko-prose :is(strong, [data-streamdown="strong"], h1, h2, h3, h4, h5, h6, th) :is(a, [role="link"]) {
+  font-weight: inherit;
+}
 /* A bare GitHub PR link shown as a PR mark: text in the prose color, the mark carries the PR's state. */
 .gooko-prose a[data-pr-link] {
   color: inherit;

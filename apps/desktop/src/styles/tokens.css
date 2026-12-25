@@ -28,8 +28,8 @@
   --select: light-dark(rgba(0, 0, 0, 0.055), rgba(255, 255, 255, 0.08));
   --accent: light-dark(#18181b, #f4f4f5);
   --accent-soft: light-dark(rgba(24, 24, 27, 0.08), rgba(244, 244, 245, 0.14));
-  --link: light-dark(#2563eb, #58a6ff);
-  --link-hover: light-dark(#1d4ed8, #79c0ff);
+  --link: light-dark(#2f62c0, #7fb0f5);
+  --link-hover: light-dark(#244e9e, #a3c7f8);
   --danger: light-dark(#c4320a, #ff8a6b);
   --danger-soft: light-dark(rgba(240, 68, 56, 0.08), rgba(255, 110, 80, 0.12));
   /* Dark enough to read as text on every ground, that of an iOS list included (4.5:1); the soft tints keep the brighter hue. */
@@ -134,12 +134,12 @@
   /* White in dark too: the logos keep their own colors, and many are black. */
   --brand-paper: #ffffff;
   --brand-ink: rgba(0, 0, 0, 0.61);
-  --link-icon-spreadsheet: light-dark(#1d8348, #34c759);
-  --link-icon-red: light-dark(#d92d20, #ff6961);
-  --link-icon-doc: light-dark(#2563eb, #60a5fa);
-  --link-icon-slides: light-dark(#d96b16, #fb923c);
-  --link-icon-archive: light-dark(#b45309, #fbbf24);
-  --link-icon-image: light-dark(#7c3aed, #a78bfa);
+  --link-icon-spreadsheet: light-dark(#2e8b57, #5cc98a);
+  --link-icon-red: light-dark(#cf4a3f, #f0857c);
+  --link-icon-doc: light-dark(#3f74d1, #7fb0f5);
+  --link-icon-slides: light-dark(#c56a2c, #eda066);
+  --link-icon-archive: light-dark(#a8712b, #d9ae62);
+  --link-icon-image: light-dark(#7a55c7, #b39ae8);
   --link-icon-atlassian: light-dark(#0052cc, #4c9aff);
   --link-icon-gitlab: light-dark(#e24329, #fc6d26);
   --link-icon-linear: light-dark(#5e6ad2, #818cf8);
@@ -149,6 +149,6 @@
   --link-icon-drive: light-dark(#1fa463, #34d399);
   --link-icon-sky: light-dark(#0ea5e9, #38bdf8);
   --link-icon-code: light-dark(#6b7280, #a1a1aa);
-  --link-icon-video: light-dark(#0891b2, #22d3ee);
-  --link-icon-audio: light-dark(#db2777, #f472b6);
+  --link-icon-video: light-dark(#2b8a9e, #5cc0d2);
+  --link-icon-audio: light-dark(#c04a7d, #ea8fb5);
 }

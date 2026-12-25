@@ -34,7 +34,7 @@ import { isDarkNow, useIsDark } from "../theme.ts";
 import { ChatFileChip } from "./ChatFileChip.tsx";
 import { ChatImage } from "./ChatImage.tsx";
 import { ChatVideo } from "./ChatVideo.tsx";
-import { LinkBrandIcon } from "./LinkBrandIcon.tsx";
+import { InlineMark, inlineMark, LinkBrandIcon, MarkGap } from "./LinkBrandIcon.tsx";
 import { copyEmailWithToast, LinkHoverPreview, mailtoAddress } from "./LinkHoverPreview.tsx";
 import { MarkdownTable } from "./MarkdownTable.tsx";
 import { MentionChip, useMentions } from "./MentionChip.tsx";
@@ -147,6 +147,28 @@ function remarkStreamingLocalTargets() {
 const STATIC_REMARK_PLUGINS = [...remarkDefaults, remarkBreakTags, remarkStripCjkSpacing];
 const STREAMING_REMARK_PLUGINS = [...STATIC_REMARK_PLUGINS, remarkStreamingLocalTargets];
 
+/** An opening bracket or quote, and the full-width marks, which end in a blank of their own. */
+const NO_GAP_AFTER = /[([{"'“‘/（［【〔《〈「『、，。；：！？]$/;
+
+interface HastNode {
+  type: string;
+  value?: string;
+  tagName?: string;
+  properties?: Record<string, unknown>;
+  children?: HastNode[];
+}
+
+/** A link right after one of those gets no space before its mark (`MarkGap`). */
+function rehypeTightLinks() {
+  const walk = (node: HastNode) => {
+    node.children?.forEach((child, i, all) => {
+      if (child.tagName === "a" && NO_GAP_AFTER.test(all[i - 1]?.value ?? "")) child.properties = { ...child.properties, dataTight: "" };
+      walk(child);
+    });
+  };
+  return walk;
+}
+
 // Links open in the default browser (Electron hands them over); Streamdown's own confirmation dialog is off.
 const LINKS = { enabled: false } as const;
 
@@ -180,7 +202,7 @@ const REHYPE_PLUGINS: NonNullable<StreamdownProps["rehypePlugins"]> = (() => {
         })(),
       ] as (typeof defaultRehypePlugins)["sanitize"])
     : sanitizeEntry;
-  return [defaultRehypePlugins.raw, sanitizeWithGooko, defaultRehypePlugins.undoubleClobberPrefix, defaultRehypePlugins.harden];
+  return [defaultRehypePlugins.raw, sanitizeWithGooko, defaultRehypePlugins.undoubleClobberPrefix, defaultRehypePlugins.harden, rehypeTightLinks];
 })();
 
 /** The text rewrites run before Streamdown parses a reply (each one leaves fenced code as written). */
@@ -282,14 +304,24 @@ function MarkdownImg({ src, alt }: { src?: string; alt?: string }) {
         return <ChatVideo client={env.client} fileId={file.id} name={alt || file.name} durationMs={file.durationMs} width={file.width} height={file.height} />;
       }
       if (file && !isRenderableInlineImageMime(file.mediaType)) {
-        return <ChatFileChip client={env.client} file={file} fileId={gooko.id} name={alt || file.name} label={alt || file.name} variant="inline" />;
+        return (
+          <>
+            <MarkGap />
+            <ChatFileChip client={env.client} file={file} fileId={gooko.id} name={alt || file.name} label={alt || file.name} variant="inline" />
+          </>
+        );
       }
       return <ChatImage client={env.client} fileId={gooko.id} file={file} alt={alt} mimeType={file?.mediaType} width={file?.width} height={file?.height} />;
     }
     if (gooko.kind === "fs") {
       if (gooko.fsKind === "dir") return alt ? <span>{alt}</span> : null;
       if (/\.svg$/i.test(gooko.path)) {
-        return <ChatFileChip client={env.client} path={gooko.path} label={alt || undefined} variant="inline" />;
+        return (
+          <>
+            <MarkGap />
+            <ChatFileChip client={env.client} path={gooko.path} label={alt || undefined} variant="inline" />
+          </>
+        );
       }
       return <ChatImage client={env.client} fsPath={gooko.path} alt={alt} />;
     }
@@ -316,7 +348,7 @@ function hostOf(url: string): string {
   }
 }
 
-function MarkdownLink({ href, children: linkChildren, ...rest }: { href?: string; children?: ReactNode }) {
+function MarkdownLink({ href, children: linkChildren, "data-tight": tight, ...rest }: { href?: string; children?: ReactNode; "data-tight"?: string }) {
   const env = useContext(MarkdownRenderContext);
   if (!env) {
     return (
@@ -325,6 +357,7 @@ function MarkdownLink({ href, children: linkChildren, ...rest }: { href?: string
       </a>
     );
   }
+  const gap = tight === undefined && <MarkGap />;
   const rawHref = typeof href === "string" ? href : "";
   // Intercept ALL `gooko:` URIs before any `<a href>` so unknown schemes (e.g. `gooko://pair#...`) never open externally.
   const gooko = parseGookoUri(rawHref);
@@ -334,10 +367,20 @@ function MarkdownLink({ href, children: linkChildren, ...rest }: { href?: string
     }
     if (gooko.kind === "file") {
       const file = env.files?.[gooko.id];
-      return <ChatFileChip client={env.client} file={file} fileId={gooko.id} path={file?.sourcePath} label={linkChildren} variant="inline" />;
+      return (
+        <>
+          {gap}
+          <ChatFileChip client={env.client} file={file} fileId={gooko.id} path={file?.sourcePath} label={linkChildren} variant="inline" />
+        </>
+      );
     }
     if (gooko.kind === "fs") {
-      return <ChatFileChip client={env.client} path={gooko.path} isDir={gooko.fsKind === "dir"} label={linkChildren} variant="inline" />;
+      return (
+        <>
+          {gap}
+          <ChatFileChip client={env.client} path={gooko.path} isDir={gooko.fsKind === "dir"} label={linkChildren} variant="inline" />
+        </>
+      );
     }
     return <span>{linkChildren}</span>;
   }
@@ -366,34 +409,51 @@ function MarkdownLink({ href, children: linkChildren, ...rest }: { href?: string
     const known = env.client.conversations.find((c) => c.pr && c.pr.number === pr.number && pr.url.startsWith(c.pr.url))?.pr;
     const mark = (
       <>
-        <Icon icon={IconPullRequest} size={18} className={stylex.props(styles.prIcon, known && PR_ICON_TONE[known.tone]).className} />
+        <InlineMark>
+          <Icon icon={IconPullRequest} size={18} className={stylex.props(inlineMark.icon, styles.prIcon, known && PR_ICON_TONE[known.tone]).className} />
+        </InlineMark>
         {pr.label}
       </>
     );
     const name = known ? `${pr.label} · ${env.t(prStateKey(known.tone))}` : pr.label;
-    return env.disableLinkPreview ? (
-      <a href={href} target="_blank" rel="noopener noreferrer" {...rest} data-pr-link="" aria-label={name} {...stylex.props(styles.prLink)}>
-        {mark}
-      </a>
-    ) : (
-      <LinkHoverPreview href={href} {...rest} data-pr-link="" aria-label={name} {...stylex.props(styles.prLink)}>
-        {mark}
-      </LinkHoverPreview>
+    return (
+      <>
+        {gap}
+        {env.disableLinkPreview ? (
+          <a href={href} target="_blank" rel="noopener noreferrer" {...rest} data-pr-link="" aria-label={name} {...stylex.props(styles.prLink)}>
+            {mark}
+          </a>
+        ) : (
+          <LinkHoverPreview href={href} {...rest} data-pr-link="" aria-label={name} {...stylex.props(styles.prLink)}>
+            {mark}
+          </LinkHoverPreview>
+        )}
+      </>
     );
   }
   const iconKind = resolveLinkIconKind(href);
   if (env.disableLinkPreview) {
     return (
-      <a href={href} target="_blank" rel="noopener noreferrer" {...rest}>
-        {iconKind && <LinkBrandIcon kind={iconKind} />}
-        {linkChildren}
-      </a>
+      <>
+        {iconKind && gap}
+        <a href={href} target="_blank" rel="noopener noreferrer" {...rest}>
+          {iconKind && (
+            <InlineMark>
+              <LinkBrandIcon kind={iconKind} />
+            </InlineMark>
+          )}
+          {linkChildren}
+        </a>
+      </>
     );
   }
   return (
-    <LinkHoverPreview href={href} iconKind={iconKind} {...rest}>
-      {linkChildren}
-    </LinkHoverPreview>
+    <>
+      {iconKind && gap}
+      <LinkHoverPreview href={href} iconKind={iconKind} {...rest}>
+        {linkChildren}
+      </LinkHoverPreview>
+    </>
   );
 }
 
@@ -593,15 +653,9 @@ export const Markdown = memo(function Markdown({
 
 const styles = stylex.create({
   prLink: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 4,
-    verticalAlign: "-2px",
     fontWeight: 500,
-    "--icon-stroke": 1.75,
   },
   prIcon: {
-    flexShrink: 0,
     color: colors.muted,
   },
   prOpen: { color: colors.ok },

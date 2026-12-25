@@ -15,7 +15,7 @@ import { copyImageToClipboard } from "../files/fileSource.ts";
 import { type t as TranslateFn, useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { useLinkPreviews } from "../linkPreviews.ts";
-import { LinkBrandIcon } from "./LinkBrandIcon.tsx";
+import { InlineMark, LinkBrandIcon } from "./LinkBrandIcon.tsx";
 
 type Translator = typeof TranslateFn;
 
@@ -271,7 +271,11 @@ export function LinkHoverPreview({
 
   const link = (
     <a href={href} target="_blank" rel="noopener noreferrer" {...rest}>
-      {iconKind ? <LinkBrandIcon kind={iconKind} /> : null}
+      {iconKind ? (
+        <InlineMark>
+          <LinkBrandIcon kind={iconKind} />
+        </InlineMark>
+      ) : null}
       {children}
     </a>
   );

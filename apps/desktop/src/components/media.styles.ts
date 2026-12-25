@@ -61,14 +61,6 @@ export const mediaStyles = stylex.create({
   },
   /** A file named in text looks like any other link there (`.gooko-prose a`), with its mark before it. */
   fileLink: {
-    display: "inline",
-    maxWidth: "100%",
-    margin: 0,
-    padding: 0,
-    borderWidth: 0,
-    backgroundColor: "transparent",
-    font: "inherit",
-    textAlign: "start",
     color: {
       default: colors.link,
       ":hover": "var(--link-hover)",

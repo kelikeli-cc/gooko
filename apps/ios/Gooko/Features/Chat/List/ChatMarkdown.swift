@@ -308,7 +308,7 @@ enum ChatMarkdown {
                     previousLink: &cell.lastLink)
                 piece.addAttribute(
                     .paragraphStyle, value: tableParagraphStyle(), range: NSRange(location: 0, length: piece.length))
-                cell.text.append(piece)
+                appendInline(piece, to: cell.text)
                 table!.rows[row, default: [:]][column] = cell
                 continue
             }
@@ -384,7 +384,7 @@ enum ChatMarkdown {
                 run, content: content, style: style, heading: current.heading, quoteDepth: current.quoteDepth,
                 previousLink: &lastLink)
             piece.addAttribute(.paragraphStyle, value: current.style, range: NSRange(location: 0, length: piece.length))
-            text.append(piece)
+            appendInline(piece, to: text)
         }
         flushCode()
         flushTable()
@@ -525,6 +525,8 @@ enum ChatMarkdown {
             attributed.addAttribute(.foregroundColor, value: UIColor(cgColor: linkColor), range: range)
             if underline {
                 attributed.addAttribute(.gookoUnderline, value: true, range: range)
+            } else {
+                attributed.addAttribute(.font, value: linkFont(font), range: range)
             }
             if let icon = ChatLinkIcon.match(url: valid) {
                 let paragraph =
@@ -532,8 +534,45 @@ enum ChatMarkdown {
                 let prefix = ChatLinkIcon.attachment(
                     icon, font: font, url: valid, color: linkColor, paragraphStyle: paragraph, darkSurface: darkSurface)
                 attributed.insert(prefix, at: range.location)
+                addMarkGap(to: attributed, before: range.location)
             }
         }
+    }
+
+    /// The font of a link in text of this font: medium, as on the desktop; bold text stays bold.
+    private static func linkFont(_ font: UIFont) -> UIFont {
+        let traits = font.fontDescriptor.symbolicTraits
+        if traits.contains(.traitBold) { return font }
+        let medium = UIFont.systemFont(ofSize: font.pointSize, weight: .medium)
+        guard traits.contains(.traitItalic),
+            let italic = medium.fontDescriptor.withSymbolicTraits([medium.fontDescriptor.symbolicTraits, .traitItalic])
+        else { return medium }
+        return UIFont(descriptor: italic, size: font.pointSize)
+    }
+
+    private static func appendInline(_ piece: NSAttributedString, to text: NSMutableAttributedString) {
+        let end = text.length
+        text.append(piece)
+        if piece.length > 0, piece.attribute(.gookoLinkIcon, at: 0, effectiveRange: nil) != nil {
+            addMarkGap(to: text, before: end)
+        }
+    }
+
+    /// What needs no gap before a mark: a space, an opening bracket or quote, and the full-width marks, which end in a
+    /// blank of their own (the desktop's `NO_GAP_AFTER`).
+    private static let noGapAfter = CharacterSet.whitespacesAndNewlines.union(
+        CharacterSet(charactersIn: "([{\"'“‘/（［【〔《〈「『、，。；：！？"))
+
+    /// Sets a mark off from the text right before it: more room after that character, so none at the start of a line.
+    private static func addMarkGap(to text: NSMutableAttributedString, before location: Int) {
+        guard location > 0 else { return }
+        let range = (text.string as NSString).rangeOfComposedCharacterSequence(at: location - 1)
+        guard let last = (text.string as NSString).substring(with: range).unicodeScalars.last,
+            !noGapAfter.contains(last)
+        else { return }
+        let font = text.attribute(.font, at: range.location, effectiveRange: nil) as? UIFont ?? ChatMetrics.body
+        let kern = text.attribute(.kern, at: range.location, effectiveRange: nil) as? CGFloat ?? 0
+        text.addAttribute(.kern, value: kern + ChatLinkIcon.leadingGap(for: font), range: range)
     }
 
     private static func inline(
@@ -596,6 +635,7 @@ enum ChatMarkdown {
             let openable = gookoLinkURL(from: link) ?? openableURL(from: link)
         {
             color = style.linkColor
+            if !intent.contains(.code) { font = linkFont(font) }
             attributes[.link] = openable
             if previousLink != openable,
                 let icon = ChatLinkIcon.match(url: openable) ?? .forHostLink(openable, files: style.files)

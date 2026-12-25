@@ -216,6 +216,8 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   `<SettingsSectionHeader>` (`apps/desktop/src/views/settings/SettingsHeader.tsx`). English uses the typographic
   apostrophe (’) and ellipsis (…); `pnpm i18n check` refuses a straight apostrophe.
 - The marks beside links keep their brands’ colors, in their own block at the end of `styles/tokens.css`.
+- A link in a reply is medium, and a file's mark in text has a line of 2 (`textStrokeWidth`) to go with it; elsewhere
+  its line is 1.5. The mark stands on the middle of the letters, with a space before it and never alone at a line's end.
 - A file is shown by one mark everywhere (`FileMark` in `apps/desktop/src/components/LinkBrandIcon.tsx`): an
   outline in its kind's color. The shapes are `src/shared/file-icons.json`, which iOS draws too; which kind gets which
   is `src/shared/file-preview.json`.

@@ -2,7 +2,7 @@
 // asks for (useFilePreview); a right-click has what else can be done with it (useFileActions).
 
 import * as stylex from "@stylexjs/stylex";
-import { type ReactNode, useMemo } from "react";
+import { type KeyboardEvent, type ReactNode, useMemo } from "react";
 import { ContextMenu } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -16,7 +16,7 @@ import { useFilePreview } from "../files/useFilePreview.ts";
 import { formatBytes } from "../format.ts";
 import { Icon } from "../icon.tsx";
 import { colors, shadows } from "../theme/tokens.stylex.ts";
-import { FileMark } from "./LinkBrandIcon.tsx";
+import { FileMark, InlineFileMark, InlineMark, inlineMark } from "./LinkBrandIcon.tsx";
 import { mediaStyles } from "./media.styles.ts";
 
 export interface ChatFileChipProps {
@@ -47,10 +47,29 @@ export function ChatFileChip({ client, file, fileId, path, isDir, name, label, s
 
   const preview = useFilePreview(client, source, isDir);
   const open = () => void preview.open();
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    open();
+  };
   const actions = useFileActions(client, source, { isDir });
   const inline = variant === "inline";
-  const glyph = (
-    <span {...stylex.props(styles.glyph, inline && styles.glyphInline)}>
+  const glyph = inline ? (
+    <InlineMark>
+      {/* The mark keeps its place under the spinner, or the text after it would move. */}
+      <span {...stylex.props(styles.inlineGlyph)}>
+        <span {...stylex.props(preview.busy && styles.hidden)}>
+          {isDir ? (
+            <Icon icon={IconFolderOpen} size={18} className={stylex.props(inlineMark.icon, styles.folder).className} />
+          ) : (
+            <InlineFileMark name={displayName} mediaType={mediaType} />
+          )}
+        </span>
+        {preview.busy && <Spinner size={12} xstyle={styles.inlineSpinner} />}
+      </span>
+    </InlineMark>
+  ) : (
+    <span {...stylex.props(styles.glyph)}>
       {preview.busy ? <Spinner size={13} /> : isDir ? <Icon icon={IconFolderOpen} /> : <FileMark name={displayName} mediaType={mediaType} size={16} />}
     </span>
   );
@@ -59,11 +78,20 @@ export function ChatFileChip({ client, file, fileId, path, isDir, name, label, s
     <ContextMenu aria-label={displayName} items={actions.items} onOpenChange={actions.onMenuOpenChange}>
       <span {...stylex.props(styles.menuArea)}>
         <Tooltip content={sourcePath || displayName}>
-          <button type="button" {...stylex.props(...(inline ? [mediaStyles.fileLink] : [styles.chip, styles.chipBtn]))} aria-busy={preview.busy} onClick={open}>
-            {glyph}
-            {inline ? (label ?? displayName) : <span {...stylex.props(styles.chipName)}>{displayName}</span>}
-            {!inline && bytes ? <span {...stylex.props(styles.chipSize)}>{formatBytes(bytes)}</span> : null}
-          </button>
+          {inline ? (
+            // A span, not a button: a button is one box, and a long name could not run on over the lines of its text.
+            // biome-ignore lint/a11y/useSemanticElements: it opens a file in the app, there is no address for an anchor
+            <span role="link" tabIndex={0} {...stylex.props(mediaStyles.fileLink)} aria-busy={preview.busy} onClick={open} onKeyDown={onKeyDown}>
+              {glyph}
+              {label ?? displayName}
+            </span>
+          ) : (
+            <button type="button" {...stylex.props(styles.chip, styles.chipBtn)} aria-busy={preview.busy} onClick={open}>
+              {glyph}
+              <span {...stylex.props(styles.chipName)}>{displayName}</span>
+              {bytes ? <span {...stylex.props(styles.chipSize)}>{formatBytes(bytes)}</span> : null}
+            </button>
+          )}
         </Tooltip>
       </span>
     </ContextMenu>
@@ -83,10 +111,21 @@ const styles = stylex.create({
     height: 16,
     color: colors.muted,
   },
-  // On the text's line, as the marks of other links are (LinkBrandIcon).
-  glyphInline: {
-    marginInlineEnd: "0.3em",
-    verticalAlign: "-0.17em",
+  inlineGlyph: {
+    position: "relative",
+  },
+  hidden: {
+    visibility: "hidden",
+  },
+  folder: {
+    color: colors.muted,
+  },
+  inlineSpinner: {
+    position: "absolute",
+    insetBlock: 0,
+    insetInline: 0,
+    margin: "auto",
+    color: colors.muted,
   },
   chip: {
     display: "inline-flex",
