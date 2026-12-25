@@ -268,7 +268,7 @@ export function RoutinesSettingsView({
                 <button type="button" {...stylex.props(styles.endedToggle)} aria-expanded={endedOpen} onClick={() => setEndedOpen((open) => !open)}>
                   <span>{t("routines.ended")}</span>
                   <span {...stylex.props(styles.endedCount)}>{ended.length}</span>
-                  <FoldChevron open={endedOpen} down />
+                  <FoldChevron open={endedOpen} />
                 </button>
                 {endedOpen && <ScheduleList label={t("routines.ended")}>{ended.map((item) => row(item, false))}</ScheduleList>}
               </div>

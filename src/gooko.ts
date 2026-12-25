@@ -948,11 +948,9 @@ export class Gooko {
     if (input.avatar !== undefined) syncAvatarRef(this.#home, this.#store, convId, assistant.avatar);
     this.#host.unretire(convId);
     // Apply live model change when running, or recycle idle child so SOUL, MCP allowlist, model, and automation switches take effect on its next turn.
-    if (this.#host.isRunning(convId)) {
-      void this.#host.setModel(convId, uses.model, uses.thinking).catch(() => undefined);
-    } else {
-      void this.#host.recycle(convId).catch(() => undefined);
-    }
+    const running = this.#host.isRunning(convId);
+    void this.#host.setModel(convId, uses.model, uses.thinking).catch(() => undefined);
+    if (!running) void this.#host.recycle(convId).catch(() => undefined);
     this.#assistantsChanged();
     this.#host.listChanged();
     if (created && this.#autoGreet) {

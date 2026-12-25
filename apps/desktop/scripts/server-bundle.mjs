@@ -35,8 +35,6 @@ const SERVER_PARTS = ["src", "extensions", "skills", "templates", "package.json"
 
 /** What a bundle is built for, by Node's names, and what its native files are (`binaryKind`). */
 const NATIVE = { "darwin-arm64": "macho-arm64", "linux-x64": "elf-x64", "linux-arm64": "elf-arm64" };
-/** What Gooko's agents can work on over SSH: the server sends pi-env's daemon there, so these stay in every bundle. */
-const DAEMONS = new Set(Object.keys(NATIVE).map((target) => `pi-env-${target}`));
 export const HOST_TARGET = `${process.platform}-${process.arch}`;
 
 /** Pi's search tools (Pi would otherwise download the latest from GitHub on first use). */
@@ -349,7 +347,7 @@ function bundleDependencies(repoRoot, server) {
   let removed = pruneRedundantServerPackages(modules);
   const daemons = join(modules, "@earendil-works", "pi-env", "bin");
   for (const name of readdirSync(daemons)) {
-    if (DAEMONS.has(name)) continue;
+    if (name === `pi-env-${HOST_TARGET}`) continue;
     removed += dirBytes(join(daemons, name));
     rmSync(join(daemons, name), { recursive: true });
   }

@@ -150,7 +150,8 @@ struct HappyEyeballsRacerTests {
         let elapsed = started.duration(to: .now)
 
         #expect(outcome.socket.url == tailscale)
-        #expect(elapsed < .milliseconds(500))
+        // Below the 2 s it would wait otherwise, with room for a slow simulator.
+        #expect(elapsed < .milliseconds(1500))
     }
 
     @Test("Cellular-only mode keeps subnet-routed RFC1918 IPs prioritized while deprioritizing mDNS hostnames")

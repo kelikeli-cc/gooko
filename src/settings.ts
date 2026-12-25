@@ -471,6 +471,20 @@ export function openForPairing(home: GookoHome, env: NodeJS.ProcessEnv = process
   return { ...listenAddress(home, env), turnedOn: true };
 }
 
+/** What a settings file holds before a change is written over it. One that does not parse is kept beside it: it may be written by hand. */
+function settingsToChange(file: string): Record<string, unknown> {
+  if (!existsSync(file)) return {};
+  const text = readFileSync(file, "utf8");
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+  } catch {}
+  const kept = `${file}.broken-${Date.now()}`;
+  writeFileAtomic(kept, text, 0o600);
+  console.error(`settings.json does not parse and is written anew; what was in it is kept in ${kept}`);
+  return {};
+}
+
 /** Merges `patch` into settings.json (unknown keys kept). */
 export function saveSettings(home: GookoHome, patch: Partial<Record<keyof Settings, unknown>>): Settings {
   if (typeof patch.worktreeRoot === "string" && !isAbsolute(expandPath(patch.worktreeRoot)))
@@ -499,16 +513,7 @@ export function saveSettings(home: GookoHome, patch: Partial<Record<keyof Settin
     normalizedPatch.publicUrls = cleaned;
   }
   const file = join(home.root, "settings.json");
-  let raw: Record<string, unknown> = {};
-  try {
-    if (existsSync(file)) {
-      const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) raw = parsed as Record<string, unknown>;
-    }
-  } catch (error) {
-    console.error(`settings.json (resetting corrupted file on save): ${String(error)}`);
-  }
-  const next: Record<string, unknown> = { ...raw, ...normalizedPatch };
+  const next: Record<string, unknown> = { ...settingsToChange(file), ...normalizedPatch };
   if (next.thinkingLevel === "") delete next.thinkingLevel;
   if (next.mainModel === "") delete next.mainModel;
   if (next.mainThinkingLevel === "") delete next.mainThinkingLevel;
@@ -574,11 +579,7 @@ export function loadPersonSettings(home: Pick<GookoHome, "root">, userId: string
 
 export function savePersonSettings(home: Pick<GookoHome, "root">, userId: string, patch: Partial<PersonSettings>): PersonSettings {
   const file = personSettingsFile(home, userId);
-  let raw: Record<string, unknown> = {};
-  try {
-    raw = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
-  } catch {}
-  const next = { ...raw, ...patch };
+  const next = { ...settingsToChange(file), ...patch };
   writeFileAtomic(file, `${JSON.stringify(next, null, 2)}\n`);
   return loadPersonSettings(home, userId);
 }
@@ -602,7 +603,9 @@ export function settingsFor(home: Pick<GookoHome, "root">, userId: string): Sett
       delete own[thinking];
     }
   }
-  return { ...settings, ...own };
+  // Their own default for assistants goes before what the owner chose for Gooko.
+  const { mainModel, mainThinkingLevel, ...instance } = settings;
+  return { ...instance, ...(own.assistantModel ? {} : { mainModel }), ...(own.assistantThinkingLevel ? {} : { mainThinkingLevel }), ...own };
 }
 
 /** Whether the instance offers `model`: on its list (empty: every model), or one of its own defaults. */

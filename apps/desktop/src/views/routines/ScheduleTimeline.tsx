@@ -106,7 +106,7 @@ export function ScheduleTimeline({ schedules, now, onOpen }: { schedules: Schedu
             <b {...stylex.props(styles.sayLabel)}>{t("routines.nextLabel")}</b>
             <span dir="auto">{next.item.name}</span>
             <span {...stylex.props(styles.sayTime)}>
-              · {clock(next.at)} ({rel(next.at, now)})
+              · {clock(next.at)} · {rel(next.at, now)}
             </span>
           </>
         ) : (

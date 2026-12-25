@@ -23,11 +23,11 @@ import type {
   TaskInfo,
 } from "../../../src/protocol.ts";
 import type { ConnectionInfo, ConnectionStatus, SafePairLink } from "../src/clientTypes.ts";
-import { acquireSingleInstance, blockWebviewAttachment, installPermissionPolicy } from "./desktop-policy.ts";
+import { acquireSingleInstance, blockWebviewAttachment, installPermissionPolicy, keepOnOwnPage } from "./desktop-policy.ts";
 import { applyDraftUpdate } from "./draft-snapshot.ts";
 import { createErrorLog } from "./error-log.ts";
 import { createDesktopFileCopies } from "./file-copies.ts";
-import { createFileFetch, destroyPinnedAgents, FileDiskCache, registerFileIpc, registerFileProtocol } from "./file-proxy.ts";
+import { createFileFetch, destroyPinnedAgents, FILE_SCHEME, FileDiskCache, registerFileIpc, registerFileProtocol } from "./file-proxy.ts";
 import { createHandoff } from "./handoff.ts";
 import { HistoryCache } from "./history-cache.ts";
 import {
@@ -51,7 +51,8 @@ import { createAppMenu } from "./menu.ts";
 import { createNotificationController } from "./notifications.ts";
 import { registerOsBridge } from "./os-bridge.ts";
 import { createOutgoingHandler } from "./outgoing.ts";
-import { confineFilePages, createOwnPage, whenLoaded } from "./own-page.ts";
+import { createOwnPage, PAGE_SCHEME, refuseFileAddresses, servePage, whenLoaded } from "./own-page.ts";
+import { movePageStorage } from "./page-storage.ts";
 import { createPairingStore } from "./pairing-store.ts";
 import { createMainPresenceTracker, registerPresenceIpc } from "./presence.ts";
 import { registerRendererRecovery } from "./renderer-recovery.ts";
@@ -85,6 +86,7 @@ export type MainElectron = Pick<
   | "session"
   | "shell"
   | "systemPreferences"
+  | "WebContentsView"
 >;
 type MainTransport = Pick<typeof realTransport, "Connection" | "pair" | "pairLocal" | "parseSafePairingLink">;
 type MainConnection = InstanceType<MainTransport["Connection"]>;
@@ -121,14 +123,13 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     session,
     shell,
     systemPreferences,
+    WebContentsView,
   } = deps.electron;
   const { dirname } = deps;
   const { Connection, pair, pairLocal, parseSafePairingLink } = deps.transport ?? realTransport;
 
-  const { pageUrl, isOwnPage } = createOwnPage(app, dirname);
-  protocol?.registerSchemesAsPrivileged?.([
-    { scheme: "gooko-file", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
-  ]);
+  const { pageUrl, oldPageUrl, isOwnPage } = createOwnPage(app, dirname);
+  protocol?.registerSchemesAsPrivileged?.([PAGE_SCHEME, FILE_SCHEME]);
 
   const pairingStore = createPairingStore(safeStorage, () => path.join(app.getPath("userData"), "pairing.bin"));
   const errorLog = createErrorLog(app);
@@ -154,6 +155,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   let win: BrowserWindow | null = null;
   let quitting = false;
   let showCreatedWindow: (() => void) | undefined;
+  /** Set by `start` as it opens the first window. What is to be shown before waits in `pendingSelect` and `pendingPairLink`. */
+  let windowsMayOpen = false;
   const windowState = createKeptWindowState(
     () => path.join(app.getPath("userData"), "window-state.json"),
     () => win,
@@ -207,7 +210,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   /** Brings the window forward and returns it; when there is none it makes one and returns nothing (it is still loading). */
   function revealWindow(): BrowserWindow | undefined {
     if (!win || win.isDestroyed()) {
-      createWindow();
+      if (windowsMayOpen) createWindow();
       return undefined;
     }
     if (win.isMinimized()) win.restore();
@@ -294,7 +297,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
 
   function openPairLink(parsed: SafePairLink): void {
     pendingPairLink = parsed;
-    if (!app.isReady()) return;
     const shown = revealWindow();
     if (shown) whenLoaded(shown, () => pendingPairLink && toRenderer("gooko:pairLink", pendingPairLink));
   }
@@ -305,7 +307,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   function handleSecondInstance(argv: readonly string[]): void {
     const parsed = pairingLinkFromArgv(argv);
     if (parsed) openPairLink(parsed);
-    else if (app.isReady()) revealWindow();
+    else revealWindow();
   }
 
   function toRenderer<K extends keyof IpcEventMap>(channel: K, ...payload: IpcEventMap[K]): void {
@@ -679,14 +681,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       }
     });
 
-    // The privileged window never leaves Gooko's page; links open in the default browser.
-    currentWin.webContents.on("will-navigate", (event, url) => {
-      if (!isOwnPage(url)) event.preventDefault();
-    });
-    currentWin.webContents.setWindowOpenHandler(({ url }) => {
-      if (/^(?:https?:\/\/|mailto:)/i.test(url)) void shell.openExternal(url);
-      return { action: "deny" };
-    });
+    keepOnOwnPage(currentWin.webContents, isOwnPage, shell);
     const onWindowReveal = () => {
       if (win !== currentWin || currentWin.isDestroyed() || !droppedLiveWhileHidden) return;
       droppedLiveWhileHidden = false;
@@ -729,8 +724,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     pendingPairLink = pairingLinkFromArgv(process.argv.slice(1));
 
     app.whenReady().then(async () => {
-      if (protocol) registerFileProtocol(protocol, fetchFile);
-      confineFilePages(session.defaultSession, dirname);
+      registerFileProtocol(protocol, fetchFile);
+      servePage(protocol, dirname);
       installPermissionPolicy(session.defaultSession, (contents, url) => Boolean(contents && contents === win?.webContents && isOwnPage(url)));
       const kept = windowState.load();
       if (kept.theme) nativeTheme.themeSource = kept.theme;
@@ -739,6 +734,12 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       appMenu.apply();
       // Decrypt pairing.bin in parallel with BrowserWindow + renderer startup so TLS handshake overlaps first paint.
       const pairingPromise = pairingStore.load();
+      if (oldPageUrl && !kept.pageStorageMoved) {
+        const moved = await movePageStorage({ WebContentsView, session: session.defaultSession, from: oldPageUrl, to: pageUrl });
+        if (moved) windowState.remember({ pageStorageMoved: true });
+      }
+      refuseFileAddresses(session.defaultSession);
+      windowsMayOpen = true;
       createWindow();
       powerMonitor.on("resume", () => connection?.reconnectNow());
       presenceTracker.start();

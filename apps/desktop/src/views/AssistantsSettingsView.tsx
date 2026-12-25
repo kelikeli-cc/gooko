@@ -95,7 +95,7 @@ export function AssistantsSettingsView({
               xstyle={settingsStyles.selectThinkingNamed}
               aria-label={`${name} ${t("settings.defaultThinking")}`}
               value={thinking}
-              disabled={busy}
+              disabled={busy || models.models.length === 0}
               options={levels}
               onChange={(next) => save({ thinking: next })}
             />

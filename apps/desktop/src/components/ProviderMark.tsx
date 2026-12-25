@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { IconProcessor } from "@/icons/central";
 
 const FILES = import.meta.glob<string>("../assets/providers/*.svg", { eager: true, query: "?raw", import: "default" });
-// A data address, not the file's: the page is a file:// one, where a mask from another file is refused.
+// A data address, not the file's: drawn with the text around it, without a request for each logo.
 const LOGOS = new Map(
   Object.entries(FILES).map(([path, svg]) => [path.slice(path.lastIndexOf("/") + 1, -4), `url("data:image/svg+xml,${encodeURIComponent(svg)}")`]),
 );

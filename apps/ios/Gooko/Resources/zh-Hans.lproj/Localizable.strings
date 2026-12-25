@@ -79,7 +79,7 @@
 "devices.lastSeen" = "上次在线：%@";
 "devices.neverSeen" = "还没连接过";
 "devices.pairNew" = "配对新设备";
-"devices.pairHint" = "在新设备上打开 Gooko，输入配对码或扫码";
+"devices.pairHint" = "在新设备上打开 Gooko，扫码或输入配对码";
 "devices.qrA11y" = "配对二维码";
 "devices.pairExpiresIn" = "%@ 后过期";
 "devices.pairExpired" = "配对码已过期";
@@ -88,8 +88,8 @@
 "devices.pairAddress" = "地址";
 "devices.securityCode" = "安全校验码";
 "devices.pairRefresh" = "重新生成";
-"devices.pairFailed" = "电脑没有返回配对码";
-"settings.thisDevice" = "本机";
+"devices.pairFailed" = "没能从电脑获取配对码，请重试";
+"settings.thisDevice" = "当前设备";
 "settings.renameDevice.title" = "重命名设备";
 "settings.renameDevice.placeholder" = "设备名称";
 "export.title" = "导出数据";
@@ -100,7 +100,7 @@
 "export.unsupported" = "更新服务端后才能导出数据";
 "export.failedHttp" = "导出失败（HTTP %lld）";
 "settings.repair.button" = "重新配对…";
-"settings.repair.footer" = "清除本机凭证，之后需重新配对";
+"settings.repair.footer" = "清除当前设备的配对信息，之后需要重新配对";
 "settings.repair.confirmTitle" = "重新配对？";
 "settings.repair.confirmAction" = "重新配对";
 "settings.urls.current" = "当前地址";
@@ -113,7 +113,7 @@
 "notify.quietStart" = "开始时间";
 "notify.quietEnd" = "结束时间";
 "notify.timeSensitive" = "紧急通知";
-"notify.timeSensitiveFooter" = "免打扰时段也会响铃，每天最多 3 条";
+"notify.timeSensitiveFooter" = "允许助手在免打扰时段发声提醒，每天最多 3 条";
 
 /* Push notifications */
 "push.fallback.body" = "收到一条新消息";
@@ -122,7 +122,7 @@
 "push.replyNotSent" = "回复没有发出";
 "push.replyNotSentHint" = "已放进输入框，打开 Gooko 查看并发送";
 "push.enable" = "推送通知";
-"push.alwaysPushToPhone" = "电脑在线时也推送";
+"push.alwaysPushToPhone" = "正在用电脑时也推送";
 "push.sessionAskUser" = "任务需要处理时推送";
 "push.allowButton" = "开启推送通知";
 "push.openSystemSettings" = "前往系统设置";

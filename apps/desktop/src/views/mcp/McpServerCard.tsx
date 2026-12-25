@@ -168,8 +168,8 @@ export const McpServerCard = memo(function McpServerCard({
       divided={divided}
       icon={<IntegrationLogo server={item} off={!item.enabled} />}
       label={
-        <span {...stylex.props(settingsStyles.label, !item.enabled && settingsStyles.labelOff)}>
-          <b {...stylex.props(settingsStyles.labelTitle)}>{item.name}</b>
+        <span {...stylex.props(settingsStyles.label)}>
+          <b {...stylex.props(settingsStyles.labelTitle, !item.enabled && settingsStyles.labelTitleOff)}>{item.name}</b>
           {problem ? (
             <small {...stylex.props(settingsStyles.labelDesc, styles.problem)}>{problem}</small>
           ) : (

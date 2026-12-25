@@ -1,5 +1,5 @@
 // Settings → Computer & devices: this host (connection status, network access, keep awake, HTTP proxy), paired devices
-// (which of them assistants may use) and pairing a new one, SSH servers; server address, proxy scope, repairing or
+// (which of them assistants may use) and pairing a new one; server address, proxy scope, repairing or
 // removing this Mac's server, remote URLs and disconnecting live under Advanced.
 
 import * as stylex from "@stylexjs/stylex";
@@ -28,7 +28,6 @@ import { settingsKeys } from "./queries.ts";
 import { SettingsFold } from "./SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { CardSkeleton } from "./SettingsSkeletons.tsx";
-import { SshServersSection } from "./SshServersSection.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 import { proxyScopeVisible } from "./settingsRules.ts";
 import type { DeviceInfo, SettingsSnapshot } from "./types.ts";
@@ -350,10 +349,6 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
         loadError
       )}
 
-      {snapshot && owner && machines && (
-        <SshServersSection client={client} connected={status === "connected"} servers={machines.filter(({ kind }) => kind === "ssh")} />
-      )}
-
       <SettingsFold
         title={t("settings.advanced")}
         desc={t(owner ? (appInstalled ? "devices.advancedSubLocal" : "devices.advancedSub") : "devices.advancedSubMember")}
@@ -396,8 +391,8 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
         {owner && <PublicUrlsSection client={client} controller={controller} loadError={loadError} />}
 
         {/* Apart from the rest: these end the connection or take the server away. */}
-        <SettingsSectionHeader title={t("devices.dangerSection")} />
-        <section {...stylex.props(settingsStyles.card)} aria-label={t("devices.dangerSection")}>
+        <SettingsSectionHeader title={t(appInstalled ? "devices.dangerSection" : "devices.disconnectTitle")} />
+        <section {...stylex.props(settingsStyles.card)} aria-label={t(appInstalled ? "devices.dangerSection" : "devices.disconnectTitle")}>
           {/* Always here: a pairing link for another server asks its person to disconnect first. */}
           <div {...stylex.props(settingsStyles.row)}>
             <span {...stylex.props(settingsStyles.label)}>

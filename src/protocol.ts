@@ -1094,23 +1094,13 @@ export interface TrustedShortcut {
   readonly name: string;
 }
 
-/** A computer a person's agents may work on, beside the one Gooko runs on. */
+/** A computer a person's agents may work on, beside the one Gooko runs on: a device of theirs whose Gooko app lets them in. */
 export interface MachineInfo {
   readonly id: string;
   readonly name: string;
-  /** `app`: a device of theirs whose Gooko app lets them in; `ssh`: one the server signs in to. */
-  readonly kind: "app" | "ssh";
-  /** Whether that app is connected now (an `ssh` one is only known when it is used). */
-  readonly online?: boolean;
-  /** Where `ssh` goes: a host or an alias of the server account's SSH configuration, with a user and port if given. */
-  readonly address?: string;
+  /** Whether its Gooko app is connected now. */
+  readonly online: boolean;
 }
-
-/** What signing in to an `ssh` machine came to. `unknown_key`, `changed_key`: its person has to look at the key first. */
-export type MachineCheck =
-  | { readonly status: "ok" }
-  | { readonly status: "unknown_key" | "changed_key"; readonly fingerprints: readonly string[] }
-  | { readonly status: "failed"; readonly error: string };
 
 export type KeepAwakeMode = "off" | "running" | "always";
 

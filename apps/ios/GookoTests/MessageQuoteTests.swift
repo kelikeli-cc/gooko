@@ -195,6 +195,17 @@ struct MessageQuoteTests {
             queue: [], appState: app, conversationId: "s-1", draftText: draftText, stagedAttachments: attachments)
         #expect(text == "failed\n\nmy draft\n\nfirst edited")
         #expect(app.draftStore.text(for: "s-1") == text)
+
+        // Only a file was put to it: that is kept too.
+        editor.beginEdit(
+            QueuedMessage(id: "q2", mode: "follow_up", text: "second"), appState: app, conversationId: "s-1",
+            draftText: draftText, stagedAttachments: attachments, focus: .constant(false))
+        let added = StagedAttachment(name: "photo.jpg", byteSize: 3)
+        app.draftStore.appendAttachment(added, for: ComposerDraftStore.queueEditKey("s-1"))
+        staged = [added]
+        editor.reconcile(
+            queue: [], appState: app, conversationId: "s-1", draftText: draftText, stagedAttachments: attachments)
+        #expect(staged.map(\.id) == [added.id])
     }
 
     @MainActor
