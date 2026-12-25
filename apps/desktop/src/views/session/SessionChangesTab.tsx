@@ -1,6 +1,7 @@
 // Changes tab inside SessionDetails: working/branch diff scope switch, collapsible file tree, and inline DiffViewer.
 
 import * as stylex from "@stylexjs/stylex";
+import { useQueryClient } from "@tanstack/react-query";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -20,6 +21,8 @@ import { Icon } from "../../icon.tsx";
 import { FileTree, type TreeNode } from "./FileTree.tsx";
 import { sessionStyles } from "./session.styles.ts";
 import { fileTone } from "./sessionInfo.ts";
+
+type DiffScope = "working" | "branch";
 
 interface DirBuilder {
   name: string;
@@ -143,37 +146,36 @@ export const SessionChangesTab = memo(function SessionChangesTab({
   loading,
 }: SessionChangesTabProps) {
   const t = useT();
-  const [diffScope, setDiffScope] = useState<"working" | "branch">("working");
-  const [diffData, setDiffData] = useState<SessionDiffResponse>();
+  // Worked out as it is drawn, not after: the panel is made anew for each conversation, and what it corrected in an
+  // effect moved every time one was opened.
+  // A clean working tree with commits ahead shows the branch, once, unless the person chose.
+  const hasOnlyCommits = (dirty ?? 0) === 0 && (ahead ?? 0) > 0 && Boolean(base);
+  const [diffScope, setDiffScope] = useState<DiffScope>(hasOnlyCommits ? "branch" : "working");
+  const [scopeChosen, setScopeChosen] = useState(false);
+  if (hasOnlyCommits && !scopeChosen && diffScope === "working") setDiffScope("branch");
+
+  // The last answer shows while it is asked again, as the session's own facts do (useSessionInfo.ts).
+  const queryClient = useQueryClient();
+  const lastKey = useCallback((scope: DiffScope) => ["session-diff", conversationId, workspace ?? "", scope], [conversationId, workspace]);
+  const [diffData, setDiffData] = useState(() => queryClient.getQueryData<SessionDiffResponse>(lastKey(diffScope)));
   const [diffError, setDiffError] = useState("");
-  const [selectedFile, setSelectedFile] = useState<string | undefined>();
-  const selectedFileRef = useRef<string | undefined>(undefined);
+  const [selectedFile, setSelectedFile] = useState(diffData?.selectedFile);
+  const selectedFileRef = useRef(selectedFile);
   useLayoutEffect(() => {
     selectedFileRef.current = selectedFile;
   }, [selectedFile]);
-  const [expandedDirs, setExpandedDirs] = useState<string[]>([]);
-  const seenFoldersRef = useRef(new Set<string>());
-  const scopeChosenByUserRef = useRef(false);
-  const [diffLoading, setDiffLoading] = useState(false);
+  /** Folders are open until closed, new ones too. */
+  const [closedDirs, setClosedDirs] = useState<readonly string[]>([]);
   const diffReqRef = useRef(0);
   const fullRefreshInFlightRef = useRef(false);
 
-  // Auto-switch diffScope to branch once when working tree is clean and branch has commits ahead (unless user chose scope).
-  useEffect(() => {
-    if (scopeChosenByUserRef.current) return;
-    if (diffScope === "working" && (dirty ?? 0) === 0 && (ahead ?? 0) > 0 && base) {
-      setDiffScope("branch");
-    }
-  }, [diffScope, dirty, ahead, base]);
-
   const loadDiff = useCallback(
-    (scope: "working" | "branch", file?: string, fileOnly = false) => {
+    (scope: DiffScope, file?: string, fileOnly = false) => {
       if (setup !== "ready") return;
       // Never let a fast fileOnly click suppress an in-flight full refresh (which would leave the file list stale).
       const effectiveFileOnly = fileOnly && !fullRefreshInFlightRef.current;
       const seq = ++diffReqRef.current;
       if (!effectiveFileOnly) fullRefreshInFlightRef.current = true;
-      setDiffLoading(true);
       setDiffError("");
       client
         .request<SessionDiffResponse>("session_diff", {
@@ -187,21 +189,16 @@ export const SessionChangesTab = memo(function SessionChangesTab({
           if (seq !== diffReqRef.current) return;
           if (!effectiveFileOnly) fullRefreshInFlightRef.current = false;
           setDiffData(res);
+          queryClient.setQueryData(lastKey(scope), res);
           setSelectedFile(res.selectedFile);
         })
         .catch((reason) => {
           if (seq !== diffReqRef.current) return;
           if (!effectiveFileOnly) fullRefreshInFlightRef.current = false;
           setDiffError(reason instanceof Error ? reason.message : String(reason));
-        })
-        .finally(() => {
-          if (seq === diffReqRef.current) {
-            if (!effectiveFileOnly) fullRefreshInFlightRef.current = false;
-            setDiffLoading(false);
-          }
         });
     },
-    [client, conversationId, workspace, setup],
+    [client, conversationId, workspace, setup, queryClient, lastKey],
   );
 
   // Fetch diff whenever Changes tab is visible (React <Activity> suspends this effect while hidden).
@@ -214,24 +211,15 @@ export const SessionChangesTab = memo(function SessionChangesTab({
   }, [diffScope, setup, refreshTick, loading, loadDiff]);
 
   const fileTree = useMemo(() => buildDiffFileTree(diffData?.scope === diffScope ? diffData.files : []), [diffData, diffScope]);
-  const folderSignature = fileTree.folderIds.join("\0");
+  const expandedDirs = useMemo(() => fileTree.folderIds.filter((id) => !closedDirs.includes(id)), [fileTree, closedDirs]);
 
-  // Auto-expand only newly seen folders so user-collapsed directories stay collapsed across refreshes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: folderSignature tracks directory changes cleanly
-  useEffect(() => {
-    const newlyAdded = fileTree.folderIds.filter((id) => !seenFoldersRef.current.has(id));
-    if (newlyAdded.length === 0) return;
-    for (const id of newlyAdded) seenFoldersRef.current.add(id);
-    setExpandedDirs((prev) => [...new Set([...prev, ...newlyAdded])]);
-  }, [folderSignature]);
-
-  const switchScope = (next: "working" | "branch") => {
-    scopeChosenByUserRef.current = true;
+  const switchScope = (next: DiffScope) => {
+    setScopeChosen(true);
     setDiffScope(next);
-    setSelectedFile(undefined);
-    setDiffData(undefined);
-    seenFoldersRef.current.clear();
-    setExpandedDirs([]);
+    const last = queryClient.getQueryData<SessionDiffResponse>(lastKey(next));
+    setSelectedFile(last?.selectedFile);
+    setDiffData(last);
+    setClosedDirs([]);
   };
 
   const activeDiff = diffData?.scope === diffScope ? diffData : undefined;
@@ -241,7 +229,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
     <div {...stylex.props(sessionStyles.changesPane)}>
       {base && (
         <div {...stylex.props(sessionStyles.changesHead)}>
-          <SegmentedControl<"working" | "branch">
+          <SegmentedControl<DiffScope>
             variant="tray"
             size="sm"
             aria-label={t("session.diffScope")}
@@ -260,8 +248,14 @@ export const SessionChangesTab = memo(function SessionChangesTab({
           )}
         </div>
       )}
+      {/* The room of the row above, until it is known whether there is a branch to compare with. */}
+      {!base && loading && (
+        <div {...stylex.props(sessionStyles.changesHead)} aria-hidden="true">
+          <Skeleton width={128} height={24} radius={8} />
+        </div>
+      )}
 
-      {diffLoading && !activeDiff ? (
+      {!activeDiff && !diffError && setup === "ready" ? (
         // A few files, one folder deep, then the start of a diff.
         <Loading label={t("chat.loading")} xstyle={sessionStyles.skeleton}>
           {[
@@ -321,7 +315,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
                 aria-label={t("session.tabChanges")}
                 items={fileTree.nodes}
                 expanded={expandedDirs}
-                onExpandedChange={setExpandedDirs}
+                onExpandedChange={(open) => setClosedDirs(fileTree.folderIds.filter((id) => !open.includes(id)))}
                 selected={selectedFile ?? null}
                 onSelect={(id, node) => {
                   if (node.children) return;

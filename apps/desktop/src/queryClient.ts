@@ -24,3 +24,6 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+// A diff is larger, and one per session opened (SessionChangesTab.tsx): dropped when unseen for half an hour.
+queryClient.setQueryDefaults(["session-diff"], { gcTime: 30 * 60_000 });
