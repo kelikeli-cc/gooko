@@ -70,7 +70,7 @@ export function useThemeMode(): ThemeMode {
   return useSyncExternalStore(subscribe, themeMode);
 }
 
-const isDarkNow = () => document.documentElement.classList.contains("dark");
+export const isDarkNow = () => document.documentElement.classList.contains("dark");
 
 export function useIsDark(): boolean {
   return useSyncExternalStore(subscribe, isDarkNow);

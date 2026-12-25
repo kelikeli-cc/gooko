@@ -39,6 +39,7 @@ export function ScheduleRow({
   const { t, when, rel, outcome } = useRoutineText();
   const last = schedule.running ? "running" : schedule.last?.outcome;
   const nextText = next === undefined ? (schedule.paused ? t("routines.paused") : "") : when(next, now);
+  const cadence = [schedule.cadence, schedule.owner].filter(Boolean).join(" · ");
   return (
     <li {...stylex.props(styles.row)}>
       <button
@@ -49,11 +50,11 @@ export function ScheduleRow({
       >
         <span aria-hidden="true" {...stylex.props(styles.mark, markTone[markOf(schedule)])} />
         <span {...stylex.props(styles.text)}>
-          <span dir="auto" {...stylex.props(styles.name, schedule.paused && styles.pausedName)}>
+          <span dir="auto" title={schedule.name} {...stylex.props(styles.name, schedule.paused && styles.pausedName)}>
             {schedule.name}
           </span>
-          <span dir="auto" {...stylex.props(styles.cadence)}>
-            {[schedule.cadence, schedule.owner].filter(Boolean).join(" · ")}
+          <span dir="auto" title={cadence} {...stylex.props(styles.cadence)}>
+            {cadence}
           </span>
           {nextText && <span {...stylex.props(styles.nextLine)}>{next === undefined ? nextText : `${nextText} · ${rel(next, now)}`}</span>}
         </span>

@@ -1,7 +1,6 @@
 // A person's agents at work on another computer of theirs: a real server, the desktop app's end of the connection and
 // pi-env's daemon behind it. "The other computer" is a home folder of its own here, which its commands and paths start in.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { createServer } from "node:https";

@@ -189,7 +189,8 @@ export function assistantChoices(models: ModelChoices, t: Translate) {
     /** None for a model that does not think. The default is the level this model makes of it. */
     thinkingOptions: (own: string, thinking: string) => {
       const model = modelOf(own);
-      const level = nearestThinkingLevel(levelsOf(model), models.assistantThinking ?? USUAL_THINKING_LEVEL);
+      const wanted = models.assistantThinking ?? USUAL_THINKING_LEVEL;
+      const level = model ? nearestThinkingLevel(levelsOf(model), wanted) : wanted;
       return thinkingOptions(model, thinking, t("assistants.thinkingDefaultNamed", { level: levelLabel(level, t) }), t);
     },
     /** The change to another model: a level it does not take goes back to the default. */

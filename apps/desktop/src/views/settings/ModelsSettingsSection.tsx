@@ -117,10 +117,12 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
         </span>
       ),
     }));
-    if (settings?.model && !opts.some((o) => o.value === settings.model)) {
-      const [provider = "", id = settings.model] = settings.model.split("/");
+    // A default the sign-ins no longer reach still says which one it is.
+    for (const ref of [settings?.assistantModel, settings?.model]) {
+      if (!ref || opts.some((o) => o.value === ref)) continue;
+      const [provider = "", id = ref] = ref.split("/");
       opts.unshift({
-        value: settings.model,
+        value: ref,
         label: id,
         description: providerLabel(provider),
         icon: (
@@ -131,7 +133,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
       });
     }
     return opts;
-  }, [allModels, enabledSet, settings?.model, t]);
+  }, [allModels, enabledSet, settings?.model, settings?.assistantModel, t]);
 
   // The thinking levels a model takes, as options; empty when it does not think at all.
   const thinkingOptionsFor = (ref: string | undefined, inherit?: string) => {
@@ -177,7 +179,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
   const thinkingSelect = (options: { value: string; label: string }[], value: string, save: (value: string) => Record<string, string>, label: string) =>
     allModels === undefined && !modelsError ? (
       <Loading label={t("chat.loading")}>
-        <Skeleton width={112} height={32} radius={8} />
+        <Skeleton width={112} height={32} radius={7} />
       </Loading>
     ) : options.length > 0 ? (
       <Select
@@ -407,8 +409,8 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
                         if (m.reasoning) metaParts.push(t("settings.modelReasoning"));
                         return (
                           <div key={ref} {...stylex.props(settingsStyles.row, settingsStyles.modelRow)} data-off={!on || undefined}>
-                            <span {...stylex.props(settingsStyles.label, !on && settingsStyles.labelOff)}>
-                              <b {...stylex.props(settingsStyles.labelTitle)}>
+                            <span {...stylex.props(settingsStyles.label)}>
+                              <b {...stylex.props(settingsStyles.labelTitle, !on && settingsStyles.labelTitleOff)}>
                                 {m.name ?? m.id}
                                 {(isDefault || isAssistantDefault) && (
                                   <StatusText dot={false}>

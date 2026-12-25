@@ -110,12 +110,6 @@ export const settingsStyles = stylex.create({
     gap: 1,
     minWidth: 0,
   },
-  labelOff: {
-    opacity: 0.48,
-    transitionProperty: "opacity",
-    transitionDuration: "180ms",
-    transitionTimingFunction: "ease",
-  },
   labelTitle: {
     display: "inline-flex",
     alignItems: "center",
@@ -127,6 +121,7 @@ export const settingsStyles = stylex.create({
     color: colors.strong,
     overflowWrap: "anywhere",
   },
+  labelTitleOff: { color: colors.muted },
   labelVersion: {
     fontWeight: 400,
     color: colors.muted,
@@ -288,6 +283,10 @@ export const settingsStyles = stylex.create({
     fontSize: 12,
     textAlign: "start",
     color: { default: colors.muted, ":hover": colors.ink },
+    // The last row of a card, inside its fold: nothing shows outside it.
+    borderEndStartRadius: radii.md,
+    borderEndEndRadius: radii.md,
+    outlineOffset: -2,
   },
   headSearch: {
     width: 220,

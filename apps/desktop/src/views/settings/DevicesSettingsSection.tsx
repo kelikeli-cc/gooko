@@ -391,8 +391,8 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
         {owner && <PublicUrlsSection client={client} controller={controller} loadError={loadError} />}
 
         {/* Apart from the rest: these end the connection or take the server away. */}
-        <SettingsSectionHeader title={t("devices.dangerSection")} />
-        <section {...stylex.props(settingsStyles.card)} aria-label={t("devices.dangerSection")}>
+        <SettingsSectionHeader title={t(appInstalled ? "devices.dangerSection" : "devices.disconnectTitle")} />
+        <section {...stylex.props(settingsStyles.card)} aria-label={t(appInstalled ? "devices.dangerSection" : "devices.disconnectTitle")}>
           {/* Always here: a pairing link for another server asks its person to disconnect first. */}
           <div {...stylex.props(settingsStyles.row)}>
             <span {...stylex.props(settingsStyles.label)}>
