@@ -30,7 +30,8 @@ export function ago(at: number, now = Date.now()): string {
   const seconds = Math.round((at - now) / 1000);
   const format = getRtf(regionLocale());
   const abs = Math.abs(seconds);
-  if (abs < 45) return format.format(0, "second");
+  // Intl's "现在" reads oddly after "last active".
+  if (abs < 45) return regionLocale().startsWith("zh") ? "刚刚" : format.format(0, "second");
   if (abs < 3600) return format.format(Math.round(seconds / 60), "minute");
   if (abs < 86_400) return format.format(Math.round(seconds / 3600), "hour");
   if (abs < 7 * 86_400) return format.format(Math.round(seconds / 86_400), "day");

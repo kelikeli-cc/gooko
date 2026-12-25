@@ -394,6 +394,8 @@ export class GookoClient {
       this.#awaitingSnapshot.delete(id);
       this.#earlier.drop(id);
       this.#cursor.delete(id);
+      // A search hit it was opened at, still on the way, is not gone to the next time it is opened.
+      this.#anchorGen.set(id, (this.#anchorGen.get(id) ?? 0) + 1);
       // Offline too: the app shell drops it from what its reconnect subscribes to (nothing goes out then).
       void this.#send({ t: "unsubscribe", conversation: id }).catch(() => undefined);
     };

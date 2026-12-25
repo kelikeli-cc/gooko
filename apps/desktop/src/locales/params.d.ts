@@ -404,8 +404,5 @@ export interface MessageParams {
   "macApps.scopeOf": { readonly app: string | number };
   "mcp.addNoMatch": { readonly query: string | number };
   "mcp.sameAddress": { readonly name: string | number };
-  "machines.checkTitle": { readonly name: string | number };
-  "machines.removeTitle": { readonly name: string | number };
-  "machines.addressHintRemote": { readonly host: string | number };
   "machines.usable": { readonly device: string | number };
 }

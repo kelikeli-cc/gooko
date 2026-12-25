@@ -23,15 +23,7 @@ const plan: {
   remoteTagCommit(repo: string, tag: string, gh: (...args: string[]) => string): string | undefined;
 } = await import(new URL("../scripts/desktop-release.mjs", import.meta.url).href);
 const passed: {
-  CI_JOBS: string[];
-  CI_PLANNED_STEPS: Record<string, [string, string][]>;
-  ciPassed(options: {
-    repo: string;
-    head: string;
-    gitRun(...args: string[]): string;
-    ghRun(...args: string[]): string;
-    ciJobs(base: string): Record<"ios" | "macos_tests" | "desktop_app", boolean>;
-  }): string;
+  ciPassed(options: { repo: string; head: string; gitRun(...args: string[]): string; ghRun(...args: string[]): string }): string;
 } = await import(new URL("../scripts/ci-passed.mjs", import.meta.url).href);
 const notesModule: {
   RELEASE_NOTES_DIR: string;
@@ -383,42 +375,18 @@ test("the tag on GitHub is peeled to its commit; a missing one is undefined", ()
   assert.throws(() => plan.remoteTagCommit("acme/app", "v0.2.0", down), /HTTP 500/);
 });
 
-test("CI passed: the commit's own result, or the same tree's run of the pull request it was merged from, with every job and step it calls for", () => {
+test("CI passed: the commit's own result, or the same tree's run of the pull request it was merged from", () => {
   const head = "a".repeat(40);
   const prHead = "b".repeat(40);
-  type Steps = Record<string, string>;
-  type Job = { conclusion: string; steps?: Steps };
   type World = {
     own?: { status: string; conclusion: string | null }[];
     prTree?: string;
     commits?: number;
-    runs?: { id: number; created_at: string }[];
+    runs?: { id: number; created_at: string; conclusion: string }[];
     behind?: number;
     sharing?: number[];
     moved?: string[];
-    jobs?: Record<number, Record<string, Job>>;
-    needed?: Partial<Record<"ios" | "macos_tests" | "desktop_app", boolean>>;
   };
-  const ok = { conclusion: "success" };
-  // Plan left macOS and iOS out: their jobs pass, their steps skipped.
-  const macSteps = (conclusion: string): Steps => ({
-    "macOS-only tests": conclusion,
-    "Package the desktop app": conclusion,
-    "Boot the packaged server": conclusion,
-    "Open the window": conclusion,
-  });
-  const passing: Record<string, Job> = {
-    Plan: ok,
-    "Static checks": ok,
-    "Unit tests (1/2)": ok,
-    "Unit tests (2/2)": ok,
-    "E2E and model tests": ok,
-    "Linux server package": ok,
-    "macOS tests and desktop app": { conclusion: "skipped", steps: {} },
-    "iOS tests": { conclusion: "skipped", steps: {} },
-    "CI result": ok,
-  };
-  const bases: string[] = [];
   const check = (world: World = {}) =>
     passed.ciPassed({
       repo: "acme/app",
@@ -436,18 +404,10 @@ test("CI passed: the commit's own result, or the same tree's run of the pull req
         if (path.includes("/issues/7/events")) return JSON.stringify(world.moved ?? []);
         if (path.endsWith(`/git/commits/${prHead}`)) return world.prTree ?? "tree-1";
         if (path.endsWith("/pulls/7")) return String(world.commits ?? 2);
-        if (path.includes("/actions/runs?head_sha=")) return JSON.stringify(world.runs ?? [{ id: 41, created_at: "2026-01-01T00:00:00Z" }]);
+        if (path.includes("/actions/runs?head_sha="))
+          return JSON.stringify(world.runs ?? [{ id: 41, created_at: "2026-01-01T00:00:00Z", conclusion: "success" }]);
         if (path.includes("/compare/")) return String(world.behind ?? 0);
-        const id = /\/actions\/runs\/(\d+)\/jobs/.exec(path)?.[1];
-        if (id) {
-          const jobs = world.jobs?.[Number(id)] ?? passing;
-          return JSON.stringify(Object.entries(jobs).map(([name, job]) => [name, { conclusion: job.conclusion, steps: Object.entries(job.steps ?? {}) }]));
-        }
         throw new Error(`unexpected gh ${args.join(" ")}`);
-      },
-      ciJobs: (base: string) => {
-        bases.push(base);
-        return { ios: false, macos_tests: false, desktop_app: false, ...world.needed };
       },
     });
   const reused = "pull request #7, run 41, the same tree";
@@ -477,8 +437,6 @@ test("CI passed: the commit's own result, or the same tree's run of the pull req
   // Still running, or not started: the pull request's run of the same tree.
   assert.equal(check({ own: [{ status: "in_progress", conclusion: null }] }), reused);
   assert.equal(check(), reused);
-  // What its changes call for is reckoned from main before the merge: the commit less the pull request's two commits.
-  assert.equal(bases.at(-1), `base-of-${head}~2^{commit}`);
   // Other code: a merge that resolved a conflict, or main moved on before the rebase.
   assert.throws(() => check({ prTree: "tree-2" }), /CI has not passed on aaaaaaaaa \(#7 was tested with other code\)/);
   // Its head is another pull request's too (a backport to a release/ branch): whose run is which is not known.
@@ -488,35 +446,11 @@ test("CI passed: the commit's own result, or the same tree's run of the pull req
   // Moved to another base after its run (no new run for that): it tested another merge.
   assert.throws(() => check({ moved: ["2026-01-01T00:00:01Z"] }), /#7 was moved to another base after its run 41/);
   assert.equal(check({ moved: ["2025-12-31T00:00:00Z"] }), reused);
-  // A job or step the changes call for, left out of that run (its plan saw a smaller change).
-  assert.throws(() => check({ needed: { ios: true } }), /#7's run 41 did not pass iOS tests: Unit tests/);
-  const mac = (steps: Steps): Record<number, Record<string, Job>> => ({ 41: { ...passing, "macOS tests and desktop app": { conclusion: "success", steps } } });
-  // The macOS job passes with only the tests run: the app the changes call for was not packaged nor opened.
-  assert.throws(
-    () => check({ needed: { desktop_app: true }, jobs: mac({ ...macSteps("skipped"), "macOS-only tests": "success" }) }),
-    /did not pass macOS tests and desktop app: Package the desktop app, macOS tests and desktop app: Boot the packaged server/,
-  );
-  assert.equal(check({ needed: { desktop_app: true, macos_tests: true }, jobs: mac(macSteps("success")) }), reused);
-  assert.equal(
-    check({ needed: { ios: true }, jobs: { 41: { ...passing, "iOS tests": { conclusion: "success", steps: { "Unit tests": "success" } } } } }),
-    reused,
-  );
   // The newest run counts: an older one that passed does not, a newer that failed does.
   const runs = [
-    { id: 41, created_at: "2026-01-01T00:00:00Z" },
-    { id: 42, created_at: "2026-01-02T00:00:00Z" },
+    { id: 41, created_at: "2026-01-01T00:00:00Z", conclusion: "success" },
+    { id: 42, created_at: "2026-01-02T00:00:00Z", conclusion: "failure" },
   ];
-  assert.throws(
-    () => check({ runs, jobs: { 41: passing, 42: { ...passing, "Unit tests (1/2)": { conclusion: "failure" }, "CI result": { conclusion: "failure" } } } }),
-    /run 42 did not pass Unit tests \(1\/2\), CI result/,
-  );
+  assert.throws(() => check({ runs }), /#7's run 42 did not pass/);
   assert.throws(() => check({ runs: [] }), /#7 has no CI run/);
-});
-
-test("the CI jobs and steps a release looks for are in the CI workflow", () => {
-  const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
-  const named = (name: string) => workflow.includes(`name: ${name}\n`);
-  // The two unit test shards are one job of a matrix.
-  for (const job of passed.CI_JOBS) assert.ok(named(job) || (job.startsWith("Unit tests (") && named("Unit tests (${{ matrix.shard }}/2)")), job);
-  for (const [job, step] of Object.values(passed.CI_PLANNED_STEPS).flat()) assert.ok(named(job) && named(step), `${job}: ${step}`);
 });

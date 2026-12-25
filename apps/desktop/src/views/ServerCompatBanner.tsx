@@ -30,8 +30,8 @@ export function ServerCompatBanner({ compat, owner }: { compat: ServerCompat; ow
         title={compat === "appOlder" ? t("compat.appOlder") : t("compat.serverOlder")}
         description={description}
         action={
-          <Tooltip content={t("update.dismiss")}>
-            <IconButton title="" icon={IconCrossMedium} size="sm" label={t("update.dismiss")} onClick={() => setDismissed(compat)} />
+          <Tooltip content={t("chat.dismiss")}>
+            <IconButton title="" icon={IconCrossMedium} size="sm" label={t("chat.dismiss")} onClick={() => setDismissed(compat)} />
           </Tooltip>
         }
       />

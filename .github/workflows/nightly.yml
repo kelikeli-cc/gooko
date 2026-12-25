@@ -1,6 +1,7 @@
 # Deep verification on Ubuntu, beyond what CI runs per change (docs/testing.md, "CI layout"):
 # - Every night main is at a commit no nightly run has verified yet: unit tests at 1,000 cases per property, the
-#   real-Pi e2e tests, 2,000-run Tear model exploration, and a secret scan of the whole history.
+#   real-Pi e2e tests, 2,000-run Tear model exploration, every behaviour scenario (`pnpm test:parity`), and a secret
+#   scan of the whole history.
 # - Once a week: the Stryker mutation baseline of the 5 highest-risk modules (2,500+ mutants, about an hour).
 # A manual run runs the nightly part, and the mutation baseline when asked. A failure opens an issue, or comments on
 # the one still open.
@@ -118,12 +119,25 @@ jobs:
           zsh: "true"
       - name: Real Pi zero-quota E2E tests
         run: pnpm test:e2e
-      - name: Tear models, 2,000 runs (PCT schedule for the queue)
-        run: |
-          pnpm exec tear test test/models/protocol-sync.tear.ts --fixed --runs 2000
-          pnpm exec tear test test/models/history-paging.tear.ts --fixed --runs 2000
-          pnpm exec tear test test/models/push-routing.tear.ts --fixed --runs 2000
-          pnpm exec tear test test/models/message-queue.tear.ts --fixed --schedule pct --runs 2000
+      - name: Every Tear model, 2,000 runs
+        run: pnpm test:tear --runs 2000
+      - name: The message queue again, on a PCT schedule
+        run: pnpm exec tear test test/models/message-queue.tear.ts --fixed --schedule pct --runs 2000
+
+  parity:
+    name: Behaviour scenarios
+    needs: plan
+    if: ${{ needs.plan.outputs.nightly == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          zsh: "true"
+      - run: pnpm test:parity
 
   secrets:
     name: Secret scan of the whole history
@@ -173,7 +187,7 @@ jobs:
 
   report:
     name: Report a failure
-    needs: [plan, property-tests, e2e-models, secrets, mutation]
+    needs: [plan, property-tests, e2e-models, parity, secrets, mutation]
     # A timeout ends a job as cancelled, which failure() does not count.
     if: ${{ always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-slim

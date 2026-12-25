@@ -75,11 +75,11 @@ export function TaskRow({
           <TaskMark mark={markOf(task)} />
         </span>
         <span {...stylex.props(rowStyles.text)}>
-          <span dir="auto" {...stylex.props(rowStyles.title, done && rowStyles.titleDone)}>
+          <span dir="auto" title={task.title} {...stylex.props(rowStyles.title, done && rowStyles.titleDone)}>
             {task.title}
           </span>
           {second && (
-            <span dir="auto" {...stylex.props(rowStyles.second)}>
+            <span dir="auto" title={second} {...stylex.props(rowStyles.second)}>
               {second}
             </span>
           )}

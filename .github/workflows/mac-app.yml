@@ -1,0 +1,101 @@
+# The macOS-only tests and the packaged desktop app, on a Mac. When they run, and why no merge waits for them:
+# .github/actions/mac-plan.
+name: Mac app
+
+on:
+  push:
+    branches: [main, "release/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Tests rebase and commit in throwaway repositories; a runner has no git identity of its own.
+  GIT_AUTHOR_NAME: ci
+  GIT_AUTHOR_EMAIL: ci@example.com
+  GIT_COMMITTER_NAME: ci
+  GIT_COMMITTER_EMAIL: ci@example.com
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    name: Plan
+    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # this workflow's earlier runs on the branch
+    outputs:
+      macos_tests: ${{ steps.plan.outputs.macos_tests }}
+      desktop_app: ${{ steps.plan.outputs.desktop_app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          # Every commit and tree, no file contents but the plan's own: `git diff --name-only` compares trees only.
+          filter: blob:none
+          persist-credentials: false
+      - id: plan
+        uses: ./.github/actions/mac-plan
+        with:
+          workflow: mac-app.yml
+
+  macos:
+    # The tests only macOS can run, and the desktop app: packaged (ad-hoc signed, with the server, its Node and Pi's
+    # search tools inside), that server booted the way its LaunchAgent does, and the window. One runner for both: macOS
+    # runners are the scarce ones.
+    name: macOS tests and desktop app
+    needs: plan
+    if: ${{ needs.plan.outputs.macos_tests == 'true' || needs.plan.outputs.desktop_app == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No pnpm cache here: on this runner restoring it took 27 s and saving it 40 s, a fresh install 15 s.
+      - uses: ./.github/actions/setup
+        with:
+          pnpm-cache: "false"
+      - name: macOS-only tests
+        if: ${{ needs.plan.outputs.macos_tests == 'true' }}
+        run: pnpm test:macos
+      # Electron's download and the server's Node, ripgrep and fd. Restored on every run, saved from main only: a pull
+      # request's own cache would only crowd main's out.
+      - name: Restore the packaging downloads
+        if: ${{ needs.plan.outputs.desktop_app == 'true' }}
+        id: downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            apps/desktop/out/.cache
+            ~/Library/Caches/electron
+          key: ${{ runner.os }}-desktop-pkg-${{ hashFiles('apps/desktop/package.json', 'apps/desktop/scripts/server-bundle.mjs') }}
+          restore-keys: |
+            ${{ runner.os }}-desktop-pkg-
+      - name: Package the desktop app
+        if: ${{ needs.plan.outputs.desktop_app == 'true' }}
+        working-directory: apps/desktop
+        run: node scripts/package.mjs
+      - name: Save the packaging downloads
+        if: ${{ needs.plan.outputs.desktop_app == 'true' && github.ref == 'refs/heads/main' && steps.downloads.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            apps/desktop/out/.cache
+            ~/Library/Caches/electron
+          key: ${{ steps.downloads.outputs.cache-primary-key }}
+      - name: Boot the packaged server
+        if: ${{ needs.plan.outputs.desktop_app == 'true' }}
+        working-directory: apps/desktop
+        run: node scripts/app-smoke.mjs
+      - name: Open the window
+        if: ${{ needs.plan.outputs.desktop_app == 'true' }}
+        working-directory: apps/desktop
+        run: node scripts/electron-smoke.mjs

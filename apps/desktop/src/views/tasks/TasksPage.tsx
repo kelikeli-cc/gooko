@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { FoldChevron } from "@/components/ui/Fold";
 import type { MenuItem } from "@/components/ui/Menu";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { IconArrowCornerUpLeft, IconCheckCircle2, IconCheckmark1, IconEyeOpen, IconTextEdit } from "@/icons/central";
+import { IconArrowCornerUpLeft, IconCheckCircle2, IconCheckmark1, IconExclamationTriangle, IconEyeOpen, IconTextEdit } from "@/icons/central";
 import { colors, motion, radii } from "@/theme/tokens.stylex";
 import type { SuggestionInfo, TaskInfo } from "../../../../../src/protocol.ts";
 import type { AssistantInfo, GookoClient } from "../../client.ts";
@@ -321,7 +321,18 @@ export function TasksPage({
               )}
             </>
           ) : history.isPending ? null : history.isError ? (
-            <EmptyState bare icon={IconCheckCircle2} title={t("tasks.done.failed")} text={history.error.message} xstyle={styles.empty} />
+            <EmptyState
+              bare
+              icon={IconExclamationTriangle}
+              title={t("tasks.done.failed")}
+              text={history.error.message}
+              xstyle={styles.empty}
+              action={
+                <Button size="sm" variant="secondary" loading={history.isFetching} onClick={() => void history.refetch()}>
+                  {t("settings.retry")}
+                </Button>
+              }
+            />
           ) : (
             <EmptyState bare icon={IconCheckCircle2} title={t("tasks.doneEmpty")} xstyle={styles.empty} />
           ))}

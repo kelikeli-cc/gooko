@@ -108,6 +108,8 @@ test("a message to the running turn leaves the cards open until the agent takes 
     await it.send({ type: "prompt", message: "do the thing" });
     await it.until(() => open().length === 2, "both cards");
     assert.deepEqual(open(), ["Which branch?", "And who reviews?"], "one does not take the other's place");
+    // The cards show before the step after them is asked for: sent sooner, the message would be read with that one.
+    await it.until(() => it.requests().length === 3, "the step the message is sent in");
     await it.send({ type: "steer", message: "dev, and Ada reviews" });
     go.resolve();
     await it.until(() => it.requests().length === 4, "the request with the message");

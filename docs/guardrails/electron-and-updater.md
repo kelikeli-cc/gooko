@@ -51,8 +51,9 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   stays on Gooko's page and `setWindowOpenHandler` denies every window.
   The page's Content-Security-Policy (`apps/desktop/index.html`) allows scripts of its own only, and no plugin, frame,
   `<base>` or native form submit: `base-uri` and `form-action` do not fall back to `default-src`.
-  `confineFilePages` (`apps/desktop/electron/own-page.ts`) cancels every `file://` request of the window for
-  what is outside `dist/`: without it a `file://` page can fetch any file the person can read.
+  The built page is `gooko-app://app/index.html` (`apps/desktop/electron/own-page.ts`): `servePage` answers its scheme
+  with the files of `dist/` and nothing else, and `refuseFileAddresses` cancels every `file://` request of the window. A
+  `file://` page could fetch any file the person can read.
   The application menu (`apps/desktop/electron/menu.ts`) is Gooko's own, never Electron's default: Reload, Force
   Reload and Toggle Developer Tools are in it only when `!app.isPackaged`, and those roles are the only way their
   shortcuts exist.
@@ -124,6 +125,13 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   out of its own bundle, only on the pinned connection, and ends it with the connection. What the server sends before the
   daemon runs is kept for it: the server speaks first.
 
+- **I20 The page's address is where its data is.** The browser keeps localStorage (theme, language, sidebar, unsent
+  drafts) and the zoom by address. `movePageStorage` (`apps/desktop/electron/page-storage.ts`) copies them once from the
+  `file://` address of 0.5.1 and before, ahead of the first window: `revealWindow` opens none until it is done (`windowsMayOpen`). It
+  overwrites nothing and leaves the old copy, and `pageStorageMoved` in `window-state.json` is set only when it worked.
+  Another change of `pageUrl` needs the same. It reads the old page out of the `.asar`, which the fuse
+  `GrantFileProtocolExtraPrivileges` allows: turned off, every setting is lost without an error.
+
 ## Before you change it
 
 - [ ] Added an import to a module under `apps/desktop/electron/`? It is `import type` for Electron (I1), and the
@@ -167,4 +175,4 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   `Contents/Resources` carries `THIRD_PARTY_NOTICES.txt`, `LICENSE.electron.txt` and `LICENSES.chromium.html`
   (`apps/desktop/scripts/third-party-notices.mjs`, `test/third-party-notices.test.ts`);
   `apps/desktop/scripts/electron-smoke.mjs` starts the bundled main process and checks that the preload bridge
-  answers.
+  answers and that what a page at the old `file://` address kept has come along.

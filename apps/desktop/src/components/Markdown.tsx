@@ -30,7 +30,7 @@ import { closeAutolinkEmphasis, remarkBreakTags, remarkLineBreaks, separateNumbe
 import { cjkEmphasisSpacing, cjkPlugin, remarkDefaults, remarkStripCjkSpacing } from "../markdownCjk.ts";
 import { escapeCurrencyDollars } from "../markdownMath.ts";
 import { holdStreamingMention, MENTION_TAG, remarkMentions } from "../mentions.ts";
-import { useIsDark } from "../theme.ts";
+import { isDarkNow, useIsDark } from "../theme.ts";
 import { ChatFileChip } from "./ChatFileChip.tsx";
 import { ChatImage } from "./ChatImage.tsx";
 import { ChatVideo } from "./ChatVideo.tsx";
@@ -516,7 +516,7 @@ export const Markdown = memo(function Markdown({
     };
   }, [needsMath]);
 
-  const [mermaidState, setMermaidState] = useState<{ plugin: DiagramPlugin | null; isDark: boolean }>(() => ({ plugin: cachedMermaid, isDark: false }));
+  const [mermaidState, setMermaidState] = useState<{ plugin: DiagramPlugin | null; isDark: boolean }>(() => ({ plugin: cachedMermaid, isDark: isDarkNow() }));
   const handleMermaidState = useCallback((plugin: DiagramPlugin | null, isDark: boolean) => {
     setMermaidState((prev) => (prev.plugin === plugin && prev.isDark === isDark ? prev : { plugin, isDark }));
   }, []);

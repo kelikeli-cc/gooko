@@ -86,6 +86,7 @@ const styles = stylex.create({
     paddingInline: 6,
     borderWidth: 0,
     borderRadius: radii.sm,
+    outlineOffset: -2,
     backgroundColor: { default: "transparent", ":hover": colors.hover },
     color: colors.text,
     fontSize: 13,

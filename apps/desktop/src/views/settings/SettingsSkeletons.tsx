@@ -174,8 +174,8 @@ export function ModelDefaultsSkeleton({ label, rows = 2 }: { readonly label: str
             <Skeleton width={DESC_WIDTHS[i % DESC_WIDTHS.length]} height={10} line />
           </span>
           <span {...stylex.props(shapeStyles.splitControls)}>
-            <Skeleton width={180} height={30} radius={7} />
-            <Skeleton width={96} height={30} radius={7} />
+            <Skeleton width={248} height={32} radius={7} />
+            <Skeleton width={112} height={32} radius={7} />
           </span>
         </div>
       ))}

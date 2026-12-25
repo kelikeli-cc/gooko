@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { RendererErrorBoundary } from "../apps/desktop/src/components/RendererErrorBoundary.ts";
 import { buildPairingLink } from "../src/pairing.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
+import { scratch } from "./helpers.ts";
 
 const require = createRequire(import.meta.url);
 const { acquireSingleInstance, blockWebviewAttachment, installPermissionPolicy } = require("../apps/desktop/electron/desktop-policy.ts");
@@ -25,7 +27,8 @@ const {
 } = require("../apps/desktop/electron/window-state.ts");
 const { createMessageBatcher } = require("../apps/desktop/electron/ipc-batch.ts");
 const { createMainRuntime } = require("../apps/desktop/electron/main-runtime.ts");
-const { confineFilePages, createOwnPage } = require("../apps/desktop/electron/own-page.ts");
+const { createOwnPage, refuseFileAddresses, servePage } = require("../apps/desktop/electron/own-page.ts");
+const { movePageStorage } = require("../apps/desktop/electron/page-storage.ts");
 
 /** A BrowserWindow for `createMainRuntime`: `event` comes from its own page, `opened()` is the window made last. */
 function testWindow() {
@@ -320,7 +323,7 @@ test("all newly created web contents block webview attachment", () => {
 
 test("permission checks and requests allow only sanitized clipboard writes and fullscreen from the trusted main frame", () => {
   const contents = {};
-  const url = "file:///gooko/index.html";
+  const url = "gooko-app://app/index.html";
   type Details = { isMainFrame: boolean; requestingUrl?: string };
   type Check = (source: object | null, permission: string, origin: string, details: Details) => boolean;
   type Request = (source: object | null, permission: string, callback: (allowed: boolean) => void, details: Details) => void;
@@ -353,7 +356,7 @@ test("permission checks and requests allow only sanitized clipboard writes and f
     [null, "fullscreen", main, false],
   ] as const;
   for (const [source, permission, details, expected] of cases) {
-    assert.equal(handlers.check(source, permission, "file://", details), expected);
+    assert.equal(handlers.check(source, permission, "gooko-app://app", details), expected);
     const decisions: boolean[] = [];
     handlers.request(source, permission, (allowed) => decisions.push(allowed), details);
     assert.deepEqual(decisions, [expected]);
@@ -393,6 +396,10 @@ test("window-state persists valid geometry and theme while discarding invalid fi
     assert.deepEqual(loadWindowState(file), {});
 
     assert.deepEqual(parseWindowState({ width: Number.NaN, theme: "neon", maximized: "yes" }), {});
+
+    // Lost, the page's storage would be moved again at the next start.
+    saveWindowState(file, { pageStorageMoved: true });
+    assert.deepEqual(loadWindowState(file), { pageStorageMoved: true });
 
     // This Mac's notification choice comes back after a restart; anything malformed is dropped.
     saveWindowState(file, { theme: "light", notifications: false });
@@ -516,32 +523,107 @@ test("createOwnPage ignores an empty GOOKO_DEV_URL and falls back to the built p
   try {
     process.env.GOOKO_DEV_URL = "";
     const { pageUrl, isOwnPage } = createOwnPage({ isPackaged: false }, "/app/dist-electron");
-    assert.equal(pageUrl, "file:///app/dist/index.html");
-    assert.equal(isOwnPage("file:///app/dist/index.html#chat"), true);
-    assert.equal(isOwnPage("file:///etc/passwd"), false);
+    assert.equal(isOwnPage(pageUrl), true);
+    assert.equal(isOwnPage("gooko-app://app/index.html#chat"), true);
+    assert.equal(isOwnPage("gooko-app://app/assets/logo.svg"), false);
+    assert.equal(isOwnPage("gooko-app://other/index.html"), false);
+    assert.equal(isOwnPage("file:///app/dist/index.html"), false);
   } finally {
     if (prev === undefined) delete process.env.GOOKO_DEV_URL;
     else process.env.GOOKO_DEV_URL = prev;
   }
 });
 
-test("the window reads file:// addresses only inside the built page's folder", () => {
-  let ask: ((request: { url: string }, answer: (response: { cancel: boolean }) => void) => void) | undefined;
-  confineFilePages({ webRequest: { onBeforeRequest: (_filter: unknown, listener: typeof ask) => (ask = listener) } }, "/Applications/My App/dist-electron");
-  const refused = (url: string) => {
-    let cancel: boolean | undefined;
-    ask!({ url }, (response) => (cancel = response.cancel));
-    return cancel;
-  };
-  assert.equal(refused("file:///Applications/My%20App/dist/index.html"), false);
-  assert.equal(refused("file:///Applications/My%20App/dist/assets/index.js"), false);
-  for (const outside of [
-    "file:///Users/me/.ssh/id_ed25519",
-    "file:///Applications/My%20App/dist-electron/main.cjs",
-    "file:///Applications/My%20App/dist/%2e%2e/package.json",
-    "file:///Applications/My%20App/dist/..%2fpackage.json",
-    "file://host.local/Applications/My%20App/dist/index.html",
+test("the page's scheme answers with the files of the built page and nothing beside them", async () => {
+  const app = scratch("page");
+  for (const dir of ["dist", "dist/assets", "dist-electron", "dist-other"]) mkdirSync(join(app, dir));
+  writeFileSync(join(app, "dist", "index.html"), "page");
+  writeFileSync(join(app, "dist", "assets", "my chunk.js"), "code");
+  for (const outside of ["package.json", "dist-electron/main.cjs", "dist-other/index.html"]) writeFileSync(join(app, outside), "secret");
+  let answer: ((request: { url: string; method: string }) => Promise<Response>) | undefined;
+  servePage({ handle: (_scheme: string, handler: typeof answer) => (answer = handler) }, join(app, "dist-electron"));
+  const ask = (url: string, method = "GET") => answer!({ url, method });
+
+  const page = await ask("gooko-app://app/index.html#chat");
+  assert.deepEqual([page.status, page.headers.get("content-type"), await page.text()], [200, "text/html; charset=utf-8", "page"]);
+  const chunk = await ask("gooko-app://app/assets/my%20chunk.js?v=1");
+  assert.deepEqual([chunk.status, chunk.headers.get("content-type"), await chunk.text()], [200, "text/javascript; charset=utf-8", "code"]);
+
+  for (const url of [
+    "gooko-app://app/../package.json",
+    "gooko-app://app/%2e%2e/package.json",
+    "gooko-app://app/..%2fpackage.json",
+    "gooko-app://app/assets/..%2f..%2fdist-electron/main.cjs",
+    "gooko-app://app/..%2fdist-other/index.html",
+    `gooko-app://app/${encodeURIComponent(join(app, "package.json"))}`,
+    "gooko-app://other/index.html",
+    "gooko-app://app/index.html%00.js",
+    "gooko-app://app/%E0%A4%A",
+    "gooko-app://app/assets",
+    "gooko-app://app/",
   ]) {
-    assert.equal(refused(outside), true, outside);
+    const refused = await ask(url);
+    assert.deepEqual([refused.status, await refused.text()], [404, "not found"], url);
+  }
+  assert.equal((await ask("gooko-app://app/index.html", "POST")).status, 404);
+});
+
+test("the window reads no file:// address", () => {
+  let ask: ((request: { url: string }, answer: (response: { cancel: boolean }) => void) => void) | undefined;
+  refuseFileAddresses({ webRequest: { onBeforeRequest: (_filter: unknown, listener: typeof ask) => (ask = listener) } });
+  let cancel: boolean | undefined;
+  ask!({ url: "file:///Users/me/.ssh/id_ed25519" }, (response) => (cancel = response.cancel));
+  assert.equal(cancel, true);
+});
+
+/** Electron as `movePageStorage` uses it: contents that keep localStorage and the zoom by address, and run scripts on them. */
+function browserWith(sites: Record<string, { storage: Map<string, string>; zoom: number }>, load: () => Promise<void> = async () => {}) {
+  let closed = 0;
+  class WebContentsView {
+    site = { storage: new Map<string, string>(), zoom: 0 };
+    webContents = {
+      loadURL: async (url: string) => {
+        await load();
+        this.site = sites[url] ?? assert.fail(`no page at ${url}`);
+      },
+      executeJavaScript: async (code: string) => {
+        const { storage } = this.site;
+        const localStorage = Object.defineProperties(Object.fromEntries(storage), {
+          getItem: { value: (key: string) => storage.get(key) ?? null },
+          setItem: { value: (key: string, value: string) => void storage.set(key, value) },
+        });
+        return runInNewContext(code, { localStorage });
+      },
+      getZoomLevel: () => this.site.zoom,
+      setZoomLevel: (zoom: number) => {
+        this.site.zoom = zoom;
+      },
+      close: () => {
+        closed += 1;
+      },
+    };
+  }
+  return { electron: { WebContentsView, session: { webRequest: { onBeforeRequest() {} } } }, closed: () => closed };
+}
+
+test("the page's storage and zoom come along to its new address, and what is there already stays", async () => {
+  const draft = JSON.stringify({ c1: { text: 'say "hi"\u2028</script> 🙂' } });
+  const old = { "gooko.sidebar": "collapsed", "gooko.theme": "dark", "gooko.composerDrafts.v2": draft };
+  const from = { storage: new Map(Object.entries(old)), zoom: 1 };
+  const to = { storage: new Map([["gooko.theme", "light"]]), zoom: 0 };
+  const { electron, closed } = browserWith({ "file:///page": from, "gooko-app://app/page": to });
+  assert.equal(await movePageStorage({ ...electron, from: "file:///page", to: "gooko-app://app/page" }), true);
+  assert.deepEqual(Object.fromEntries(to.storage), { ...old, "gooko.theme": "light" });
+  assert.equal(to.zoom, 1);
+  assert.deepEqual(Object.fromEntries(from.storage), old, "the version before still finds everything");
+  assert.equal(closed(), 1);
+});
+
+test("a storage that cannot be moved is left for the next start, and does not hold the app up", async () => {
+  const pages = { from: "file:///page", to: "gooko-app://app/page", giveUpAfterMs: 20 };
+  for (const load of [() => Promise.reject(new Error("ERR_FILE_NOT_FOUND")), () => new Promise<void>(() => {})]) {
+    const { electron, closed } = browserWith({}, load);
+    assert.equal(await movePageStorage({ ...electron, ...pages }), false);
+    assert.equal(closed(), 1);
   }
 });

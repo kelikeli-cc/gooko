@@ -165,6 +165,9 @@ export function thinkingOptions(model: PickerModel | undefined, current: string,
   ];
 }
 
+/** A context window as people write it: "200k", "1M", "1.05M". */
+export const contextSize = (tokens: number): string => (tokens < 1_000_000 ? `${Math.round(tokens / 1000)}k` : `${Math.round(tokens / 10_000) / 100}M`);
+
 /** `level` for another model: kept where it takes it (or is not on the list), else "" (follow the default). */
 export function thinkingFor(model: PickerModel | undefined, level: string): string {
   return !model || levelsOf(model).includes(level) ? level : "";
@@ -186,7 +189,8 @@ export function assistantChoices(models: ModelChoices, t: Translate) {
     /** None for a model that does not think. The default is the level this model makes of it. */
     thinkingOptions: (own: string, thinking: string) => {
       const model = modelOf(own);
-      const level = nearestThinkingLevel(levelsOf(model), models.assistantThinking ?? USUAL_THINKING_LEVEL);
+      const wanted = models.assistantThinking ?? USUAL_THINKING_LEVEL;
+      const level = model ? nearestThinkingLevel(levelsOf(model), wanted) : wanted;
       return thinkingOptions(model, thinking, t("assistants.thinkingDefaultNamed", { level: levelLabel(level, t) }), t);
     },
     /** The change to another model: a level it does not take goes back to the default. */

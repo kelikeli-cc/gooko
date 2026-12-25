@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -15,8 +15,17 @@ import {
   userContextSoftWarning,
 } from "../src/assistant.ts";
 import { envFileValue, gookoHome, piEnv, proxyFor } from "../src/home.ts";
-import { personGookoDir } from "../src/people.ts";
-import { assistantDefaults, expandPath, loadSettings, pinFolderDefaults, proxyUrl, saveSettings, supportedThinkingLevels } from "../src/settings.ts";
+import { personDir, personGookoDir } from "../src/people.ts";
+import {
+  assistantDefaults,
+  expandPath,
+  loadSettings,
+  pinFolderDefaults,
+  proxyUrl,
+  savePersonSettings,
+  saveSettings,
+  supportedThinkingLevels,
+} from "../src/settings.ts";
 import { nearestThinkingLevel, THINKING_LEVELS } from "../src/shared/thinking.ts";
 import { scratch, TEST_USER, zhError } from "./helpers.ts";
 
@@ -50,6 +59,27 @@ test("the project folders are chosen once from what the Mac has; set ones and an
   writeFileSync(join(broken.root, "settings.json"), "{ not json");
   pinFolderDefaults(broken, only("~/Code"));
   assert.equal(readFileSync(join(broken.root, "settings.json"), "utf8"), "{ not json");
+});
+
+test("a change to settings that do not parse keeps what was written in them", () => {
+  const home = gookoHome({ GOOKO_HOME: scratch("settings-broken") });
+  const byHand = '{ "branchPrefix": "me/", "worktreeRoot": "/tmp/wt", }';
+  for (const [dir, change] of [
+    [home.root, () => saveSettings(home, { model: "x/y" })],
+    [personDir(home, TEST_USER), () => savePersonSettings(home, TEST_USER, { autoFollowPrs: true })],
+  ] as const) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "settings.json"), byHand);
+    change();
+    change();
+    const kept = readdirSync(dir).filter((name) => name.startsWith("settings.json."));
+    assert.deepEqual(
+      kept.map((name) => readFileSync(join(dir, name), "utf8")),
+      [byHand],
+    );
+    assert.equal(statSync(join(dir, kept[0]!)).mode & 0o777, 0o600, "it may hold a proxy password");
+  }
+  assert.equal(loadSettings(home).model, "x/y");
 });
 
 test("the levels a model takes, and the one a level it does not take becomes, are those of the pinned Pi", async () => {

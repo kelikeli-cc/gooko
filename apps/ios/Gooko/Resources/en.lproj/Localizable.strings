@@ -79,7 +79,7 @@
 "devices.lastSeen" = "Last seen %@";
 "devices.neverSeen" = "Not seen yet";
 "devices.pairNew" = "Pair new device";
-"devices.pairHint" = "Open Gooko on the new device, then enter the pairing code or scan it";
+"devices.pairHint" = "Open Gooko on the new device, then scan the QR code or enter the pairing code";
 "devices.qrA11y" = "Pairing QR code";
 "devices.pairExpiresIn" = "Expires in %@";
 "devices.pairExpired" = "This code has expired";
@@ -88,7 +88,7 @@
 "devices.pairAddress" = "Address";
 "devices.securityCode" = "Security code";
 "devices.pairRefresh" = "New code";
-"devices.pairFailed" = "Your computer didn’t return a pairing code";
+"devices.pairFailed" = "Couldn’t get a pairing code from your computer. Try again.";
 "settings.thisDevice" = "This device";
 "settings.renameDevice.title" = "Rename device";
 "settings.renameDevice.placeholder" = "Device name";
@@ -100,7 +100,7 @@
 "export.unsupported" = "Update the server to export your data";
 "export.failedHttp" = "Couldn’t export (HTTP %lld)";
 "settings.repair.button" = "Pair again…";
-"settings.repair.footer" = "Clears local credentials; you’ll need to pair again";
+"settings.repair.footer" = "Clears this device’s pairing; you’ll need to pair again";
 "settings.repair.confirmTitle" = "Pair this device again?";
 "settings.repair.confirmAction" = "Pair again";
 "settings.urls.current" = "Addresses";
@@ -113,7 +113,7 @@
 "notify.quietStart" = "Start";
 "notify.quietEnd" = "End";
 "notify.timeSensitive" = "Time-sensitive notifications";
-"notify.timeSensitiveFooter" = "Sounds even during quiet hours, up to 3 a day";
+"notify.timeSensitiveFooter" = "Let assistants alert you even during quiet hours, up to 3 a day";
 
 /* Push notifications */
 "push.fallback.body" = "New message";
@@ -122,8 +122,8 @@
 "push.replyNotSent" = "Couldn’t send your reply";
 "push.replyNotSentHint" = "Open Gooko to look it over and send it from the input box";
 "push.enable" = "Push notifications";
-"push.alwaysPushToPhone" = "Also push while on desktop";
-"push.sessionAskUser" = "Task alerts";
+"push.alwaysPushToPhone" = "Also push while you’re at your computer";
+"push.sessionAskUser" = "When a task needs you";
 "push.allowButton" = "Enable notifications";
 "push.openSystemSettings" = "Open system settings";
 "push.testAction" = "Test";
@@ -913,7 +913,7 @@
 "changes.binary" = "Binary file, nothing to show as text";
 "changes.empty" = "No changed lines";
 "changes.cut" = "Only the start is shown, this file changed too much";
-"routines.title" = "Scheduled tasks";
+"routines.title" = "Schedules";
 "routines.empty" = "No scheduled tasks yet";
 "routines.emptyHint" = "Ask an assistant to set one up";
 "routines.enabled" = "Enabled";

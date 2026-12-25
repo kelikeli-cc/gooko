@@ -40,6 +40,15 @@ public final class ChatQueueEditor {
         stagedAttachments.wrappedValue = store.attachments(for: conversationId)
     }
 
+    /// Whether the edit holds something the queued message did not: other words, or an attachment put to it (one on its
+    /// way up has no file yet).
+    private func wasEdited(_ item: QueuedMessage, text: String, attachments: [StagedAttachment]) -> Bool {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !words.isEmpty && words != item.text.trimmingCharacters(in: .whitespacesAndNewlines) { return true }
+        let had = Set((item.files ?? []).map(\.id))
+        return attachments.contains { attachment in attachment.uploadedFile.map { !had.contains($0.id) } ?? true }
+    }
+
     /// Starts editing a queued item in the composer: its text & attachments in a draft of their own, so the
     /// conversation's stays as it is, uploads included. One at a time: another one would take the place of its words.
     public func beginEdit(
@@ -86,16 +95,15 @@ public final class ChatQueueEditor {
         guard let editing = editingItem, editing.id != savingItemId else { return }
         if !queue.contains(where: { $0.id == editing.id }) {
             editingItem = nil
-            let currentTrimmed = draftText.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            if currentTrimmed == editing.text.trimmingCharacters(in: .whitespacesAndNewlines) {
+            if wasEdited(editing, text: draftText.wrappedValue, attachments: stagedAttachments.wrappedValue) {
+                keepEdited(
+                    appState: appState, conversationId: conversationId, draftText: draftText,
+                    stagedAttachments: stagedAttachments)
+            } else {
                 restoreSavedDraft(
                     appState: appState, conversationId: conversationId, draftText: draftText,
                     stagedAttachments: stagedAttachments)
                 noticeMessage = L10n.t("queue.notice.alreadySent")
-            } else {
-                keepEdited(
-                    appState: appState, conversationId: conversationId, draftText: draftText,
-                    stagedAttachments: stagedAttachments)
             }
         }
     }
@@ -118,11 +126,11 @@ public final class ChatQueueEditor {
         let readyFiles = stagedAttachments.wrappedValue.compactMap(\.uploadedFile)
         do {
             let res = try await storeEdit(appState, conversationId, item.id, trimmed, readyFiles)
-            // A Stop ended the edit meanwhile, and put the draft back.
+            // Over already: cancelled, or ended by a Stop, which put the draft back.
             guard editingItem?.id == item.id else { return nil }
             editingItem = nil
             if res.alreadySent {
-                if !trimmed.isEmpty && trimmed != item.text.trimmingCharacters(in: .whitespacesAndNewlines) {
+                if wasEdited(item, text: rawDraft, attachments: stagedAttachments.wrappedValue) {
                     keepEdited(
                         appState: appState, conversationId: conversationId, draftText: draftText,
                         stagedAttachments: stagedAttachments)

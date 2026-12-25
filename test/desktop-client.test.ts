@@ -217,6 +217,17 @@ test("a search hit opened with its conversation is shown whether the snapshot or
   assert.ok(await recent);
   assert.deepEqual([seqs().at(0), seqs().at(-1)], [200, 300]);
   stopAgain();
+
+  // Left before the page came, then opened from the list: it opens at its end and stays there.
+  client.views.clear();
+  const left = client.loadHistoryAround("s1", 50);
+  client.subscribe("s1")();
+  const stopLast = client.subscribe("s1");
+  bridge.onMessage(snapshot(page(200, 101)));
+  answer?.();
+  assert.equal(await left, undefined);
+  assert.deepEqual([seqs().at(0), seqs().at(-1)], [200, 300]);
+  stopLast();
 });
 
 test("a finished task that is open keeps what it is and stays followed once its folder is put away and it leaves the list", async (ctx) => {

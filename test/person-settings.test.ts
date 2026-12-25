@@ -7,7 +7,7 @@ import { handleSkillRequest } from "../src/gooko/skill-requests.ts";
 import { readRawMcpFile, saveMcpServer } from "../src/mcp/config.ts";
 import { effectiveMcp, listLayeredMcp, personalMcp, sharedMcp, writeEffectiveMcp } from "../src/mcp/layers.ts";
 import { mainOf } from "../src/people.ts";
-import { loadPersonSettings, savePersonSettings, saveSettings, settingsFor } from "../src/settings.ts";
+import { loadPersonSettings, mainUses, savePersonSettings, saveSettings, settingsFor } from "../src/settings.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
 
 function setup() {
@@ -87,7 +87,7 @@ test("the owner's saves change the instance, not their own defaults; only a chan
 });
 
 test("Gooko and an assistant think as much as was chosen for each; without a choice, as the assistants' default says", async () => {
-  const { home, store } = setup();
+  const { home, store, bob } = setup();
   saveSettings(home, { model: "a/one", assistantModel: "a/one", assistantThinkingLevel: "high" });
   const told: string[] = [];
   const assistant = { id: "a1", conversationId: "asst_a1", userId: TEST_USER, thinking: "low" };
@@ -96,7 +96,10 @@ test("Gooko and an assistant think as much as was chosen for each; without a cho
     store,
     host: {
       setModel: async (id: string, model: string, thinking?: string) => void told.push([id, model, thinking].join(" ")),
-      availableModels: async () => [{ provider: "a", id: "one" }],
+      availableModels: async () => [
+        { provider: "a", id: "one" },
+        { provider: "a", id: "two" },
+      ],
     },
     assistants: () => [assistant],
     modelsReady: () => undefined,
@@ -104,7 +107,7 @@ test("Gooko and an assistant think as much as was chosen for each; without a cho
   const save = async (patch: Record<string, string>) => {
     told.length = 0;
     await saveSettingsRequest(ctx, patch, client(TEST_USER, "owner"));
-    return told.filter((line) => line.startsWith(TEST_MAIN));
+    return told.filter((line) => !line.startsWith(mainOf(bob.id)));
   };
   assert.deepEqual(await save({ mainThinkingLevel: "max" }), [`${TEST_MAIN} a/one max`]);
   assert.deepEqual(await save({ assistantThinkingLevel: "medium" }), [], "its own choice stays");
@@ -113,11 +116,20 @@ test("Gooko and an assistant think as much as was chosen for each; without a cho
   // A default that names no level: a running conversation would keep the last one, so it is told the usual one.
   await save({ assistantThinkingLevel: "high" });
   assert.deepEqual(await save({ assistantThinkingLevel: "default" }), [`${TEST_MAIN} a/one medium`]);
-  assert.equal(
-    told.some((line) => line.startsWith("asst_a1")),
-    false,
-    "the assistant's own choice never moved",
-  );
+  // Another model says nothing about the level, which may have been picked in the conversation.
+  assert.deepEqual(await save({ assistantModel: "a/two" }), [`${TEST_MAIN} a/two `, "asst_a1 a/two "]);
+  // The tasks' level goes back to its default: the assistants, which followed it, keep theirs.
+  saveSettings(home, { thinkingLevel: "high", assistantThinkingLevel: "" });
+  assert.deepEqual(await save({ thinkingLevel: "" }), []);
+});
+
+test("a member's own default for assistants goes before what the owner chose for Gooko", () => {
+  const { home, bob } = setup();
+  saveSettings(home, { model: "a/one", mainModel: "a/big", mainThinkingLevel: "max" });
+  assert.deepEqual(mainUses(settingsFor(home, bob.id)), { model: "a/big", thinking: "max" });
+  savePersonSettings(home, bob.id, { defaults: { assistantModel: "a/one", assistantThinkingLevel: "low" } });
+  assert.deepEqual(mainUses(settingsFor(home, bob.id)), { model: "a/one", thinking: "low" });
+  assert.deepEqual(mainUses(settingsFor(home, TEST_USER)), { model: "a/big", thinking: "max" });
 });
 
 test("skills: shared ones everyone uses and only the owner changes; which are on is each person's own", () => {

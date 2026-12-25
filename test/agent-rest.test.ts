@@ -216,6 +216,48 @@ for (const [sent, what] of [
     assert.equal(lab.session.isStreaming, false);
   });
 
+test("Stop while a message ends a question's turn stops the /compact sent after it", async () => {
+  const late = Promise.withResolvers<void>();
+  let calls = 0;
+  const lab = await agentLab({
+    replies: [ASK],
+    extension: askTool(async () => {
+      calls += 1;
+      if (calls > 1) await late.promise;
+      return waits("no answer yet");
+    }),
+  });
+  void lab.send("which branch?");
+  await until(() => settled(lab) === 1);
+  const message = lab.send("just use main").over;
+  await until(() => calls === 2);
+  const compaction = lab.send("/compact");
+  const stopped = lab.session.stop();
+  late.resolve();
+  await Promise.all([message, stopped]);
+  assert.equal(await compaction.became, "stopped");
+  assert.equal(lab.events.filter(({ type }) => type === "compaction_start").length, 0);
+});
+
+test("a message is answered though an extension ends the question it came before", async () => {
+  const { extension } = asking();
+  const lab = await agentLab({
+    replies: [ASK, { text: "main it is" }],
+    extension: (pi) => {
+      extension(pi);
+      let results = 0;
+      pi.on("tool_result", (_event, ctx) => {
+        // The first is the question going to rest.
+        if (++results > 1) ctx.abort();
+      });
+    },
+  });
+  void lab.send("which branch?");
+  await until(() => settled(lab) === 1);
+  await lab.send("just use main").over;
+  assert.deepEqual(lab.said().slice(-2), ["user: just use main", "assistant: main it is"]);
+});
+
 test("Stop leaves a follow-up waiting when two steers in a row each ended a question", async () => {
   const open = new Map<string, () => void>();
   const question = (id: string) => ({ calls: [{ id, name: "ask_user", arguments: {} }] });

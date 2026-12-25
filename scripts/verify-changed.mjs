@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // What a change has to pass, worked out from the paths it touches. The one table behind "Done means" in AGENTS.md,
-// the path filter of CI (.github/workflows/ci.yml, job `plan`) and .agents/skills/gooko-verify.
+// the path filter of CI's Mac jobs (.github/actions/mac-plan) and .agents/skills/gooko-verify.
 //
 //   pnpm verify:changed                  run what the changes since origin's default branch call for (commits, working tree, untracked)
 //   pnpm verify:changed --list           only say what would run
 //   pnpm verify:changed --base <ref>     compare with another base
 //   node scripts/verify-changed.mjs --base <sha> --github-output    CI: write the path-filtered jobs to $GITHUB_OUTPUT
+//                                       --pull-request              the fewer of them a pull request runs
 //
 // Every check that applies runs, also after one failed; the exit code is 1 when any did. A check this machine cannot
 // run (the iOS tests off a Mac) is listed as not verified and does not fail the run: nobody here could fix that.
@@ -41,6 +42,7 @@ const PROMPT = ["extensions/", "src/gooko/launch.ts", "src/project.ts", "src/pro
 /** The iOS app, and what its tests read from the rest of the repository. */
 const IOS = [
   "apps/ios/",
+  "scripts/ios-format.sh",
   "scripts/ios-test.sh",
   "src/protocol.ts",
   "src/shared/file-icons.json",
@@ -115,13 +117,31 @@ function parityCommand(files) {
 /** Dependencies and the toolchain: mise.toml pins the Node that runs everything and that the desktop app ships. */
 const ROOT_MANIFESTS = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "mise.toml"];
 
-/** Changing the workflow or this table runs every path-filtered job. */
-const CI_ITSELF = [".github/workflows/ci.yml", ".github/actions/", "scripts/verify-changed.mjs"];
+/**
+ * What builds the Mac app, starts it or replaces it. Only these run its job on a pull request, the macOS-only tests
+ * included: most changes touch src/, and Macs are scarce (docs/testing.md, "CI layout"). The rest of its paths are checked on main.
+ */
+const MAC_NATIVE = [
+  "apps/desktop/electron/",
+  "apps/desktop/scripts/",
+  "apps/desktop/build/",
+  "apps/desktop/package.json",
+  "src/update/",
+  "scripts/launchd.sh",
+  "pnpm-lock.yaml",
+  "mise.toml",
+];
+
+/** Changing a Mac job's workflow, what it sets up through or this table runs that job. */
+const MAC_PLAN = [".github/actions/mac-plan/", "scripts/verify-changed.mjs"];
+const IOS_CI = [".github/workflows/ios.yml", ...MAC_PLAN];
+const MAC_APP_CI = [".github/workflows/mac-app.yml", ".github/actions/setup/", ...MAC_PLAN];
 
 /**
  * `paths`: what makes the check apply (none: always). `command`: what `pnpm verify:changed` runs for it (none: CI
- * only), given what `changesSince` answers. `needs`: what the machine must have. `within`: on a machine that has it, another check already runs it.
- * `ci`: the output of CI's `plan` job that turns its job on, with the paths that count only there.
+ * only), given what `changesSince` answers. `needs`: what the machine must have. `within`: on a machine that has it,
+ * another check already runs it. `ci`: the output of CI's Mac plan that turns its job on, with the paths that count
+ * only there and, when a pull request runs it for fewer, `pullRequest`.
  */
 export const CHECKS = [
   { id: "verify", command: () => ["pnpm verify"] },
@@ -137,7 +157,7 @@ export const CHECKS = [
     paths: [...STATEFUL, ...PROMPT, PI, "test/e2e/", "test/fixtures/mock-anthropic.ts", "test/fixtures/lab-mcp.mjs", "evals/"],
     command: () => ["pnpm test:e2e"],
   },
-  // What a person and the model see, against what the engine before pi-durable did. Up to ten minutes, so CI leaves it out.
+  // What a person and the model see, against what the engine before pi-durable did. Up to ten minutes, so CI leaves it to Nightly.
   { id: "parity", paths: PARITY_PATHS, command: ({ files }) => [parityCommand(files)] },
   { id: "tear", paths: [...STATEFUL, "test/models/"], command: () => ["pnpm test:tear"], needs: "bun" },
   {
@@ -153,19 +173,19 @@ export const CHECKS = [
     command: () => ["pnpm test:scroll"],
     needs: "display",
   },
-  { id: "ios", paths: IOS, command: () => ["pnpm verify:ios"], needs: "xcode", ci: { output: "ios", paths: CI_ITSELF } },
+  { id: "ios", paths: IOS, command: () => ["pnpm verify:ios"], needs: "xcode", ci: { output: "ios", paths: IOS_CI } },
   {
     id: "macos",
     paths: ["src/", "extensions/", "scripts/", "test/", "apps/desktop/scripts/", "apps/desktop/electron/", "apps/desktop/package.json", ...ROOT_MANIFESTS],
     command: () => ["pnpm test:macos"],
     needs: "macos",
     within: "verify",
-    ci: { output: "macos_tests", paths: CI_ITSELF },
+    ci: { output: "macos_tests", paths: MAC_APP_CI, pullRequest: MAC_NATIVE },
   },
   {
     id: "app",
     paths: ["apps/desktop/", "src/", "extensions/", "skills/", "templates/", "LICENSE", "NOTICE", ...ROOT_MANIFESTS],
-    ci: { output: "desktop_app", paths: CI_ITSELF },
+    ci: { output: "desktop_app", paths: MAC_APP_CI, pullRequest: MAC_NATIVE },
   },
 ];
 
@@ -174,14 +194,20 @@ const touches = (file, pattern) =>
   pattern.endsWith("/") ? file.startsWith(pattern) : pattern.endsWith("*") ? file.startsWith(pattern.slice(0, -1)) : file === pattern;
 const anyTouches = (files, patterns) => files.some((file) => patterns.some((pattern) => touches(file, pattern)));
 
-/** The checks `files` call for: `local`, the ids `pnpm verify:changed` deals with; `ci`, the outputs of CI's `plan` job. */
-export function checksFor(files) {
+/**
+ * The checks `files` call for: `local`, the ids `pnpm verify:changed` deals with; `ci`, the outputs of CI's Mac plan,
+ * on a branch or (`pullRequest`) on a pull request.
+ */
+export function checksFor(files, { pullRequest = false } = {}) {
   const local = [];
   const ci = {};
   for (const check of CHECKS) {
     const applies = !check.paths || anyTouches(files, check.paths);
     if (check.command && applies) local.push(check.id);
-    if (check.ci) ci[check.ci.output] = applies || anyTouches(files, check.ci.paths);
+    if (check.ci) {
+      const wanted = pullRequest && check.ci.pullRequest ? anyTouches(files, check.ci.pullRequest) : applies;
+      ci[check.ci.output] = wanted || anyTouches(files, check.ci.paths);
+    }
   }
   return { local, ci };
 }
@@ -217,12 +243,6 @@ function changesSince(base) {
   const files = new Set([...paths(["diff", "--name-only", "--no-renames", "-z", mergeBase]), ...paths(["ls-files", "--others", "--exclude-standard", "-z"])]);
   if (files.has("package.json") && git(["diff", "-U0", mergeBase, "--", "package.json"]).match(/^\+\s*"@earendil-works\//m)) files.add(PI);
   return { ref, mergeBase, ahead: mergeBase !== head, files: [...files].sort() };
-}
-
-/** What CI's plan job answers for what changed since `base`, in this checkout: the path-filtered jobs it turns on. */
-export function ciJobsSince(base) {
-  const changes = changesSince(base);
-  return checksFor(changes.files).ci;
 }
 
 const has = (bin, args) => spawnSync(bin, args, { stdio: "ignore" }).status === 0;
@@ -265,6 +285,7 @@ function main() {
       base: { type: "string" },
       list: { type: "boolean", default: false },
       "github-output": { type: "boolean", default: false },
+      "pull-request": { type: "boolean", default: false },
     },
   });
   const base = values.base?.trim() || undefined;
@@ -282,7 +303,7 @@ function main() {
   }
 
   if (values["github-output"]) {
-    const lines = Object.entries(ciJobsSince(base)).map(([name, on]) => `${name}=${on}`);
+    const lines = Object.entries(checksFor(changes.files, { pullRequest: values["pull-request"] }).ci).map(([name, on]) => `${name}=${on}`);
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
     console.log(lines.join("\n"));
     return;

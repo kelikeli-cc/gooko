@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { App } from "electron";
 import { type IpcRegistrar, onIpc, type Trusted } from "./ipc-main.ts";
+import { PAGE_SCHEME } from "./own-page.ts";
 
 /** What the window tells of an error; the main process believes none of it and writes only what `describeError` keeps. */
 export interface ErrorReport {
@@ -39,8 +40,9 @@ const KNOWN_MESSAGES = [
   /^Minified React error #\d{1,4}(?=;)/,
 ];
 /** `at name (…/file.js:1:2)` or `at …/file.js:1:2`, as Chromium and React write a frame; the main bundle is a bare path. */
-const FRAME =
-  /^\s*at (?:async )?(?:([\w$.<>[\] ]{1,80}) \()?(?:(?:file|https?):[^\s()]*?|\/[^()]*?\/(?=main\.cjs:))([\w.-]{1,80}\.[cm]?[jt]sx?):(\d{1,7}):(\d{1,7})\)?$/;
+const FRAME = new RegExp(
+  String.raw`^\s*at (?:async )?(?:([\w$.<>[\] ]{1,80}) \()?(?:(?:${PAGE_SCHEME.scheme}|https?):[^\s()]*?|/[^()]*?/(?=main\.cjs:))([\w.-]{1,80}\.[cm]?[jt]sx?):(\d{1,7}):(\d{1,7})\)?$`,
+);
 
 const text = (value: unknown): string => (typeof value === "string" ? value.slice(0, MAX_TEXT) : "");
 
