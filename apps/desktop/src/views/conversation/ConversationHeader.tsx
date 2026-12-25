@@ -162,6 +162,9 @@ const pillStyles = stylex.create({
     gap: 6,
     flexShrink: 0,
   },
+  actionAwaited: {
+    visibility: "hidden",
+  },
   actionDivider: {
     width: 1,
     height: 14,
@@ -351,6 +354,9 @@ export const ConversationHeader = memo(function ConversationHeader({
   const ready = session && info?.setup === "ready" && !running && !sessionInfoStale;
   const next = ready ? stepsLeft(sessionInfo, finished).find((step) => step.kind === sessionInfo?.next) : undefined;
 
+  // Until the server's first answer about this session, the room of the button it is likely to bring.
+  const awaited = ready && !sessionInfo && !finished && !readOnly ? (info?.pr ? STEP_LABEL.merge : STEP_LABEL.open_pr) : undefined;
+
   const [jobsOpenState, setJobsOpenState] = useState<{ readonly id?: string; readonly open: boolean }>({ open: false });
   const jobsOpen = jobsOpenState.id === info?.id && jobsOpenState.open;
   const handleJobsOpenChange = useCallback((open: boolean) => setJobsOpenState({ id: info?.id, open }), [info?.id]);
@@ -536,7 +542,16 @@ export const ConversationHeader = memo(function ConversationHeader({
               )}
             </div>
           )}
-          {hasContextActions && <span {...stylex.props(pillStyles.actionDivider)} aria-hidden="true" />}
+          {!hasContextActions && awaited && (
+            <span aria-hidden="true" {...stylex.props(pillStyles.actionContext, pillStyles.actionAwaited)}>
+              <Button size="sm" variant="secondary" disabled tabIndex={-1}>
+                {t(awaited)}
+              </Button>
+            </span>
+          )}
+          {(hasContextActions || awaited) && (
+            <span {...stylex.props(pillStyles.actionDivider, !hasContextActions && pillStyles.actionAwaited)} aria-hidden="true" />
+          )}
           <div {...stylex.props(pillStyles.actionTools)}>
             {historyButton}
             {session && openInItems.length > 0 && (

@@ -1,0 +1,60 @@
+// The room a Mermaid diagram takes, kept free while it is drawn. Drawing takes a moment even when the diagram was shown
+// before, and what stands under it would jump down once it is there. The height is the one it had the last time; one
+// not seen yet gets a usual height, so the jump is smaller.
+import { type RefObject, useLayoutEffect } from "react";
+
+const USUAL_HEIGHT = 280;
+const MAX_HEIGHTS = 200;
+const heights = new Map<string, number>();
+
+function remember(source: string, height: number): void {
+  heights.delete(source);
+  heights.set(source, height);
+  if (heights.size > MAX_HEIGHTS) heights.delete(heights.keys().next().value ?? "");
+}
+
+const FENCE = /(?:^|\n)[ \t>]*(`{3,}|~{3,})[ \t]*mermaid\b[^\n]*\n([\s\S]*?)\n[ \t>]*\1/gi;
+
+/** A diagram's box, and the code block that stands in for it until Mermaid itself is loaded. */
+const BLOCK = '[data-streamdown="mermaid-block"], [data-streamdown="code-block"][data-language="mermaid"]';
+/** Drawn (the spinner and the zoom buttons are drawings too), or its error with the code to unfold. */
+const DONE = '[data-streamdown="mermaid"] svg[id^="mermaid"], details';
+
+const PENDING = "data-diagram-pending";
+
+/** Keeps the room in `root` for the diagrams of `text`. Not `active` while a reply streams in: it grows anyway. */
+export function useDiagramSpace(root: RefObject<HTMLElement | null>, text: string, active: boolean): void {
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el || !active) return;
+    const sources = Array.from(text.matchAll(FENCE), (match) => match[2] ?? "");
+    const sizes = new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        const height = target.getBoundingClientRect().height;
+        const source = sources[Array.from(el.querySelectorAll(BLOCK)).indexOf(target)];
+        // Not while it is hidden with its page.
+        if (source !== undefined && height > 0 && !target.hasAttribute(PENDING)) remember(source, height);
+      }
+    });
+    const update = () => {
+      el.querySelectorAll<HTMLElement>(BLOCK).forEach((block, i) => {
+        const pending = !block.querySelector(DONE);
+        block.toggleAttribute(PENDING, pending);
+        block.style.height = pending ? `${heights.get(sources[i] ?? "") ?? USUAL_HEIGHT}px` : "";
+        if (!pending) sizes.observe(block);
+      });
+    };
+    update();
+    // Before the browser paints: what Streamdown puts in and takes out while it draws.
+    const changes = new MutationObserver(update);
+    changes.observe(el, { childList: true, subtree: true });
+    return () => {
+      changes.disconnect();
+      sizes.disconnect();
+      for (const block of el.querySelectorAll<HTMLElement>(BLOCK)) {
+        block.removeAttribute(PENDING);
+        block.style.height = "";
+      }
+    };
+  }, [root, text, active]);
+}

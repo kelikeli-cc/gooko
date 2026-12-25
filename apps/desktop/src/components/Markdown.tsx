@@ -34,6 +34,7 @@ import { isDarkNow, useIsDark } from "../theme.ts";
 import { ChatFileChip } from "./ChatFileChip.tsx";
 import { ChatImage } from "./ChatImage.tsx";
 import { ChatVideo } from "./ChatVideo.tsx";
+import { useDiagramSpace } from "./diagramSpace.ts";
 import { InlineMark, inlineMark, LinkBrandIcon, MarkGap } from "./LinkBrandIcon.tsx";
 import { copyEmailWithToast, LinkHoverPreview, mailtoAddress } from "./LinkHoverPreview.tsx";
 import { MarkdownTable } from "./MarkdownTable.tsx";
@@ -480,7 +481,7 @@ const MARKDOWN_COMPONENTS = {
 };
 
 /** Isolates `useIsDark()` and Mermaid plugin loading so non-Mermaid Markdown blocks never subscribe to theme changes or remount mid-stream. */
-function MermaidBridge({ onState }: { onState: (plugin: DiagramPlugin | null, isDark: boolean) => void }) {
+function MermaidBridge({ onState, onFailed }: { onState: (plugin: DiagramPlugin | null, isDark: boolean) => void; onFailed: () => void }) {
   const isDark = useIsDark();
   const [plugin, setPlugin] = useState<DiagramPlugin | null>(() => cachedMermaid);
 
@@ -494,11 +495,13 @@ function MermaidBridge({ onState }: { onState: (plugin: DiagramPlugin | null, is
       .then((loaded) => {
         if (active) setPlugin(loaded);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (active) onFailed();
+      });
     return () => {
       active = false;
     };
-  }, []);
+  }, [onFailed]);
 
   useEffect(() => {
     onState(plugin, isDark);
@@ -588,6 +591,12 @@ export const Markdown = memo(function Markdown({
     setMermaidState((prev) => (prev.plugin === plugin && prev.isDark === isDark ? prev : { plugin, isDark }));
   }, []);
 
+  // Mermaid itself could not be loaded: the diagram's code stays, and is to be seen.
+  const [mermaidFailed, setMermaidFailed] = useState(false);
+  const handleMermaidFailed = useCallback(() => setMermaidFailed(true), []);
+  const proseRef = useRef<HTMLDivElement>(null);
+  useDiagramSpace(proseRef, children, needsMermaid && !streaming && !mermaidFailed);
+
   const plugins = useMemo<PluginConfig>(() => {
     const withMath = needsMath && mathPlugin ? { ...BASE_PLUGINS, math: mathPlugin } : BASE_PLUGINS;
     return needsMermaid && mermaidState.plugin ? { ...withMath, mermaid: mermaidState.plugin } : withMath;
@@ -624,8 +633,9 @@ export const Markdown = memo(function Markdown({
 
   return (
     <MarkdownRenderContext value={renderEnv}>
-      {needsMermaid && <MermaidBridge onState={handleMermaidState} />}
+      {needsMermaid && <MermaidBridge onState={handleMermaidState} onFailed={handleMermaidFailed} />}
       <div
+        ref={proseRef}
         {...mergeStylexClass("gooko-prose", stylex.props(styles.prose))}
         data-streaming={streaming ? "" : undefined}
         data-final-answer={finalAnswer ? "" : undefined}

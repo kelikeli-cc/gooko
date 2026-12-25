@@ -23,8 +23,10 @@
   font-family: var(--mono);
   text-autospace: no-autospace;
 }
+/* Space says what belongs together: least inside a list, more between paragraphs, most above a heading, which stands
+   close to the text it names. */
 .gooko-prose :is(p, ul, ol) {
-  margin: 0.45em 0;
+  margin: 0.6em 0;
 }
 :is(.gooko-prose, .gooko-prose > div) > :first-child {
   margin-top: 0;
@@ -61,28 +63,9 @@
   max-width: 100%;
   height: auto;
 }
-/* Compact prose inside ReceiptPreviewContent HoverCard */
-.gooko-prose--compact :is(h1, h2, h3, h4) {
-  font-size: 13px;
-  margin: 6px 0 4px;
-}
-.gooko-prose--compact :is(p, ul, ol) {
-  margin: 0.35em 0;
-}
-.gooko-prose--compact :is(ul, ol) {
-  padding-left: 1.3em;
-}
-.gooko-prose--compact :not(pre) > code {
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: var(--chip-hover);
-  font-family: var(--mono);
-  font-size: 0.9em;
-}
-
 .gooko-prose [data-streamdown="code-block"] {
   position: relative;
-  margin: 8px 0;
+  margin: 10px 0;
   border-radius: 10px;
   background: var(--tray);
   box-shadow: 0 0 0 0.5px var(--line);
@@ -190,9 +173,21 @@
 }
 
 /* Mermaid diagrams */
+/* Being drawn (diagramSpace.ts): an empty box, not its code for a moment. */
+.gooko-prose [data-diagram-pending] > * {
+  visibility: hidden;
+}
+/* Streamdown draws once its own box is in view: that box is all of the room, not a line at the top of it. */
+.gooko-prose [data-streamdown="mermaid-block"][data-diagram-pending] > :last-child {
+  position: absolute;
+  inset: 0;
+}
+.gooko-prose [data-streamdown="mermaid-block"][data-diagram-pending] > :last-child > div {
+  height: 100%;
+}
 .gooko-prose [data-streamdown="mermaid-block"] {
   position: relative;
-  margin: 8px 0;
+  margin: 10px 0;
   border-radius: 10px;
   background: var(--tray);
   box-shadow: 0 0 0 0.5px var(--line);
@@ -318,7 +313,7 @@
 
 .gooko-prose [data-streamdown="table-wrapper"] {
   position: relative;
-  margin: 8px 0;
+  margin: 10px 0;
   border-radius: 10px;
   box-shadow: 0 0 0 0.5px var(--line-strong);
   overflow: hidden;
@@ -385,10 +380,6 @@
 .gooko-prose :is([data-streamdown="table-header-cell"], [data-streamdown="table-cell"]) {
   min-width: calc(5em + 24px);
 }
-/* Room for the copy button. */
-.gooko-prose [data-streamdown="table-header-cell"]:last-child {
-  padding-inline-end: 36px;
-}
 .gooko-prose [data-streamdown="table-cell"] {
   padding: 7px 12px;
   border: 0;
@@ -425,7 +416,7 @@
   vertical-align: 0.05em;
 }
 .gooko-prose blockquote {
-  margin: 8px 0;
+  margin: 10px 0;
   padding: 2px 0 2px 12px;
   border-left: 2px solid var(--line-strong);
   color: var(--text);
@@ -438,7 +429,7 @@
 }
 .gooko-prose :is(h1, h2, h3, h4) {
   text-wrap: balance;
-  margin: 14px 0 6px;
+  margin: 20px 0 6px;
   font-weight: 600;
   line-height: 1.38;
   color: var(--strong);
@@ -450,13 +441,17 @@
   font-size: 16px;
 }
 .gooko-prose :is(h3, h4) {
+  margin: 16px 0 6px;
   font-size: 14px;
+}
+.gooko-prose :is(h1, h2, h3, h4) + :is(p, ul, ol, [data-streamdown]) {
+  margin-top: 0;
 }
 .gooko-prose :is(ul, ol) {
   padding-left: 1.45em;
 }
 .gooko-prose li {
-  margin: 0.2em 0;
+  margin: 0.25em 0;
 }
 /* Markers guide the eye without competing with the text. */
 .gooko-prose li::marker {
@@ -467,7 +462,7 @@
   margin: 0.25em 0;
 }
 .gooko-prose li > :is(ul, ol) {
-  margin: 0.2em 0;
+  margin: 0.25em 0;
 }
 .gooko-prose ul.contains-task-list {
   list-style: none;
@@ -512,4 +507,23 @@
   border: 0;
   border-top: 0.5px solid var(--line-strong);
   margin: 14px 0;
+}
+
+/* Compact prose inside ReceiptPreviewContent HoverCard: after the rules it overrides. */
+.gooko-prose--compact :is(h1, h2, h3, h4) {
+  font-size: 13px;
+  margin: 6px 0 4px;
+}
+.gooko-prose--compact :is(p, ul, ol) {
+  margin: 0.35em 0;
+}
+.gooko-prose--compact :is(ul, ol) {
+  padding-left: 1.3em;
+}
+.gooko-prose--compact :not(pre) > code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--chip-hover);
+  font-family: var(--mono);
+  font-size: 0.9em;
 }

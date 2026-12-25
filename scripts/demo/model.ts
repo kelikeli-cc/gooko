@@ -63,7 +63,11 @@ export async function startModel(story: Story, running: string | undefined, port
             [{ text: story.working.found }],
           ]
         : [];
-      const blocks = turns[step] ?? [{ text: story.canned }];
+      const blocks = turns[step] ?? [
+        {
+          text: "导出失败的原因找到了：Safari 不会等图片解码完成，就把画布交给了 `toBlob`。\n\n已经改成先等所有图片解码，再开始绘制。三种浏览器都跑过一遍，结果一致。\n\n## 改了什么\n\n绘制前会先调用 `decode()`，全部完成后才继续。超过 5 秒还没解码完的图片会跳过，并在结果里标出来。\n\n- 导出按钮在等待时显示进度\n- 失败时说明是哪张图片\n- 重试只处理失败的那几张\n\n### 没有动的地方\n\n分享页的样式和接口都没有变，旧链接可以继续用。\n\n## 测试结果\n\n| 浏览器 | 之前 | 现在 |\n| --- | ---: | ---: |\n| Safari 18 | 42% | 100% |\n| Chrome 131 | 100% | 100% |\n| Firefox 133 | 97% | 100% |\n\n> 数据来自 200 次连续导出，图片大小在 1 到 8 MB 之间。\n\n## 接下来\n\n可以直接合并。上线后我会再看一天错误日志，确认没有新的失败。",
+        },
+      ];
       const open = works && step === turns.length - 1;
       if (works) step += 1;
       stream(res, model, blocks, open).catch(() => res.destroy());

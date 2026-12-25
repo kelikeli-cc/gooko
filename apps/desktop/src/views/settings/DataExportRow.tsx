@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Dialog } from "@/components/ui/Dialog";
+import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toaster";
 import type { GookoClient } from "../../client.ts";
 import { fileErrorMessage } from "../../files/fileSource.ts";
@@ -32,7 +33,22 @@ async function lookUpExport(): Promise<ExportOffer | null> {
   return { name: name ?? "gooko-export.zip", filesBytes: Number(response.headers.get("x-gooko-files-bytes") ?? 0) };
 }
 
-export const useExportOffer = (): ExportOffer | null | undefined => useQuery({ queryKey: settingsKeys.dataExport, queryFn: lookUpExport }).data;
+export const useExportOffer = () => useQuery({ queryKey: settingsKeys.dataExport, queryFn: lookUpExport });
+
+/** Its row until the server answered: what stands under it stays where it is. */
+export function DataExportRowSkeleton() {
+  return (
+    <Loading>
+      <div {...stylex.props(settingsStyles.row)}>
+        <span {...stylex.props(settingsStyles.label)}>
+          <Skeleton width={56} height={12} line />
+          <Skeleton width={232} height={10} line="17px" />
+        </span>
+        <Skeleton width={48} height={28} radius={7} />
+      </div>
+    </Loading>
+  );
+}
 
 export function DataExportRow({ client, offer }: { client: GookoClient; offer: ExportOffer }) {
   const t = useT();

@@ -54,6 +54,36 @@ export const controlScenarios = ({ root, client, sleep, truthy, atMost }: Lab): 
     atMost("nothing of it is below its box", (svg?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY) - box, 0);
   },
 
+  /** A diagram seen before, its conversation opened again with only the diagram's foot in view: it is drawn, and what
+   *  stands under it stays where it is meanwhile. */
+  async diagramSeenAgain() {
+    const text = ["```mermaid", "flowchart TD", "  a[Open] --> b[Read]", "  b --> c[Close]", "```", "", "After it."].join("\n");
+    const block = () => document.querySelector("[data-streamdown=mermaid-block], [data-language=mermaid]");
+    const drawn = async () => {
+      for (let i = 0; i < 100 && !document.querySelector("[data-streamdown=mermaid] svg[id^=mermaid]"); i++) await sleep(50);
+      await sleep(100);
+      return document.querySelector("[data-streamdown=mermaid] svg[id^=mermaid]") !== null;
+    };
+    const page = (key: string) => (
+      <div key={key} id="lab-page" style={{ height: 300, overflowY: "auto" }}>
+        <Markdown client={client}>{text}</Markdown>
+        <div style={{ height: 600 }} />
+      </div>
+    );
+    flushSync(() => root.render(page("first")));
+    await drawn();
+    const height = block()?.getBoundingClientRect().height ?? 0;
+    flushSync(() => root.render(page("again")));
+    let moved = 0;
+    const watch = setInterval(() => {
+      moved = Math.max(moved, Math.abs((block()?.getBoundingClientRect().height ?? 0) - height));
+    }, 5);
+    document.querySelector("#lab-page")!.scrollTop = height - 40;
+    truthy("it is drawn with only its foot in view", await drawn(), "");
+    clearInterval(watch);
+    atMost("its height did not change", moved, 1);
+  },
+
   /** Esc in the composer stops the running turn, unless it is for the input method or for something open above it. */
   async escapeInTheComposer() {
     let stops = 0;

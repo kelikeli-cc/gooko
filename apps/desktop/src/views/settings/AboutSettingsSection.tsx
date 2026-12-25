@@ -19,7 +19,7 @@ import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { AppUpdateRows } from "./AppUpdateRows.tsx";
-import { DataExportRow, useExportOffer } from "./DataExportRow.tsx";
+import { DataExportRow, DataExportRowSkeleton, useExportOffer } from "./DataExportRow.tsx";
 import { errorText, settingsKeys, useQueryErrorNotice } from "./queries.ts";
 import { ServerUpdateRow, useServerUpdate } from "./ServerUpdateRow.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
@@ -121,7 +121,7 @@ function SystemStatus({ client }: { client: GookoClient }) {
         }
       />
       {!checks ? (
-        <CardSkeleton rows={4} label={t("chat.loading")} />
+        <CardSkeleton rows={1} label={t("chat.loading")} />
       ) : (
         <section {...stylex.props(settingsStyles.card)} aria-label={t("about.statusTitle")}>
           {/* What needs the person always shows; the rest (in the server's own words) waits behind "Show details". */}
@@ -169,7 +169,7 @@ export function AboutSettingsSection({ client }: { client: GookoClient }) {
   const role = useClient(client, () => client.selfInfo?.user.role);
   const update = useDesktopUpdate();
   const serverUpdate = useServerUpdate(client, role !== "member");
-  const exportOffer = useExportOffer();
+  const { data: exportOffer, isPending: exportPending } = useExportOffer();
   const openNotices = window.gooko?.openThirdPartyNotices;
   return (
     <>
@@ -184,10 +184,11 @@ export function AboutSettingsSection({ client }: { client: GookoClient }) {
         </>
       )}
       {role === "owner" && <SystemStatus client={client} />}
-      {(exportOffer || openNotices) && (
+      {(exportOffer || exportPending || openNotices) && (
         <section {...stylex.props(settingsStyles.card, local.last)}>
+          {exportPending && <DataExportRowSkeleton />}
           {exportOffer && <DataExportRow client={client} offer={exportOffer} />}
-          {openNotices && <LicensesRow openNotices={openNotices} divided={Boolean(exportOffer)} />}
+          {openNotices && <LicensesRow openNotices={openNotices} divided={exportPending || Boolean(exportOffer)} />}
         </section>
       )}
     </>
