@@ -339,11 +339,11 @@ export const SessionChangesTab = memo(function SessionChangesTab({
                 </span>
                 {activeDiff.files.length > 1 && (
                   <>
-                    <Tooltip content={t("search.prevMatch")} side="top">
+                    <Tooltip content={t("session.prevFile")} side="top">
                       <IconButton
                         icon={IconChevronTopMedium}
                         size="sm"
-                        label={t("search.prevMatch")}
+                        label={t("session.prevFile")}
                         title=""
                         onClick={() => {
                           const idx = activeDiff.files.findIndex((f) => f.path === selectedFile);
@@ -353,11 +353,11 @@ export const SessionChangesTab = memo(function SessionChangesTab({
                         }}
                       />
                     </Tooltip>
-                    <Tooltip content={t("search.nextMatch")} side="top">
+                    <Tooltip content={t("session.nextFile")} side="top">
                       <IconButton
                         icon={IconChevronDownMedium}
                         size="sm"
-                        label={t("search.nextMatch")}
+                        label={t("session.nextFile")}
                         title=""
                         onClick={() => {
                           const idx = activeDiff.files.findIndex((f) => f.path === selectedFile);

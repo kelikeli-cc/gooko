@@ -143,7 +143,7 @@ function Card({
  * reaches Base UI's listener on the document), or one meant for a dialog opened over it. Base UI knows the last only
  * for a dialog rendered inside another; two side by side (a confirm opened from a form) would both close on one press.
  */
-function notMyEscape(popup: HTMLElement | null, event: Event) {
+export function notMyEscape(popup: HTMLElement | null, event: Event) {
   if (event.defaultPrevented) return true;
   const open = document.querySelectorAll("[data-modal][data-open]:not([data-ending-style])");
   const last = open[open.length - 1];

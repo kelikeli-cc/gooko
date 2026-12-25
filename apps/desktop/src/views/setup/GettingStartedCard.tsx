@@ -9,6 +9,7 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { Tick } from "@/components/ui/floating";
 import { IconButton } from "@/components/ui/IconButton";
+import { Progress } from "@/components/ui/Progress";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconCheckCircle2, IconChevronRightMedium, IconCrossMedium } from "@/icons/central";
 import { rowHoverMarker } from "@/theme/markers.stylex";
@@ -58,16 +59,6 @@ const styles = stylex.create({
   chevron: { color: colors.hint },
   doneIcon: { flexShrink: 0, color: colors.ok },
   count: { fontSize: 12, fontWeight: 400, color: colors.muted, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
-  track: { height: 3, borderRadius: radii.pill, backgroundColor: colors.chip, overflow: "hidden" },
-  fill: {
-    height: "100%",
-    borderRadius: radii.pill,
-    backgroundColor: colors.accent,
-    transformOrigin: "left center",
-    transitionProperty: "transform",
-    transitionDuration: motion.panel,
-    transitionTimingFunction: layout.ease,
-  },
   // Closed, it takes no room: not even the card's gap before it.
   foldClosed: { marginTop: -8 },
   foldInner: {
@@ -271,16 +262,7 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
           </Tooltip>
         }
       />
-      <div
-        {...stylex.props(styles.track)}
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={steps.length}
-        aria-valuenow={done}
-        aria-label={t("guide.progress", { done, total: steps.length })}
-      >
-        <div {...stylex.props(styles.fill)} style={{ transform: `scaleX(${done / steps.length})` }} />
-      </div>
+      <Progress value={done} max={steps.length} label={t("guide.title")} valueText={t("guide.progress", { done, total: steps.length })} />
       {!allDone && !open && nextId && (
         <button type="button" {...stylex.props(styles.next, rowHoverMarker)} onClick={go[nextId]}>
           <span {...stylex.props(styles.mark, styles.markNext, styles.nextMark)} aria-hidden="true" />

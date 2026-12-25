@@ -1,7 +1,7 @@
 // Streamdown Markdown renderer with CJK emphasis fixes, Shiki syntax highlighting, lazy-loaded KaTeX math &
 // Mermaid diagrams (dark/light aware), unified `gooko://` file/fs URI rendering, and streaming local-target protection.
 import * as stylex from "@stylexjs/stylex";
-import { createContext, memo, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentPropsWithoutRef, createContext, memo, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   type DiagramPlugin,
   defaultRehypePlugins,
@@ -403,9 +403,16 @@ function MarkdownMention({ target, children: written }: { target?: string; child
   return found ? <MentionChip target={found} onOpen={env?.onOpenMention} /> : written;
 }
 
+/** A to-do's box in a list: it says how the item stands, as the item's text is beside it and not its label. */
+function MarkdownCheckbox({ node: _node, ...props }: ComponentPropsWithoutRef<"input"> & { node?: unknown }) {
+  const t = useT();
+  return <input {...props} aria-label={t(props.checked ? "chat.todoDone" : "chat.todoOpen")} />;
+}
+
 // Stable module-level component map so Streamdown never unmounts/remounts ChatImage/ChatVideo/LinkHoverPreview
 // when `files`, `t`, or `mentionTargets` updates across streaming frames or language changes.
 const MARKDOWN_COMPONENTS = {
+  input: MarkdownCheckbox,
   img: MarkdownImg,
   a: MarkdownLink,
   table: MarkdownTable,

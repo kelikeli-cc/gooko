@@ -1,7 +1,7 @@
 // Two-tab session workspace panel shell (Changes + Branch) with isolated start.sh runner drawer.
 
 import * as stylex from "@stylexjs/stylex";
-import { Activity, memo, type Ref, useCallback, useLayoutEffect, useMemo, useRef, useState, ViewTransition } from "react";
+import { Activity, memo, useCallback, useLayoutEffect, useMemo, useRef, useState, ViewTransition } from "react";
 import { IconButton } from "@/components/ui/IconButton";
 import { ScrollArea } from "@/components/ui/ScrollArea";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -38,7 +38,6 @@ export interface SessionDetailsProps {
   onOpenMerge: () => void;
   onDone: () => void;
   onClose?: () => void;
-  closeButtonRef?: Ref<HTMLButtonElement>;
 }
 
 export const SessionDetails = memo(function SessionDetails({
@@ -60,7 +59,6 @@ export const SessionDetails = memo(function SessionDetails({
   onOpenMerge,
   onDone,
   onClose,
-  closeButtonRef,
 }: SessionDetailsProps) {
   const t = useT();
   const git = data?.git;
@@ -75,18 +73,10 @@ export const SessionDetails = memo(function SessionDetails({
     },
     [onSelectWorkspace],
   );
-  const localCloseRef = useRef<HTMLButtonElement | null>(null);
-  const attachCloseRef = useCallback(
-    (node: HTMLButtonElement | null) => {
-      localCloseRef.current = node;
-      if (typeof closeButtonRef === "function") closeButtonRef(node);
-      else if (closeButtonRef && "current" in closeButtonRef) closeButtonRef.current = node;
-    },
-    [closeButtonRef],
-  );
+  const closeRef = useRef<HTMLButtonElement>(null);
   // Move focus into the floating drawer close button even when SessionDetails finishes lazy-loading after open.
   useLayoutEffect(() => {
-    if (onClose) localCloseRef.current?.focus({ preventScroll: true });
+    if (onClose) closeRef.current?.focus({ preventScroll: true });
   }, [onClose]);
 
   const gitWorkspaces = useMemo(() => (data?.workspaces ?? []).filter((w) => w.git), [data?.workspaces]);
@@ -161,7 +151,7 @@ export const SessionDetails = memo(function SessionDetails({
           </Tooltip>
           {onClose && (
             <Tooltip content={t("common.close")} shortcut="Esc" side="left">
-              <IconButton ref={attachCloseRef} icon={IconCrossMedium} size="sm" label={t("common.close")} title="" onClick={onClose} />
+              <IconButton ref={closeRef} icon={IconCrossMedium} size="sm" label={t("common.close")} title="" onClick={onClose} />
             </Tooltip>
           )}
         </div>

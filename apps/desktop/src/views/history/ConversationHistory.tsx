@@ -294,7 +294,7 @@ const MediaGrid = memo(function MediaGrid({
     <div ref={grid}>
       {months.map((group) => (
         <section key={group.month} {...stylex.props(styles.month)}>
-          <h3 {...stylex.props(styles.monthName)}>{monthName(group.month)}</h3>
+          <h2 {...stylex.props(styles.monthName)}>{monthName(group.month)}</h2>
           <div {...stylex.props(styles.grid)}>
             {group.records.map((record) => (
               <MediaCell key={record.file.id} record={record} onOpen={show} onGoTo={onGoTo} />

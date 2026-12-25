@@ -207,10 +207,10 @@ export function TasksPage({
   const headed = sections.length + (asked.length > 0 ? 1 : 0) + (noticed.length > 0 ? 1 : 0) > 1;
   const heading = (title: string, count: number) =>
     headed && (
-      <h3 {...stylex.props(styles.heading)}>
+      <h2 {...stylex.props(styles.heading)}>
         {title}
         <span {...stylex.props(styles.count)}>{count}</span>
-      </h3>
+      </h2>
     );
   const suggestionRows = (label: string, items: readonly SuggestionInfo[]) => (
     <TaskList label={label}>
@@ -280,7 +280,7 @@ export function TasksPage({
     <div ref={listRootRef} {...stylex.props(settingsStyles.body)}>
       <div {...stylex.props(settingsStyles.inner)}>
         <div {...stylex.props(styles.header)}>
-          <h2 {...stylex.props(settingsStyles.pageHeadTitle)}>{t("tasks.title")}</h2>
+          <h1 {...stylex.props(settingsStyles.pageHeadTitle)}>{t("tasks.title")}</h1>
           <SegmentedControl<TaskFilter>
             variant="underline"
             kind="tabs"
@@ -310,7 +310,7 @@ export function TasksPage({
             <>
               {done.map((group) => (
                 <section key={group.span} {...stylex.props(styles.section)}>
-                  <h3 {...stylex.props(styles.heading)}>{t(DONE_HEADING[group.span])}</h3>
+                  <h2 {...stylex.props(styles.heading)}>{t(DONE_HEADING[group.span])}</h2>
                   {rows(t(DONE_HEADING[group.span]), group.tasks, (task) => task.doneAt)}
                 </section>
               ))}

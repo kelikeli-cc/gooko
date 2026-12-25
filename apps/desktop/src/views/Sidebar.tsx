@@ -20,8 +20,9 @@ import { ContextMenu, type ContextMenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconFolderAddRight, IconInbox, IconMagnifyingGlass, IconPencil, IconSettingsGear2, IconSidebarSimpleLeftWide, IconStopCircle } from "@/icons/central";
-import { rowHoverMarker, searchHoverMarker } from "@/theme/markers.stylex";
+import { searchHoverMarker } from "@/theme/markers.stylex";
 import type { TaskCounts, TaskInfo } from "../../../../src/protocol.ts";
+import { cut } from "../../../../src/shared/message-format.ts";
 import type { AssistantInfo, ConnectionStatus, ConversationInfo, ProjectInfo } from "../client.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { AssistantAvatar, SpecialistAvatar } from "../components/StatusMark.tsx";
@@ -45,6 +46,8 @@ import { SettingsSidebarNav } from "./settings/SettingsSidebarNav.tsx";
 import { projectMenuItems, type TaskMenuHandlers, taskMenuItems } from "./tasks/sidebarMenus.ts";
 
 const COLLAPSED_KEY = "gooko.collapsedFolders";
+/** More than fits in the widest sidebar: a screen reader reads all of a row, not only what is seen of it. */
+const PREVIEW_CHARS = 120;
 
 function RelativeTime({ at }: { at: number }) {
   useSyncExternalStore(subscribeRelativeClock, getRelativeClockTick);
@@ -176,6 +179,8 @@ export const Sidebar = memo(function Sidebar({
 
   const main = conversations.find((c) => c.kind === "main");
   const own = useGookoIdentity();
+  /** What the dot or the spinner of an assistant's row shows, in words. */
+  const stands = (conv: ConversationInfo) => (conv.running ? t("search.stateRunning") : conv.unread ? t("nav.unread") : undefined);
   const mainPreview = main?.preview;
   const specialistRows = useMemo(() => {
     const byId = new Map(conversations.filter((c) => c.kind === "assistant").map((c) => [c.id, c]));
@@ -377,11 +382,11 @@ export const Sidebar = memo(function Sidebar({
                     {main && (
                       <button
                         type="button"
-                        {...stylex.props(styles.navItem, styles.navAssistant, selected === main.id && styles.navAssistantCurrent, rowHoverMarker)}
+                        {...stylex.props(styles.navItem, styles.navAssistant, selected === main.id && styles.navAssistantCurrent)}
                         data-main-assistant=""
                         data-conversation-id={main.id}
                         data-unread={main.unread || undefined}
-                        aria-description={main.unread ? t("nav.unread") : undefined}
+                        aria-description={stands(main)}
                         aria-current={selected === main.id ? "page" : undefined}
                         onClick={() => onPage({ kind: "conversation", id: main.id })}
                       >
@@ -405,13 +410,13 @@ export const Sidebar = memo(function Sidebar({
                               return (
                                 <span {...stylex.props(styles.navSub)} title={`[${t("nav.draft")}] ${mainDraft}`}>
                                   <span {...stylex.props(styles.navDraftTag)}>[{t("nav.draft")}]</span>
-                                  {mainDraft}
+                                  {cut(mainDraft, PREVIEW_CHARS)}
                                 </span>
                               );
                             }
                             return mainPreview ? (
                               <span {...stylex.props(styles.navSub)} title={mainPreview}>
-                                {mainPreview}
+                                {cut(mainPreview, PREVIEW_CHARS)}
                               </span>
                             ) : null;
                           })()}
@@ -426,11 +431,11 @@ export const Sidebar = memo(function Sidebar({
                         <button
                           key={conv.id}
                           type="button"
-                          {...stylex.props(styles.navItem, styles.navAssistant, isSelected && styles.navAssistantCurrent, rowHoverMarker)}
+                          {...stylex.props(styles.navItem, styles.navAssistant, isSelected && styles.navAssistantCurrent)}
                           data-assistant-id={assistant.id}
                           data-conversation-id={conv.id}
                           data-unread={conv.unread || undefined}
-                          aria-description={conv.unread ? t("nav.unread") : undefined}
+                          aria-description={stands(conv)}
                           aria-current={isSelected ? "page" : undefined}
                           onClick={() => onPage({ kind: "conversation", id: conv.id })}
                         >
@@ -453,11 +458,11 @@ export const Sidebar = memo(function Sidebar({
                             {draftText ? (
                               <span {...stylex.props(styles.navSub)} title={`[${t("nav.draft")}] ${draftText}`}>
                                 <span {...stylex.props(styles.navDraftTag)}>[{t("nav.draft")}]</span>
-                                {draftText}
+                                {cut(draftText, PREVIEW_CHARS)}
                               </span>
                             ) : subText ? (
                               <span {...stylex.props(styles.navSub)} title={subText}>
-                                {subText}
+                                {cut(subText, PREVIEW_CHARS)}
                               </span>
                             ) : null}
                           </span>
