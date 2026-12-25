@@ -141,7 +141,7 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
    person's language, and has no `## To remember`, so what this stretch should remember rests on background capture
    (layer 2); the next compaction turns it into the format above. How often it fell back: the "summaries of Pi's own"
    column of `scripts/usage-report.mjs` (compactions from before this change count there too). The requests of a
-   checkpoint that is not kept (it fell back, or the person pressed Stop while it was written) are still paid for:
+   checkpoint that is not kept (it fell back, was given up, or the person pressed Stop while it was written) are still paid for:
    they are recorded as usage of kind `checkpoint-unused` (note `fallback` or `stopped`), counted in Settings → Usage
    and listed by `scripts/usage-report.mjs`; a kept one carries its usage on the compaction itself. A run the person
    stopped (`agent_settled` with `aborted`) starts no compaction after it, in a long-term conversation or a coding
@@ -359,9 +359,13 @@ is written in the background, from the conversation as it is then, and the conve
 no turn is at work (nor one resting on a question, which a compaction would end), the compaction puts it in the place of
 what it was written from; what was said meanwhile stays word for word after it. The context is a turn or two longer for
 that. A compaction that cannot wait (Pi's own near the window, a plain `/compact`) takes the one being written; one with
-instructions, one after an overflow, or one in a conversation compacted since writes its own. If the background one fails, the compaction
-falls back to Pi's own summary as below, which the person does wait for. One cut off by the end of its process
-is begun again after the next turn past the size, or the next idle hour. Claude Code (`precomputeCompactionEnabled`) and Anthropic's session-memory cookbook do the same.
+instructions, one after an overflow, or one in a conversation compacted since writes its own.
+
+If the background one fails, the compaction falls back to Pi's own summary as below, which the person does wait for. One
+not written after five minutes (`CHECKPOINT_LIMIT_MS`, the log gets a `checkpoint-late`) is given up without that: its
+provider hangs, and would for Pi's summary too. That one, and one cut off by the end of its process, is begun again
+after the next turn past the size, or the next idle hour. Claude Code (`precomputeCompactionEnabled`), OpenCode and
+Anthropic's session-memory cookbook also write theirs in the background.
 
 By the current model's context window (`thresholds()`). Claude and Gemini have 1M, OpenAI's models about 272k:
 

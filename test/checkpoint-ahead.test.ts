@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { CHECKPOINT_LIMIT_MS } from "../extensions/checkpoint-ahead.ts";
 import { connectHost } from "../extensions/host.ts";
 import { setupLongTermMemory } from "../extensions/long-term-memory.ts";
 import { agentLab, askTool, type Reply, until, waits } from "./fixtures/agent-lab.ts";
@@ -153,6 +154,24 @@ test("a checkpoint that failed still leaves the conversation compacted, and what
   await until(() => lab.compactions().length === 1);
   assert.match(lab.compactions()[0]!, /Pi's own summary/);
   assert.deepEqual(lab.dropped(), ["fallback"]);
+});
+
+test("a checkpoint whose provider hangs is given up without a wait, and the next turn begins another", async (t) => {
+  const { setTimeout: wait } = globalThis;
+  t.mock.method(globalThis, "setTimeout", (run: () => void, ms?: number) => wait(run, ms === CHECKPOINT_LIMIT_MS ? 50 : ms));
+  const lab = await longTerm([{ text: "noted" }, { text: "long answer", tokens: FULL }, { text: "yes, here", tokens: FULL }]);
+  await lab.send("the report is due on Friday").over;
+  await lab.send("go on").over;
+  await until(() => lab.checkpoints.length === 1);
+  await until(() => lab.dropped().includes("stopped"));
+  assert.equal(lab.session.isCompacting, false);
+  assert.deepEqual(lab.compactions(), []);
+
+  await lab.send("are you there?").over;
+  assert.ok(lab.said().includes("assistant: yes, here"));
+  await until(() => lab.checkpoints.length === 2);
+  lab.checkpoints[1]!.write({ text: CHECKPOINT });
+  await until(() => lab.compactions().length === 1);
 });
 
 test("a turn an extension begins waits for the compaction under way", async () => {

@@ -33,6 +33,9 @@ interface Ahead {
   isWritten: boolean;
 }
 
+/** One takes a minute or two, up to four when written twice. Past this its provider hangs, and no other can begin meanwhile. */
+export const CHECKPOINT_LIMIT_MS = 5 * 60_000;
+
 const lastCompaction = (entries: Entries) => entries.findLast((entry) => entry.type === "compaction")?.id;
 
 export class CheckpointAhead {
@@ -81,24 +84,36 @@ export class CheckpointAhead {
       isWritten: false,
     };
     this.#ahead = ahead;
-    void ahead.written.then(
-      () => {
-        ahead.isWritten = true;
-        this.#compact(ctx, ahead);
-      },
-      () => {
-        // Pi's own summary comes instead, which is waited for: only when that can begin at once, not after a turn that
-        // its person may be about to redirect. Else the next turn begins another checkpoint.
-        let isNow = true;
-        let hasBegun = false;
-        this.#compact(ctx, ahead, () => {
-          hasBegun = isNow;
-          return isNow;
-        });
-        isNow = false;
-        if (!hasBegun && this.#ahead === ahead) this.#ahead = undefined;
-      },
-    );
+    const limit = setTimeout(() => {
+      logToHost("checkpoint-late given up, the next turn begins another");
+      stop.abort();
+    }, CHECKPOINT_LIMIT_MS);
+    limit.unref();
+    void ahead.written
+      .finally(() => clearTimeout(limit))
+      .then(
+        () => {
+          ahead.isWritten = true;
+          this.#compact(ctx, ahead);
+        },
+        () => {
+          // Too late, or dropped: Pi's own summary would ask the same provider, and be waited for.
+          if (stop.signal.aborted) {
+            if (this.#ahead === ahead) this.#ahead = undefined;
+            return;
+          }
+          // Pi's own summary comes instead, which is waited for: only when that can begin at once, not after a turn that
+          // its person may be about to redirect. Else the next turn begins another checkpoint.
+          let isNow = true;
+          let hasBegun = false;
+          this.#compact(ctx, ahead, () => {
+            hasBegun = isNow;
+            return isNow;
+          });
+          isNow = false;
+          if (!hasBegun && this.#ahead === ahead) this.#ahead = undefined;
+        },
+      );
   }
 
   /**
