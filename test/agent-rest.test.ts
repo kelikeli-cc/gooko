@@ -216,6 +216,29 @@ for (const [sent, what] of [
     assert.equal(lab.session.isStreaming, false);
   });
 
+test("Stop while a message ends a question's turn stops the /compact sent after it", async () => {
+  const late = Promise.withResolvers<void>();
+  let calls = 0;
+  const lab = await agentLab({
+    replies: [ASK],
+    extension: askTool(async () => {
+      calls += 1;
+      if (calls > 1) await late.promise;
+      return waits("no answer yet");
+    }),
+  });
+  void lab.send("which branch?");
+  await until(() => settled(lab) === 1);
+  const message = lab.send("just use main").over;
+  await until(() => calls === 2);
+  const compaction = lab.send("/compact");
+  const stopped = lab.session.stop();
+  late.resolve();
+  await Promise.all([message, stopped]);
+  assert.equal(await compaction.became, "stopped");
+  assert.equal(lab.events.filter(({ type }) => type === "compaction_start").length, 0);
+});
+
 test("a message is answered though an extension ends the question it came before", async () => {
   const { extension } = asking();
   const lab = await agentLab({

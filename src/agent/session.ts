@@ -250,7 +250,7 @@ export class Session {
 
   /** A message from the person or an extension. Resolves when the run it started is over, or once it is queued. */
   async prompt(text: string, options: PromptOptionsIn, expand = true, stops = this.#stops): Promise<void> {
-    if (this.#settling) return this.#later(() => this.prompt(text, options, expand, stops));
+    if (this.#settling) return this.#later(async () => (stops === this.#stops ? this.prompt(text, options, expand, stops) : options.taken?.("stopped")));
     if (options.answers !== undefined && options.answers === this.restsOn) {
       await this.choice.checkSignIn();
       if (options.answers === this.restsOn) return this.#takeUp(() => options.taken?.("resumed"));
