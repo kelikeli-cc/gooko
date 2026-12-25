@@ -179,6 +179,19 @@ test("trash: only a folder the ledger recorded, with the same identity, is swept
   assert.ok(realpathSync(stray));
 });
 
+test("a trashed worktree recorded before a restart is still deleted, though its volume has another number now", async () => {
+  const root = scratch("trash-restart");
+  const ledger = join(root, "home", "trash.json");
+  const dir = join(root, "wt", "s1");
+  mkdirSync(dir, { recursive: true });
+  const moved = moveToTrash(dir, ledger);
+  const { ino, dev } = statSync(moved);
+  writeFileSync(ledger, JSON.stringify([{ path: moved, dev: dev + 4, ino, at: 0 }]));
+  sweepTrash(ledger);
+  for (let i = 0; i < 100 && existsSync(moved); i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.ok(!existsSync(moved));
+});
+
 test("project scripts: per-folder setup and archive, reuse across folders, shared files, outside-root refusal", async () => {
   const root = scratch("proj-scripts");
   const home = testHome(root);

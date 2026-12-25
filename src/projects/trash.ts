@@ -8,15 +8,14 @@ import { writeFileAtomic } from "../atomic-write.ts";
 export const TRASH_DIR = ".gooko-trash";
 export const TRASH_DAYS = 7;
 
-type TrashEntry = { path: string; dev: number; ino: number; at: number };
+/** No device number: macOS gives a volume another one after a restart. */
+type TrashEntry = { path: string; ino: number; at: number };
 
 const readLedger = (ledger: string): TrashEntry[] => {
   try {
     const list = JSON.parse(readFileSync(ledger, "utf8")) as unknown;
     return Array.isArray(list)
-      ? list.filter(
-          (e): e is TrashEntry => typeof e?.path === "string" && typeof e?.dev === "number" && typeof e?.ino === "number" && typeof e?.at === "number",
-        )
+      ? list.filter((e): e is TrashEntry => typeof e?.path === "string" && typeof e?.ino === "number" && typeof e?.at === "number")
       : [];
   } catch {
     return [];
@@ -30,7 +29,7 @@ const writeLedger = (ledger: string, entries: TrashEntry[]) => {
 
 /**
  * Moves an archived worktree into the trash folder next to it, or in `parent` (same volume: instant), and records the moved folder's
- * identity (device and inode) in Gooko's private ledger (`ledger`, in Gooko's home). Only a folder recorded there,
+ * identity (its inode) in Gooko's private ledger (`ledger`, in Gooko's home). Only a folder recorded there,
  * still with the same identity, is ever deleted by the sweep. Returns the new path.
  */
 export function moveToTrash(dir: string, ledger: string, options: { readonly parent?: string; readonly name?: string } = {}): string {
@@ -41,7 +40,7 @@ export function moveToTrash(dir: string, ledger: string, options: { readonly par
   renameSync(dir, target);
   const stat = lstatSync(target);
   try {
-    writeLedger(ledger, [...readLedger(ledger), { path: target, dev: stat.dev, ino: stat.ino, at: Date.now() }]);
+    writeLedger(ledger, [...readLedger(ledger), { path: target, ino: stat.ino, at: Date.now() }]);
   } catch (error) {
     // Moved but not recorded: it is never deleted automatically (it stays in the trash folder).
     console.error(`recording ${target} in the trash ledger failed:`, error);
@@ -61,7 +60,7 @@ export function sweepTrash(ledger: string): void {
     } catch {
       continue; // gone already
     }
-    const same = stat.isDirectory() && stat.dev === entry.dev && stat.ino === entry.ino && entry.path.includes(`/${TRASH_DIR}/`);
+    const same = stat.isDirectory() && stat.ino === entry.ino && entry.path.includes(`/${TRASH_DIR}/`);
     if (!same) continue; // replaced by something else: forget it, delete nothing
     if (entry.at >= cutoff) {
       keep.push(entry);
