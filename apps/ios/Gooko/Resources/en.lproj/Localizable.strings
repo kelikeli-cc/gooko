@@ -446,6 +446,8 @@
 "chat.row.compacted" = "Earlier conversation organized";
 "chat.row.backgroundCommand" = "Background command";
 "chat.row.prFollow" = "PR follow-up";
+"chat.trigger.job" = "Background command “%@”";
+"chat.trigger.jobs" = "%lld background commands";
 "chat.trigger.jobEnded" = "Background command “%@” ended";
 "chat.trigger.jobFailed" = "Background command “%@” failed";
 "chat.trigger.jobFailedCode" = "Background command “%@” exited with code %lld";
@@ -458,7 +460,6 @@
 "chat.trigger.secretCancelled" = "Canceled secret “%@”";
 "chat.trigger.secretsUpdated" = "%lld secrets updated";
 "chat.row.memberNoticeFrom" = "From %@’s %@";
-"chat.result.done" = "Done";
 "chat.result.asking" = "Needs input";
 "chat.result.error" = "Failed";
 "chat.result.stopped" = "Stopped";
@@ -480,8 +481,6 @@
 "process.thoughtAndTools.other" = "Thought, used %lld tools";
 "process.usedTools.one" = "Used %lld tool";
 "process.usedTools.other" = "Used %lld tools";
-"process.images.one" = "%lld image";
-"process.images.other" = "%lld images";
 "process.thought" = "Thought";
 "process.thoughtFor" = "Thought for %@";
 "receipt.profile" = "Updated profile";

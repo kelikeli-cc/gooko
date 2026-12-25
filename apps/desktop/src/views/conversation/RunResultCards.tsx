@@ -1,8 +1,8 @@
 // How the runs an assistant was told about ended, for the person to read right where it was told:
-// - Plain completed/stopped/error runs without screenshots or pending questions sit as a quiet, borderless single line
-//   (matching NotesLine and TurnProcess) that expands into a left-rail quote on click.
-// - Runs carrying screenshots or awaiting a decision (`asking` / `questions`) open directly so visuals and questions
-//   are visible at a glance. Which one a card is, and a closed one's line, are the server's (src/run-card-view.ts).
+// - A run that ended sits as a quiet, borderless single line (matching NotesLine and TurnProcess), the pictures its
+//   report shows small under it, and expands into a left-rail quote on click.
+// - One awaiting a decision (`asking` / `questions`) stands open. Which one a card is, and a closed one's line, are the
+//   server's (src/run-card-view.ts).
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -21,10 +21,11 @@ import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { conversationStyles } from "./conversation.styles.ts";
 import { usePersistedOpen } from "./expandState.tsx";
+import { ReportPictures } from "./ReportPictures.tsx";
 import { ToolImageStrip } from "./ToolImageStrip.tsx";
 
-const STATE_KEY: Record<RunResultCard["state"], PlainMessageKey> = {
-  done: "chat.resultDone",
+/** One that is done says nothing of it. */
+const STATE_KEY: Record<Exclude<RunResultCard["state"], "done">, PlainMessageKey> = {
   asking: "chat.resultAsking",
   error: "chat.resultError",
   stopped: "chat.resultStopped",
@@ -71,6 +72,7 @@ function ResultCard({
   const known = useClient(client, () => client.conversations);
   const live = known.find((c) => c.id === card.conversationId);
   const [open, setOpen] = usePersistedOpen(stateKey);
+  const toggle = useRef<HTMLButtonElement>(null);
   const [everOpened, setEverOpened] = useState(open);
   if (open && !everOpened) setEverOpened(true);
   const images = useMemo<ProcessImage[]>(() => {
@@ -96,6 +98,7 @@ function ResultCard({
       <div {...stylex.props(styles.compactCard)}>
         <div {...stylex.props(styles.compactHead, rowHoverMarker)}>
           <button
+            ref={toggle}
             type="button"
             {...stylex.props(styles.compactToggle, !hasDetail && styles.compactStatic, hasDetail && turnHeadMarker)}
             aria-expanded={hasDetail ? open : undefined}
@@ -133,6 +136,16 @@ function ResultCard({
             </button>
           )}
         </div>
+        <ReportPictures
+          client={client}
+          card={card}
+          hidden={open && hasDetail}
+          onShowAll={() => {
+            setOpen(true);
+            // What was clicked is out of reach from now on.
+            toggle.current?.focus({ preventScroll: true });
+          }}
+        />
         {hasDetail && (
           <Fold open={open}>
             {everOpened && (
@@ -219,7 +232,11 @@ function ExpandedResultCard({
             <span {...stylex.props(styles.titleText)}>{title}</span>
           </span>
         )}
-        <span {...stylex.props(styles.meta, card.state === "error" && styles.error, card.state === "asking" && styles.asking)}>{t(STATE_KEY[card.state])}</span>
+        {card.state !== "done" && (
+          <span {...stylex.props(styles.meta, card.state === "error" && styles.error, card.state === "asking" && styles.asking)}>
+            {t(STATE_KEY[card.state])}
+          </span>
+        )}
         {pr && (
           <span {...stylex.props(styles.meta)} title={`PR #${pr.number} · ${t(prStateKey(pr.tone))}`}>
             <PrMark number={pr.number} tone={pr.tone} />

@@ -936,6 +936,8 @@ final class ChatImageNodeView: UIView, ChatReleasable {
         failedIcon.frame = bounds
         videoBadge.frame = bounds
         longBadge.place(in: bounds)
+        // It would cover a small one.
+        longBadge.alpha = bounds.width < 100 ? 0 : 1
     }
 
     func configure(

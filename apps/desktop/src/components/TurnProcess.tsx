@@ -65,6 +65,7 @@ export const TurnProcess = memo(function TurnProcess({
   onManualOpenChange,
   startedAt,
   stopped,
+  unanswered = false,
   scopeKey,
 }: {
   steps: readonly ProcessStep[];
@@ -82,6 +83,8 @@ export const TurnProcess = memo(function TurnProcess({
   startedAt?: number;
   /** The turn did not finish (stopped, cut off, length limit): said after the duration; the latest one opens on its last steps. */
   stopped?: { kind: "aborted" | "cut" | "length"; latest: boolean };
+  /** It ended without a reply: the head then says how the command that woke it went, as nothing else does. */
+  unanswered?: boolean;
   /** Turn-scoped prefix for persisting nested tool/thought disclosure state across remounts. */
   scopeKey?: string;
 }) {
@@ -89,8 +92,8 @@ export const TurnProcess = memo(function TurnProcess({
   const triggerSteps = steps.filter((s): s is Extract<ProcessStep, { kind: "trigger" }> => s.kind === "trigger");
   const hasOtherSteps = steps.length > triggerSteps.length;
   const triggerLines = turnLines(triggerSteps.map((s) => s.trigger));
-  const triggerFailed = anyFailed(triggerLines);
-  const triggerPrefix = triggerWords(triggerLines, t);
+  const triggerFailed = unanswered && anyFailed(triggerLines);
+  const triggerPrefix = triggerWords(triggerLines, t, { outcome: unanswered });
   const thinkingCount = steps.reduce((n, s) => n + (s.kind === "thinking" ? 1 : 0), 0);
   const toolSteps = steps.filter((s): s is Extract<ProcessStep, { kind: "tool" }> => s.kind === "tool");
   const liveThinking = steps.some((s) => s.kind === "thinking" && s.streaming);
@@ -230,9 +233,6 @@ export const TurnProcess = memo(function TurnProcess({
     label = `${triggerPrefix} · ${label}`;
   }
 
-  // The pictures the tools made are under their rows, live and settled alike: folded, the head says they are there.
-  const imageCount = toolSteps.reduce((n, s) => n + (s.images?.length ?? 0), 0);
-  if (imageCount > 0 && !active) label = `${label} · ${t("chat.processImages", { count: imageCount })}`;
   // A turn that did not finish says so after its head; the latest one says it in the line under it instead.
   if (stopped && !stopped.latest && !active) {
     const key = stopped.kind === "aborted" ? "chat.stoppedShort" : stopped.kind === "length" ? "chat.truncatedShort" : "chat.cutShort";

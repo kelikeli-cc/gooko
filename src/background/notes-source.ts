@@ -19,8 +19,8 @@ export interface NotesBackgroundSourceDeps {
 }
 
 const CARDS_SHOWN =
-  "Your person sees each session or assistant result above as a card with its reply as written and its screenshots. Do not repeat or summarize it. " +
-  "Write only what the card does not say: whether it did what was asked, problems you notice, what several results mean together, the next step. " +
+  "Your person sees each session or assistant result above as one line, the start of its reply, with the pictures the reply shows; a click opens all of it. Do not repeat it. " +
+  "Write what they need without opening it: whether it did what was asked, what is not done or not pushed, problems you notice, what several results mean together, the next step. " +
   "With nothing to add, one short line is enough.";
 
 function formatLocalNow(ms: number): string {

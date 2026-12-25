@@ -255,9 +255,9 @@ A long-lived assistant (`main`, `assistant`) is a continuous conversation that l
 | Surface | Where it sits | What belongs here |
 |---|---|---|
 | `hidden` | Nowhere in the chat stream | Runtime plumbing and housekeeping: device/language context, memory recall, pre-compaction flush, opening greeting trigger, automatic compaction in long-lived assistants, and idle-only internal notes with no cards or routine findings |
-| `turn-trigger` | Folded into the following turn’s collapsed `TurnProcess` header (e.g. `Background command ended · Worked for 9s ›`), or one quiet left-aligned line if no reply followed yet | System wake-ups that start a turn (`jobs`, `pr-follow`): never a right-aligned user bubble, and never raw model-facing prompt boilerplate in the headline |
+| `turn-trigger` | Folded into the following turn’s collapsed `TurnProcess` header (e.g. `Background command “Run tests” · Worked for 9s ›`: how it went is the reply’s to say, and in the head only when the turn ended without one), or one quiet left-aligned line if no turn followed yet | System wake-ups that start a turn (`jobs`, `pr-follow`): never a right-aligned user bubble, and never raw model-facing prompt boilerplate in the headline |
 | `quiet-line` | One muted left-aligned collapsible row (`NotesLine`), details one click away | Explicit `/gooko-dream` feedback, session compaction, routine findings or wake notes without cards |
-| `content` | Reader-facing block | Scheduled reports (`gooko-routine-result`), delegation result cards (`RunResultCards`: compact single row by default when there are no screenshots or pending questions, expanded when visuals or a decision need attention) |
+| `content` | Reader-facing block | Scheduled reports (`gooko-routine-result`), delegation result cards (`RunResultCards`: a single row, with the pictures its report shows in one row of small ones under it; standing open only when it waits on a decision. Screenshots the report does not show stay in its task) |
 | `status` | Actionable strip | Extension errors (`gooko-extension-error`) and interrupted-message recovery |
 
 Live operational state (such as running background commands) belongs in a transient header pill that disappears once

@@ -81,6 +81,13 @@ export function extractGalleryCatalog(
           }
         }
       }
+    } else if (item.kind === "notice" && item.entry.notice.kind === "notes") {
+      for (const card of item.entry.notice.cards ?? []) {
+        for (const fileId of [...(card.embeddedFileIds ?? []), ...(card.expanded ? (card.galleryIds ?? []) : [])]) {
+          const file = card.files?.[fileId];
+          if (file) pushFile(file);
+        }
+      }
     } else if (item.kind === "user" && item.entry.files?.length) {
       for (const file of item.entry.files) {
         // User-uploaded SVG renders as a clickable chip, never inline in the image gallery.

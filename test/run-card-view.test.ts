@@ -17,20 +17,15 @@ const card = (over: Partial<RunResultCard> = {}): RunResultCard => ({
 });
 const opens = (over: Partial<RunResultCard>) => runCardView(card(over)).expanded === true;
 
-test("a card stands open when it asks something or has a picture or a video to show", () => {
+test("a card stands open only when it asks something: pictures leave it a line that says its reply", () => {
   assert.equal(opens({}), false);
   assert.equal(opens({ state: "error" }), false);
   assert.equal(opens({ state: "asking" }), true);
   assert.equal(opens({ questions: ["Merge it?"] }), true);
-  assert.equal(opens({ files: file("a", "shot.png", "image/png"), galleryIds: [id("a")] }), true);
-  assert.equal(opens({ files: file("a", "shot.png", "image/png"), embeddedFileIds: [id("a")] }), true);
-  assert.equal(opens({ files: file("a", "demo.mp4", "video/mp4"), embeddedFileIds: [id("a")] }), true);
-});
-
-test("a file the reply only links to, or shows as a chip, does not open it", () => {
-  assert.equal(opens({ files: file("a", "shot.png", "image/png"), reply: `See [the shot](gooko://files/${id("a")})` }), false);
-  assert.equal(opens({ files: file("a", "logo.svg", "image/svg+xml"), embeddedFileIds: [id("a")] }), false);
-  assert.equal(opens({ files: {}, embeddedFileIds: [id("a")] }), false);
+  const files = { ...file("a", "shot.png", "image/png"), ...file("b", "demo.mp4", "video/mp4") };
+  const pictures = runCardView(card({ files, embeddedFileIds: [id("a"), id("b")], galleryIds: [id("a")] }));
+  assert.equal(pictures.expanded, undefined);
+  assert.equal(pictures.preview, "All green.");
 });
 
 test("a closed card says its reply on one line, a bare file link by the file's name", () => {

@@ -269,6 +269,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
               steps={foldedSteps}
               durationMs={turnDurationMs}
               stopped={stoppedInfo}
+              unanswered={!folded.finalText || stopNote !== undefined}
               client={client}
               scopeKey={itemId}
               segmentKey="__turn"

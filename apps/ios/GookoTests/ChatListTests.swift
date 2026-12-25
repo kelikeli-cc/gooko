@@ -367,7 +367,7 @@ struct ChatListTests {
     }
 
     @Test(
-        "A call's pictures go with its steps: under a single round, inside a folded timeline with a count in its header"
+        "A call's pictures go with its steps: under a single round, inside a folded timeline"
     )
     func toolImagesStayWithSteps() {
         L10n.withLanguage(.zhHans) {
@@ -399,7 +399,6 @@ struct ChatListTests {
             #expect(images(ChatRowLayoutEngine.layout(row(folded: false), context: context())) == 1)
             let closed = ChatRowLayoutEngine.layout(row(folded: true), context: context())
             #expect(images(closed) == 0)
-            #expect(texts(closed).contains { $0.hasSuffix(" · 1 张图片") })
             #expect(images(ChatRowLayoutEngine.layout(row(folded: true), context: context(expanded: ["proc:p"]))) == 1)
             let leaked = ChatRowLayoutEngine.layout(
                 row(folded: false, stop: .aborted(leakedToolCall: "ask_user")), context: context())

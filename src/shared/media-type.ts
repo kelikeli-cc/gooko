@@ -1,5 +1,5 @@
-// How a file is shown in a conversation, by its media type: the server decides with it whether a result card has
-// something to see, the desktop app what it draws in place. The kinds are file-preview.json's.
+// How a file is shown in a conversation, by its media type: the server and the desktop app decide with it what is
+// drawn in place. The kinds are file-preview.json's.
 import { kindOfMediaType } from "./file-preview.ts";
 
 /** True for bitmap images safe to display inline as `<img>` (user-uploaded SVG renders as a file chip instead). */

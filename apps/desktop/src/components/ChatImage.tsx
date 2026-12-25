@@ -32,6 +32,15 @@ interface ResolvedImage {
   readonly isProtocol: boolean;
 }
 
+/** In a strip of pictures (156 px high), or small under a closed result card (72 px); else as large as the text allows. */
+export type ChatImageSize = "strip" | "thumb";
+
+/** Of each: how high, and how narrow and wide it may be. */
+const STRIP: Record<ChatImageSize, { height: number; min: number; max: number }> = {
+  strip: { height: 156, min: 72, max: 340 },
+  thumb: { height: 72, min: 40, max: 128 },
+};
+
 export interface ChatImageProps {
   client: GookoClient;
   /** Content-addressed 64-hex file ID (served over `gooko-file://files/<id>`). */
@@ -44,12 +53,14 @@ export interface ChatImageProps {
   src?: string;
   alt?: string;
   mimeType?: string;
-  compact?: boolean;
+  size?: ChatImageSize;
   /** Known natural dimensions, used to reserve exact box height and prevent scroll jumps. */
   width?: number;
   height?: number;
   /** Instead of the lightbox (a video's poster opens the player); the picture then stays out of the gallery. */
   onOpen?: () => void;
+  /** `onOpen` opens more of the conversation in place: it then stops following its end, as for any disclosure. */
+  opensBelow?: boolean;
   /** Drawn over the picture (a video's play mark), and its accessible name. */
   overlay?: ReactNode;
   openLabel?: string;
@@ -65,10 +76,11 @@ export const ChatImage = memo(function ChatImage({
   src,
   alt,
   mimeType,
-  compact,
+  size,
   width,
   height,
   onOpen,
+  opensBelow,
   overlay,
   openLabel,
   fallback,
@@ -224,8 +236,10 @@ export const ChatImage = memo(function ChatImage({
 
   const caption = alt || resolved.name;
   const isTall = Boolean(dims && isTallImage(dims.w, dims.h));
-  const reserveBox = knownDims && !isTall && !compact ? knownDims : null;
-  const compactReserveWidth = compact && knownDims && !isTall ? Math.max(72, Math.min(340, Math.round(156 * (knownDims.w / knownDims.h)))) : null;
+  const reserveBox = knownDims && !isTall && !size ? knownDims : null;
+  const strip = size && STRIP[size];
+  const compactReserveWidth =
+    strip && knownDims && !isTall ? Math.max(strip.min, Math.min(strip.max, Math.round(strip.height * (knownDims.w / knownDims.h)))) : null;
   const imgSrc = resolved.isProtocol && retryNonce > 0 ? `${resolved.url}${resolved.url.includes("?") ? "&" : "?"}r=${retryNonce}` : resolved.url;
 
   return (
@@ -234,10 +248,11 @@ export const ChatImage = memo(function ChatImage({
         <button
           ref={btnRef}
           type="button"
-          {...stylex.props(styles.btn, !onOpen && styles.btnZoom, compact && styles.btnCompact)}
+          {...stylex.props(styles.btn, !onOpen && styles.btnZoom, size && styles.btnCompact, size === "thumb" && styles.btnThumb)}
           data-tall={isTall || undefined}
           data-chat-image={onOpen ? undefined : (resolved.fullUrl ?? resolved.url)}
           onClick={openIt}
+          aria-expanded={opensBelow ? false : undefined}
           aria-label={openLabel ?? t("media.zoom", { name: caption })}
         >
           <img
@@ -251,10 +266,11 @@ export const ChatImage = memo(function ChatImage({
               styles.img,
               reserveBox && styles.imgBox(reserveBox.w, reserveBox.h),
               isTall && styles.imgTall(TALL_IMAGE_BOX),
-              compact && styles.imgCompact,
-              compact && !isTall && !knownDims && styles.imgCompactFallback,
+              size && styles.imgCompact,
+              size && !isTall && !knownDims && (size === "thumb" ? styles.imgThumbFallback : styles.imgCompactFallback),
               compactReserveWidth !== null && styles.imgCompactWidth(compactReserveWidth),
-              compact && isTall && styles.imgCompactTall,
+              size && isTall && styles.imgCompactTall,
+              size === "thumb" && isTall && styles.imgThumbTall,
             )}
             onLoad={(e) => {
               if (knownDims || resolved.fullUrl) return;
@@ -267,7 +283,7 @@ export const ChatImage = memo(function ChatImage({
             }}
             onError={() => setErrorState({ url: resolvedUrl, message: t(oversized ? "media.imageTooLarge" : "media.unavailable") })}
           />
-          {isTall && !onOpen && (
+          {isTall && !onOpen && size !== "thumb" && (
             <span {...stylex.props(mediaStyles.cornerLabel)} aria-hidden="true">
               {t("media.longImage")}
             </span>
@@ -333,6 +349,12 @@ const styles = stylex.create({
     marginInline: 0,
     borderRadius: radii.xs,
   },
+  btnThumb: {
+    height: 72,
+    maxWidth: 128,
+    minWidth: 0,
+    flexShrink: 1,
+  },
   img: {
     display: "block",
     maxWidth: "100%",
@@ -370,6 +392,12 @@ const styles = stylex.create({
     height: "100%",
     objectFit: "cover",
     objectPosition: "top",
+  },
+  imgThumbFallback: {
+    width: 96,
+  },
+  imgThumbTall: {
+    width: 52,
   },
   error: {
     display: "flex",

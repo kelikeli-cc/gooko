@@ -14,11 +14,20 @@ export function UserAttachments({ client, files }: { client: GookoClient; files:
   return (
     <div {...stylex.props(mediaStyles.userAttachments)}>
       {imageFiles.map((f, idx) => (
-        <ChatImage key={`${f.id}-${idx}`} client={client} fileId={f.id} file={f} alt={f.name} compact />
+        <ChatImage key={`${f.id}-${idx}`} client={client} fileId={f.id} file={f} alt={f.name} size="strip" />
       ))}
       {otherFiles.map((f, idx) =>
         isVideoMime(f.mediaType) ? (
-          <ChatVideo key={`${f.id}-${idx}`} client={client} fileId={f.id} name={f.name} durationMs={f.durationMs} width={f.width} height={f.height} compact />
+          <ChatVideo
+            key={`${f.id}-${idx}`}
+            client={client}
+            fileId={f.id}
+            name={f.name}
+            durationMs={f.durationMs}
+            width={f.width}
+            height={f.height}
+            size="strip"
+          />
         ) : (
           <ChatFileChip key={`${f.id}-${idx}`} client={client} file={f} variant="chip" />
         ),

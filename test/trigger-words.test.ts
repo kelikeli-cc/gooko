@@ -13,9 +13,12 @@ type T = Parameters<typeof triggerWords>[1];
 const say = (words: Record<string, string>): T => translator(words) as T;
 
 test("every label is worded, the same as the iOS app words it", () => {
-  for (const { line, ...words } of cases) {
+  for (const { line, zh: inZh, en: inEn, zhNamed = inZh, enNamed = inEn } of cases) {
     const lines = [line as TriggerLine];
-    assert.deepEqual({ zh: triggerWords(lines, say(zh)), en: triggerWords(lines, say(en)) }, words);
+    assert.deepEqual([triggerWords(lines, say(zh)), triggerWords(lines, say(en))], [inZh, inEn]);
+    // Over a reply, which says how it went.
+    const named = { outcome: false };
+    assert.deepEqual([triggerWords(lines, say(zh), named), triggerWords(lines, say(en), named)], [zhNamed, enNamed]);
   }
 });
 

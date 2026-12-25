@@ -10,7 +10,7 @@ import { formatClock } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { colors, overlay, radii } from "../theme/tokens.stylex.ts";
-import { ChatImage } from "./ChatImage.tsx";
+import { ChatImage, type ChatImageSize } from "./ChatImage.tsx";
 import { mediaStyles } from "./media.styles.ts";
 
 export interface ChatVideoProps {
@@ -20,10 +20,10 @@ export interface ChatVideoProps {
   durationMs?: number;
   width?: number;
   height?: number;
-  compact?: boolean;
+  size?: ChatImageSize;
 }
 
-export const ChatVideo = memo(function ChatVideo({ client, fileId, name, durationMs, width, height, compact }: ChatVideoProps) {
+export const ChatVideo = memo(function ChatVideo({ client, fileId, name, durationMs, width, height, size }: ChatVideoProps) {
   const t = useT();
   const label = name ? t("media.playVideoNamed", { name }) : t("media.playVideo");
   const open = () => showFile({ name: name || t("media.video"), fileId, mediaType: "video/mp4" }, { as: "video" });
@@ -36,12 +36,12 @@ export const ChatVideo = memo(function ChatVideo({ client, fileId, name, duratio
       mimeType="video/mp4"
       width={width}
       height={height}
-      compact={compact}
+      size={size}
       onOpen={open}
       openLabel={label}
       overlay={
         <>
-          <span {...stylex.props(styles.play)} aria-hidden="true">
+          <span {...stylex.props(styles.play, size === "thumb" && styles.playThumb)} aria-hidden="true">
             <Icon icon={IconPlay} />
           </span>
           {length && (
@@ -52,9 +52,9 @@ export const ChatVideo = memo(function ChatVideo({ client, fileId, name, duratio
         </>
       }
       fallback={
-        <button type="button" {...stylex.props(styles.tile)} onClick={open} aria-label={label}>
+        <button type="button" {...stylex.props(styles.tile, size === "thumb" && styles.tileThumb)} onClick={open} aria-label={label}>
           <Icon icon={IconVideo} />
-          <span {...stylex.props(styles.tileName)}>{name || t("media.video")}</span>
+          {size !== "thumb" && <span {...stylex.props(styles.tileName)}>{name || t("media.video")}</span>}
           {length && <span {...stylex.props(styles.tileLength)}>{length}</span>}
         </button>
       }
@@ -77,6 +77,10 @@ const styles = stylex.create({
     color: overlay.ink,
     pointerEvents: "none",
   },
+  playThumb: {
+    width: 28,
+    height: 28,
+  },
   length: {
     fontVariantNumeric: "tabular-nums",
   },
@@ -94,6 +98,10 @@ const styles = stylex.create({
     boxShadow: `inset 0 0 0 0.5px ${colors.line}`,
     fontSize: 12,
     color: colors.ink,
+  },
+  tileThumb: {
+    height: 72,
+    marginBlock: 0,
   },
   tileName: {
     overflow: "hidden",

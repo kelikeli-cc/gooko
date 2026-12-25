@@ -86,7 +86,8 @@ extension ChatRowLayoutEngine.Builder {
     mutating func process(
         key: String, steps: [ProcessStep], files: [String: FileObject], streaming: Bool, durationMs: Int?,
         folded: Bool, autoOpen: Bool = false, indicator: Bool = false, lead: String? = nil,
-        images: [AssistantToolImage] = [], stoppedSuffix: String? = nil, triggers: [SystemTriggerItem] = []
+        images: [AssistantToolImage] = [], stoppedSuffix: String? = nil, triggers: [SystemTriggerItem] = [],
+        unanswered: Bool = false
     ) {
         let open = autoOpen ? !context.collapsed.contains(key) : isOpen(key)
         let liveCapped = autoOpen && !isOpen(key)
@@ -99,9 +100,11 @@ extension ChatRowLayoutEngine.Builder {
             return nil
         }
         let spinning = !runningTools.isEmpty || streaming
+        /// Over a reply, which says how it went, a command is only named.
+        let woke = triggers.last.map { unanswered ? $0.turnTitle : $0.turnNamed }
         var label: String
         if steps.isEmpty && !triggers.isEmpty && !spinning {
-            label = triggers.last?.turnTitle ?? ""
+            label = woke ?? ""
         } else {
             if streaming, let sec = context.elapsedSec, sec >= 1, sec < 86_400 {
                 label = L10n.t("process.workingFor", MessageParser.formatTurnDuration(sec * 1000))
@@ -123,11 +126,11 @@ extension ChatRowLayoutEngine.Builder {
             } else {
                 label = L10n.t("process.thought")
             }
-            if let trigger = triggers.last { label = "\(trigger.turnTitle) · \(label)" }
+            if let woke { label = "\(woke) · \(label)" }
         }
-        if !spinning, !images.isEmpty { label += " · " + L10n.plural("process.images", count: images.count) }
         if !spinning, let stoppedSuffix { label += " · \(stoppedSuffix)" }
-        let triggerFailedDot: UIColor? = !spinning && triggers.last?.turnFailed == true ? .tertiaryLabel : nil
+        let triggerFailedDot: UIColor? =
+            unanswered && !spinning && triggers.last?.turnFailed == true ? .tertiaryLabel : nil
         // Finished headers always stay icon-less (clean text + subtle chevron, matching Desktop TurnProcess).
         disclosureHeader(
             key: key,

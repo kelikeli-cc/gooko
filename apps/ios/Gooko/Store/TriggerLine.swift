@@ -90,6 +90,15 @@ public enum TriggerLine: Sendable, Equatable, Codable {
         }
     }
 
+    /// The line without how a command went: over a reply, which says it.
+    public var named: String {
+        switch self {
+        case .job(let name?, _, _): L10n.t("chat.trigger.job", name)
+        case .jobs(let count, _): L10n.t("chat.trigger.jobs", count)
+        default: words
+        }
+    }
+
     public var words: String {
         switch self {
         case .job(nil, _, _):

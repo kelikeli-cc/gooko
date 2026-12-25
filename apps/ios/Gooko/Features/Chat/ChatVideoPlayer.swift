@@ -205,7 +205,9 @@ final class ChatVideoBadge: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        disc.frame = CGRect(x: bounds.midX - 18, y: bounds.midY - 18, width: 36, height: 36)
+        let side: CGFloat = bounds.height < 100 ? 26 : 36
+        disc.frame = CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
+        disc.layer.cornerRadius = side / 2
         play.frame = disc.frame
         let size = length.sizeThatFits(CGSize(width: bounds.width, height: 16))
         length.frame = CGRect(x: bounds.maxX - size.width - 16, y: bounds.maxY - 22, width: size.width + 10, height: 16)

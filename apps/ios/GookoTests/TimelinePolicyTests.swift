@@ -135,6 +135,34 @@ struct TimelinePolicyTests {
         }
     }
 
+    @Test("How the command that woke a turn went is said in its head only once the turn ended without a reply")
+    func outcomeWithoutReply() {
+        let failed = L10n.withLanguage(.en) {
+            SystemTriggerItem(
+                id: "t1", line: .job(name: "Run tests", code: 1, failed: true), body: "", absorbable: true)
+        }
+        let steps: TurnSegment = .process(
+            id: "p", steps: [.tool(id: "c", name: "read", summary: "", isError: false, output: nil, isRunning: false)])
+        func headSaysOutcome(_ segments: [TurnSegment], stop: EntryStop? = nil, settled: Bool = true) -> Bool {
+            let kind = ChatRow.Kind.assistant(
+                segments: segments, toolImages: [], stop: stop, files: [:], streaming: false, folded: true,
+                triggers: [failed])
+            var row = ChatRow(id: "a", kind: kind, gapAbove: 0)
+            row.settled = settled
+            let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
+            let context = ChatLayoutContext(width: 393, palette: palette, expanded: [], collapsed: [])
+            return ChatRowLayoutEngine.layout(row, context: context).nodes.contains {
+                if case .text(_, let text) = $0 { text.attributed.string.contains("code 1") } else { false }
+            }
+        }
+        L10n.withLanguage(.en) {
+            #expect(!headSaysOutcome([steps, .text(id: "t", markdown: "All good")]))
+            #expect(headSaysOutcome([steps]))
+            // Its reply is being written in the row below.
+            #expect(!headSaysOutcome([steps], settled: false))
+        }
+    }
+
     @Test("A background command's outcome opens under its line, any other wake-up opens on its body")
     func triggerDetail() {
         let job = JobOutcomeDetail(
@@ -179,6 +207,31 @@ struct TimelinePolicyTests {
             return false
         }
         #expect(hasImageNode == true)
+    }
+
+    @Test(
+        "A closed result card shows the pictures of its report, not the other screenshots, and gives them up once open")
+    func closedCardPictures() {
+        let shown = String(repeating: "a", count: 64)
+        let left = String(repeating: "b", count: 64)
+        let files = [shown, left].map {
+            FileObject(id: $0, name: "shot.png", mediaType: "image/png", size: 1024, width: 800, height: 600)
+        }
+        let card = RunResultCardItem(
+            conversationId: "session_img", title: "Build report", state: .done, reply: "Built.",
+            at: 1_797_211_200_000, files: [shown: files[0], left: files[1]], embeddedFileIds: [shown],
+            galleryIds: [left], preview: "Built.")
+        let row = ChatRow(id: "n", kind: .runResultCards(cards: [card], rest: nil, time: "10:00"), gapAbove: 0)
+        let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
+        func strips(expanded: Set<String>) -> [[String]] {
+            let context = ChatLayoutContext(width: 393, palette: palette, expanded: expanded, collapsed: [])
+            return ChatRowLayoutEngine.layout(row, context: context).nodes.compactMap { node in
+                guard case .imageStrip(_, let images, _) = node else { return nil }
+                return images.compactMap { if case .file(let file) = $0.source { file.id } else { nil } }
+            }
+        }
+        #expect(strips(expanded: []) == [[shown]])
+        #expect(strips(expanded: ["card:n:0"]).isEmpty)
     }
 
     @Test("Projects server-supplied notes rest section beneath run result cards")

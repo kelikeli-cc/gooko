@@ -318,7 +318,7 @@ struct ChatRow: Sendable, Equatable {
                 let liveLabel: String =
                     waitingForAnswer
                     ? L10n.t("chat.row.waitingForAnswer")
-                    : triggerLinks.liveTriggers.last.map { "\($0.turnTitle) · \(L10n.t("chat.row.thinking"))" }
+                    : triggerLinks.liveTriggers.last.map { "\($0.turnNamed) · \(L10n.t("chat.row.thinking"))" }
                         ?? L10n.t("chat.row.thinking")
                 rows.append(ChatRow(id: "live-thinking", kind: .thinking(label: liveLabel), gapAbove: draftGap))
             }
@@ -583,7 +583,7 @@ enum ChatRowLayoutEngine {
             let triggers):
             let endedIncomplete = builder.assistant(
                 rowId: row.id, segments: segments, toolImages: toolImages, stop: stop,
-                files: files, streaming: streaming, durationMs: durationMs, folded: folded,
+                files: files, streaming: streaming, settled: row.settled, durationMs: durationMs, folded: folded,
                 decisionAnswers: row.decisionAnswers, isLatest: row.isLatestTurn, indicator: row.indicatorBelow,
                 lead: ProcessLive.leadThought(row.stored, expanded: context.expanded), triggers: triggers)
             // What a settled turn kept for good, above the line that says what the owner has to do. Not while it runs:
@@ -820,6 +820,7 @@ enum ChatRowLayoutEngine {
             stop: EntryStop?,
             files: [String: FileObject],
             streaming: Bool,
+            settled: Bool,
             durationMs: Int?,
             folded: Bool,
             decisionAnswers: [AnsweredItem] = [],
@@ -841,6 +842,9 @@ enum ChatRowLayoutEngine {
                     aborted: isAborted, isCut: isCut, truncated: isTruncated, isLatest: isLatest,
                     hasProcess: processCount > 0 || !triggers.isEmpty)
                 : (headerSuffix: nil, endLine: nil)
+            // Nothing says how what woke it went but its head.
+            let answered: Bool = if case .text = segments.last { stop == nil && !isCut } else { false }
+            let unanswered = settled && !streaming && !answered
             let imagesBySegment = Self.placeToolImages(toolImages, in: segments)
             let unplaced = toolImages.filter { image in !imagesBySegment.values.contains { $0.contains(image) } }
             var previousWasProcess: Bool? = nil
@@ -850,7 +854,7 @@ enum ChatRowLayoutEngine {
                 process(
                     key: "proc:triggers:\(rowId)", steps: [], files: files, streaming: false,
                     durationMs: nil, folded: true, autoOpen: false, indicator: false, lead: nil, images: [],
-                    stoppedSuffix: stopLabels.headerSuffix, triggers: triggers)
+                    stoppedSuffix: stopLabels.headerSuffix, triggers: triggers, unanswered: unanswered)
                 attachedTriggers = true
                 previousWasProcess = true
             }
@@ -875,7 +879,7 @@ enum ChatRowLayoutEngine {
                         durationMs: showDuration, folded: folded, autoOpen: autoOpen,
                         indicator: indicator || stop != nil || isCut,
                         lead: segIndex == 0 ? lead : nil, images: folded ? images : [], stoppedSuffix: suffix,
-                        triggers: segTriggers)
+                        triggers: segTriggers, unanswered: unanswered)
                     if !folded, !images.isEmpty {
                         y += 6
                         y += toolImageNodes(

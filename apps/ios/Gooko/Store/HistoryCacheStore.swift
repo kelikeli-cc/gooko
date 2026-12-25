@@ -763,7 +763,7 @@ public actor HistoryCacheStore {
 
     /// Raise it when the tables, what `extractSearchIndex` writes or what a stored entry holds change (6: a tool
     /// result carries the answers its `ask_user` got in its turn, protocol 14): the cache is then rebuilt from the host.
-    private static let cacheSchemaVersion: Int32 = 6
+    private static let cacheSchemaVersion: Int32 = 7
 
     private func userVersion(_ db: OpaquePointer) -> Int32 {
         var stmt: OpaquePointer?

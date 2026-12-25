@@ -6,6 +6,8 @@ public struct SystemTriggerItem: Sendable, Equatable {
     public let title: String
     /// What the turn's wake-ups up to this one say together: the last one's stands for the turn.
     public let turnTitle: String
+    /// The same without how a command went (`TriggerLine.named`).
+    public let turnNamed: String
     public let body: String
     public let failed: Bool
     public let turnFailed: Bool
@@ -23,6 +25,7 @@ public struct SystemTriggerItem: Sendable, Equatable {
         self.id = id
         self.title = line.words
         self.turnTitle = lines.map { $0.map(\.words).joined(separator: " · ") } ?? title
+        self.turnNamed = (lines ?? [line]).map(\.named).joined(separator: " · ")
         self.body = jobs.isEmpty ? body : jobs.map(Self.detail).joined(separator: "\n\n")
         self.failed = line.failed
         self.turnFailed = (lines ?? [line]).contains(where: \.failed)

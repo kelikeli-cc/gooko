@@ -149,8 +149,8 @@ of asking a model.
   running does not make it part of this turn's), and so does what any session sends it with `send_to_assistant`, which
   waits for no other work (an @ in a reply only shows a name); `BackgroundPump` wakes the assistant when ready. Notes
   that do not wake (a session failed to start, a stop it was waiting on) wait for the person's next message. A note on
-  how a run ended also carries a card for the person, the run's reply and screenshots as the desktop shows them, so
-  the assistant adds only what the card does not say (`src/sessions/result-cards.ts`). Notes are brought up to date
+  how a run ended also carries a card for the person, a line that opens on the run's reply with the pictures the reply
+  shows under it, so the assistant says only what they need without opening it (`src/sessions/result-cards.ts`). Notes are brought up to date
   when claimed: one the person overtook by talking to the session directly wakes nobody, and `send_to_session` holds a
   message once to show what the person said there (`src/sessions/news.ts`; `docs/follow-ups.md` for follow-ups and the
   built-in daily routines).

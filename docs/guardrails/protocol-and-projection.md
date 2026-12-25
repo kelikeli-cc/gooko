@@ -66,8 +66,8 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   replace the entry with the same `seq` if it is loaded. They never append, never change `total` and never touch the
   streaming draft. The desktop cache's `replaceEntries` updates existing rows and `media_rev` only; it does not
   change `ranges` and does nothing for another epoch.
-- **I6 Cache version and self-healing.** Desktop: `CACHE_SCHEMA_VERSION = 5`, `DEFAULT_MAX_BYTES` 100 MiB,
-  `KEEP_ACTIVE_TAIL = 200`, file mode `0600`. iOS: `cacheSchemaVersion = 6`, `defaultMaxBytes` 50 MiB. A cache whose
+- **I6 Cache version and self-healing.** Desktop: `CACHE_SCHEMA_VERSION = 6`, `DEFAULT_MAX_BYTES` 100 MiB,
+  `KEEP_ACTIVE_TAIL = 200`, file mode `0600`. iOS: `cacheSchemaVersion = 7`, `defaultMaxBytes` 50 MiB. A cache whose
   `user_version` differs is deleted and recreated, not converted. The desktop also rebuilds on `SQLITE_CORRUPT` (11)
   and `SQLITE_NOTADB` (26). The desktop's `bindDevice` clears everything when the device, the protocol suffix
   (`/p<version>`) or the history generation changes.

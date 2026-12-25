@@ -1,9 +1,9 @@
 import UIKit
 
 // Mirrors Desktop `RunResultCards.tsx` on iOS:
-// - Plain completed/stopped/error runs sit as a quiet, borderless single line (`title · snippet  HH:MM ›`)
-//   that expands into a 2pt left-rail Markdown quote with a link to open the original session.
-// - Runs awaiting a decision (`asking` / `questions`) or carrying screenshots open directly as a 2pt left-rail card.
+// - A run that ended sits as a quiet, borderless single line (`title · snippet  HH:MM ›`), the pictures its report shows
+//   small under it, that expands into a 2pt left-rail Markdown quote with a link to open the original session.
+// - One awaiting a decision (`asking` / `questions`) stands open as a 2pt left-rail card.
 // Which one a card is, and a closed one's line, are the server's (src/run-card-view.ts).
 
 extension ChatRowLayoutEngine.Builder {
@@ -46,7 +46,7 @@ extension ChatRowLayoutEngine.Builder {
         let chevronW: CGFloat = hasDetail ? 14 : 0
         let rightBound = contentRight - timeW - chevronW - 8
 
-        let stateWord: String? = card.state != .done ? Self.stateLabel(card.state) : nil
+        let stateWord = Self.stateLabel(card.state)
         let stateW: CGFloat = stateWord.map { Self.measureWidth($0, font: palette.typography.footnote) } ?? 0
         let stateReserve: CGFloat = stateW > 0 ? stateW + 6 : 0
 
@@ -104,7 +104,26 @@ extension ChatRowLayoutEngine.Builder {
         }
         y += height
 
-        guard open else { return }
+        if !open {
+            var seen: Set<String> = []
+            let pictures = card.embeddedFileIds.compactMap { id -> ChatImageNode? in
+                guard seen.insert(id).inserted, let file = card.files[id], file.isRenderableInlineImage || file.isVideo
+                else { return nil }
+                return makeMarkdownImageNode(
+                    alt: file.name, source: "gooko://files/\(id)", files: card.files, streaming: false,
+                    imageMaxPixelSize: 480, fill: true)
+            }
+            if !pictures.isEmpty {
+                let side: CGFloat = 72
+                y += 6
+                nodes.append(
+                    .imageStrip(
+                        CGRect(x: contentLeft, y: y, width: contentRight - contentLeft, height: side), pictures,
+                        side: side))
+                y += side + 8
+            }
+            return
+        }
         let bodyX = contentLeft + 14
         let bodyWidth = contentRight - bodyX
         let top = y + 6
@@ -171,8 +190,8 @@ extension ChatRowLayoutEngine.Builder {
         let timeW = Self.measureWidth(timeStr, font: palette.typography.caption)
         let arrowW: CGFloat = opens ? 16 : 0
         let stateWord = Self.stateLabel(card.state)
-        let stateW = Self.measureWidth(stateWord, font: palette.typography.footnote)
-        let metaReserve = stateW + 8 + timeW + arrowW + 8
+        let stateW = stateWord.map { Self.measureWidth($0, font: palette.typography.footnote) + 8 } ?? 0
+        let metaReserve = stateW + timeW + arrowW + 8
         let titleW = max(44, bodyWidth - metaReserve)
 
         let titleNode = labelNode(CGRect(x: bodyX, y: y, width: titleW, height: headH), liveTitle, .footnotePrimary)
@@ -189,16 +208,18 @@ extension ChatRowLayoutEngine.Builder {
         }
         rx -= timeW
         nodes.append(labelNode(CGRect(x: rx, y: y, width: timeW, height: headH), timeStr, .captionSecondary))
-        rx -= 8 + stateW
+        rx -= stateW
         if card.state == .error || card.state == .asking {
             let dotColor: UIColor = card.state == .error ? .tertiaryLabel : Palette.dotWait
             nodes.append(
                 .fill(CGRect(x: rx - 10, y: y + (headH - 6) / 2, width: 6, height: 6), color: dotColor, radius: 3))
         }
-        nodes.append(
-            labelNode(
-                CGRect(x: rx, y: y, width: stateW, height: headH), stateWord,
-                card.state == .error ? .footnotePrimary : .footnoteSecondary))
+        if let stateWord {
+            nodes.append(
+                labelNode(
+                    CGRect(x: rx, y: y, width: stateW - 8, height: headH), stateWord,
+                    card.state == .error ? .footnotePrimary : .footnoteSecondary))
+        }
 
         if opens {
             // Strictly bounded to the header row so it never intercepts links on line 1 of `card.reply`.
@@ -261,9 +282,10 @@ extension ChatRowLayoutEngine.Builder {
                 CGRect(x: contentLeft, y: top, width: 2, height: max(4, y - top)), color: UIColor.separator, radius: 1))
     }
 
-    private static func stateLabel(_ state: RunResultCardItem.State) -> String {
+    /// One that is done says nothing of it.
+    private static func stateLabel(_ state: RunResultCardItem.State) -> String? {
         switch state {
-        case .done: L10n.t("chat.result.done")
+        case .done: nil
         case .asking: L10n.t("chat.result.asking")
         case .error: L10n.t("chat.result.error")
         case .stopped: L10n.t("chat.result.stopped")

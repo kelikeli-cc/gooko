@@ -34,6 +34,9 @@ function compareDomElements(a: unknown, b: unknown): number {
   return 0;
 }
 
+/** On the page and in reach: what a closed `Fold` holds is neither seen nor focused. */
+const reachable = (element: HTMLElement | null): boolean => Boolean(element?.isConnected && !element.closest("[inert]"));
+
 function pickLiveInstance(
   instances: ReadonlyMap<string, RegisteredGalleryImage> | undefined,
   preferredInstanceId?: string,
@@ -41,11 +44,11 @@ function pickLiveInstance(
   if (!instances || instances.size === 0) return undefined;
   if (preferredInstanceId) {
     const preferred = instances.get(preferredInstanceId);
-    if (preferred?.element?.isConnected) return preferred;
+    if (preferred && reachable(preferred.element)) return preferred;
   }
   let fallback: RegisteredGalleryImage | undefined;
   for (const inst of instances.values()) {
-    if (inst.element?.isConnected) return inst;
+    if (reachable(inst.element)) return inst;
     fallback ??= inst;
   }
   return fallback;
@@ -133,7 +136,7 @@ export function ImageGalleryProvider({
   const originOf = useCallback((id: string) => {
     const preferred = activeInstanceRef.current?.id === id ? activeInstanceRef.current.instanceId : undefined;
     const live = pickLiveInstance(registryRef.current.get(id), preferred);
-    return live?.element?.isConnected ? live.element : null;
+    return live && reachable(live.element) ? live.element : null;
   }, []);
 
   const ctx = useMemo<ImageGalleryContextValue>(() => ({ register, unregister, open }), [register, unregister, open]);
@@ -173,7 +176,7 @@ export function ImageGalleryProvider({
     activeSnapshotRef.current = null;
     setActiveId(null);
     const closingEl = closingId ? pickLiveInstance(registryRef.current.get(closingId), preferred)?.element : null;
-    const target = closingEl?.isConnected ? closingEl : openerFallback?.isConnected ? openerFallback : null;
+    const target = [closingEl, openerFallback].find((el) => el && reachable(el));
     if (target) {
       requestAnimationFrame(() => target.focus({ preventScroll: true }));
     }

@@ -3,7 +3,6 @@
 
 import type { RunResultCard } from "./protocol.ts";
 import { parseGookoUri } from "./shared/gooko-uri.ts";
-import { isRenderableInlineImageMime, isVideoMime } from "./shared/media-type.ts";
 import { cut } from "./shared/message-format.ts";
 import { plainPreview } from "./shared/plain-preview.ts";
 
@@ -11,16 +10,10 @@ import { plainPreview } from "./shared/plain-preview.ts";
 const PREVIEW_CHARS = 240;
 
 /**
- * A card stands open when it waits on the person or has something to see: its screenshots, or a picture or video in
- * its reply. A file the reply only links to is no reason to.
+ * A card stands open only when it waits on the person. Under any other the assistant says what matters of it, so it is
+ * a line, with the pictures its reply shows (`embeddedFileIds`) small under it.
  */
-function isExpanded(card: RunResultCard): boolean {
-  const shows = (id: string) => {
-    const type = card.files?.[id]?.mediaType ?? "";
-    return isRenderableInlineImageMime(type) || isVideoMime(type);
-  };
-  return card.state === "asking" || Boolean(card.questions?.length) || Boolean(card.galleryIds?.some(shows)) || Boolean(card.embeddedFileIds?.some(shows));
-}
+const isExpanded = (card: RunResultCard): boolean => card.state === "asking" || Boolean(card.questions?.length);
 
 /** The reply on one line. A bare link to a file (`<gooko://…>`) reads as the file's name. */
 function previewOf(card: RunResultCard): string {

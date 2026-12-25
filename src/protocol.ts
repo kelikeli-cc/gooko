@@ -1541,10 +1541,10 @@ export interface RunResultCard {
   readonly files?: Readonly<Record<string, FileObject>>;
   /** Ordered `fileId`s embedded directly inside `reply` Markdown. */
   readonly embeddedFileIds?: readonly string[];
-  /** Screenshots the run's tools returned that `reply` does not embed, newest last. */
+  /** Screenshots the run's tools returned that `reply` does not embed, newest last: shown on a card that stands open. */
   readonly galleryIds?: readonly string[];
   readonly questions?: readonly string[];
-  /** It stands open: it waits on the person, or has pictures to see (protocol 17). Set as it is sent, like `preview` (`src/run-card-view.ts`). */
+  /** It stands open: it waits on the person (protocol 17). Set as it is sent, like `preview` (`src/run-card-view.ts`). */
   readonly expanded?: true;
   /** What a closed card says of its reply, on one line. */
   readonly preview?: string;

@@ -12,15 +12,17 @@ export interface TriggerView extends SystemTrigger {
   readonly details?: InputDetails;
 }
 
-function lineWords(line: TriggerLine, t: Translate): string {
+function lineWords(line: TriggerLine, t: Translate, outcome: boolean): string {
   switch (line.label) {
     case "job": {
       const { name, code } = line;
       if (name === undefined) return t("chat.fromJobs");
+      if (!outcome) return t("chat.triggerJob", { name });
       if (!line.failed) return t("chat.triggerJobEnded", { name });
       return code !== undefined ? t("chat.triggerJobFailedCode", { name, code }) : t("chat.triggerJobFailed", { name });
     }
     case "jobs":
+      if (!outcome) return t("chat.triggerJobs", { count: line.count });
       return t(line.failed ? "chat.triggerJobsFailed" : "chat.triggerJobsEnded", { count: line.count });
     case "pr":
       return line.number !== undefined ? t("chat.triggerPrFollowNumber", { number: line.number }) : t("chat.fromPrFollow");
@@ -41,9 +43,9 @@ function lineWords(line: TriggerLine, t: Translate): string {
   }
 }
 
-/** One wake-up's line, or what several say together. */
-export function triggerWords(lines: readonly TriggerLine[], t: Translate): string {
-  return lines.map((line) => lineWords(line, t)).join(" · ");
+/** One wake-up's line, or what several say together. Without `outcome`, a command is only named: the reply says how it went. */
+export function triggerWords(lines: readonly TriggerLine[], t: Translate, { outcome = true } = {}): string {
+  return lines.map((line) => lineWords(line, t, outcome)).join(" · ");
 }
 
 /** What the wake-ups a turn began with say together: the server joined them on the last one. */

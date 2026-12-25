@@ -730,7 +730,7 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
       });
       const claim2 = notes.claim(TEST_MAIN);
       assert.ok(claim2);
-      assert.match(claim2.content, /Do not repeat or summarize it/);
+      assert.match(claim2.content, /Do not repeat it/);
       assert.equal(beforeClaimCalls, 2);
       notes.delivered(TEST_MAIN, claim2.ids);
 

@@ -446,6 +446,8 @@
 "chat.row.compacted" = "已整理此前对话";
 "chat.row.backgroundCommand" = "后台命令";
 "chat.row.prFollow" = "PR 跟进";
+"chat.trigger.job" = "后台命令「%@」";
+"chat.trigger.jobs" = "%lld 个后台命令";
 "chat.trigger.jobEnded" = "后台命令「%@」已结束";
 "chat.trigger.jobFailed" = "后台命令「%@」失败";
 "chat.trigger.jobFailedCode" = "后台命令「%@」失败（退出码 %lld）";
@@ -458,7 +460,6 @@
 "chat.trigger.secretCancelled" = "已取消提供密钥「%@」";
 "chat.trigger.secretsUpdated" = "已处理 %lld 项密钥授权";
 "chat.row.memberNoticeFrom" = "来自 %@ 的 %@";
-"chat.result.done" = "已完成";
 "chat.result.asking" = "等你回答";
 "chat.result.error" = "出错";
 "chat.result.stopped" = "已停止";
@@ -480,8 +481,6 @@
 "process.thoughtAndTools.other" = "已思考，使用了 %lld 个工具";
 "process.usedTools.one" = "使用了 %lld 个工具";
 "process.usedTools.other" = "使用了 %lld 个工具";
-"process.images.one" = "%lld 张图片";
-"process.images.other" = "%lld 张图片";
 "process.thought" = "思考";
 "process.thoughtFor" = "思考 %@";
 "receipt.profile" = "已更新个人说明";

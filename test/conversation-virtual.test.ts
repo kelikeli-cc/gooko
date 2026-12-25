@@ -111,6 +111,18 @@ describe("Conversation gallery catalog and expand store", () => {
     assert.equal(catalog[3]?.hostPath, "/tmp/c_file.png");
   });
 
+  it("has every picture a run card's report shows, also those its closed line only counts", () => {
+    const ids = ["1", "2", "3", "4", "5", "6"].map((n) => n.repeat(64));
+    const files = Object.fromEntries(ids.map((id) => [id, { id, name: `${id[0]}.png`, mediaType: "image/png", size: 1 }]));
+    const card = { kind: "session", conversationId: "s-1", title: "Fix login", state: "done", at: 1, reply: "Done.", files, embeddedFileIds: ids } as const;
+    const entry = { seq: 1, id: "n1", kind: "notice", notice: { kind: "notes", body: "", preview: "", count: 1, cards: [card] } } as const;
+    const catalog = extractGalleryCatalog([{ kind: "notice", id: "n1", entry }], (id) => `gooko-file://files/${id}`);
+    assert.deepEqual(
+      catalog.map((picture) => picture.id),
+      ids.map((id) => `file:${id}`),
+    );
+  });
+
   it("merges catalog and live mounted images: interleaves non-catalog extras, preserves catalog metadata, and retains active snapshots", () => {
     const catalog = [
       {

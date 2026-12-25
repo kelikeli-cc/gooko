@@ -393,19 +393,15 @@ export const ConversationHeader = memo(function ConversationHeader({
         <div {...stylex.props(shellStyles.pageTitle, shellStyles.pageTitleCentered)}>
           {collapsed &&
             (specialist ? <SpecialistAvatar id={specialist.id} name={specialist.name} avatar={specialist.avatar} size={20} /> : <AssistantAvatar size={20} />)}
-          <h1 {...stylex.props(shellStyles.pageTitleHeading, shellStyles.pageTitleHeadingCentered)} title={assistantName}>
-            {assistantName}
-          </h1>
-          {specialist?.description && (
-            <span {...stylex.props(shellStyles.pageTitleSep)} aria-hidden="true">
-              ·
-            </span>
-          )}
-          {specialist?.description && (
-            <span {...stylex.props(shellStyles.pageTitleDesc)} title={specialist.description}>
-              {specialist.description}
-            </span>
-          )}
+          <Tooltip content={specialist?.description} side="bottom">
+            {/* A part that drags the window gets no hover. */}
+            <h1
+              {...stylex.props(shellStyles.pageTitleHeading, shellStyles.pageTitleHeadingCentered, Boolean(specialist?.description) && shellStyles.noDrag)}
+              aria-description={specialist?.description}
+            >
+              {assistantName}
+            </h1>
+          </Tooltip>
         </div>
         <div {...stylex.props(shellStyles.pageHeadRight)}>
           <div {...stylex.props(shellStyles.pageActions)}>

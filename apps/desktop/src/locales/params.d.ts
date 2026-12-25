@@ -17,7 +17,6 @@ export interface MessageParams {
   "nav.inboxNews": { readonly count: string | number };
   "chat.processTools": { readonly count: number };
   "chat.processBoth": { readonly count: number };
-  "chat.processImages": { readonly count: number };
   "chat.workedFor": { readonly duration: string | number };
   "chat.workingFor": { readonly duration: string | number };
   "chat.step.running.read": { readonly target: string | number };
@@ -152,6 +151,8 @@ export interface MessageParams {
   "chat.jobExitCode": { readonly code: string | number };
   "chat.pendingJobsActive": { readonly count: number };
   "chat.runningJobsActive": { readonly count: number };
+  "chat.triggerJob": { readonly name: string | number };
+  "chat.triggerJobs": { readonly count: string | number };
   "chat.triggerJobEnded": { readonly name: string | number };
   "chat.triggerJobFailed": { readonly name: string | number };
   "chat.triggerJobFailedCode": { readonly code: string | number; readonly name: string | number };

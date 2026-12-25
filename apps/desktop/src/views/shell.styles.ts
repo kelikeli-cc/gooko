@@ -148,20 +148,6 @@ export const shellStyles = stylex.create({
     color: colors.text,
     letterSpacing: "-0.005em",
   },
-  pageTitleSep: {
-    flexShrink: 0,
-    fontSize: 12,
-    color: colors.faint,
-  },
-  pageTitleDesc: {
-    minWidth: 0,
-    maxWidth: 340,
-    fontSize: 12,
-    color: colors.muted,
-    overflow: "hidden",
-    whiteSpace: "nowrap",
-    textOverflow: "ellipsis",
-  },
   pageActions: {
     display: "flex",
     alignItems: "center",

@@ -167,7 +167,7 @@ extension ChatRowLayoutEngine.Builder {
         target.append(.tap(chip, action))
     }
 
-    private func makeMarkdownImageNode(
+    func makeMarkdownImageNode(
         alt: String, source: String, files: [String: FileObject], streaming: Bool, imageMaxPixelSize: CGFloat,
         fill: Bool
     ) -> ChatImageNode? {

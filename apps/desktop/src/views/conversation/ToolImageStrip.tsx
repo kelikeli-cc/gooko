@@ -42,7 +42,7 @@ export const ToolImageStrip = memo(function ToolImageStrip({
             fileId={img.file.id}
             file={img.file}
             alt={img.file.name}
-            compact
+            size="strip"
             {...(more
               ? {
                   onOpen: showAll,

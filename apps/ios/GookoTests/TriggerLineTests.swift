@@ -9,6 +9,9 @@ struct TriggerLineTests {
         let line: TriggerLine
         let zh: String
         let en: String
+        /// Over a reply, which says how it went, where that is said in other words.
+        let zhNamed: String?
+        let enNamed: String?
     }
 
     /// The desktop app is held to the same file (test/trigger-words.test.ts).
@@ -21,6 +24,8 @@ struct TriggerLineTests {
         for item in cases {
             #expect(L10n.withLanguage(.zhHans) { item.line.words } == item.zh)
             #expect(L10n.withLanguage(.en) { item.line.words } == item.en)
+            #expect(L10n.withLanguage(.zhHans) { item.line.named } == item.zhNamed ?? item.zh)
+            #expect(L10n.withLanguage(.en) { item.line.named } == item.enNamed ?? item.en)
             #expect(try JSONDecoder().decode(TriggerLine.self, from: JSONEncoder().encode(item.line)) == item.line)
         }
     }

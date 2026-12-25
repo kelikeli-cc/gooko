@@ -1,14 +1,40 @@
 [
   { "line": { "label": "job" }, "zh": "后台命令", "en": "Background command" },
-  { "line": { "label": "job", "name": "Run tests" }, "zh": "后台命令「Run tests」已结束", "en": "Background command “Run tests” ended" },
-  { "line": { "label": "job", "name": "Run tests", "failed": true }, "zh": "后台命令「Run tests」失败", "en": "Background command “Run tests” failed" },
+  {
+    "line": { "label": "job", "name": "Run tests" },
+    "zh": "后台命令「Run tests」已结束",
+    "en": "Background command “Run tests” ended",
+    "zhNamed": "后台命令「Run tests」",
+    "enNamed": "Background command “Run tests”"
+  },
+  {
+    "line": { "label": "job", "name": "Run tests", "failed": true },
+    "zh": "后台命令「Run tests」失败",
+    "en": "Background command “Run tests” failed",
+    "zhNamed": "后台命令「Run tests」",
+    "enNamed": "Background command “Run tests”"
+  },
   {
     "line": { "label": "job", "name": "Run tests", "code": 2, "failed": true },
     "zh": "后台命令「Run tests」失败（退出码 2）",
-    "en": "Background command “Run tests” exited with code 2"
+    "en": "Background command “Run tests” exited with code 2",
+    "zhNamed": "后台命令「Run tests」",
+    "enNamed": "Background command “Run tests”"
   },
-  { "line": { "label": "jobs", "count": 3 }, "zh": "3 个后台命令已结束", "en": "3 background commands ended" },
-  { "line": { "label": "jobs", "count": 3, "failed": true }, "zh": "3 个后台命令异常结束", "en": "3 background commands ended with errors" },
+  {
+    "line": { "label": "jobs", "count": 3 },
+    "zh": "3 个后台命令已结束",
+    "en": "3 background commands ended",
+    "zhNamed": "3 个后台命令",
+    "enNamed": "3 background commands"
+  },
+  {
+    "line": { "label": "jobs", "count": 3, "failed": true },
+    "zh": "3 个后台命令异常结束",
+    "en": "3 background commands ended with errors",
+    "zhNamed": "3 个后台命令",
+    "enNamed": "3 background commands"
+  },
   { "line": { "label": "pr" }, "zh": "PR 跟进", "en": "PR follow-up" },
   { "line": { "label": "pr", "number": 42 }, "zh": "PR #42 跟进", "en": "PR #42 follow-up" },
   { "line": { "label": "prs", "count": 2 }, "zh": "2 个 PR 跟进", "en": "2 PR follow-ups" },

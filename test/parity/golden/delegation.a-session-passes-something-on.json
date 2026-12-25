@@ -275,7 +275,7 @@
             {
               "role": "user",
               "content": [
-                "[Gooko notes] Background updates requiring your attention (current time: <time> UTC):\n\n[<time>] [action needed] Session \"Release\" (lab-project-title-lab-release-<id 7>) sent you this to act on:\nOpen a ticket for the flaky test.\n\nYour person sees each session or assistant result above as a card with its reply as written and its screenshots. Do not repeat or summarize it. Write only what the card does not say: whether it did what was asked, problems you notice, what several results mean together, the next step. With nothing to add, one short line is enough."
+                "[Gooko notes] Background updates requiring your attention (current time: <time> UTC):\n\n[<time>] [action needed] Session \"Release\" (lab-project-title-lab-release-<id 7>) sent you this to act on:\nOpen a ticket for the flaky test.\n\nYour person sees each session or assistant result above as one line, the start of its reply, with the pictures the reply shows; a click opens all of it. Do not repeat it. Write what they need without opening it: whether it did what was asked, what is not done or not pushed, problems you notice, what several results mean together, the next step. With nothing to add, one short line is enough."
               ]
             },
             {
