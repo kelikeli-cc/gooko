@@ -3,6 +3,7 @@
 import { type AssistantMessage, getCurrentSystemMessage, isContextOverflow, isRecoverableLength, type Model } from "@earendil-works/pi-ai";
 import {
   type CompactionResult,
+  type CompactOptions,
   type ContextUsage,
   calculateContextTokens,
   compact,
@@ -11,6 +12,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { type CompactionPreparation, contextTokens, prepareCompaction, projectedTokens, reportedUsage, sumTokens } from "./compaction.ts";
 import { type Core, messageOf, type StreamCall } from "./core.ts";
+import type { Turn } from "./phase.ts";
 import { requestOptions } from "./requests.ts";
 import { compactionDrafts } from "./transcript.ts";
 
@@ -22,6 +24,17 @@ const FAILED: Record<Reason, string> = {
   overflow: "Context overflow recovery failed",
 };
 
+/** Pi's `ctx.compact()` ends the turn at work. With `betweenTurns` it ends nothing, not a question that waits for its person
+ * either: it is done as soon as nothing goes on, if it is still wanted then. */
+export interface CompactOptionsGiven extends CompactOptions {
+  readonly betweenTurns?: () => boolean;
+}
+
+interface Due {
+  readonly isWanted: () => boolean;
+  readonly begin: () => void;
+}
+
 interface Running {
   readonly stop: AbortController;
   /** Resolves once everybody was told of its end: whether the conversation is shorter now. */
@@ -30,24 +43,31 @@ interface Running {
 
 export class Compactor {
   readonly #core: Core;
-  readonly #isStopped: () => boolean;
+  readonly #turn: Turn;
   readonly #ended: () => void;
+  #due: Due | undefined;
   /** One at a time: one asked for takes the place of the last (`#run`), one that is due waits for it (`#now`). */
   #running: Running | undefined;
   #overflowed = false;
 
-  /** `isStopped`: the run it would be done for is. */
-  constructor(core: Core, on: { readonly isStopped: () => boolean; readonly ended: () => void }) {
+  constructor(core: Core, turn: Turn, ended: () => void) {
     this.#core = core;
-    this.#isStopped = on.isStopped;
-    this.#ended = on.ended;
+    this.#turn = turn;
+    this.#ended = ended;
   }
 
   get running(): boolean {
     return this.#running !== undefined;
   }
 
-  abort(): void {
+  /** The run it would be done for is. */
+  get #isStopped(): boolean {
+    return this.#turn.run?.stop.signal.aborted === true;
+  }
+
+  /** Ends the one at work, and what is due unless it `goesOn`: a Stop is followed by none. */
+  abort(goesOn: boolean): void {
+    if (!goesOn) this.#due = undefined;
     this.#running?.stop.abort();
   }
 
@@ -67,7 +87,7 @@ export class Compactor {
   async check(answer: AssistantMessage, afterRun: boolean): Promise<boolean> {
     const { transcript, model } = this.#core;
     const settings = this.#core.settings.getCompactionSettings(model);
-    if (this.#isStopped() || !settings.enabled || (afterRun && answer.stopReason === "aborted")) return false;
+    if (this.#isStopped || !settings.enabled || (afterRun && answer.stopReason === "aborted")) return false;
     const compactedAt = Date.parse(transcript.getLatestCompaction()?.timestamp ?? "");
     if (answer.timestamp <= compactedAt) return false;
     const [stored, ...later] = transcript.from(answer);
@@ -94,6 +114,27 @@ export class Compactor {
     const outcome = await this.#run("manual", false, instructions);
     if (outcome instanceof Error) throw outcome;
     return outcome;
+  }
+
+  /** Resolves once none is at work: one that was due may have begun while a turn was about to. */
+  async over(): Promise<void> {
+    while (this.#running) await this.#running.over.promise;
+  }
+
+  /** Resolves with the outcome, and not at all when it is no longer wanted by the time it could be done. */
+  betweenTurns(isWanted: () => boolean): Promise<CompactionResult> {
+    const outcome = Promise.withResolvers<CompactionResult>();
+    this.#due = { isWanted, begin: () => outcome.resolve(this.byHand()) };
+    this.whenFree();
+    return outcome.promise;
+  }
+
+  /** Something may just have ended. From the look to `running` nothing is awaited, so no message slips in between. */
+  whenFree(): void {
+    const due = this.#due;
+    if (!due || this.#running || !this.#turn.isFree) return;
+    this.#due = undefined;
+    if (due.isWanted()) due.begin();
   }
 
   usage(): ContextUsage | undefined {
@@ -148,7 +189,7 @@ export class Compactor {
       return isDone && willRetry;
     }
     const { model, settings, transcript } = this.#core;
-    if (this.#isStopped() || !model || !prepareCompaction(transcript, settings.getCompactionSettings(model))) return false;
+    if (this.#isStopped || !model || !prepareCompaction(transcript, settings.getCompactionSettings(model))) return false;
     const outcome = await this.#run(reason, willRetry);
     return !(outcome instanceof Error) && willRetry;
   }

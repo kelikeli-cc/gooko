@@ -244,7 +244,6 @@ function bridge(replies: (() => { stopReason: string; text?: string; errorMessag
   const requests: { model: unknown; context: { systemPrompt?: string; messages: { content: { text: string }[] }[] }; options: Record<string, unknown> }[] = [];
   const notices: string[] = [];
   connectHost({ ask: async () => undefined, log: (line) => notices.push(line) });
-  const compacted: { customInstructions?: string }[] = [];
   const home = scratch("summary");
   const model = { provider: "acme", id: "m1" };
   const ctx = {
@@ -264,10 +263,8 @@ function bridge(replies: (() => { stopReason: string; text?: string; errorMessag
         },
       }),
     },
-    getContextUsage: () => ({ tokens: 400_000, contextWindow: 1_000_000 }),
-    compact: (options: { customInstructions?: string }) => compacted.push(options),
   };
-  return { handlers, requests, notices, compacted, home, model, ctx, usages };
+  return { handlers, requests, notices, home, model, ctx, usages };
 }
 
 const compactEvent = (over: Record<string, unknown> = {}) => ({
@@ -313,13 +310,6 @@ test("every compaction of a long-term conversation gets the checkpoint, asked fo
   const before = notes();
   pi.handlers.get("session_compact")!({ compactionEntry: { summary: "## Goal\nkeep the house running", details: { readFiles: ["/Users/me/a.md"] } } }, pi.ctx);
   assert.equal(notes(), before);
-
-  // Gooko's own compactions (after a run, left alone) ask Pi with no instructions, and so come here too.
-  pi.handlers.get("agent_settled")!({}, pi.ctx);
-  assert.deepEqual(
-    pi.compacted.map((options) => options.customInstructions),
-    [undefined],
-  );
 });
 
 test("the usage of a rewrite is counted, and a summary that fails falls back to Pi's own", async () => {
@@ -465,14 +455,6 @@ test("a compaction's notes are checked as the capture's are before they reach me
     pi.notices.join("\n"),
   );
   assert.ok(pi.notices.every((line) => !line.includes(token) && !line.includes("plumber")));
-});
-
-test("a run stopped by its person is not followed by a compaction", () => {
-  const pi = bridge([]);
-  pi.handlers.get("agent_settled")!({ aborted: true }, pi.ctx);
-  assert.equal(pi.compacted.length, 0);
-  pi.handlers.get("agent_settled")!({ aborted: false }, pi.ctx);
-  assert.equal(pi.compacted.length, 1);
 });
 
 test("the spend of a checkpoint that is not kept is counted", async () => {

@@ -103,7 +103,10 @@ function touchedFiles(messages: readonly AgentMessage[], previous: SessionEntry 
 }
 
 /** What a compaction now would summarise and keep; undefined when there is nothing to summarise. */
-export function prepareCompaction(transcript: Transcript, settings: CompactionPreparation["settings"]): CompactionPreparation | undefined {
+export function prepareCompaction(
+  transcript: Pick<Transcript, "projection" | "getBranch" | "getLeafEntry">,
+  settings: CompactionPreparation["settings"],
+): CompactionPreparation | undefined {
   if (transcript.getLeafEntry()?.type === "compaction") return undefined;
   const { entries } = transcript.projection;
   const previousIndex = entries.findIndex((entry) => isCompaction(entry) && entry.messages.length > 0);

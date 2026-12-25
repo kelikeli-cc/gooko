@@ -4,9 +4,10 @@
 // memory/, and the words themselves stay findable with recall_history / read_history. A coding session is compacted
 // at the same size, with Pi's own summary (`compactAfterRuns`).
 import { randomUUID } from "node:crypto";
-import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { defineTool, type ExtensionAPI, type ExtensionContext, type SessionBeforeCompactEvent } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { localDate, saveRemembered } from "../src/shared/memory-notes.ts";
+import { type Checkpoint, CheckpointAhead } from "./checkpoint-ahead.ts";
 import { type HostCall, logToHost } from "./host.ts";
 import { longTermSummary, REMEMBER_MAX_LINES, SUMMARY_SYSTEM_PROMPT, takeRemembered } from "./long-term-summary.ts";
 
@@ -92,7 +93,6 @@ export function recalledKeysOf(branch: readonly { type: string; customType?: unk
 type Json = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
 
 export function setupLongTermMemory(pi: ExtensionAPI, host: HostCall, json: Json): void {
-  let compacting: Promise<void> | undefined;
   // What this compaction cycle has recalled. Rebuilt from the session whenever Pi starts on one (a resumed child, a
   // reload, a switch or a fork) or moves to another branch of it, so a passage still in the context is not sent again.
   let recalledKeys = new Set<string>();
@@ -101,31 +101,18 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: HostCall, json: Json
   };
   pi.on("session_start", rebuildRecalled);
   pi.on("session_tree", rebuildRecalled);
-  const runCompact = (ctx: ExtensionContext): Promise<void> => {
-    if (compacting) return compacting;
-    const job = new Promise<void>((resolve, reject) => {
-      ctx.compact({
-        onComplete: () => {
-          resolve();
-        },
-        onError: (error) => {
-          logToHost(`compaction-failed ${error.message}`);
-          reject(error);
-        },
-      });
-    }).finally(() => {
-      if (compacting === job) compacting = undefined;
-    });
-    compacting = job;
-    return job;
-  };
-
-  // Every compaction of a long-term conversation (after a run, left alone, Pi's own near the window, a manual
-  // `/compact`) gets Gooko's checkpoint instead of Pi's summary. The request goes through Pi's model runtime like the
-  // conversation's own: the same sign-in, endpoint and proxy.
-  pi.on("session_before_compact", async (event, ctx) => {
+  /**
+   * The checkpoint of what `preparation` holds. The request goes through Pi's model runtime like the conversation's own:
+   * the same sign-in, endpoint and proxy. Throws when there is none; what it cost is counted.
+   */
+  const write = async (
+    ctx: ExtensionContext,
+    preparation: SessionBeforeCompactEvent["preparation"],
+    signal: AbortSignal,
+    focus?: string,
+  ): Promise<Checkpoint> => {
     const model = ctx.model;
-    if (!model) return undefined;
+    if (!model) throw new Error("no model selected");
     type Reply = Awaited<ReturnType<ReturnType<typeof ctx.modelRegistry.streamSimple>["result"]>>;
     let usage: Reply["usage"] | undefined;
     // As Pi sends its own summary request (`streamSimple`: the output limit fitted to the window, a virtual model
@@ -135,14 +122,14 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: HostCall, json: Json
         .streamSimple(
           model,
           { systemPrompt: SUMMARY_SYSTEM_PROMPT, messages: [{ role: "user", content: [{ type: "text", text: prompt }], timestamp: Date.now() }] },
-          { signal: event.signal, cacheRetention: "none", sessionId: randomUUID() },
+          { signal, cacheRetention: "none", sessionId: randomUUID() },
         )
         .result();
     const ask = async (prompt: string) => {
       let reply = await send(prompt);
       usage = usage ? addUsage(usage, reply.usage) : reply.usage;
-      // A dropped connection or an overloaded provider: once more before giving the compaction to Pi.
-      if (reply.stopReason === "error" && !event.signal.aborted) {
+      // A dropped connection or an overloaded provider: once more before giving up.
+      if (reply.stopReason === "error" && !signal.aborted) {
         reply = await send(prompt);
         usage = addUsage(usage, reply.usage);
       }
@@ -157,31 +144,42 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: HostCall, json: Json
     };
     try {
       const language = (await host<{ replyLanguage?: string }>("client_context", {}).catch(() => undefined))?.replyLanguage;
-      const result = await longTermSummary(event.preparation, { today: localDate(), language, focus: event.customInstructions }, ask);
-      if (event.signal.aborted) {
-        countUnused("stopped");
-        return { cancel: true };
-      }
+      const result = await longTermSummary(preparation, { today: localDate(), language, focus }, ask);
+      signal.throwIfAborted();
       return {
+        drop: () => countUnused("outdated"),
         compaction: {
           summary: result.summary,
-          firstKeptEntryId: event.preparation.firstKeptEntryId,
-          tokensBefore: event.preparation.tokensBefore,
+          firstKeptEntryId: preparation.firstKeptEntryId,
+          tokensBefore: preparation.tokensBefore,
           ...(usage ? { usage } : {}),
           // No file lists: Pi carries those of its own summaries from one compaction to the next, for good.
           details: { remember: result.remember, size: result.size, rewritten: result.rewritten },
         },
       };
     } catch (error) {
-      if (event.signal.aborted) {
-        countUnused("stopped");
-        return { cancel: true };
-      }
-      countUnused("fallback");
-      // Pi's own summary this once, rather than no compaction: in its format and with nothing for memory/. The next
-      // one of ours takes it as its previous checkpoint.
-      logToHost(`summary-fallback ${error instanceof Error ? error.message : String(error)}`);
-      return undefined;
+      countUnused(signal.aborted ? "stopped" : "fallback");
+      if (!signal.aborted) logToHost(`summary-fallback ${error instanceof Error ? error.message : String(error)}`);
+      throw error;
+    }
+  };
+  const ahead = new CheckpointAhead(pi, write);
+
+  // Every compaction of a long-term conversation (after a run, left alone, Pi's own near the window, a manual
+  // `/compact`) gets Gooko's checkpoint instead of Pi's summary: the one written ahead, or one written now. After an
+  // overflow there is one try only, which has to keep as little as it can.
+  pi.on("session_before_compact", async (event, ctx) => {
+    if (!ctx.model) return undefined;
+    const { preparation, customInstructions, signal } = event;
+    try {
+      const written = await ahead.take(event, Boolean(customInstructions) || event.reason === "overflow");
+      if (signal.aborted) return { cancel: true };
+      if (written) return { compaction: { ...written, tokensBefore: preparation.tokensBefore } };
+      return { compaction: (await write(ctx, preparation, signal, customInstructions)).compaction };
+    } catch {
+      // Stopped, or Pi's own summary this once, rather than no compaction: in its format and with nothing for memory/.
+      // The next one of ours takes it as its previous checkpoint.
+      return signal.aborted ? { cancel: true } : undefined;
     }
   });
 
@@ -189,22 +187,17 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: HostCall, json: Json
     // Stopped by its person to redirect it: the next run or the idle tidy compacts, not this pause.
     if (event.aborted) return;
     const usage = ctx.getContextUsage();
-    if (typeof usage?.tokens === "number" && usage.tokens >= thresholds(usage.contextWindow).compactAt) {
-      void runCompact(ctx).catch(() => undefined);
-    }
+    if (typeof usage?.tokens === "number" && usage.tokens >= thresholds(usage.contextWindow).compactAt) ahead.begin(ctx);
   });
 
-  // Gooko's server sends this to a conversation left alone for a while: await completion so the host keeps the process alive and detects errors.
+  // Gooko's server sends this to a conversation left alone for a while. Not waited for: a message sent meanwhile would
+  // wait too. If its process has to go before the checkpoint is written, the next idle hour or a turn past the
+  // compaction point begins another.
   pi.registerCommand("gooko-tidy", {
     description: "Gooko: compact a long conversation left alone",
     handler: async (_args, ctx) => {
       const usage = ctx.getContextUsage();
-      if (typeof usage?.tokens === "number" && usage.tokens >= thresholds(usage.contextWindow).tidyMin) {
-        // Stopped by its person (Stop ends a compaction too): not an error to show in the conversation.
-        await runCompact(ctx).catch((error: unknown) => {
-          if (!/cancelled|aborted/i.test(String(error))) throw error;
-        });
-      }
+      if (typeof usage?.tokens === "number" && usage.tokens >= thresholds(usage.contextWindow).tidyMin) ahead.begin(ctx);
     },
   });
 

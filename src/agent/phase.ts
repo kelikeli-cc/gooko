@@ -52,6 +52,11 @@ export class Turn {
     return "after" in this.#now;
   }
 
+  /** Nothing goes on, rests on a question or is left to go on with. */
+  get isFree(): boolean {
+    return this.#now.is === "idle" && !this.left;
+  }
+
   /** Done once what ends now has ended. */
   later(send: Later): Promise<void> {
     const done = Promise.withResolvers<void>();

@@ -277,7 +277,7 @@ scenario("compaction/after-a-new-start", TIME, async (lab) => {
 scenario("compaction/a-checkpoint-far-too-long", TIME, async (lab) => {
   const id = lab.main;
   await long(lab, id);
-  lab.plan(id, [undefined, slow(`## Open\n${"- a line that goes on for a while\n".repeat(900)}`), slow(CHECKPOINT)]);
+  lab.plan(id, [undefined, slow(`## Open\n(none)\n\n## Settled\n${"- a line that goes on for a while\n".repeat(900)}`), slow(CHECKPOINT)]);
   await grown(lab, id);
   await compacted(lab, id);
   assert.equal(checkpoints(lab, id).length, 2, "it is asked to shorten it");
@@ -366,13 +366,17 @@ scenario("compaction/a-message-while-it-is-tidied", TIME, async (lab) => {
   lab.plan(id, [{ text: [CHECKPOINT, "\n"], hold: summary.opened }]);
   const tidy = lab.host.internal(id, "/gooko-tidy", 60_000);
   await lab.until(() => checkpoints(lab, id).length === 1, "the checkpoint's request");
-  const before = lab.seen(id, "agent_settled");
-  await lab.host.command("meanwhile", id, { type: "prompt", message: "are you there?" }, lab.client, undefined, true);
-  summary.open();
   await tidy;
-  await lab.until(() => shown(lab, id).some((line) => line.startsWith("assistant: echo: are you there?")), "the answer");
-  await settled(lab, id, before);
-  assert.ok(said(lab.requests(id).at(-1)).includes("LAB-CHECKPOINT"));
+  await lab.settles(id, () => lab.send(id, { type: "prompt", message: "are you there?" }));
+  assert.ok(
+    shown(lab, id).some((line) => line.startsWith("assistant: echo: are you there?")),
+    "answered while the summary is written",
+  );
+  assert.ok(!said(lab.requests(id).at(-1)).includes("LAB-CHECKPOINT"));
+  summary.open();
+  await compacted(lab, id);
+  const after = said(await next(lab, id));
+  assert.ok(after.includes("LAB-CHECKPOINT") && after.includes("are you there?") && !after.includes("ALPHA"));
 });
 
 scenario("compaction/of-a-session-in-its-project", TIME, async (lab) => {

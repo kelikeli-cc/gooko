@@ -18,8 +18,9 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
   and the home templates (`templates/assistant/`) are written to it too (after Codex's bar for writing and Claude
   Code's memory types, 2026-12-05).
 - The person does not notice any of it: the interface still shows every message and leaves no mark where a
-  compaction happened (the summary is for the assistant). The compacting state appears only when someone is waiting
-  (the turn is still running, or a message was sent during the compaction). Coding sessions still show the mark and
+  compaction happened (the summary is for the assistant). The summary is written while they go on talking (see When to
+  compact); the compacting state appears only when someone is waiting for it (the turn is still running, or a message
+  was sent during the compaction). Coding sessions still show the mark and
   the state.
 
 ## Layers
@@ -339,6 +340,17 @@ of the changed facts, the dates and the put-together questions right than the ru
 is within the noise, topic files grew steadily more slowly, and no tidy-up was refused.
 
 ## When to compact
+
+A long-term conversation does not wait for its summary (since 2026-12-25, `extensions/checkpoint-ahead.ts`). Writing one
+takes a model one and a half to four minutes, and a message sent during a compaction waits for its end: between 15 and
+25 December that happened in at least 18 of 52 compactions of two busy conversations. So past the size below the summary
+is written in the background, from the conversation as it is then, and the conversation goes on. Once it is written and
+no turn is at work (nor one resting on a question, which a compaction would end), the compaction puts it in the place of
+what it was written from; what was said meanwhile stays word for word after it. The context is a turn or two longer for
+that. A compaction that cannot wait (Pi's own near the window, a plain `/compact`) takes the one being written; one with
+instructions, one after an overflow, or one in a conversation compacted since writes its own. If the background one fails, the compaction
+falls back to Pi's own summary as below, which the person does wait for. One cut off by the end of its process
+is begun again after the next turn past the size, or the next idle hour. Claude Code (`precomputeCompactionEnabled`) and Anthropic's session-memory cookbook do the same.
 
 By the current model's context window (`thresholds()`). Claude and Gemini have 1M, OpenAI's models about 272k:
 

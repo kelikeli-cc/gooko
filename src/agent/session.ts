@@ -1,8 +1,7 @@
 // One conversation of an agent: pi-durable keeps it and makes its requests; this drives it. A run starts with a message
 // and ends when nothing is left to answer, so it can hold several of Durable's: a queued message, a second try after
-// the context overflowed, or an extension's objection each go on in the same run. Durable itself asks again after an
-// answer that failed. The rules are those of Pi's AgentSession (MIT), which Gooko's extensions and the server were
-// written against.
+// an overflow, or an extension's objection each go on in the same run. Durable itself asks again after a failed answer.
+// The rules are those of Pi's AgentSession (MIT), which Gooko's extensions and server are written for.
 
 import type { AssistantMessage, ImageContent } from "@earendil-works/pi-ai";
 import type { CompactionResult, ExtensionRunner } from "@earendil-works/pi-coding-agent";
@@ -24,7 +23,7 @@ import { Answers, callsOf, failedAnswer, unansweredBecause } from "./answers.ts"
 import { bindExtensions, runCommand } from "./bind-extensions.ts";
 import { Boundaries } from "./boundaries.ts";
 import type { AgentEvent, AnswerOf, Disposition, QueueChange, QueuedId, QueuedPlace, QueueMode } from "./channel.ts";
-import { Compactor } from "./compactor.ts";
+import { type CompactOptionsGiven, Compactor } from "./compactor.ts";
 import { Core, type CoreOptions, type CustomMessage, ctx, HARNESS } from "./core.ts";
 import { cutOffResults, endLeftover, goOnNote, isUnfinished, type LeftRun, leftWithScript } from "./cut-off.ts";
 import { fitPrompt, fitResult } from "./images.ts";
@@ -90,7 +89,6 @@ export class Session {
   /** The process is about to end (`close`). */
   #ends = false;
   isClosing = false;
-
   readonly #queue: MessageQueue;
   readonly #forNextTurn: CustomMessage[] = [];
   /** Notes sent during a turn that ask for no answer: they go in when it ends. */
@@ -107,7 +105,7 @@ export class Session {
     this.#queue = new MessageQueue((waiting) => core.emit({ type: "queue_update", waiting }));
     this.#rests = new Rests(harness, core);
     this.#boundaries = new Boundaries(core, { queue: this.#queue, stopped: () => this.#stopped, writeNotes: () => this.#writeNotes() });
-    this.#compactor = new Compactor(core, { isStopped: () => this.#stopped, ended: () => this.#becameIdle() });
+    this.#compactor = new Compactor(core, this.#turn, () => this.#becameIdle());
     this.#answers = new Answers(core, {
       signal: () => this.#run?.stop.signal,
       turn: () => this.#boundaries.turn,
@@ -126,8 +124,8 @@ export class Session {
       abort: () => void this.abort(this.#goesOn || (this.#run !== undefined && !this.#stopped)),
       hasPendingMessages: () => this.pendingCount > 0,
       getContextUsage: () => this.#compactor.usage(),
-      compact: ({ customInstructions, onComplete, onError } = {}) =>
-        void this.compact(customInstructions)
+      compact: ({ customInstructions, onComplete, onError, betweenTurns }: CompactOptionsGiven = {}) =>
+        void (betweenTurns ? this.#compactor.betweenTurns(betweenTurns) : this.compact(customInstructions))
           .then(onComplete, (error) => onError?.(error))
           .catch(core.onProblem),
       getSystemPrompt: () => this.#instructions.text,
@@ -387,7 +385,7 @@ export class Session {
     const goesOn = await this.#endRest();
     await this.#endLeft();
     if (!goesOn || stops !== this.#stops) return this.#becameIdle();
-    if (!this.#compactor.running) await this.#compactor.byHand(instructions || undefined).catch(() => undefined);
+    if (instructions || !this.#compactor.running) await this.#compactor.byHand(instructions || undefined).catch(() => undefined);
   }
 
   /** The next message that waits. A `/compact` before it is done now: the step it waited for is over. */
@@ -518,6 +516,7 @@ export class Session {
 
   /** What the extensions add to a turn that begins, or goes on after a rest. */
   async #beforeStart(trigger: Trigger): Promise<CustomMessage[]> {
+    await this.#compactor.over();
     const { base } = this.#instructions;
     const { messages, systemPromptOptions } = await this.#core.tell((runner) => runner.emitBeforeAgentStart(trigger, base));
     this.#instructions.begin(systemPromptOptions, base);
@@ -745,6 +744,7 @@ export class Session {
     if (!this.#isIdle) return;
     this.#idle.resolve();
     this.#idle = Promise.withResolvers();
+    this.#compactor.whenFree();
   }
 
   /** The person's Stop. */
@@ -757,7 +757,7 @@ export class Session {
   async abort(goesOn = false): Promise<void> {
     const run = this.#run;
     this.#goesOn = goesOn;
-    this.#compactor.abort();
+    this.#compactor.abort(goesOn);
     if (run) {
       run.stop.abort();
       // Tools end by themselves, each with its own word on it (`#turnEnded`).
