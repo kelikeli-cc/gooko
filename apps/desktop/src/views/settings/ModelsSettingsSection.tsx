@@ -15,12 +15,13 @@ import { toast } from "@/components/ui/Toaster";
 import { IconMagnifyingGlass, IconProcessor } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { recommendedModels } from "../../../../../src/shared/recommended-model.ts";
+import { nearestThinkingLevel, USUAL_THINKING_LEVEL } from "../../../../../src/shared/thinking.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { ProviderMark, providerLabel } from "../../components/ProviderMark.tsx";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import { resolveThinkingLevels } from "../../models.ts";
+import { contextSize, resolveThinkingLevels } from "../../models.ts";
 import { ModelSignIns } from "./ModelSignIns.tsx";
 import { modelsOn, providerOpen, refOf, shownModels, stoodOn, switchedModels, toggledProvider } from "./modelGroups.ts";
 import { errorText, settingsKeys } from "./queries.ts";
@@ -109,7 +110,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
     const opts = enabled.map((m) => ({
       value: refOf(m),
       label: m.name ?? m.id,
-      description: `${providerLabel(m.provider)}${m.contextWindow ? ` · ${t("picker.context", { size: Math.round(m.contextWindow / 1000) })}` : ""}`,
+      description: `${providerLabel(m.provider)}${m.contextWindow ? ` · ${t("picker.context", { size: contextSize(m.contextWindow) })}` : ""}`,
       icon: (
         <span {...stylex.props(settingsStyles.mark)}>
           <ProviderMark provider={m.provider} />
@@ -152,10 +153,15 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
   };
   // Two independent defaults; the assistants' shows what it is (settings from before the split: the sessions').
   const assistantModelRef = settings?.assistantModel ?? settings?.model;
-  const assistantThinking = settings?.assistantThinkingLevel === "default" ? "" : (settings?.assistantThinkingLevel ?? settings?.thinkingLevel ?? "");
   const sessionThinkingOptions = thinkingOptionsFor(settings?.model, t("settings.thinkingDefault"));
   // Explicit levels only: a running assistant cannot be put back on "the model's default" (Pi takes a level, not a reset).
   const assistantThinkingOptions = thinkingOptionsFor(assistantModelRef);
+  // Where nobody chose, the level they run on (`assistantUses`, src/settings.ts), as this model makes of it.
+  const assistantLevel = settings?.assistantThinkingLevel ?? settings?.thinkingLevel;
+  const assistantThinking = nearestThinkingLevel(
+    assistantThinkingOptions.map((o) => o.value),
+    assistantLevel && assistantLevel !== "default" ? assistantLevel : USUAL_THINKING_LEVEL,
+  );
 
   // A model change drops a thinking level the new model does not take.
   const saveModel = (key: "model" | "assistantModel", value: string, thinkingKey: "thinkingLevel" | "assistantThinkingLevel") =>
@@ -397,7 +403,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
                         const isDefault = ref === settings.model;
                         const isAssistantDefault = ref === settings.assistantModel;
                         const metaParts = [m.id];
-                        if (m.contextWindow) metaParts.push(t("picker.context", { size: Math.round(m.contextWindow / 1000) }));
+                        if (m.contextWindow) metaParts.push(t("picker.context", { size: contextSize(m.contextWindow) }));
                         if (m.reasoning) metaParts.push(t("settings.modelReasoning"));
                         return (
                           <div key={ref} {...stylex.props(settingsStyles.row, settingsStyles.modelRow)} data-off={!on || undefined}>

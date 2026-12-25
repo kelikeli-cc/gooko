@@ -110,7 +110,7 @@ function localizeUpdateReason(reason: string, language?: ClientLanguage): string
     return "Gooko 未以系统后台服务运行，更新后无法自动重启";
   }
   if (reason === "the install's checkout is not on a branch (detached HEAD), so it cannot fast-forward") {
-    return "当前代码目录处于游离 HEAD 状态，无法直接更新";
+    return "当前代码目录不在任何分支上（detached HEAD）";
   }
   const dirty = /^the install's checkout has local changes \((.+)\)$/.exec(reason);
   if (dirty) return `当前代码目录有未提交的本地修改（${dirty[1]}）`;

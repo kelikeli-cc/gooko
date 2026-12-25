@@ -472,7 +472,7 @@
   "picker.high": "High",
   "picker.xhigh": "Extra high",
   "picker.max": "Max",
-  "picker.context": "{size}k context",
+  "picker.context": "{size} context",
   "composer.placeholder": "Reply…",
   "composer.placeholderRunning": "Queue a message, or press {keys} to send it now",
   "composer.placeholderNew": "Describe what you’d like to build or fix…",

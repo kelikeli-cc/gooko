@@ -165,6 +165,9 @@ export function thinkingOptions(model: PickerModel | undefined, current: string,
   ];
 }
 
+/** A context window as people write it: "200k", "1M", "1.05M". */
+export const contextSize = (tokens: number): string => (tokens < 1_000_000 ? `${Math.round(tokens / 1000)}k` : `${Math.round(tokens / 10_000) / 100}M`);
+
 /** `level` for another model: kept where it takes it (or is not on the list), else "" (follow the default). */
 export function thinkingFor(model: PickerModel | undefined, level: string): string {
   return !model || levelsOf(model).includes(level) ? level : "";
