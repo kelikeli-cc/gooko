@@ -356,8 +356,8 @@ export class Session {
   }
 
   /**
-   * Something else comes first: the question's call ends as unanswered, and the turn with it. False when that was
-   * stopped: what was to come next is stopped too, as the person saw one turn only.
+   * Something else comes first: the question's call ends as unanswered, and the turn with it. False when a Stop
+   * (not an extension) did that: what was to come next is stopped too, as the person saw one turn only.
    */
   async #endRest(): Promise<boolean> {
     if (!this.restsOn) return true;
@@ -374,7 +374,7 @@ export class Session {
     setImmediate(() => {
       for (const next of this.#afterSettling.splice(0)) void next();
     });
-    return !run.stop.signal.aborted;
+    return !run.stop.signal.aborted || this.#goesOn;
   }
 
   /** A `/compact` the person sent. */

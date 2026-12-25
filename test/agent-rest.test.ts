@@ -216,6 +216,25 @@ for (const [sent, what] of [
     assert.equal(lab.session.isStreaming, false);
   });
 
+test("a message is answered though an extension ends the question it came before", async () => {
+  const { extension } = asking();
+  const lab = await agentLab({
+    replies: [ASK, { text: "main it is" }],
+    extension: (pi) => {
+      extension(pi);
+      let results = 0;
+      pi.on("tool_result", (_event, ctx) => {
+        // The first is the question going to rest.
+        if (++results > 1) ctx.abort();
+      });
+    },
+  });
+  void lab.send("which branch?");
+  await until(() => settled(lab) === 1);
+  await lab.send("just use main").over;
+  assert.deepEqual(lab.said().slice(-2), ["user: just use main", "assistant: main it is"]);
+});
+
 test("Stop leaves a follow-up waiting when two steers in a row each ended a question", async () => {
   const open = new Map<string, () => void>();
   const question = (id: string) => ({ calls: [{ id, name: "ask_user", arguments: {} }] });
