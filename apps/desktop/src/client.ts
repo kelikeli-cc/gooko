@@ -117,6 +117,8 @@ export class GookoClient {
   onlineDevices: readonly OnlineDeviceInfo[] = [];
   pendingSelect?: string;
   pendingPairLink?: SafePairLink;
+  /** Set while `localConnect` runs: a pairing link must not open a second way in beside it. */
+  #whileLocal?: { pairLink?: SafePairLink };
   #onDrafts?: (drafts: Readonly<Record<string, DraftRecord>>) => void;
   #onDraft?: (msg: { conversation: string; text: string; updatedAt: number; files?: readonly FileObject[]; quote?: MessageQuote }) => void;
   #exitingAnchor = new Set<string>();
@@ -175,7 +177,8 @@ export class GookoClient {
     });
     if (unsubSelect) this.#unsubs.push(unsubSelect);
     const unsubPairLink = this.#bridge.onPairLink?.((payload) => {
-      this.pendingPairLink = payload;
+      if (this.#whileLocal) this.#whileLocal.pairLink = payload;
+      else this.pendingPairLink = payload;
       this.#emit();
     });
     if (unsubPairLink) this.#unsubs.push(unsubPairLink);
@@ -277,11 +280,21 @@ export class GookoClient {
     return this.#bridge?.localStatus?.();
   }
 
-  async localConnect(): Promise<void> {
+  /** `prepare` comes first, such as setting the server up. A pairing link opened during either waits until both are over. */
+  async localConnect(prepare?: () => Promise<void>): Promise<void> {
     if (!this.#bridge?.localConnect) throw new Error("not running in the Gooko desktop app");
-    await this.#bridge.localConnect();
-    this.pendingPairLink = undefined;
-    this.#emit();
+    const during: { pairLink?: SafePairLink } = {};
+    this.#whileLocal = during;
+    try {
+      await prepare?.();
+      await this.#bridge.localConnect();
+      this.pendingPairLink = undefined;
+    } finally {
+      // It is opened now, or its person told that this app has a server already.
+      this.pendingPairLink = during.pairLink ?? this.pendingPairLink;
+      this.#whileLocal = undefined;
+      this.#emit();
+    }
   }
 
   /** Sets up the server inside the app as this Mac's background service and waits until it answers. */

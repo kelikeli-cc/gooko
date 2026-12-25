@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ConnectionStatus, ConversationInfo } from "../apps/desktop/src/client.ts";
+import type { ConnectionStatus, ConversationInfo, SafePairLink } from "../apps/desktop/src/client.ts";
 import { takesQuotes } from "../apps/desktop/src/olderServer.ts";
 import type { ClientMessage, HostInfo, ProjectedEntry, ServerMessage } from "../src/protocol.ts";
 
@@ -117,6 +117,33 @@ async function fakeClient(
   ctx.after(() => client.dispose());
   return { client, bridge };
 }
+
+for (const works of [true, false])
+  test(`a pairing link opened while this Mac's server is set up waits until that ${works ? "is connected" : "failed"}`, async (ctx) => {
+    const link = { link: "gooko://pair", urls: [], fp: "" } as unknown as SafePairLink;
+    let open = (_link: SafePairLink) => {};
+    const installed = Promise.withResolvers<void>();
+    const { client } = await fakeClient(ctx, () => {}, {
+      onPairLink: (listener: typeof open) => {
+        open = listener;
+        return () => undefined;
+      },
+      localInstall: () => installed.promise,
+      localConnect: async () => {
+        assert.equal(client.pendingPairLink, undefined);
+      },
+    });
+    const setUp = client.localConnect(() => client.localInstall());
+    open(link);
+    assert.equal(client.pendingPairLink, undefined);
+    if (works) installed.resolve();
+    else installed.reject(new Error("no space"));
+    await setUp.catch(() => undefined);
+    assert.equal(client.pendingPairLink, link);
+    client.consumePairLink();
+    open(link);
+    assert.equal(client.pendingPairLink, link);
+  });
 
 test("a wake-up from a server one protocol behind has its line, however it comes", async (ctx) => {
   // As protocol 16 sent it: no `line`.
