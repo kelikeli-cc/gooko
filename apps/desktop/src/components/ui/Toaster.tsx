@@ -109,10 +109,16 @@ function bottomEdge(): number {
 function Corner({ label }: { label: string }) {
   const { toasts } = Toast.useToastManager();
   const [bottom, setBottom] = useState(EDGE);
-  const newest = toasts[0]?.id;
+  const isShown = toasts.length > 0;
+  // Looked at again while one is up: a download's stays for long, and meanwhile another page opens, the panel beside
+  // the chat closes or the composer grows.
   useLayoutEffect(() => {
-    if (newest) setBottom(bottomEdge());
-  }, [newest]);
+    if (!isShown) return;
+    const place = () => setBottom(bottomEdge());
+    place();
+    const timer = setInterval(place, 200);
+    return () => clearInterval(timer);
+  }, [isShown]);
   return (
     <Toast.Viewport aria-label={label} className={sx(styles.viewport)} style={{ bottom }}>
       <List />

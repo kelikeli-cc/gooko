@@ -130,6 +130,8 @@ export interface SessionChangesTabProps {
   base?: string;
   dirty?: number;
   ahead?: number;
+  /** Whether `base` and the counts were told yet. */
+  infoKnown: boolean;
   refreshTick: number;
   loading: boolean;
 }
@@ -142,6 +144,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
   base,
   dirty,
   ahead,
+  infoKnown,
   refreshTick,
   loading,
 }: SessionChangesTabProps) {
@@ -157,9 +160,20 @@ export const SessionChangesTab = memo(function SessionChangesTab({
   // The last answer shows while it is asked again, as the session's own facts do (useSessionInfo.ts).
   const queryClient = useQueryClient();
   const lastKey = useCallback((scope: DiffScope) => ["session-diff", conversationId, workspace ?? "", scope], [conversationId, workspace]);
-  const [diffData, setDiffData] = useState(() => queryClient.getQueryData<SessionDiffResponse>(lastKey(diffScope)));
-  const [diffError, setDiffError] = useState("");
-  const [selectedFile, setSelectedFile] = useState(diffData?.selectedFile);
+  // By scope, so that an answer for the one just left has no part in the one shown.
+  const [diffs, setDiffs] = useState<Partial<Record<DiffScope, SessionDiffResponse>>>(() => ({
+    working: queryClient.getQueryData(lastKey("working")),
+    branch: queryClient.getQueryData(lastKey("branch")),
+  }));
+  const [errors, setErrors] = useState<Partial<Record<DiffScope, string>>>({});
+  const [picked, setPicked] = useState<Partial<Record<DiffScope, string>>>({});
+  const activeDiff = diffs[diffScope];
+  const diffError = errors[diffScope] ?? "";
+  const selectedFile = picked[diffScope] ?? activeDiff?.selectedFile;
+  const pickFile = (path: string) => {
+    setPicked((prev) => ({ ...prev, [diffScope]: path }));
+    loadDiff(diffScope, path, true);
+  };
   const selectedFileRef = useRef(selectedFile);
   useLayoutEffect(() => {
     selectedFileRef.current = selectedFile;
@@ -176,7 +190,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
       const effectiveFileOnly = fileOnly && !fullRefreshInFlightRef.current;
       const seq = ++diffReqRef.current;
       if (!effectiveFileOnly) fullRefreshInFlightRef.current = true;
-      setDiffError("");
+      setErrors((prev) => ({ ...prev, [scope]: "" }));
       client
         .request<SessionDiffResponse>("session_diff", {
           conversation: conversationId,
@@ -188,14 +202,14 @@ export const SessionChangesTab = memo(function SessionChangesTab({
         .then((res) => {
           if (seq !== diffReqRef.current) return;
           if (!effectiveFileOnly) fullRefreshInFlightRef.current = false;
-          setDiffData(res);
+          setDiffs((prev) => ({ ...prev, [scope]: res }));
           queryClient.setQueryData(lastKey(scope), res);
-          setSelectedFile(res.selectedFile);
+          setPicked((prev) => ({ ...prev, [scope]: res.selectedFile }));
         })
         .catch((reason) => {
           if (seq !== diffReqRef.current) return;
           if (!effectiveFileOnly) fullRefreshInFlightRef.current = false;
-          setDiffError(reason instanceof Error ? reason.message : String(reason));
+          setErrors((prev) => ({ ...prev, [scope]: reason instanceof Error ? reason.message : String(reason) }));
         });
     },
     [client, conversationId, workspace, setup, queryClient, lastKey],
@@ -210,19 +224,15 @@ export const SessionChangesTab = memo(function SessionChangesTab({
     loadDiff(diffScope, selectedFileRef.current);
   }, [diffScope, setup, refreshTick, loading, loadDiff]);
 
-  const fileTree = useMemo(() => buildDiffFileTree(diffData?.scope === diffScope ? diffData.files : []), [diffData, diffScope]);
+  const fileTree = useMemo(() => buildDiffFileTree(activeDiff?.files ?? []), [activeDiff]);
   const expandedDirs = useMemo(() => fileTree.folderIds.filter((id) => !closedDirs.includes(id)), [fileTree, closedDirs]);
 
   const switchScope = (next: DiffScope) => {
     setScopeChosen(true);
     setDiffScope(next);
-    const last = queryClient.getQueryData<SessionDiffResponse>(lastKey(next));
-    setSelectedFile(last?.selectedFile);
-    setDiffData(last);
     setClosedDirs([]);
   };
 
-  const activeDiff = diffData?.scope === diffScope ? diffData : undefined;
   const activePatchMatches = Boolean(activeDiff && selectedFile && activeDiff.selectedFile === selectedFile);
 
   return (
@@ -249,7 +259,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
         </div>
       )}
       {/* The room of the row above, until it is known whether there is a branch to compare with. */}
-      {!base && loading && (
+      {!infoKnown && loading && (
         <div {...stylex.props(sessionStyles.changesHead)} aria-hidden="true">
           <Skeleton width={128} height={24} radius={8} />
         </div>
@@ -319,8 +329,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
                 selected={selectedFile ?? null}
                 onSelect={(id, node) => {
                   if (node.children) return;
-                  setSelectedFile(id);
-                  loadDiff(diffScope, id, true);
+                  pickFile(id);
                 }}
               />
             </ScrollArea>
@@ -342,8 +351,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
                         onClick={() => {
                           const idx = activeDiff.files.findIndex((f) => f.path === selectedFile);
                           const prev = activeDiff.files[(idx - 1 + activeDiff.files.length) % activeDiff.files.length]!;
-                          setSelectedFile(prev.path);
-                          loadDiff(diffScope, prev.path, true);
+                          pickFile(prev.path);
                         }}
                       />
                     </Tooltip>
@@ -356,8 +364,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
                         onClick={() => {
                           const idx = activeDiff.files.findIndex((f) => f.path === selectedFile);
                           const next = activeDiff.files[(idx + 1) % activeDiff.files.length]!;
-                          setSelectedFile(next.path);
-                          loadDiff(diffScope, next.path, true);
+                          pickFile(next.path);
                         }}
                       />
                     </Tooltip>

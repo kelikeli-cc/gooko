@@ -65,14 +65,6 @@ export const SessionDetails = memo(function SessionDetails({
   const controlsDisabled = running || actionBusy;
   const [runnerOpen, setRunnerOpen] = useState(false);
   const [runnerRunning, setRunnerRunning] = useState(data?.runner?.status === "running");
-  const [wsEpoch, setWsEpoch] = useState(0);
-  const handleSelectWorkspace = useCallback(
-    (next: string) => {
-      setWsEpoch((v) => v + 1);
-      onSelectWorkspace?.(next);
-    },
-    [onSelectWorkspace],
-  );
   const closeRef = useRef<HTMLButtonElement>(null);
   // Move focus into the floating drawer close button even when SessionDetails finishes lazy-loading after open.
   useLayoutEffect(() => {
@@ -107,7 +99,7 @@ export const SessionDetails = memo(function SessionDetails({
             size="sm"
             aria-label={t("session.workspaces")}
             value={activeWsPath}
-            onChange={handleSelectWorkspace}
+            onChange={onSelectWorkspace}
             options={workspaceOptions}
             xstyle={sessionStyles.wsBarSegmented}
           />
@@ -173,7 +165,7 @@ export const SessionDetails = memo(function SessionDetails({
           <ScrollArea fade fill xstyle={sessionStyles.scrollArea}>
             <div {...stylex.props(sessionStyles.scrollInner)}>
               <SessionChangesTab
-                key={`${info.id}:${wsEpoch}`}
+                key={`${info.id}:${activeWsPath}`}
                 client={client}
                 conversationId={info.id}
                 workspace={activeWsPath}
@@ -181,6 +173,7 @@ export const SessionDetails = memo(function SessionDetails({
                 base={data?.base}
                 dirty={git?.dirty}
                 ahead={git?.ahead}
+                infoKnown={data !== undefined}
                 refreshTick={refreshTick}
                 loading={loading}
               />
@@ -201,7 +194,7 @@ export const SessionDetails = memo(function SessionDetails({
                 data={data}
                 loading={loading}
                 failed={failed}
-                onSelectWorkspace={onSelectWorkspace ? handleSelectWorkspace : undefined}
+                onSelectWorkspace={onSelectWorkspace}
                 onRefresh={onRefresh}
                 onSendPrompt={onSendPrompt}
                 onOpenMerge={onOpenMerge}

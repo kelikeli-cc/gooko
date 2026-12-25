@@ -435,7 +435,7 @@
 .gooko-prose blockquote > :last-child {
   margin-bottom: 0;
 }
-.gooko-prose :is(h1, h2, h3, h4) {
+.gooko-prose :is(h1, h2, h3, h4, h5, h6) {
   text-wrap: balance;
   margin: 20px 0 6px;
   font-weight: 600;
@@ -449,12 +449,12 @@
 .gooko-prose h2 {
   font-size: 16px;
 }
-.gooko-prose :is(h3, h4) {
+.gooko-prose :is(h3, h4, h5, h6) {
   margin: 16px 0 6px;
   font-size: 14px;
   line-height: calc(20 / 14);
 }
-.gooko-prose :is(h1, h2, h3, h4) + :is(p, ul, ol, [data-streamdown]) {
+.gooko-prose :is(h1, h2, h3, h4, h5, h6) + :is(p, ul, ol, [data-streamdown]) {
   margin-top: 0;
 }
 .gooko-prose :is(ul, ol) {
@@ -508,16 +508,17 @@
 }
 .gooko-prose section[data-footnotes] {
   margin-top: 14px;
-  padding-top: 9.5px;
-  border-top: 0.5px solid var(--line);
+  padding-top: 10px;
+  box-shadow: inset 0 0.5px 0 var(--line);
   font-size: 12px;
   line-height: 20px;
   color: var(--muted);
 }
 .gooko-prose hr {
   border: 0;
-  border-top: 0.5px solid var(--line-strong);
-  margin: 14px 0 13.5px;
+  height: 1px;
+  margin: 14px 0 13px;
+  box-shadow: inset 0 0.5px 0 var(--line-strong);
 }
 /* Raised and lowered text does not make its line taller. */
 .gooko-prose :is(sup, sub) {
@@ -525,7 +526,7 @@
 }
 
 /* Compact prose inside ReceiptPreviewContent HoverCard: after the rules it overrides. */
-.gooko-prose--compact :is(h1, h2, h3, h4) {
+.gooko-prose--compact :is(h1, h2, h3, h4, h5, h6) {
   font-size: 13px;
   margin: 6px 0 4px;
 }

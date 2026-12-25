@@ -32,7 +32,12 @@ function answer(i: number, long: boolean): string {
     "```ts\nexport function keep(box: HTMLElement, row: HTMLElement, top: number): void {\n  const shift = row.getBoundingClientRect().top - top;\n  if (Math.abs(shift) >= 0.5) box.scrollTop += shift;\n}\n```",
     "| Case | Before | After |\n| --- | --- | --- |\n| Prepend | moved | kept |\n| Settle | moved | kept |\n| Resize | kept | kept |",
   ];
-  if (long) parts.push("One more note: the jump to a message glides there and aims again each frame, so a page loading meanwhile cannot throw it off.");
+  if (long)
+    parts.push(
+      "---\n\n##### In short",
+      "It holds.",
+      "One more note: the jump to a message glides there and aims again each frame, so a page loading meanwhile cannot throw it off.",
+    );
   return parts.join("\n\n");
 }
 

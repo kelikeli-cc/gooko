@@ -31,14 +31,16 @@ export function useDiagramSpace(root: RefObject<HTMLElement | null>, text: strin
     const sources = Array.from(text.matchAll(FENCE), (match) => match[2] ?? "");
     const sizes = new ResizeObserver((entries) => {
       for (const { target } of entries) {
-        // Whole pixels, as the lines around it are (markdown.css): a drawing's own height has a fraction.
-        const drawing = target.lastElementChild as HTMLElement | null;
-        const own = target.getBoundingClientRect().height - (Number.parseFloat(drawing?.style.paddingBottom ?? "") || 0);
-        const height = Math.ceil(own - 0.02);
-        if (drawing) drawing.style.paddingBottom = `${Math.max(0, height - own)}px`;
-        const source = sources[Array.from(el.querySelectorAll(BLOCK)).indexOf(target)];
+        const shown = target.getBoundingClientRect().height;
         // Not while it is hidden with its page.
-        if (source !== undefined && height > 0 && !target.hasAttribute(PENDING)) remember(source, height);
+        if (shown === 0 || target.hasAttribute(PENDING)) continue;
+        // Whole pixels, as the lines around it are (markdown.css): a drawing's own height has a fraction. Near enough
+        // is left alone, or rounding in the layout (a zoomed window) could have it go back and forth.
+        const drawing = target.lastElementChild as HTMLElement;
+        const own = shown - (Number.parseFloat(drawing.style.paddingBottom) || 0);
+        if (Math.abs(shown - Math.round(shown)) > 0.05) drawing.style.paddingBottom = `${Math.ceil(own) - own}px`;
+        const source = sources[Array.from(el.querySelectorAll(BLOCK)).indexOf(target)];
+        if (source !== undefined) remember(source, target.getBoundingClientRect().height);
       }
     });
     const update = () => {

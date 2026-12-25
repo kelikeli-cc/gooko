@@ -1744,6 +1744,7 @@
   "tasks.doneToast": "Marked as done",
   "tasks.parkedToast": "Set aside",
   "tasks.park.action": "Later",
+  "tasks.park.later": "Later",
   "tasks.park.menu": "Set “{title}” aside",
   "tasks.park.note": "Why? (optional)",
   "tasks.park.laterToday": "Later today",

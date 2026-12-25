@@ -1744,6 +1744,7 @@
   "tasks.doneToast": "已完成",
   "tasks.parkedToast": "已移到「稍后」",
   "tasks.park.action": "稍后…",
+  "tasks.park.later": "稍后",
   "tasks.park.menu": "稍后再看「{title}」",
   "tasks.park.note": "备注（可选）",
   "tasks.park.laterToday": "今天晚些",

@@ -69,7 +69,7 @@ function parkItem(t: ReturnType<typeof useT>, task: TaskInfo, onPark: TaskMenuHa
   const { later, tomorrow, nextWeek } = parkTimes(undefined, workWeekStart(regionLocale()));
   const choice = (label: string, until: number): MenuItem => ({ label, description: formatMessageTime(until), onSelect: () => onPark(task, until) });
   return {
-    label: t("tasks.tab.parked"),
+    label: t("tasks.park.later"),
     icon: IconClock,
     items: [
       ...(later ? [choice(t("tasks.park.laterToday"), later)] : []),
