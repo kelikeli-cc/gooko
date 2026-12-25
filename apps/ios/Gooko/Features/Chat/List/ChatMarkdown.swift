@@ -218,8 +218,8 @@ enum ChatMarkdown {
             )?
         var lastTableImage: (row: Int, col: Int, source: String)?
         var code: (identity: Int, language: String?, text: String)?
-        var current: (style: NSParagraphStyle, quoteDepth: Int, heading: Int) = (
-            paragraphStyle(base: style.baseFont, heading: 0, quoteDepth: 0, listDepth: 0, isFirst: true), 0, 0
+        var current: (style: NSParagraphStyle, quoteDepth: Int, heading: Int, listDepth: Int) = (
+            paragraphStyle(base: style.baseFont, heading: 0, quoteDepth: 0, listDepth: 0, isFirst: true), 0, 0, 0
         )
 
         func flushText() {
@@ -370,11 +370,13 @@ enum ChatMarkdown {
                         .ctForegroundColor: style.secondaryColor,
                         .foregroundColor: UIColor(cgColor: style.secondaryColor),
                         .paragraphStyle: paragraph,
+                        .gookoList: listDepth,
+                        .gookoListMarker: true,
                     ]
                     if quoteDepth > 0 { bulletAttrs[.gookoQuote] = quoteDepth }
                     text.append(NSAttributedString(string: "\(bullet)\t", attributes: bulletAttrs))
                 }
-                current = (paragraph, quoteDepth, heading)
+                current = (paragraph, quoteDepth, heading, listDepth)
             }
             // The newline after a `<br>` adds nothing to it.
             if run.inlinePresentationIntent?.contains(.softBreak) == true, text.mutableString.hasSuffix("\u{2028}") {
@@ -383,7 +385,9 @@ enum ChatMarkdown {
             let piece = inline(
                 run, content: content, style: style, heading: current.heading, quoteDepth: current.quoteDepth,
                 previousLink: &lastLink)
-            piece.addAttribute(.paragraphStyle, value: current.style, range: NSRange(location: 0, length: piece.length))
+            let whole = NSRange(location: 0, length: piece.length)
+            piece.addAttribute(.paragraphStyle, value: current.style, range: whole)
+            if current.listDepth > 0 { piece.addAttribute(.gookoList, value: current.listDepth, range: whole) }
             appendInline(piece, to: text)
         }
         flushCode()

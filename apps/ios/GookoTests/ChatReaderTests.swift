@@ -207,4 +207,43 @@ struct ChatReaderTests {
         _ = r.committed()
         #expect(!r.waiting)
     }
+
+    @Test("A menu or a selection holds the page at the bottom too; a closed menu follows on, an ended selection stays")
+    func holding() {
+        var menu = reader(.following)
+        menu.holdBegan()
+        #expect(!menu.sticksToBottom)
+        let held = menu.intent(topOnly: false, fingerDown: false, moving: false)
+        #expect(held == .hold(nil))
+        // The reply grew past the bottom meanwhile.
+        menu.held(nearBottom: false)
+        let catchesUp = menu.holdEnded(nearBottom: false, resume: true)
+        #expect(catchesUp)
+        let after = menu.intent(topOnly: false, fingerDown: false, moving: false)
+        #expect(after == .followBottom)
+
+        var selection = reader(.following)
+        selection.holdBegan()
+        let selectionGoes = selection.holdEnded(nearBottom: false, resume: false)
+        #expect(!selectionGoes)
+        #expect(selection.mode == .reading)
+
+        var still = reader(.following)
+        still.holdBegan()
+        let stillGoes = still.holdEnded(nearBottom: true, resume: false)
+        #expect(!stillGoes)
+        #expect(still.mode == .following)
+
+        // Reading further up: no reason to go anywhere.
+        var up = reader(.reading)
+        up.holdBegan()
+        let upGoes = up.holdEnded(nearBottom: false, resume: true)
+        #expect(!upGoes)
+        #expect(up.mode == .reading)
+        // The bottom button still goes there.
+        var gliding = reader(.following)
+        gliding.holdBegan()
+        gliding.glideStarted()
+        #expect(gliding.sticksToBottom)
+    }
 }

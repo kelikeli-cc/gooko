@@ -337,6 +337,7 @@
 "chat.unsentRestore" = "放回输入框";
 "chat.undeliveredSteer" = "有消息未送达";
 "chat.selectText" = "选择文本";
+"chat.selectAll" = "全选";
 "chat.quote" = "引用";
 "chat.history.title" = "聊天记录";
 "chat.history.placeholder" = "搜索聊天记录";
@@ -421,6 +422,7 @@
 "chat.context.copySection" = "复制这段";
 "chat.context.copyAll" = "复制全文";
 "chat.context.showSteps" = "查看步骤";
+"chat.context.copyMarkdown" = "复制为 Markdown";
 "chat.a11y.toggleProcess" = "思考与工具，展开或收起";
 "chat.a11y.toggleTool" = "工具输出，展开或收起";
 "chat.a11y.toggleNotice" = "后台通知，展开或收起";

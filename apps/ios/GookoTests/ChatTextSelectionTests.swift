@@ -1,0 +1,142 @@
+import Foundation
+import Testing
+import UIKit
+
+@testable import Gooko
+
+/// Selected text in the real list (`ChatLab`): it stays put and stays selected while the list goes on around it.
+@Suite("Selected text while the list changes", .serialized)
+@MainActor
+struct ChatTextSelectionTests {
+    private let fixture = LabFixture.conversation()
+
+    private func target(_ words: String, in rowId: String, _ lab: ChatLab) throws -> ChatTextSelection.Target {
+        let layout = try #require(lab.controller.displayed[rowId])
+        let text = try #require(ChatSelectableText.all(in: layout).first { $0.region == nil })
+        let range = text.raw.range(of: words)
+        try #require(range.location != NSNotFound)
+        return .init(rowId: rowId, text: text, range: range)
+    }
+
+    private func selected(_ lab: ChatLab) -> String? {
+        let view = lab.controller.textSelection.view
+        return view.text?.text(in: view.range)
+    }
+
+    /// Where the selection starts on screen.
+    private func top(_ lab: ChatLab) -> CGFloat {
+        let view = lab.controller.textSelection.view
+        return view.convert(view.caret(of: .start), to: lab.window).minY
+    }
+
+    @Test("At the bottom of a reply being written: the page stops following, the words stay selected to the end of it")
+    func whileStreaming() async throws {
+        let lab = try ChatLab("select-streaming", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        lab.send(fixture.next)
+        try await lab.replay(fixture.next, until: "answer1")
+        await lab.pass(1200)
+        #expect(abs(lab.dist) <= ChatLab.pixel, "follows until something is selected")
+        let row = try #require(lab.controller.rows.last { lab.controller.displayed[$0.id] != nil })
+        lab.controller.textSelection.select(try target("滚动位置的计算", in: row.id, lab))
+        let was = top(lab)
+        for tag in ["answer3", "answerEnd", "answerStored", "settle"] {
+            try await lab.replay(fixture.next, until: tag)
+            #expect(selected(lab) == "滚动位置的计算", "after \(tag)")
+            #expect(abs(top(lab) - was) <= ChatLab.pixel, "after \(tag): moved by \(top(lab) - was)")
+        }
+        #expect(lab.dist > 24, "the reply went on below the screen")
+        lab.controller.textSelection.clear()
+        #expect(lab.controller.textSelection.view.superview == nil)
+        #expect(!lab.controller.reader.holding)
+    }
+
+    @Test("Scrolled away until its cell shows another row, and back: still selected, over the same words")
+    func scrolledAway() async throws {
+        let lab = try ChatLab("select-scroll", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        let row = try #require(lab.controller.rows.last)
+        lab.controller.textSelection.select(try target("偏移量", in: row.id, lab))
+        let view = lab.controller.textSelection.view
+        let frame = view.frame
+        await lab.scroll(by: -4000)
+        lab.cv.layoutIfNeeded()
+        #expect(!lab.cv.visibleCells.contains { ($0 as? ChatRowCell)?.rowView.currentRowId == row.id })
+        #expect(selected(lab) == "偏移量")
+        await lab.scroll(by: 4000)
+        #expect(view.frame == frame)
+        #expect(view.frame == lab.rowFrame(row.id))
+        #expect(view.superview === lab.cv)
+    }
+
+    @Test("Its message goes, or its words change: nothing stays behind")
+    func letsGo() async throws {
+        let lab = try ChatLab("select-gone", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        let row = try #require(lab.controller.rows.last)
+        lab.controller.textSelection.select(try target("偏移量", in: row.id, lab))
+        #expect(lab.controller.textSelection.isActive)
+        let earlier = Array(fixture.history.prefix(8))
+        lab.vm.applySnapshot(ChatLab.snapshot("select-gone", earlier, epoch: 2))
+        await lab.pass(300)
+        #expect(!lab.controller.textSelection.isActive)
+        #expect(lab.controller.textSelection.view.superview == nil)
+    }
+
+    @Test(
+        "A long message of the person's opens so that all of what was pressed is selected, its top staying where it is")
+    func foldedMessage() async throws {
+        let lines = (1...30).map { "第 \($0) 行，写得长一点，好让它在屏幕上折成两行再多一点点。" }
+        let entries: [ProjectedEntry] =
+            fixture.history + [
+                .user(ProjectedUserEntry(seq: 9000, id: "long", text: lines.joined(separator: "\n")))
+            ]
+        let lab = try ChatLab("select-folded", history: entries)
+        defer { lab.close() }
+        await lab.pass(800)
+        let was = try #require(lab.top(of: "long"))
+        lab.controller.textSelection.select(try target(lines[4], in: "long", lab))
+        await lab.pass(300)
+        #expect(selected(lab) == lines[4])
+        #expect(abs(try #require(lab.top(of: "long")) - was) <= ChatLab.pixel)
+    }
+
+    @Test("At the bottom, an earlier reply's steps opened from its menu stay on screen once the menu has closed")
+    func stepsFromAMenuAtTheBottom() async throws {
+        let lab = try ChatLab("menu-steps-bottom", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        #expect(lab.controller.reader.mode == .following)
+        let earlier = lab.controller.rows.last(where: \.stepsAside)
+        let row = try #require(earlier)
+        // As UIKit does it: the menu opens, its action runs, then it has closed.
+        lab.controller.holdStill(true)
+        lab.controller.showSteps(of: row)
+        await lab.settle()
+        let opened = try #require(lab.top(of: row.id))
+        lab.controller.holdStill(false, resume: true)
+        await lab.pass(800)
+        let after = try #require(lab.top(of: row.id))
+        #expect(abs(after - opened) <= ChatLab.pixel)
+        #expect(lab.controller.displayed[row.id]?.asideTop != nil)
+        #expect(lab.dist > 24, "the steps push the end of the page below the screen")
+    }
+
+    @Test("A selection never takes a touch meant for the list, only those on its handles")
+    func touches() async throws {
+        let lab = try ChatLab("select-touch", history: fixture.history)
+        defer { lab.close() }
+        await lab.pass(800)
+        let row = try #require(lab.controller.rows.last)
+        lab.controller.textSelection.select(try target("内容在读者上方变高", in: row.id, lab))
+        let view = lab.controller.textSelection.view
+        let start = view.caret(of: .start)
+        let end = view.caret(of: .end)
+        #expect(view.handle(at: CGPoint(x: start.midX, y: start.minY - 6)) == .start)
+        #expect(view.handle(at: CGPoint(x: end.midX, y: end.maxY + 6)) == .end)
+        #expect(view.hitTest(CGPoint(x: end.midX + 80, y: end.maxY + 60), with: nil) == nil)
+    }
+}

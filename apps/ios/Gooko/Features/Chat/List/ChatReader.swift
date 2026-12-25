@@ -35,11 +35,14 @@ struct ChatReader: Equatable {
     private(set) var heldRow: String?
     /// Then, a long message collapsed from its end: its top comes back on screen.
     private(set) var revealRow: String?
+    /// A message has its menu open, or some of its text selected: nothing on screen moves by itself, not even at the
+    /// bottom.
+    private(set) var holding = false
     /// An update was put off until the scroll ends.
     private(set) var waiting = false
 
     /// Insets and new content keep the bottom in view (the glide counts: it is heading there).
-    var sticksToBottom: Bool { mode == .following || mode == .gliding }
+    var sticksToBottom: Bool { mode == .gliding || (mode == .following && !holding) }
     var jumpTarget: String? {
         if case .jumping(let id) = mode { id } else { nil }
     }
@@ -92,6 +95,19 @@ struct ChatReader: Equatable {
         if revealTop { revealRow = row }
     }
 
+    mutating func holdBegan() {
+        holding = true
+    }
+
+    /// The menu was closed (`resume`: a follower goes on to the bottom) or the selection ended, which leaves the reader
+    /// where they are. True when the list has to catch up with the bottom.
+    mutating func holdEnded(nearBottom: Bool, resume: Bool) -> Bool {
+        holding = false
+        guard mode == .following, !nearBottom else { return false }
+        if !resume { mode = .reading }
+        return resume
+    }
+
     // MARK: Updates
 
     /// What the next update keeps still. `topOnly`: the change is only above the reader (an older page); `fingerDown`:
@@ -102,7 +118,7 @@ struct ChatReader: Equatable {
             return .hold(row)
         }
         switch mode {
-        case .following where !fingerDown:
+        case .following where !fingerDown && !holding:
             return .followBottom
         case .reading where moving && !topOnly:
             waiting = true
@@ -114,6 +130,7 @@ struct ChatReader: Equatable {
 
     /// After an update that held a row: the reader may now be at the bottom, or not anymore.
     mutating func held(nearBottom: Bool) {
+        if holding { return }
         if mode == .following || mode == .reading { mode = nearBottom ? .following : .reading }
     }
 

@@ -337,6 +337,7 @@
 "chat.unsentRestore" = "Move to input";
 "chat.undeliveredSteer" = "Message wasn’t delivered";
 "chat.selectText" = "Select text";
+"chat.selectAll" = "Select all";
 "chat.quote" = "Quote";
 "chat.history.title" = "Chat history";
 "chat.history.placeholder" = "Search chat history";
@@ -421,6 +422,7 @@
 "chat.context.copySection" = "Copy section";
 "chat.context.copyAll" = "Copy all";
 "chat.context.showSteps" = "Show steps";
+"chat.context.copyMarkdown" = "Copy as Markdown";
 "chat.a11y.toggleProcess" = "Toggle thinking and tools";
 "chat.a11y.toggleTool" = "Toggle tool output";
 "chat.a11y.toggleNotice" = "Toggle background notification";

@@ -8,8 +8,8 @@ struct ChatPresentedText: Identifiable {
     var seq: Int? = nil
 }
 
-/// "选择文本": the message in a plain selectable text view (the list itself draws text and does not select). The menu
-/// over a selection also quotes it.
+/// "选择文本" where the list cannot select in place (`ChatTextSelection`): text it draws only part of (a tool's output, a
+/// card) and with VoiceOver, in a plain selectable text view. The menu over a selection also quotes it.
 struct ChatTextSelectionSheet: View {
     let item: ChatPresentedText
     /// Called once the sheet has gone, so the composer can take the keyboard. Nil where nothing can be sent.

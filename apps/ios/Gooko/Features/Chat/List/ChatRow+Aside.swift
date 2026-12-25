@@ -105,3 +105,20 @@ struct ChatHeldLines {
         for index in rows.indices where held.contains(rows[index].id) { rows[index].stepsAside = false }
     }
 }
+
+extension ChatHistoryController {
+    func showSteps(of row: ChatRow) {
+        // Its menu is still closing, and held the page: once closed it would go on to the bottom, away from the steps.
+        holdStill(false)
+        revealAside = row.id
+        perform(.toggle(row.asideKey), rowId: row.id)
+    }
+
+    /// The steps opened from a reply's menu, when they start under the bottom edge.
+    func revealSteps(of id: String, top: CGFloat) {
+        guard let index = rows.firstIndex(where: { $0.id == id }), let frame = listLayout.frame(at: index),
+            let target = ChatRow.offset(showing: frame, from: top, in: collectionView)
+        else { return }
+        clock.scroll(collectionView, toY: min(target, maxOffsetY()))
+    }
+}

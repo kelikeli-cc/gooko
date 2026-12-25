@@ -343,7 +343,7 @@ extension ChatRowLayoutEngine.Builder {
         var height = rowH
         guard expanded else { return height }
         let attr = ChatMarkdown.thought(text, font: palette.typography.footnote, color: palette.secondaryLabel)
-        let layout = ChatTextLayout(attr, maxWidth: width)
+        let layout = ChatTextLayout(attr, maxWidth: width, role: .asWritten)
         let bodyFrame = CGRect(x: origin.x, y: origin.y + height + 2, width: width, height: layout.size.height)
         out.append(.text(bodyFrame, layout))
         regions.append(.init(rect: bodyFrame, title: L10n.t("process.thinkingTitle"), text: text))

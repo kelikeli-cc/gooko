@@ -14,6 +14,10 @@ extension NSAttributedString.Key {
     static let gookoUnderline = NSAttributedString.Key("GookoUnderline")
     /// Inline brand/file icon drawn before a link via Core Text (`value: ChatLinkIcon`).
     static let gookoLinkIcon = NSAttributedString.Key("GookoLinkIcon")
+    /// A list's paragraph (value: nesting depth, Int), and the bullet or number it starts with (value: `true`): what a
+    /// selection leaves out and how its text is copied (`ChatPlainText`).
+    static let gookoList = NSAttributedString.Key("GookoList")
+    static let gookoListMarker = NSAttributedString.Key("GookoListMarker")
     /// Marks a run sitting on an inverted dark surface (e.g. user bubbles) so brand icons pick dark-surface contrast.
     /// The avatar of a mentioned assistant, drawn in front of its name (`value: ChatMentionAvatar`).
     static let gookoMention = NSAttributedString.Key("GookoMention")
@@ -40,11 +44,23 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
         let url: URL
     }
 
+    /// What a selection may do with the text.
+    enum Role: Sendable {
+        /// The interface's own words (a heading of a step, a file's name): not selected.
+        case label
+        /// Rendered Markdown: copied as it reads.
+        case prose
+        /// Shown as it was written (the person's own words, code): copied character for character.
+        case asWritten
+    }
+
+    let role: Role
     let attributed: NSAttributedString
     let size: CGSize
     /// Lines beyond `maxLines` were cut (the layout is shorter than the full text).
     let isTruncated: Bool
 
+    /// Read through `withLines`.
     private let lines: [CTLine]
     /// Baseline origin of each line, top-left coordinates.
     private let origins: [CGPoint]
@@ -69,6 +85,7 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
 
     /// One line cut to `maxWidth` with an ellipsis (labels: titles, previews, tool summaries).
     init(singleLine attributed: NSAttributedString, maxWidth: CGFloat, truncation: CTLineTruncationType = .end) {
+        self.role = .label
         self.attributed = attributed
         let full = CTLineCreateWithAttributedString(attributed as CFAttributedString)
         var line = full
@@ -104,8 +121,12 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
     /// - Parameters:
     ///   - maxWidth: wrap width; `.greatestFiniteMagnitude` lays out unwrapped (code blocks).
     ///   - maxLines: keep at most this many lines (0 = all).
-    init(_ attributed: NSAttributedString, maxWidth: CGFloat, maxLines: Int = 0, palette: ChatPalette? = nil) {
+    init(
+        _ attributed: NSAttributedString, maxWidth: CGFloat, maxLines: Int = 0, palette: ChatPalette? = nil,
+        role: Role = .label
+    ) {
         let attributed = Self.breakableURLs(attributed)
+        self.role = role
         self.attributed = attributed
         let framesetter = CTFramesetterCreateWithAttributedString(attributed as CFAttributedString)
         let constraint = CGSize(width: maxWidth, height: .greatestFiniteMagnitude)
@@ -304,6 +325,13 @@ final class ChatTextLayout: ChatDrawable, @unchecked Sendable {
             }
         }
         return bars
+    }
+
+    /// The lines and their baselines, while nothing draws them.
+    func withLines<T>(_ body: ([CTLine], [CGPoint]) -> T) -> T {
+        drawLock.lock()
+        defer { drawLock.unlock() }
+        return body(lines, origins)
     }
 
     func draw(in ctx: CGContext) {

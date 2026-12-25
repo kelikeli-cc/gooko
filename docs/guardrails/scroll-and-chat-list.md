@@ -8,13 +8,15 @@ Read this before changing how a conversation scrolls or lays out its rows:
   `anchorKeeper.ts`, `settleAnchor.ts`, `useReaderScroll.ts`, `renderWindow.ts`, `scrollMemory.ts`,
   `glideToBottom.ts`, `turnMemo.ts`.
 - iOS: under `apps/ios/Gooko/Features/Chat/List/`, `ChatHistoryController.swift`, `ChatReader.swift`,
-  `ChatListLayout.swift`, `ChatBottomGlide.swift`, `ChatRowChange.swift`.
+  `ChatListLayout.swift`, `ChatBottomGlide.swift`, `ChatRowChange.swift`, `ChatTextSelection.swift`.
 
 ## Vocabulary
 
 - **Following and reading.** Following: new content keeps the list at the bottom. Reading: the row the reader looks at
   stays where it is. Desktop holds this in the ref `pinned`; iOS in `ChatReader.Mode` (`following`, `reading`,
   `gliding`).
+- **Holding (iOS, `ChatReader.holding`).** A message has its menu open or some of its text selected: updates keep the
+  page still, at the bottom too.
 - **Reader scroll (`useReaderScroll`).** Whether the current `scroll` event is the reader's: a wheel up, an up key
   outside a text field, or a drag with the primary button. Rows growing and the browser's own scroll anchoring also
   fire `scroll`; those are not the reader's.
@@ -66,6 +68,10 @@ Read this before changing how a conversation scrolls or lays out its rows:
   written as the pixels wanted over the font size (`calc(24 / 14)`). Chromium's scroll anchoring
   moves by whole pixels, so a fraction in the height of what loads above moves some of the lines being read by a pixel
   and leaves the others (`olderPageArrives` in the scroll lab). A display formula is the exception.
+- **I12 iOS text selection.** Rows stay drawn bitmaps: selecting builds `ChatSelectableText` from the row's layout when it
+  is pressed, and one `ChatSelectionView` lies on the list at the row's frame, never in a cell. Every commit finds the
+  selected words again in the new layout (`ChatTextSelection.follow`) and lets go when they themselves changed. While a
+  message's menu is open the list keeps its insets, since the keyboard goes away for the menu and comes back after it.
 
 ## Before you change it
 
@@ -100,7 +106,8 @@ Read this before changing how a conversation scrolls or lays out its rows:
   `test/conversation-settle-anchor.test.ts`, `test/conversation-rhythm.test.ts`, `test/turn-folding.test.ts`,
   `test/turnMemo.test.ts`.
 - `pnpm verify:ios`: `apps/ios/GookoTests/ChatScrollLabTests.swift`, `apps/ios/GookoTests/ChatReaderTests.swift`,
-  `apps/ios/GookoTests/ChatListTests.swift`, `apps/ios/GookoTests/ChatRowChangeTests.swift`.
+  `apps/ios/GookoTests/ChatListTests.swift`, `apps/ios/GookoTests/ChatRowChangeTests.swift`,
+  `apps/ios/GookoTests/ChatTextSelectionTests.swift`.
 
   The iOS scroll lab steps its own frames (`LabClock`). Its `settle()` waits for every bitmap asked for so far
   (`ChatTextRenderer.isRendering`), and its frames wait for none: a "never blank" check then says whether a text was

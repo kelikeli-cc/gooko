@@ -41,7 +41,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     /// Says in a word that something was done (copied, saved).
     var onDone: (String) -> Void = { _ in }
 
-    private let listLayout = ChatListLayout()
+    let listLayout = ChatListLayout()
     lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: listLayout)
     private let topBlur = ChatEdgeBlurView(edge: .top)
     private let bottomBlur = ChatEdgeBlurView(edge: .bottom)
@@ -55,14 +55,14 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     /// Some older rows still to come (the first open shows the newest screenful before laying out the rest).
     private var showingPartial = false
 
-    private var expanded = Set<String>()
+    private(set) var expanded = Set<String>()
     private var collapsed = Set<String>()
     /// Step keys of draft disclosures the reader opened, handed to the stored row that replaces the draft.
     private var draftStepKeys = Set<String>()
     private var hadDraft = false
     private var heldLines = ChatHeldLines()
     /// Steps just opened under this reply: brought on screen with the next commit, when they start below it.
-    private var revealAside: String?
+    var revealAside: String?
     private var palette = ChatPalette.resolve(UITraitCollection.current)
 
     private let tailWake = ProcessTailWake()
@@ -71,8 +71,11 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private var settleWaiters: [CheckedContinuation<Void, Never>] = []
     /// After each commit, once rows, heights and offset are final for it (the scroll lab checks the screen there).
     var onCommit: (() -> Void)?
-    private var contextMenuPreview: (indexPath: IndexPath, localPoint: CGPoint)?
+    var contextMenuPreview: (indexPath: IndexPath, press: ChatPress)?
+    /// The text selected in a message (`ChatTextSelection`).
+    private(set) lazy var textSelection = ChatTextSelection(list: self)
     let menuGate = ChatMenuGate()
+    private var menuOpen = false
     private var lastWidth: CGFloat = 0
     private var insets = (top: CGFloat(0), bottom: CGFloat(0))
     /// The bars and the composer have been measured once. The first measure is set at once, not slid in like a keyboard:
@@ -82,7 +85,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private static let signposter = OSSignposter(subsystem: "gooko.chat", category: "list")
 
     /// Following the bottom, reading, gliding back or jumping: what each change keeps still (`ChatReader`).
-    private var reader = ChatReader()
+    private(set) var reader = ChatReader()
     /// Inside `commit`: its own offset changes are not the reader scrolling.
     private var committing = false
     /// Drives `scrollToBottom()` (`reader.mode == .gliding` exactly while it runs). Commits and inset changes leave the
@@ -123,7 +126,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private typealias LayoutKey = ChatLayoutKey
 
     /// The list's own animations run on it: the display's frames, a stepped clock in the scroll lab.
-    private let clock: ChatFrameClock
+    let clock: ChatFrameClock
 
     init(appState: AppState, viewModel: ConversationViewModel, clock: ChatFrameClock = DisplayFrameClock()) {
         self.appState = appState
@@ -227,6 +230,12 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         }
     }
 
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        menuEnded()
+        textSelection.clear()
+    }
+
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if gestureRecognizer === navigationController?.interactivePopGestureRecognizer
             || gestureRecognizer === navigationController?.interactiveContentPopGestureRecognizer
@@ -268,7 +277,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         -collectionView.contentInset.top
     }
 
-    private func maxOffsetY() -> CGFloat {
+    func maxOffsetY() -> CGFloat {
         let inset = collectionView.contentInset
         return max(
             -inset.top, listLayout.collectionViewContentSize.height + inset.bottom - collectionView.bounds.height)
@@ -278,6 +287,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     func setInsets(top: CGFloat, bottom: CGFloat) {
         insets = (top, bottom)
         layoutBlurs()
+        // The keyboard steps aside for a message's menu and comes back after it: the list waits for that.
+        if menuOpen { return }
         let animated = insetsMeasured
         if top > 0 || bottom > 0 { insetsMeasured = true }
         // Keep the first and last messages clear of the stronger upper/lower blur zone without excess blank padding.
@@ -632,7 +643,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             resumeSettled()
             return
         }
-        let anchor = snapshot(intent)
+        var anchor = snapshot(intent)
         committing = true
         defer { committing = false }
         let reload = change.unrelated || collectionView.numberOfItems(inSection: 0) != oldIds.count
@@ -644,6 +655,12 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             uniqueKeysWithValues: newRows.compactMap { row in prepared[row.id].map { (row.id, $0.layout) } })
         listLayout.heights = newRows.map { displayed[$0.id]?.height ?? 0 }
         listLayout.gaps = newRows.map(\.gapAbove)
+        // Selected text stays where it is on screen, also when something above it in its own message grew or folded.
+        let selectedRow = textSelection.rowId
+        let moved = textSelection.follow()
+        if case .rows(let candidates) = anchor, let row = textSelection.rowId, candidates.first?.id == selectedRow {
+            anchor = .rows([(row, candidates[0].distance - moved)] + candidates.dropFirst())
+        }
 
         // New rows at the end of a followed list (a message sent or stored, the turn's working block) glide in from
         // below; everything else lands in this same layout pass, before any cell is laid out where it will not stay.
@@ -697,6 +714,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         if glideIn { startGlide() }
         if case .rows = anchor { reader.held(nearBottom: isNearBottomNow()) }
 
+        textSelection.place()
         updateStrips(force: true)
         let reveal = reader.committed()
         if !partial, let jumpId = reader.jumpTarget, let resolved = resolvedRowId(for: jumpId) {
@@ -751,7 +769,9 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private func snapshot(_ intent: ChatReader.Intent) -> Anchor {
         guard case .hold(let held) = intent, !rows.isEmpty else { return .bottom }
         let offset = collectionView.contentOffset.y
-        if let held, let index = rows.firstIndex(where: { $0.id == held }), let frame = listLayout.frame(at: index) {
+        if let held = held ?? textSelection.heldRow, let index = rows.firstIndex(where: { $0.id == held }),
+            let frame = listLayout.frame(at: index)
+        {
             return .rows([(held, frame.minY - offset)])
         }
         let visible = collectionView.indexPathsForVisibleItems.map(\.item).sorted()
@@ -785,27 +805,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             }
             return nil
         }
-    }
-
-    /// The row an earlier row became: the streaming draft becomes the stored message in the same place (the last row,
-    /// if it is an answer; a draft cleared without one has none).
-    private func successor(of id: String) -> String? {
-        guard id == "live-draft", !rows.contains(where: { $0.id == id }) else { return id }
-        guard let last = rows.last, case .assistant = last.kind else { return nil }
-        return last.id
-    }
-
-    func showSteps(of row: ChatRow) {
-        revealAside = row.id
-        perform(.toggle(row.asideKey), rowId: row.id)
-    }
-
-    /// The steps opened from a reply's menu, when they start under the bottom edge.
-    private func revealSteps(of id: String, top: CGFloat) {
-        guard let index = rows.firstIndex(where: { $0.id == id }), let frame = listLayout.frame(at: index),
-            let target = ChatRow.offset(showing: frame, from: top, in: collectionView)
-        else { return }
-        clock.scroll(collectionView, toY: min(target, maxOffsetY()))
     }
 
     /// After collapsing a long message from its end: if its top is above the screen, bring it back to the top edge.
@@ -971,6 +970,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     func scrollViewWillBeginDragging(_: UIScrollView) {
         stopGlide()
+        textSelection.scrollBegan()
         updateFloatingDatePill(show: true)
     }
 
@@ -1048,6 +1048,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             reportEdges()
             floatingDatePill.scheduleHide()
             if flush { scheduleUpdate() }
+            textSelection.scrollEnded()
         }
     }
 
@@ -1056,6 +1057,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         reportEdges()
         floatingDatePill.scheduleHide()
         if flush { scheduleUpdate() }
+        textSelection.scrollEnded()
     }
 
     func scrollViewDidEndScrollingAnimation(_: UIScrollView) {
@@ -1135,15 +1137,19 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     func collectionView(
         _ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint
     ) -> UIContextMenuConfiguration? {
-        guard let indexPath = indexPaths.first, rows.indices.contains(indexPath.item) else { return nil }
+        guard let indexPath = indexPaths.first, rows.indices.contains(indexPath.item),
+            !textSelection.takes(point)
+        else { return nil }
         let row = rows[indexPath.item]
-        var region: ChatRowLayout.Region?
+        var press: ChatPress?
         var tappedLink: URL?
         if let cell = collectionView.cellForItem(at: indexPath) as? ChatRowCell,
             let layout = displayed[row.id]
         {
             let local = cell.rowView.convert(point, from: collectionView)
-            contextMenuPreview = (indexPath, local)
+            let pressed = self.press(at: local, of: row, layout, in: cell.rowView)
+            press = pressed
+            contextMenuPreview = (indexPath, pressed)
             // Long-pressing an image or a file's chip shows its own actions (never those of a sibling text bubble).
             if let imageView = cell.rowView.imageNode(at: local) {
                 guard let node = imageView.shownNode else { return nil }
@@ -1152,36 +1158,13 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             if let file = layout.file(at: local) {
                 return UIContextMenuConfiguration(actionProvider: { [weak self] _ in self?.fileMenu(file) })
             }
-            region = layout.regions.first { $0.rect.insetBy(dx: -4, dy: -4).contains(local) }
             tappedLink = cell.rowView.link(at: local).flatMap { ChatMention.conversationId(from: $0) == nil ? $0 : nil }
         } else {
             contextMenuPreview = nil
         }
-        guard tappedLink != nil || region != nil || row.copyableText != nil else { return nil }
+        guard tappedLink != nil || press?.region != nil || row.copyableText != nil else { return nil }
         return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
-            var children: [UIMenuElement] = []
-            if let link = tappedLink, let menu = self?.linkMenu(link, rowId: row.id) { children.append(menu) }
-            if let self, let region, region.text != row.copyableText {
-                children.append(
-                    UIMenu(
-                        title: region.title, options: .displayInline,
-                        children: textActions(
-                            region.text, quoting: region.text, of: row, copyTitle: L10n.t("chat.context.copySection"))))
-            }
-            if let self, let text = row.copyableText {
-                let share = UIAction(
-                    title: L10n.t("common.share"), image: UIImage(systemName: "square.and.arrow.up")
-                ) { [weak self] _ in self?.shareItem(text) }
-                children.append(
-                    UIMenu(
-                        options: .displayInline,
-                        children: textActions(
-                            text, quoting: row.quotableText ?? text, of: row, copyTitle: L10n.t("chat.context.copyAll"))
-                            + [share]))
-            }
-            let steps = row.stepsMenu(expanded: self?.expanded ?? []) { self?.showSteps(of: row) }
-            if let steps { children.append(steps) }
-            return UIMenu(children: children)
+            self?.rowMenu(row, link: tappedLink, press: press)
         })
     }
 
@@ -1201,29 +1184,49 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     }
 
     func collectionView(
+        _: UICollectionView, willDisplayContextMenu _: UIContextMenuConfiguration,
+        animator _: (any UIContextMenuInteractionAnimating)?
+    ) {
+        textSelection.clear()
+        menuOpen = true
+        holdStill(true)
+    }
+
+    func collectionView(
         _: UICollectionView, willEndContextMenuInteraction _: UIContextMenuConfiguration,
         animator: (any UIContextMenuInteractionAnimating)?
     ) {
-        guard let animator else { return menuGate.ended() }
+        guard let animator else { return menuEnded() }
         animator.addCompletion { [weak self] in
             self?.contextMenuPreview = nil
-            self?.menuGate.ended()
+            self?.menuEnded()
         }
     }
 
-    private func targetedPreview(for indexPath: IndexPath) -> UITargetedPreview? {
-        guard let cell = collectionView.cellForItem(at: indexPath) as? ChatRowCell else { return nil }
-        let local =
-            (contextMenuPreview?.indexPath == indexPath)
-            ? contextMenuPreview!.localPoint
-            : CGPoint(x: cell.rowView.bounds.midX, y: cell.rowView.bounds.midY)
-        return cell.rowView.contextMenuTargetedPreview(at: local)
+    private func menuEnded() {
+        menuGate.ended()
+        guard menuOpen else { return }
+        menuOpen = false
+        setInsets(top: insets.top, bottom: insets.bottom)
+        if textSelection.isActive { textSelection.menuEnded() } else { holdStill(false, resume: true) }
     }
 
-    private func shareItem(_ item: Any) {
-        let controller = UIActivityViewController(activityItems: [item], applicationActivities: nil)
-        controller.popoverPresentationController?.sourceView = view
-        present(controller, animated: true)
+    /// Nothing on screen moves by itself while a message has its menu open or some of its text selected.
+    func holdStill(_ still: Bool, resume: Bool = false) {
+        if still {
+            stopGlide()
+            return reader.holdBegan()
+        }
+        guard reader.holding else { return }
+        if reader.holdEnded(nearBottom: isNearBottomNow(), resume: resume) { startGlide() }
+        if !committing { reportEdges() }
+    }
+
+    /// Opens a long message of the person's without moving its top.
+    func unfold(_ rowId: String) {
+        expanded.insert("user:\(rowId)")
+        reader.toggled(row: rowId, revealTop: false)
+        scheduleUpdate()
     }
 
     // MARK: ChatRowHost

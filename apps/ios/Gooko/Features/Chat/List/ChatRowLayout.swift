@@ -46,24 +46,8 @@ struct ChatRow: Sendable, Equatable {
                 return ChatMarkdown.copyable(Self.formatCopyableAnswers(answers))
             }
             return text.isEmpty ? nil : ChatMarkdown.copyable(text)
-        case .assistant(let segments, _, _, let files, _, _, _, _):
-            let texts = segments.compactMap { segment -> String? in
-                if case .text(_, let markdown) = segment { return GookoURI.humanize(markdown, files: files) }
-                return nil
-            }
-            if !texts.isEmpty {
-                let joined = texts.joined(separator: "\n\n")
-                return joined.isEmpty ? nil : ChatMarkdown.copyable(joined)
-            }
-            // Folded turns without trailing `.text` keep intermediate `.narration` steps copyable.
-            let narrations = segments.flatMap { segment -> [String] in
-                guard case .process(_, let steps) = segment else { return [] }
-                return steps.compactMap {
-                    if case .narration(_, let text) = $0 { GookoURI.humanize(text, files: files) } else { nil }
-                }
-            }
-            let joined = narrations.joined(separator: "\n\n")
-            if !joined.isEmpty { return ChatMarkdown.copyable(joined) }
+        case .assistant:
+            if let markdownText { return ChatMarkdown.copyable(markdownText) }
             if !decisionAnswers.isEmpty {
                 return ChatMarkdown.copyable(Self.formatCopyableAnswers(decisionAnswers))
             }
@@ -758,9 +742,11 @@ enum ChatRowLayoutEngine {
                 let attributed = ChatMarkdown.plain(text, style: style(text: textInk))
                 let expanded = isOpen("user:\(rowId)")
                 // Collapsible only when ten lines really cut it (not by character count, which misjudges both ways).
-                let collapsed = ChatTextLayout(attributed, maxWidth: innerMax, maxLines: ChatMetrics.collapsedUserLines)
+                let collapsed = ChatTextLayout(
+                    attributed, maxWidth: innerMax, maxLines: ChatMetrics.collapsedUserLines, role: .asWritten)
                 let long = collapsed.isTruncated
-                let layout = long && expanded ? ChatTextLayout(attributed, maxWidth: innerMax) : collapsed
+                let layout =
+                    long && expanded ? ChatTextLayout(attributed, maxWidth: innerMax, role: .asWritten) : collapsed
                 let font = palette.typography.footnoteSemibold
                 let chipHeight = max(26, ceil(font.lineHeight) + 10)
                 let toggleHeight: CGFloat = long ? chipHeight + 10 : 0
@@ -980,7 +966,7 @@ enum ChatRowLayoutEngine {
                     let rawLayout = ChatTextLayout(
                         ChatMarkdown.label(
                             rawTrimmed, font: palette.typography.captionMono, color: palette.secondaryLabel),
-                        maxWidth: detailWidth)
+                        maxWidth: detailWidth, role: .asWritten)
                     let rawFrame = CGRect(x: contentLeft + 15, y: y, width: detailWidth, height: rawLayout.size.height)
                     nodes.append(.text(rawFrame, rawLayout))
                     regions.append(.init(rect: rawFrame, title: L10n.t("chat.row.errorDetail"), text: copyableError))
@@ -1036,7 +1022,7 @@ enum ChatRowLayoutEngine {
                 let startY = cy
                 switch block {
                 case .text(let attributed):
-                    let layout = ChatTextLayout(attributed, maxWidth: width, palette: palette)
+                    let layout = ChatTextLayout(attributed, maxWidth: width, palette: palette, role: .prose)
                     target.append(.text(CGRect(x: origin.x, y: cy, width: width, height: layout.size.height), layout))
                     cy += layout.size.height
                 case .code(let language, let code):
@@ -1050,7 +1036,7 @@ enum ChatRowLayoutEngine {
                             .foregroundColor: UIColor(cgColor: palette.label),
                             .paragraphStyle: paragraph,
                         ])
-                    let text = ChatTextLayout(attributed, maxWidth: .greatestFiniteMagnitude)
+                    let text = ChatTextLayout(attributed, maxWidth: .greatestFiniteMagnitude, role: .asWritten)
                     let headerH = ChatCodeNode.headerHeight(for: palette)
                     let node = ChatCodeNode(
                         language: (language?.isEmpty == false ? language! : "code"), code: code, text: text,
@@ -1095,7 +1081,7 @@ enum ChatRowLayoutEngine {
                 var line: [ChatTextLayout] = []
                 for column in 0..<columns {
                     let cell = column < row.count ? row[column] : NSAttributedString(string: "")
-                    let layout = ChatTextLayout(cell, maxWidth: 220, palette: palette)
+                    let layout = ChatTextLayout(cell, maxWidth: 220, palette: palette, role: .prose)
                     line.append(layout)
                     widths[column] = max(widths[column], layout.size.width + pad.width * 2)
                 }
