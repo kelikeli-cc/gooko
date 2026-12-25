@@ -32,7 +32,7 @@ import type { ConversationView, GookoClient, QueuedMessage } from "../client.ts"
 import { ImageGalleryProvider } from "../components/imageGallery.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { TurnEndLine } from "../components/TurnEndLine.tsx";
-import { type ProcessStep, TurnProcess } from "../components/TurnProcess.tsx";
+import { type ProcessStep, settledStepsLabel, TurnProcess } from "../components/TurnProcess.tsx";
 import type { AnsweredItem } from "../decisions.ts";
 import { fileResolver } from "../files/resolver.ts";
 import { coversSeq } from "../historyMerge.ts";
@@ -64,6 +64,7 @@ import { hasOpenRunCard, type Rhythm, rhythmChain } from "./conversation/rhythm.
 import { getRememberedScrollPosition, RememberScrollPosition, ROW_ID_ATTR, restoreViewportAnchor, rowSelector } from "./conversation/scrollMemory.ts";
 import { type SendingMessage, sendingEntry } from "./conversation/sendingEcho.ts";
 import { StandaloneTriggerLine } from "./conversation/systemTriggers.tsx";
+import { StepsButton, TurnFooter } from "./conversation/TurnFooter.tsx";
 import { linkSystemTriggers, type ProjectedTriggerEntry, type TriggerTimelineItem } from "./conversation/triggerLinking.ts";
 import { createTurnStabilizerCache, pruneTurnStabilizerCache, rememberedTurnIds, rememberTurnIds, stabilizeTurnSlice } from "./conversation/turnMemo.ts";
 import { MessageTimestamp, UserItem } from "./conversation/UserItem.tsx";
@@ -88,6 +89,18 @@ type DisplayItem =
   | { kind: "user"; id: string; entry: ProjectedUserEntry }
   | { kind: "assistant"; id: string; entries: ProjectedAssistantEntry[] };
 
+/** The assistant wrote its reply to what is at `idx`: the turn after it, with no message of the person's between. */
+function isAnswered(items: readonly DisplayItem[], idx: number): boolean {
+  const next = items.slice(idx + 1).find((item) => item.kind === "assistant" || item.kind === "user");
+  const last = next?.kind === "assistant" ? next.entries.at(-1) : undefined;
+  if (!last || last.stop) return false;
+  return last.parts.some((part) => part.type === "text" && part.text.trim()) && !last.parts.some((part) => part.type === "tool_call");
+}
+
+/** What of a turn stands open: its steps under the footer, apart from those over the reply. */
+const FOOTER_STEPS = "__footer";
+const NO_HEADS: ReadonlySet<string> = new Set();
+
 /** Memoized assistant turn: merges consecutive assistant entries (tool rounds + final answer) into one cohesive block. */
 const AssistantTurnItem = memo(function AssistantTurnItem({
   entries,
@@ -96,6 +109,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   streaming,
   retry,
   isLatest,
+  headStays = false,
   atWindowEdge = false,
   pendingAskCallId,
   askedMeanwhile,
@@ -122,6 +136,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   streaming: boolean;
   retry?: RetryStatus;
   isLatest: boolean;
+  /** Not the latest any more, but it was read when the next began: its steps stay over it, so that nothing moves. */
+  headStays?: boolean;
   /** The last turn of a history window with newer entries not loaded. */
   atWindowEdge?: boolean;
   pendingAskCallId?: string;
@@ -192,7 +208,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const subscribeExpand = useCallback((listener: () => void) => (expandStore && itemId ? expandStore.subscribe(listener) : () => {}), [expandStore, itemId]);
   const processSnapshot = useCallback(() => {
     if (!expandStore || !itemId) return "";
-    let sig = `${expandStore.get(`turn:${itemId}:__turn`)}`;
+    let sig = `${expandStore.get(`turn:${itemId}:__turn`)},${expandStore.get(`turn:${itemId}:${FOOTER_STEPS}`)}`;
     for (const seg of filteredSegments) {
       if (seg.kind === "process") sig += `,${seg.key}=${expandStore.get(`turn:${itemId}:${seg.key}`)}`;
     }
@@ -208,7 +224,18 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
     [expandStore, itemId],
   );
   const setOpen = useCallback((key: string) => (open: boolean) => writeOpen(key, open), [writeOpen]);
-  const handleTurnProcessToggle = useCallback((open: boolean, key?: string) => writeOpen(key ?? "__turn", open), [writeOpen]);
+  const headOpen = readOpen("__turn") ?? (lastProcessSegKey ? readOpen(lastProcessSegKey) : undefined);
+  // Steps open over an earlier reply (from when it was the latest, or a search led to one) close there: the button that
+  // closes them does not leave from under the pointer.
+  const [headWasOpen, setHeadWasOpen] = useState(false);
+  if (headOpen && !isLatest && !headWasOpen) setHeadWasOpen(true);
+  const handleTurnProcessToggle = useCallback(
+    (open: boolean, key?: string) => {
+      writeOpen(key ?? "__turn", open);
+      if (!open) writeOpen(FOOTER_STEPS, false);
+    },
+    [writeOpen],
+  );
   const stoppedInfo = useMemo(() => (stopNote && stopNote.kind !== "error" ? { kind: stopNote.kind, latest: isLatest } : undefined), [stopNote, isLatest]);
   useRevealSteps(revealSeq, entries, filteredSegments, folded.folded, setOpen);
   const showLiveLoader = streaming && segments.length === 0;
@@ -246,6 +273,36 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   ) {
     return null;
   }
+  const hasFooter = (showCopy || (turnTimestamp !== undefined && !showDecisionReceipt)) && receipts.length === 0 && visibleAskedBatches.length === 0;
+  // An earlier reply's steps are a button beside its time. One that says how the turn began or ended stays over it.
+  const stepsInFooter =
+    !isLatest &&
+    !headStays &&
+    !streaming &&
+    foldedSteps.length > 0 &&
+    Boolean(folded.finalText) &&
+    !stopNote &&
+    !headWasOpen &&
+    (hasFooter || receipts.length > 0 || visibleAskedBatches.length > 0) &&
+    !foldedSteps.some((step) => step.kind === "trigger");
+  const footerOpen = stepsInFooter && readOpen(FOOTER_STEPS) === true;
+  const stepsButton = stepsInFooter && (
+    <StepsButton
+      label={settledStepsLabel(foldedSteps, turnDurationMs, t)}
+      open={footerOpen}
+      inStrip={!hasFooter}
+      onToggle={() => writeOpen(FOOTER_STEPS, !footerOpen)}
+    />
+  );
+  const footer = hasFooter && (
+    <TurnFooter latest={isLatest} overSteps={stepsInFooter} open={footerOpen}>
+      {showCopy && (
+        <MessageCopy text={humanizeGookoUris(copyableMarkdown(copySource), turnFiles)} seq={answerSeq} rest={isLatest || footerOpen ? "dim" : "hidden"} />
+      )}
+      {turnTimestamp !== undefined && <MessageTimestamp at={turnTimestamp} hoverOnly={isLatest} />}
+      {stepsButton}
+    </TurnFooter>
+  );
   let lastTextIdx = -1;
   for (let i = filteredSegments.length - 1; i >= 0; i--) {
     if (filteredSegments[i]!.kind === "text") {
@@ -264,7 +321,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
     >
       {folded.folded ? (
         <>
-          {foldedSteps.length > 0 && (
+          {foldedSteps.length > 0 && !stepsInFooter && (
             <TurnProcess
               steps={foldedSteps}
               durationMs={turnDurationMs}
@@ -273,7 +330,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
               client={client}
               scopeKey={itemId}
               segmentKey="__turn"
-              manualOpen={readOpen("__turn") ?? (lastProcessSegKey ? readOpen(lastProcessSegKey) : undefined)}
+              manualOpen={headOpen}
               onManualOpenChange={handleTurnProcessToggle}
             />
           )}
@@ -418,6 +475,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           })}
           {showCopy && <MessageCopy text={humanizeGookoUris(copyableMarkdown(copySource), turnFiles)} seq={answerSeq} rest={isLatest ? "dim" : "hidden"} />}
           {turnTimestamp !== undefined && <MessageTimestamp at={turnTimestamp} hoverOnly />}
+          {stepsButton}
         </div>
       )}
       {!streaming && (
@@ -431,11 +489,13 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           onOpenSettings={client.selfInfo?.user.role !== "member" ? onOpenSettings : undefined}
         />
       )}
-      {(showCopy || (turnTimestamp !== undefined && !showDecisionReceipt)) && receipts.length === 0 && visibleAskedBatches.length === 0 && (
-        <div {...stylex.props(isLatest ? styles.msgAssistantFooterLatest : styles.msgAssistantFooterEarlier)}>
-          {showCopy && <MessageCopy text={humanizeGookoUris(copyableMarkdown(copySource), turnFiles)} seq={answerSeq} rest={isLatest ? "dim" : "hidden"} />}
-          {turnTimestamp !== undefined && <MessageTimestamp at={turnTimestamp} hoverOnly={isLatest} />}
+      {stepsInFooter ? (
+        <div {...stylex.props(styles.msgSteppedFooter)}>
+          {footer}
+          <TurnProcess headless={hasFooter ? "footer" : "strip"} steps={foldedSteps} client={client} scopeKey={itemId} manualOpen={footerOpen} />
         </div>
+      ) : (
+        footer
       )}
     </article>
   );
@@ -873,6 +933,13 @@ export function Conversation({
     return undefined;
   }, [items, hasLiveDraft, view.anchorHasNewer, hasSendingBelow]);
 
+  // The line of a reply's steps leaves when a newer turn begins, but not from under a reader who has scrolled up.
+  const [heads, setHeads] = useState<{ latest: string | undefined; stay: ReadonlySet<string> }>({ latest: latestAssistantId, stay: NO_HEADS });
+  if (heads.latest !== latestAssistantId) {
+    const stay = pinned.current ? NO_HEADS : heads.latest ? new Set([...heads.stay, heads.latest]) : heads.stay;
+    setHeads({ latest: latestAssistantId, stay });
+  }
+
   const pendingAskTurnId = useMemo(() => {
     if (!pendingAskCallId) return undefined;
     for (let i = items.length - 1; i >= 0; i--) {
@@ -911,6 +978,7 @@ export function Conversation({
             highlighted={highlightItemId === item.id}
             fallback={renderFailedFallback}
             gap={gaps[idx]}
+            answered={isAnswered(visibleItems, idx)}
             onOpenRun={onSelectConversation}
           />
         );
@@ -955,6 +1023,7 @@ export function Conversation({
             streaming={Boolean(live)}
             retry={live ? retry : undefined}
             isLatest={item.id === latestAssistantId}
+            headStays={heads.stay.has(item.id)}
             next={item.id === latestAssistantId ? view.draft.dock?.next : undefined}
             onQuickReply={onQuickReply}
             atWindowEdge={view.anchorHasNewer && item === items.at(-1)}
@@ -1003,6 +1072,7 @@ export function Conversation({
     turnResults,
     results,
     latestAssistantId,
+    heads.stay,
     pendingAskTurnId,
     pendingAskCallId,
     askedMeanwhile,

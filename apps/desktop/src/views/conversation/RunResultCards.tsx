@@ -39,18 +39,28 @@ export const RunResultCards = memo(function RunResultCards({
   cards,
   itemId,
   highlighted,
+  answered,
   onOpen,
 }: {
   client: GookoClient;
   cards: readonly RunResultCard[];
   itemId: string;
+  /** The assistant has written about them: that says what a closed card's preview would. */
+  answered?: boolean;
   highlighted?: boolean;
   onOpen?: (conversationId: string) => void;
 }) {
   return (
     <div {...stylex.props(styles.list, highlighted && conversationStyles.msgJumpHighlight)} data-item-id={itemId}>
       {cards.map((card, index) => (
-        <ResultCard key={`${card.conversationId}-${card.at}-${index}`} client={client} card={card} stateKey={`result:${itemId}:${index}`} onOpen={onOpen} />
+        <ResultCard
+          key={`${card.conversationId}-${card.at}-${index}`}
+          client={client}
+          card={card}
+          stateKey={`result:${itemId}:${index}`}
+          answered={answered}
+          onOpen={onOpen}
+        />
       ))}
     </div>
   );
@@ -60,11 +70,13 @@ function ResultCard({
   client,
   card,
   stateKey,
+  answered,
   onOpen,
 }: {
   client: GookoClient;
   card: RunResultCard;
   stateKey: string;
+  answered?: boolean;
   onOpen?: (conversationId: string) => void;
 }) {
   const t = useT();
@@ -93,7 +105,7 @@ function ResultCard({
 
   if (!card.expanded) {
     const hasDetail = Boolean(card.reply.trim());
-    const showPreview = Boolean(card.preview) && !open;
+    const showPreview = Boolean(card.preview) && !open && !answered;
     return (
       <div {...stylex.props(styles.compactCard)}>
         <div {...stylex.props(styles.compactHead, rowHoverMarker)}>

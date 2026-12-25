@@ -257,8 +257,13 @@ A long-lived assistant (`main`, `assistant`) is a continuous conversation that l
 | `hidden` | Nowhere in the chat stream | Runtime plumbing and housekeeping: device/language context, memory recall, pre-compaction flush, opening greeting trigger, automatic compaction in long-lived assistants, and idle-only internal notes with no cards or routine findings |
 | `turn-trigger` | Folded into the following turn’s collapsed `TurnProcess` header (e.g. `Background command “Run tests” · Worked for 9s ›`: how it went is the reply’s to say, and in the head only when the turn ended without one), or one quiet left-aligned line if no turn followed yet | System wake-ups that start a turn (`jobs`, `pr-follow`): never a right-aligned user bubble, and never raw model-facing prompt boilerplate in the headline |
 | `quiet-line` | One muted left-aligned collapsible row (`NotesLine`), details one click away | Explicit `/gooko-dream` feedback, session compaction, routine findings or wake notes without cards |
-| `content` | Reader-facing block | Scheduled reports (`gooko-routine-result`), delegation result cards (`RunResultCards`: a single row, with the pictures its report shows in one row of small ones under it; standing open only when it waits on a decision. Screenshots the report does not show stay in its task) |
+| `content` | Reader-facing block | Scheduled reports (`gooko-routine-result`), delegation result cards (`RunResultCards`: a single row, with the pictures its report shows in one row of small ones under it; standing open only when it waits on a decision. Screenshots the report does not show stay in its task. Once the assistant has replied to it, its preview goes: the reply says it) |
 | `status` | Actionable strip | Extension errors (`gooko-extension-error`) and interrupted-message recovery |
+
+**Each thing once.** The result’s line says which task and when, its pictures show the outcome, the reply says what to
+make of it. How the work went (`Worked for 52s ›`) stands over the latest reply only. A newer turn takes the line away,
+unless the reader has scrolled up, where nothing may move; the steps of an earlier reply then open under it, from the
+button beside its time (desktop) or its menu (iPhone). A line that also says how the turn began or ended stays.
 
 Live operational state (such as running background commands) belongs in a transient header pill that disappears once
 settled, not in chat messages.

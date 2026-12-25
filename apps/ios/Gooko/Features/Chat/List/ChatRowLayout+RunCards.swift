@@ -7,14 +7,16 @@ import UIKit
 // Which one a card is, and a closed one's line, are the server's (src/run-card-view.ts).
 
 extension ChatRowLayoutEngine.Builder {
-    mutating func runResultCards(rowId: String, cards: [RunResultCardItem], rest: RunResultCardsRest?) {
+    mutating func runResultCards(
+        rowId: String, cards: [RunResultCardItem], rest: RunResultCardsRest?, answered: Bool = false
+    ) {
         for (index, card) in cards.enumerated() {
             if index > 0 { y += 8 }
             let key = "card:\(rowId):\(index)"
             if card.isExpanded {
                 expandedRunCard(card: card)
             } else {
-                compactRunCard(key: key, card: card)
+                compactRunCard(key: key, card: card, answered: answered)
             }
         }
         if let rest, !rest.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -23,7 +25,7 @@ extension ChatRowLayoutEngine.Builder {
         }
     }
 
-    private mutating func compactRunCard(key: String, card: RunResultCardItem) {
+    private mutating func compactRunCard(key: String, card: RunResultCardItem, answered: Bool) {
         let trimmedReply = card.reply.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasDetail = !trimmedReply.isEmpty
         let open = hasDetail && isOpen(key)
@@ -51,7 +53,7 @@ extension ChatRowLayoutEngine.Builder {
         let stateReserve: CGFloat = stateW > 0 ? stateW + 6 : 0
 
         let snippet = card.preview
-        let showSnippet = !snippet.isEmpty && !open
+        let showSnippet = !snippet.isEmpty && !open && !answered
         let availForTitle = max(1, rightBound - x - stateReserve)
         let titleMaxW = showSnippet ? min(availForTitle, max(44, availForTitle * 0.42)) : availForTitle
         let titleNode = labelNode(

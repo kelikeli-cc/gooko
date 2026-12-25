@@ -6,6 +6,14 @@ protocol ChatFrameClock: AnyObject {
     var now: CFTimeInterval { get }
     /// Calls `tick` with each frame's target time until the returned stop is called.
     func frames(_ tick: @escaping (CFTimeInterval) -> Void) -> () -> Void
+    /// UIKit's own animated scroll, which keeps real time: a stepped clock goes there at once.
+    func scroll(_ view: UIScrollView, toY y: CGFloat)
+}
+
+extension ChatFrameClock {
+    func scroll(_ view: UIScrollView, toY y: CGFloat) {
+        view.setContentOffset(CGPoint(x: 0, y: y), animated: true)
+    }
 }
 
 /// The display's frames (`CADisplayLink`).

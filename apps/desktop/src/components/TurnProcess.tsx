@@ -53,7 +53,16 @@ const RUNNING_ACTIVITY_KEY: Record<Exclude<RunningToolActivity, "generic">, Plai
   ask: "chat.runningActivity.ask",
 };
 
+/** What the head of a finished turn says of its steps: how long they took, else what they were. */
+export function settledStepsLabel(steps: readonly ProcessStep[], durationMs: number | undefined, t: ReturnType<typeof useT>): string {
+  if (durationMs !== undefined && durationMs >= 1000) return t("chat.workedFor", { duration: formatTurnDuration(durationMs, language()) });
+  const tools = steps.filter((step) => step.kind === "tool").length;
+  if (tools === 0) return t("chat.thought");
+  return t(steps.some((step) => step.kind === "thinking") ? "chat.processBoth" : "chat.processTools", { count: tools });
+}
+
 export const TurnProcess = memo(function TurnProcess({
+  headless,
   steps,
   durationMs,
   client,
@@ -68,6 +77,8 @@ export const TurnProcess = memo(function TurnProcess({
   unanswered = false,
   scopeKey,
 }: {
+  /** Its head is a button in the turn's footer, or in the strip of what it did: this is only what opens under that. */
+  headless?: "footer" | "strip";
   steps: readonly ProcessStep[];
   durationMs?: number;
   client?: GookoClient;
@@ -94,7 +105,6 @@ export const TurnProcess = memo(function TurnProcess({
   const triggerLines = turnLines(triggerSteps.map((s) => s.trigger));
   const triggerFailed = unanswered && anyFailed(triggerLines);
   const triggerPrefix = triggerWords(triggerLines, t, { outcome: unanswered });
-  const thinkingCount = steps.reduce((n, s) => n + (s.kind === "thinking" ? 1 : 0), 0);
   const toolSteps = steps.filter((s): s is Extract<ProcessStep, { kind: "tool" }> => s.kind === "tool");
   const liveThinking = steps.some((s) => s.kind === "thinking" && s.streaming);
   const runningTools = toolSteps.filter((s) => s.status === "running");
@@ -220,14 +230,8 @@ export const TurnProcess = memo(function TurnProcess({
       typeof durationMs === "number" && durationMs >= 1000
         ? `${triggerPrefix} · ${t("chat.workedFor", { duration: formatTurnDuration(durationMs, language()) })}`
         : triggerPrefix;
-  } else if (typeof durationMs === "number" && durationMs >= 1000) {
-    label = t("chat.workedFor", { duration: formatTurnDuration(durationMs, language()) });
-  } else if (thinkingCount > 0 && toolSteps.length > 0) {
-    label = t("chat.processBoth", { count: toolSteps.length });
-  } else if (toolSteps.length > 0) {
-    label = t("chat.processTools", { count: toolSteps.length });
   } else {
-    label = t("chat.thought");
+    label = settledStepsLabel(steps, durationMs, t);
   }
   if (triggerPrefix && (active || hasOtherSteps)) {
     label = `${triggerPrefix} · ${label}`;
@@ -241,30 +245,37 @@ export const TurnProcess = memo(function TurnProcess({
 
   return (
     <div {...stylex.props(styles.root)} data-active={active || undefined}>
-      <button
-        type="button"
-        {...stylex.props(styles.head, !expandable && styles.headStatic, turnHeadMarker)}
-        aria-expanded={expandable ? open : undefined}
-        disabled={!expandable}
-        onClick={() => expandable && setManualOpen(!open, segmentKey)}
-      >
-        {active && (
-          <span {...stylex.props(styles.thinkingMark)} aria-hidden="true">
-            {PIXEL_DELAYS.map((delay, i) => (
-              <i key={i} {...stylex.props(styles.thinkingPixel, styles.thinkingPixelDelay(delay))} />
-            ))}
-          </span>
-        )}
-        {!active && triggerFailed && <span {...stylex.props(styles.triggerDot)} aria-hidden="true" />}
-        <span {...stylex.props(styles.label, active && styles.labelActive)}>{label}</span>
-        <FoldChevron open={open} xstyle={[styles.chevron, !expandable && styles.chevronHidden]} />
-      </button>
+      {!headless && (
+        <button
+          type="button"
+          {...stylex.props(styles.head, !expandable && styles.headStatic, turnHeadMarker)}
+          aria-expanded={expandable ? open : undefined}
+          disabled={!expandable}
+          onClick={() => expandable && setManualOpen(!open, segmentKey)}
+        >
+          {active && (
+            <span {...stylex.props(styles.thinkingMark)} aria-hidden="true">
+              {PIXEL_DELAYS.map((delay, i) => (
+                <i key={i} {...stylex.props(styles.thinkingPixel, styles.thinkingPixelDelay(delay))} />
+              ))}
+            </span>
+          )}
+          {!active && triggerFailed && <span {...stylex.props(styles.triggerDot)} aria-hidden="true" />}
+          <span {...stylex.props(styles.label, active && styles.labelActive)}>{label}</span>
+          <FoldChevron open={open} xstyle={[styles.chevron, !expandable && styles.chevronHidden]} />
+        </button>
+      )}
       <Fold open={open}>
         {everOpened && (
           <div
             ref={windowRef}
             onScroll={onWindowScroll}
-            {...stylex.props(styles.timeline, capped && styles.window, capped && styles.windowFade(fade.top, fade.bottom))}
+            {...stylex.props(
+              styles.timeline,
+              headless === "footer" && styles.underFooter,
+              capped && styles.window,
+              capped && styles.windowFade(fade.top, fade.bottom),
+            )}
           >
             {runs.map((run, index) => {
               const step = run.items[0]!;

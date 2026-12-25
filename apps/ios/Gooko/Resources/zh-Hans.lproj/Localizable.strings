@@ -420,6 +420,7 @@
 /* Chat List Rows, Menus & Process */
 "chat.context.copySection" = "复制这段";
 "chat.context.copyAll" = "复制全文";
+"chat.context.showSteps" = "查看步骤";
 "chat.a11y.toggleProcess" = "思考与工具，展开或收起";
 "chat.a11y.toggleTool" = "工具输出，展开或收起";
 "chat.a11y.toggleNotice" = "后台通知，展开或收起";

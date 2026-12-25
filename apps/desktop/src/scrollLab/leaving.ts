@@ -5,6 +5,10 @@ interface Place {
   readonly off: number;
 }
 interface Lab {
+  /** The history, settled: its last reply is the latest. */
+  readonly open: () => Promise<void>;
+  /** The last reply's first paragraph, and where its top is. */
+  readonly lastReply: () => { readonly top: () => number; readonly steps: () => boolean; readonly room: () => number };
   /** Opens the history and sends the turn's message; the list is at the bottom. */
   readonly start: () => Promise<void>;
   /** Replays the turn; `at[tag]` runs after the step with that tag. The bottom distance after every step. */
@@ -19,10 +23,52 @@ interface Lab {
   readonly limits: { readonly bottom: number; readonly hold: number };
 }
 
+export function replyIn(row: HTMLElement, boxTop: () => number): ReturnType<Lab["lastReply"]> {
+  const paragraph = row.querySelector("[data-final-answer] p")!;
+  // Over the reply, as the steps of an earlier one open from under it.
+  const over = (el: Element) => Boolean(el.compareDocumentPosition(paragraph) & Node.DOCUMENT_POSITION_FOLLOWING);
+  return {
+    top: () => paragraph.getBoundingClientRect().top - boxTop(),
+    /** What its turn takes under its last line. */
+    room: () => row.querySelector("article")!.getBoundingClientRect().bottom - row.querySelector("[data-final-answer]")!.getBoundingClientRect().bottom,
+    steps: () => [...row.querySelectorAll("button[aria-expanded]")].some(over),
+  };
+}
+
 /** Pixels per second: some 20 px a frame at 60 Hz, as a hand on a trackpad. */
 const SLOW = 1200;
 
 export const leavingScenarios = (lab: Lab): Record<string, () => Promise<unknown>> => ({
+  /** Reading the latest reply when another turn begins: it stays, and so does the line of its steps over it. */
+  async newTurnWhileReadingReply() {
+    let drift = Number.POSITIVE_INFINITY;
+    let stayed = false;
+    await lab.open();
+    await lab.readerScroll(-150, SLOW);
+    await lab.sleep(300);
+    const reply = lab.lastReply();
+    const before = reply.top();
+    await lab.replay({
+      "thinking:40": async () => {
+        drift = Math.abs(reply.top() - before);
+        stayed = reply.steps();
+      },
+    });
+    lab.atLeast("the line is still there", Number(stayed), 1);
+    lab.atMost("the reply stays put", drift, lab.limits.hold);
+  },
+
+  /** At the bottom when another turn begins: the line over the last reply goes, and it still follows. */
+  async newTurnTakesTheLine() {
+    await lab.open();
+    const reply = lab.lastReply();
+    const had = reply.steps();
+    const log = await lab.replay({});
+    lab.atLeast("the line was there, and left", Number(had && !reply.steps()), 1);
+    lab.atMost("closed steps take no room under it", reply.room(), 0.5);
+    lab.atMost("follows every step", Math.max(...log.map((step) => step.dist)), lab.limits.bottom);
+  },
+
   /** Up while the steps fold above the answer, which resizes the list on every frame: it lets go of the bottom at once. */
   async upWhileStepsFold() {
     let away = 0;

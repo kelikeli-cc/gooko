@@ -16,7 +16,7 @@ import { QuoteActionsContext } from "../views/conversation/quoting.ts";
 import type { SendingMessage } from "../views/conversation/sendingEcho.ts";
 import { controlScenarios } from "./controls.tsx";
 import { labConversation } from "./fixture.ts";
-import { leavingScenarios } from "./leaving.ts";
+import { leavingScenarios, replyIn } from "./leaving.ts";
 
 // Deterministic mock FileTransport for scrollLab so `gooko://files/<id>` images decode instantaneously in Chromium.
 const LAB_IMG_SVG = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
@@ -714,6 +714,8 @@ const scenarios: Record<string, () => Promise<unknown>> = {
 
   ...controlScenarios({ root, client, sleep, truthy, atMost }),
   ...leavingScenarios({
+    open: () => mount(LAB.history),
+    lastReply: () => replyIn(lastRow(), boxTop),
     async start() {
       await mount(LAB.history);
       await sendEcho(LAB.turn);

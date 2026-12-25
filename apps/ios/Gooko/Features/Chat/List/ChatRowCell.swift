@@ -399,7 +399,7 @@ final class ChatRowView: UIView {
 
     private static func accessibilityLabel(for action: ChatAction) -> String {
         switch action {
-        case .toggle(let key) where key.hasPrefix("proc:"): L10n.t("chat.a11y.toggleProcess")
+        case .toggle(let key) where key.hasPrefix("proc:") || key.hasPrefix("aside:"): L10n.t("chat.a11y.toggleProcess")
         case .toggle(let key) where key.hasPrefix("tool:"): L10n.t("chat.a11y.toggleTool")
         case .toggle(let key) where key.hasPrefix("thought:"): L10n.t("process.thinkingTitle")
         case .toggle(let key) where key.hasPrefix("err:"): L10n.t("chat.row.errorDetail")
