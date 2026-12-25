@@ -255,7 +255,9 @@ type DefaultsContext = Pick<GookoRequestContext, "host" | "store" | "assistants"
 /** Moves Gooko and the assistants to their person's new defaults, where what they run on changed with them. */
 async function followDefaults(ctx: DefaultsContext, changes: readonly (readonly [string, Settings, Settings])[]): Promise<void> {
   const follow = async (id: string, was: ReturnType<typeof assistantUses>, now: ReturnType<typeof assistantUses>) => {
-    if (now.model !== was.model || now.thinking !== was.thinking) await ctx.host.setModel(id, now.model, now.thinking).catch(() => undefined);
+    const thinking = now.thinking === was.thinking ? undefined : now.thinking;
+    // Only the model is another one: it keeps the level it has, which may have been picked in the conversation.
+    if (now.model !== was.model || thinking) await ctx.host.setModel(id, now.model, thinking).catch(() => undefined);
   };
   for (const [userId, was, now] of changes) {
     await follow(mainOf(userId), mainUses(was), mainUses(now));
