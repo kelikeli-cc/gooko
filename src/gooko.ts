@@ -710,7 +710,7 @@ export class Gooko {
       clip(firstLine, 60) ||
       pick({ en: "New task", zh: "新任务" }, request.client?.language ?? personLanguage(this.#home, this.#store, request.userId))
     ).slice(0, 120);
-    const ascii = slugify(title);
+    const ascii = slugify(request.slug || title);
     const slug = ascii === "session" ? `task-${new Date().toISOString().slice(5, 10).replace("-", "")}` : ascii;
 
     const plannedWorktrees = planSessionWorktrees(project, request);

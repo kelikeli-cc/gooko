@@ -31,6 +31,7 @@ import {
   projectFolder,
   type SessionPlace,
   sessionEnv,
+  sessionSlug,
   slugify,
   toolPath,
 } from "../projects.ts";
@@ -215,7 +216,7 @@ export async function handleSetupAction(ctx: SessionLifecycleContext, id: string
   if (row.status !== "failed") throw clientError("Only a task whose setup failed can retry", "只有初始化失败的任务才能重试");
   if (!project) throw clientError("Can’t find the task’s project to retry setup", "找不到关联的项目，无法重试初始化");
   const request = tracker?.request ?? firstRequest(ctx, row, project);
-  const slug = tracker?.slug ?? slugify(row.title);
+  const slug = tracker?.slug ?? sessionSlug(row);
   const plans = tracker?.plannedWorktrees?.length ? tracker.plannedWorktrees : defaultRetryPlannedWorktrees(project, row);
   const setupDone = new Set(tracker?.setupDone ?? []);
   ctx.store.clearFirstUnsent(id);
@@ -675,7 +676,7 @@ async function addSessionWorktreeUnlocked(ctx: SessionLifecycleContext, id: stri
   }
   const layout = await allocateSessionWorktrees({
     root: project?.worktrees ?? join(settings.worktreeRoot, "ad-hoc", row.userId),
-    slug: `${slugify(row.title)}-${slugify(repoName)}`,
+    slug: `${sessionSlug(row)}-${slugify(repoName)}`,
     branchPrefix: project?.branchPrefix ?? settings.branchPrefix,
     branchName: options.branch,
     repos: [repoReal],

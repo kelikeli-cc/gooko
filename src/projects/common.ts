@@ -249,6 +249,11 @@ export function slugify(title: string): string {
   return slug || "session";
 }
 
+/** The slug a session was made with, out of its id: its title may have changed since, or be in a script a branch cannot have. */
+export function sessionSlug({ id, project }: { readonly id: string; readonly project: string | null }): string {
+  return slugify(id.slice(`${project ?? "chat"}-`.length).replace(/-[0-9a-f]{6}$/, ""));
+}
+
 export const git = async (cwd: string, args: string[], timeout = 60_000) =>
   (await run("git", ["-C", cwd, ...args], { timeout, maxBuffer: 8 << 20 })).stdout.trim();
 

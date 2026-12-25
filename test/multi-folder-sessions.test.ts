@@ -80,6 +80,28 @@ test("a failed first send publishes attachments, including after restart", { tim
   }
 });
 
+test("a session with a Chinese title gets its branch and folder from the slug", { timeout: 20_000 }, async (t) => {
+  const root = scratch("session-slug");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = testHome(root);
+  const project = await saveProject(home, { userId: TEST_USER, path: repoWithUpstream(root) });
+  const store = testStore(join(root, "app.sqlite"));
+  const host = new ConversationHost(home, store, { model: "test/mock" });
+  const gooko = new Gooko(home, store, host, { scheduler: false, autoGreet: false });
+  try {
+    const id = gooko.createSession({ userId: TEST_USER, origin: "gooko", project, worktree: true, title: "离线地图的行程卡片", slug: "Offline maps" });
+    while (store.conversation(id)?.status === "preparing") await delay(20);
+    const row = store.conversation(id)!;
+    assert.equal(row.title, "离线地图的行程卡片");
+    assert.match(row.branch ?? row.error ?? "", /(^|\/)offline-maps$/);
+    assert.match(id, /-offline-maps-[0-9a-f]{6}$/);
+  } finally {
+    await gooko.stop();
+    await gooko.dispose();
+    store.close();
+  }
+});
+
 test("retrying failed setup after restart sends the first message with its original attachments", async () => {
   const root = scratch("first-send-setup-retry");
   const home = testHome(root);

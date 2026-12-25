@@ -129,6 +129,7 @@ export async function handleSessionDialog(
       const id = ctx.createSession({
         project,
         title: text("title")!,
+        slug: text("slug", false),
         message: briefWithPersonWords(text("message")!, words.said),
         ...(words.files.length ? { files: words.files } : {}),
         worktree: typeof input.worktree === "boolean" ? input.worktree : undefined,

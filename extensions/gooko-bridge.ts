@@ -320,7 +320,15 @@ const sessionTools = [
       "Open an isolated session (coding or non-coding research/testing) and send `message` as its first prompt; returns its id at once; the session is a task on your list, and to your person you call it a task (任务), never a session. In a git project it gets worktrees by the project's defaults (Primary; secondary folders stay attached as references) unless worktree=false or `folder_worktrees` gives the plan per repo. Omit `project` for a scratch folder (API evaluations, browser investigations, comparisons, or documents).",
     parameters: Type.Object({
       project: Type.Optional(Type.String({ description: "Project id (see <gooko-projects>); omit for a scratch folder" })),
-      title: Type.String({ description: "Short title; also names the branch (English works best)" }),
+      title: Type.String({
+        description:
+          "What the work is about in a few words, in the language you speak with your person, with its issue number when it has one. It is the task's name in their list, on its results and in what you tell them",
+      }),
+      slug: Type.Optional(
+        Type.String({
+          description: "The same in 2 to 5 English words, for the branch and folder: offline-maps-ok-1234. Always with a title that is not English",
+        }),
+      ),
       message: Type.String({
         description:
           "Self-contained first prompt: goal, constraints, what done means. Keep limits your person set without inventing extra limits on where to look or defaults they did not give. What your person wrote this turn is attached under it word for word, with the files they attached, so brief the task rather than retelling them",

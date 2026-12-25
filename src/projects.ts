@@ -5,6 +5,7 @@ export {
   type Project,
   type ProjectFolderInput,
   sanitizeBranchName,
+  sessionSlug,
   slugify,
   validateBranchPrefix,
   validateGitRef,

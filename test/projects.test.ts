@@ -29,6 +29,7 @@ import {
   runArchiveScript,
   saveProject,
   sessionEnv,
+  sessionSlug,
   slugify,
   summarizeProjectChanges,
   sweepTrash,
@@ -41,6 +42,11 @@ import { git, repoWithUpstream, scratch, TEST_USER, testHome, zhError } from "./
 test("slugify keeps ASCII words and falls back for Chinese", () => {
   assert.equal(slugify("Fix the Token list!"), "fix-the-token-list");
   assert.equal(slugify("修一下列表"), "session");
+});
+
+test("a session set up again keeps the branch words it was made with, whatever its title is by now", () => {
+  assert.equal(sessionSlug({ id: "app-offline-maps-ok-1234-0a1b2c", project: "app" }), "offline-maps-ok-1234");
+  assert.equal(sessionSlug({ id: "chat-task-0725-0a1b2c", project: null }), "task-0725");
 });
 
 test("multi-folder projects deduplicate within a project, allow sharing across projects, and refuse reserved env vars", async () => {

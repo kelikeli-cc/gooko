@@ -8,7 +8,7 @@ import { REFUSALS } from "../command-refusals.ts";
 import { clip } from "../gooko/helpers.ts";
 import { type GookoHome, serverEnv } from "../home.ts";
 import { branchExists, git } from "../projects/common.ts";
-import { fetchPrInfo, loadProjects, mergedPrCoversBranch, PORT_SPAN, type Project, slugify, worktreeBranches } from "../projects.ts";
+import { fetchPrInfo, loadProjects, mergedPrCoversBranch, PORT_SPAN, type Project, sessionSlug, worktreeBranches } from "../projects.ts";
 import type { SessionWorkspace } from "../protocol.ts";
 import { personLanguage } from "../reply-language.ts";
 import type { ConversationRow, Store } from "../store.ts";
@@ -165,7 +165,7 @@ async function prepareAgain(ctx: SessionLifecycleContext, id: string, project: P
   if (project && !worktrees.length && !row.cwd) {
     // It was finished before its first setup ever made a folder: set up as a new one is, its first message first.
     ctx.store.clearFirstUnsent(id);
-    return runSessionSetup(ctx, id, project, slugify(row.title), firstRequest(ctx, row, project), defaultRetryPlannedWorktrees(project, row));
+    return runSessionSetup(ctx, id, project, sessionSlug(row), firstRequest(ctx, row, project), defaultRetryPlannedWorktrees(project, row));
   }
   if (!project || !worktrees.length) {
     // Work outside a project has a folder of its own; a project's own folder is where it was.
@@ -210,7 +210,7 @@ async function prepareAgain(ctx: SessionLifecycleContext, id: string, project: P
     ctx,
     id,
     project,
-    slugify(row.title),
+    sessionSlug(row),
     {
       project: project.id,
       title: row.title,
