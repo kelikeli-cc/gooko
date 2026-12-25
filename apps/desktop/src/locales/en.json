@@ -1143,7 +1143,7 @@
   "routines.invalidTime": "Enter a time between 00:00 and 23:59",
   "routines.weekdaysPick": "Days",
   "routines.monthDay": "Day of month",
-  "routines.dayUnit": "of the month",
+  "routines.dayUnit": "day",
   "routines.manualHint": "Runs only when you click “Run now”",
   "routines.cadenceDaily": "Daily {time}",
   "routines.cadenceWeekdays": "Weekdays {time}",
