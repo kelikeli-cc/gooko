@@ -10,6 +10,8 @@ final class ChatTextSelection: NSObject {
         let rowId: String
         let text: ChatSelectableText
         let range: NSRange
+
+        var isWhole: Bool { range.length == text.length }
     }
 
     private unowned let list: ChatHistoryController
@@ -42,6 +44,8 @@ final class ChatTextSelection: NSObject {
     private let feedback = UISelectionFeedbackGenerator()
 
     var isActive: Bool { rowId != nil }
+    /// Waiting for a folded message to open.
+    var isOpening: Bool { pending != nil }
 
     init(list: ChatHistoryController) {
         self.list = list
@@ -126,7 +130,12 @@ final class ChatTextSelection: NSObject {
     private func successor(of id: String) -> String? {
         if let next = list.successor(of: id) { return next }
         guard id == "live-draft" else { return nil }
-        return list.rows.last { if case .assistant = $0.kind { true } else { false } }?.id
+        // Never past the person's message: that is the reply before.
+        for row in list.rows.reversed() {
+            if case .assistant = row.kind { return row.id }
+            if case .user = row.kind { return nil }
+        }
+        return nil
     }
 
     /// The row of the selection while some of it is on screen: updates keep it still.
@@ -182,8 +191,20 @@ final class ChatTextSelection: NSObject {
         }
         guard let rowId, let frame = list.rowFrame(rowId) else { return }
         if view.frame != frame { view.frame = frame }
+        if let row = cell?.rowView { syncSideways(row) }
         collection.bringSubviewToFront(view)
         if menuVisible { menu.updateVisibleMenuPosition(animated: false) }
+    }
+
+    /// Its row is in a cell again, which starts code blocks and tables at their beginning without saying they moved.
+    func cellShown(_ row: ChatRowView) {
+        if isActive, row.currentRowId == rowId { syncSideways(row) }
+    }
+
+    private func syncSideways(_ row: ChatRowView) {
+        guard let text = view.text, row.sidewaysOffsets != text.offsets else { return }
+        text.offsets = row.sidewaysOffsets
+        view.refresh()
     }
 
     /// A code block or a table of the row scrolled sideways.
@@ -197,7 +218,7 @@ final class ChatTextSelection: NSObject {
         sidewaysEnd = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
-            self?.scrollEnded()
+            self?.menuEnded()
         }
     }
 
@@ -207,6 +228,8 @@ final class ChatTextSelection: NSObject {
     }
 
     func scrollEnded() {
+        // Back at the bottom with none of it on screen: what is still coming would run on out of sight.
+        if list.nearBottom, heldRow == nil { return clear() }
         if isActive, dragging == nil { presentMenu() }
     }
 
@@ -237,32 +260,37 @@ final class ChatTextSelection: NSObject {
     }
 
     private func actions() -> [UIAction] {
-        guard let text = view.text, let rowId else { return [] }
-        let range = view.range
+        guard let text = view.text else { return [] }
         var actions = [
             UIAction(title: L10n.t("common.copy")) { [weak self] _ in
-                UIPasteboard.general.string = text.text(in: range)
-                self?.list.notifyCopied()
-                self?.clear()
+                guard let self, let text = view.text else { return }
+                UIPasteboard.general.string = text.text(in: view.range)
+                list.notifyCopied()
+                clear()
             }
         ]
         if let onQuote = list.onQuote {
-            let seq = list.viewModel.quotedSeq(itemId: rowId)
             actions.append(
                 UIAction(title: L10n.t("chat.quote")) { [weak self] _ in
-                    self?.clear()
-                    onQuote(MessageQuote(text: text.text(in: range), seq: seq))
+                    guard let self, let text = view.text, let rowId else { return }
+                    let quote = MessageQuote(
+                        text: text.text(in: view.range), seq: list.viewModel.quotedSeq(itemId: rowId))
+                    clear()
+                    onQuote(quote)
                 })
         }
-        if range.length < text.length {
-            actions.append(
-                UIAction(title: L10n.t("chat.selectAll")) { [weak self] _ in
-                    self?.view.show(text, NSRange(location: 0, length: text.length))
-                    // Once this menu is away.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self?.presentMenu() }
-                })
+        if view.range.length < text.length {
+            actions.append(UIAction(title: L10n.t("chat.selectAll")) { [weak self] _ in self?.selectAll() })
         }
         return actions
+    }
+
+    /// All there is by now: the reply may have gone on while the menu was open.
+    func selectAll() {
+        guard let text = view.text else { return }
+        view.show(text, NSRange(location: 0, length: text.length))
+        // Once this menu is away.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.menuEnded() }
     }
 
     // MARK: Fingers
@@ -295,9 +323,11 @@ final class ChatTextSelection: NSObject {
         let loupe = UITextLoupeSession.begin(
             at: CGPoint(x: caret.midX, y: caret.midY), fromSelectionWidgetView: view.widget(of: handle), in: view)
         // Held near the top or the bottom of the list, it scrolls on.
-        let stop = list.clock.frames { [weak self, weak gesture] _ in
+        var last = list.clock.now
+        let stop = list.clock.frames { [weak self, weak gesture] now in
             guard let self, let gesture else { return }
-            scrollOn(gesture)
+            scrollOn(gesture, frames: min(max(now - last, 0) * 60, 3))
+            last = now
         }
         dragging = Drag(
             fixed: handle == .start ? NSMaxRange(view.range) : view.range.location, grip: caret.midY - point.y,
@@ -322,14 +352,15 @@ final class ChatTextSelection: NSObject {
             to: point, withCaretRect: view.caret(of: moved < dragging.fixed ? .start : .end), trackingCaret: true)
     }
 
-    private func scrollOn(_ gesture: UIGestureRecognizer) {
+    /// - Parameter frames: how many 60ths of a second since the last time.
+    private func scrollOn(_ gesture: UIGestureRecognizer, frames: CGFloat) {
         let bars = collection.contentInset
         let y = gesture.location(in: collection).y - collection.bounds.minY
         let edge: CGFloat = 44
         let above = bars.top + edge - y
         let below = y - (collection.bounds.height - bars.bottom - edge)
         guard max(above, below) > 0 else { return }
-        let step = min(max(above, below) / 4, 14) * (above > below ? -1 : 1)
+        let step = frames * min(max(above, below) / 4, 14) * (above > below ? -1 : 1)
         let from = collection.contentOffset.y
         let limit = max(-bars.top, collection.contentSize.height + bars.bottom - collection.bounds.height)
         let to = min(max(from + step, -bars.top), limit)

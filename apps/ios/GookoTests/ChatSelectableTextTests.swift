@@ -183,7 +183,7 @@ struct ChatSelectableTextTests {
         #expect(text.block(at: CGPoint(x: 200, y: 4000)).map(text.text) == "第三段")
         let table = try message(layout(reply("| a | b |\n| --- | --- |\n| c |  |")))
         let empty = try #require(table.pieces.last)
-        #expect(table.block(at: CGPoint(x: empty.box.midX, y: empty.box.midY)).map(table.text) != "")
+        #expect(table.block(at: CGPoint(x: empty.box.midX, y: empty.box.midY)).map(table.text) == "c")
         #expect(ChatSelectableText.all(in: layout(.thinking(label: "Thinking"))).isEmpty)
     }
 
@@ -230,6 +230,30 @@ struct ChatSelectableTextTests {
         // The person's own words are copied as typed.
         let own = ChatRow(id: "r2", kind: .user(text: "Is it **ready**?", files: [], answers: []), gapAbove: 0)
         #expect(own.readableText == "Is it **ready**?")
+    }
+
+    @Test("An empty cell keeps the columns after it in place, and a handle on it has a height")
+    func emptyFirstCell() throws {
+        let markdown = "|  | Q1 | Q2 |\n| --- | --- | --- |\n| Cost | 10 | 20 |"
+        #expect(ChatPlainText.render(markdown) == "\tQ1\tQ2\nCost\t10\t20")
+        let text = try message(layout(reply(markdown)))
+        #expect(text.wholeText == "\tQ1\tQ2\nCost\t10\t20")
+        #expect(text.caret(at: 0).height > 10)
+        let first = text.raw.range(of: "Q1")
+        #expect(text.text(in: first) == "Q1")
+    }
+
+    @Test("From the end of a list item, what is copied starts with the next one")
+    func fromTheEndOfAnItem() throws {
+        let text = try message(layout(reply("- one\n- two")))
+        let end = NSMaxRange(text.raw.range(of: "one"))
+        #expect(text.text(in: NSRange(location: end, length: text.length - end)) == "• two")
+    }
+
+    @Test("A reply that is only a picture without a description still has something to copy")
+    func pictureAlone() {
+        let row = ChatRow(id: "r1", kind: reply("![](https://example.com/a.png)"), gapAbove: 0)
+        #expect(row.readableText == "![](https://example.com/a.png)")
     }
 
     @Test("A thought and a note are texts of their own beside the message")

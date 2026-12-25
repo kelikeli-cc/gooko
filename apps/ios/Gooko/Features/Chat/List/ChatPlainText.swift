@@ -23,11 +23,16 @@ enum ChatPlainText {
         return row == nextRow ? "\t" : "\n"
     }
 
-    /// `ranges`: what is taken of each part, in order. Parts at either end that give nothing leave no separator behind.
+    /// `ranges`: what is taken of each part, in order. Parts at either end that give nothing leave no separator behind;
+    /// a table's empty cells do, or its columns would shift.
     static func join(_ taken: [(part: Part, range: NSRange)]) -> String {
         var pieces = taken.map { (part: $0.part, text: text(of: $0.part, in: $0.range)) }
-        while pieces.first?.text.isEmpty == true { pieces.removeFirst() }
-        while pieces.last?.text.isEmpty == true { pieces.removeLast() }
+        func isNothing(_ piece: (part: Part, text: String)?) -> Bool {
+            guard let piece, piece.text.isEmpty else { return false }
+            return piece.part.place == .block || piece.part.text.length > 0
+        }
+        while isNothing(pieces.first) { pieces.removeFirst() }
+        while isNothing(pieces.last) { pieces.removeLast() }
         var out = ""
         for (i, piece) in pieces.enumerated() {
             if i > 0 { out += separator(pieces[i - 1].part, piece.part) }
@@ -49,6 +54,11 @@ enum ChatPlainText {
             let next = min(NSMaxRange(line), NSMaxRange(range))
             var end = next
             while end > at, ns.character(at: end - 1) == 0x0A { end -= 1 }
+            // It starts at the end of a paragraph: with the next one.
+            if end == at, out.isEmpty {
+                at = next
+                continue
+            }
             let depth = part.text.attribute(.gookoList, at: at, effectiveRange: nil) as? Int
             if let wasList { out += wasList && depth != nil ? "\n" : "\n\n" }
             let marked = part.text.attribute(.gookoListMarker, at: at, effectiveRange: nil) != nil
@@ -135,13 +145,15 @@ extension ChatRow {
     }
 
     /// The whole message as it reads, for "Copy all": rendered where the list renders Markdown, the person's own words
-    /// as written.
+    /// as written. A picture alone has no words: its Markdown.
     @MainActor
     var readableText: String? {
-        switch kind {
-        case .user, .thinking: copyableText
-        case .assistant: markdownText.map(ChatPlainText.render) ?? copyableText
-        case .notice, .trigger, .runResultCards, .compaction, .routineResult: copyableText.map(ChatPlainText.render)
-        }
+        let rendered: String? =
+            switch kind {
+            case .user, .thinking: nil
+            case .assistant: markdownText.map(ChatPlainText.render)
+            case .notice, .trigger, .runResultCards, .compaction, .routineResult: copyableText.map(ChatPlainText.render)
+            }
+        return rendered.flatMap { $0.isEmpty ? nil : $0 } ?? copyableText
     }
 }

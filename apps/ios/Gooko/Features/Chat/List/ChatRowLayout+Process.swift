@@ -152,6 +152,7 @@ extension ChatRowLayoutEngine.Builder {
             for (tIndex, trigger) in triggers.enumerated() {
                 if tIndex > 0 { cy += 6 }
                 let detail = trigger.body.isEmpty ? trigger.title : trigger.body
+                let startY = cy
                 var trigStyle = style(text: palette.secondaryLabel)
                 trigStyle.baseFont = palette.typography.footnote
                 cy = appendMarkdownBlocks(
@@ -161,6 +162,10 @@ extension ChatRowLayoutEngine.Builder {
                     imageFallbackSize: CGSize(width: min(200, textWidth), height: 120),
                     showUnknownImageFallback: false, into: &stepNodes
                 )
+                regions.append(
+                    .init(
+                        rect: CGRect(x: textX, y: startY, width: textWidth, height: cy - startY),
+                        title: trigger.title, text: detail))
             }
             if !steps.isEmpty { cy += 6 }
         }

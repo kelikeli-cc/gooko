@@ -419,7 +419,6 @@
 "media.playVideoA11y" = "Play video %@";
 
 /* Chat List Rows, Menus & Process */
-"chat.context.copySection" = "Copy section";
 "chat.context.copyAll" = "Copy all";
 "chat.context.showSteps" = "Show steps";
 "chat.context.copyMarkdown" = "Copy as Markdown";

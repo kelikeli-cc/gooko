@@ -201,6 +201,8 @@ final class ChatSelectableText {
         ChatPlainText.join(parts(of: range).map { piece, taken in (piece.part, taken) })
     }
 
+    var wholeText: String { text(in: NSRange(location: 0, length: length)) }
+
     /// The highlight of a range in the row, cut to what shows of a code block or a table.
     func rects(_ range: NSRange) -> [CGRect] {
         parts(of: range).flatMap { piece, local -> [CGRect] in
@@ -229,6 +231,8 @@ final class ChatSelectableText {
         let origin = origin(of: piece)
         var caret = piece.layout.selectionCaret(at: index - piece.start, upstream: upstream)
             .offsetBy(dx: origin.x, dy: origin.y)
+        // An empty cell has no line to take the height from.
+        if caret.height == 0 { caret.size = CGSize(width: 2, height: piece.box.maxY - origin.y * 2 + piece.box.minY) }
         if let window = piece.window { caret.origin.x = min(max(caret.minX, window.minX), window.maxX - caret.width) }
         return caret
     }

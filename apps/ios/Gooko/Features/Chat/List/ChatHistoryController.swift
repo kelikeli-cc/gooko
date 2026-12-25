@@ -232,8 +232,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        menuEnded()
         textSelection.clear()
+        menuEnded(resume: false)
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -273,7 +273,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         floatingDatePill.center = CGPoint(x: view.bounds.midX, y: insets.top + 8 + pillSize.height / 2)
     }
 
-    private func minOffsetY() -> CGFloat {
+    func minOffsetY() -> CGFloat {
         -collectionView.contentInset.top
     }
 
@@ -807,17 +807,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         }
     }
 
-    /// After collapsing a long message from its end: if its top is above the screen, bring it back to the top edge.
-    private func revealTop(of id: String) {
-        guard let index = rows.firstIndex(where: { $0.id == id }), let frame = listLayout.frame(at: index) else {
-            return
-        }
-        let visibleTop = collectionView.contentOffset.y + collectionView.contentInset.top
-        guard frame.minY < visibleTop else { return }
-        let target = frame.minY - collectionView.contentInset.top - 8
-        collectionView.setContentOffset(CGPoint(x: 0, y: min(max(target, minOffsetY()), maxOffsetY())), animated: true)
-    }
-
     /// A disclosure opened on the streaming draft stays open on the stored message that replaces it; once the draft is
     /// gone, its keys are cleared either way (the next turn reuses the same draft ids).
     private func adoptDraftExpansion(_ newRows: [ChatRow]) {
@@ -881,6 +870,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     // MARK: Commands
 
     func scrollToBottom() {
+        textSelection.clear()
         // A glide already running just goes on toward the new bottom (`start` is a no-op then).
         if UIAccessibility.isReduceMotionEnabled {
             glide.stop()
@@ -994,6 +984,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     func collectionView(_: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt _: IndexPath) {
         guard let cell = cell as? ChatRowCell else { return }
         cell.rowView.updateVisibleRect(cell.rowView.convert(collectionView.bounds, from: collectionView))
+        textSelection.cellShown(cell.rowView)
     }
 
     func collectionView(_: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt _: IndexPath) {
@@ -1203,12 +1194,13 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         }
     }
 
-    private func menuEnded() {
+    private func menuEnded(resume: Bool = true) {
         menuGate.ended()
         guard menuOpen else { return }
         menuOpen = false
         setInsets(top: insets.top, bottom: insets.bottom)
-        if textSelection.isActive { textSelection.menuEnded() } else { holdStill(false, resume: true) }
+        if textSelection.isActive { return textSelection.menuEnded() }
+        holdStill(false, resume: resume && !textSelection.isOpening)
     }
 
     /// Nothing on screen moves by itself while a message has its menu open or some of its text selected.
@@ -1218,7 +1210,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             return reader.holdBegan()
         }
         guard reader.holding else { return }
-        if reader.holdEnded(nearBottom: isNearBottomNow(), resume: resume) { startGlide() }
+        if reader.holdEnded(nearBottom: isNearBottomNow(), resume: resume) { scrollToBottom() }
         if !committing { reportEdges() }
     }
 

@@ -72,6 +72,8 @@ Read this before changing how a conversation scrolls or lays out its rows:
   is pressed, and one `ChatSelectionView` lies on the list at the row's frame, never in a cell. Every commit finds the
   selected words again in the new layout (`ChatTextSelection.follow`) and lets go when they themselves changed. While a
   message's menu is open the list keeps its insets, since the keyboard goes away for the menu and comes back after it.
+  A cell shown again starts its code blocks and tables at x = 0 without a scroll event: `cellShown` and `place` read
+  where they are. Going to the bottom ends the selection, or the reply coming in would not be followed.
 
 ## Before you change it
 

@@ -4,7 +4,7 @@ extension ChatTextLayout {
     /// A link that shows its own URL breaks after any character, filling the line (as Telegram and iMessage do). Core
     /// Text breaks a URL only after `/`, so `说明：https://column.example.com/p/1234…` left `https://` alone at the end
     /// of a line and the rest on two more. Zero-width spaces carry the link's attributes; the URL opened is the
-    /// attribute's, and copying takes the message's Markdown, so neither sees them.
+    /// attribute's, and `ChatPlainText` leaves them out of what is copied.
     static func breakableURLs(_ attributed: NSAttributedString) -> NSAttributedString {
         guard attributed.length > 0 else { return attributed }
         let ns = attributed.string as NSString

@@ -33,40 +33,6 @@ extension ChatHistoryController {
         return press
     }
 
-    /// What a long press offers for some text of a row: the whole message, or one part of it.
-    /// - Parameters:
-    ///   - text: as it was written, for a task (and the sheet, where the text cannot be selected in place).
-    ///   - copying: what "Copy" puts on the clipboard, made when it is chosen.
-    ///   - quoting: that text as a quote of it reads.
-    func textActions(
-        _ text: String, copying: @escaping @MainActor () -> String, quoting: String, of row: ChatRow, copyTitle: String,
-        selecting target: ChatTextSelection.Target?
-    ) -> [UIAction] {
-        let seq = viewModel.quotedSeq(itemId: row.id)
-        var actions = [
-            copyAction(copyTitle, symbol: "doc.on.doc", copying),
-            UIAction(title: L10n.t("chat.selectText"), image: UIImage(systemName: "selection.pin.in.out")) {
-                [weak self] _ in
-                // VoiceOver cannot take hold of the handles over drawn text; the sheet's text view it can.
-                if let target, !UIAccessibility.isVoiceOverRunning {
-                    self?.textSelection.select(target)
-                } else {
-                    self?.onSelectText(ChatPresentedText(text: text, seq: seq))
-                }
-            },
-            UIAction(title: L10n.t("tasks.new"), image: UIImage(systemName: "square.and.pencil")) {
-                [weak self] _ in self?.onSaveAsTask(text)
-            },
-        ]
-        if let onQuote {
-            actions.insert(
-                UIAction(title: L10n.t("chat.quote"), image: UIImage(systemName: "quote.closing")) { _ in
-                    onQuote(MessageQuote(text: quoting, seq: seq))
-                }, at: 0)
-        }
-        return actions
-    }
-
     private func copyAction(_ title: String, symbol: String, _ text: @escaping @MainActor () -> String) -> UIAction {
         UIAction(title: title, image: UIImage(systemName: symbol)) { [weak self] _ in
             UIPasteboard.general.string = text()
@@ -74,39 +40,68 @@ extension ChatHistoryController {
         }
     }
 
-    /// The menu of a pressed row: the link under the finger, the part of the row, then the whole message.
+    /// The menu of a pressed row: the link under the finger; the words the menu lifts, side by side; the whole message.
     func rowMenu(_ row: ChatRow, link: URL?, press: ChatPress?) -> UIMenu {
         var children: [UIMenuElement] = []
         if let link { children.append(linkMenu(link, rowId: row.id)) }
-        if let region = press?.region, region.text != row.copyableText {
-            let drawn = press?.inRegion?.text
+        let whole = row.copyableText
+        let lifted = press?.target.map { $0.text.text(in: $0.range) } ?? press?.region?.text
+        // All there is to copy: "Copy all" would say it again.
+        let isWhole = lifted == nil || press?.target?.isWhole ?? true && press?.region.map { $0.text == whole } ?? true
+        let copied: @MainActor () -> String = { (isWhole ? row.readableText : nil) ?? lifted ?? whole ?? "" }
+        if let written = press?.region?.text ?? whole {
+            let quoted = lifted ?? row.quotableText ?? written
+            let actions = passageActions(of: row, written: written, copied: copied, quoted: quoted, press?.target)
             children.append(
                 UIMenu(
-                    title: region.title, options: .displayInline,
-                    children: textActions(
-                        region.text,
-                        copying: { drawn.map { $0.text(in: NSRange(location: 0, length: $0.length)) } ?? region.text },
-                        quoting: region.text, of: row, copyTitle: L10n.t("chat.context.copySection"),
-                        selecting: press?.inRegion)))
+                    title: press?.region?.title ?? "", options: .displayInline, preferredElementSize: .medium,
+                    children: actions))
         }
-        if let text = row.copyableText {
-            let whole = press?.region.map { $0.text == text } == true ? press?.inRegion : press?.inMessage
-            var actions = textActions(
-                text, copying: { row.readableText ?? text }, quoting: row.quotableText ?? text, of: row,
-                copyTitle: L10n.t("chat.context.copyAll"), selecting: whole)
-            actions.append(
-                UIAction(title: L10n.t("common.share"), image: UIImage(systemName: "square.and.arrow.up")) {
-                    [weak self] _ in self?.shareItem(text)
-                })
-            // Only where it would differ: a reply written in Markdown.
-            if let markdown = row.markdownText, ChatPlainText.render(markdown) != markdown {
-                actions.append(copyAction(L10n.t("chat.context.copyMarkdown"), symbol: "number") { text })
+        if let whole {
+            var actions: [UIAction] = []
+            if !isWhole {
+                actions.append(
+                    copyAction(L10n.t("chat.context.copyAll"), symbol: "doc.on.doc") { row.readableText ?? whole })
             }
+            // Only where it would differ: a reply written in Markdown.
+            if let markdown = row.markdownText, let text = press?.inMessage?.text, text.wholeText != markdown {
+                actions.append(copyAction(L10n.t("chat.context.copyMarkdown"), symbol: "number") { markdown })
+            }
+            actions.append(
+                UIAction(title: L10n.t("tasks.new"), image: UIImage(systemName: "square.and.pencil")) {
+                    [weak self] _ in self?.onSaveAsTask(whole)
+                })
             children.append(UIMenu(options: .displayInline, children: actions))
         }
         let steps = row.stepsMenu(expanded: expanded) { [weak self] in self?.showSteps(of: row) }
         if let steps { children.append(steps) }
         return UIMenu(children: children)
+    }
+
+    /// - Parameter written: what the sheet shows, where the text cannot be selected in place.
+    private func passageActions(
+        of row: ChatRow, written: String, copied: @escaping @MainActor () -> String, quoted: String,
+        _ target: ChatTextSelection.Target?
+    ) -> [UIAction] {
+        let seq = viewModel.quotedSeq(itemId: row.id)
+        var actions = [copyAction(L10n.t("common.copy"), symbol: "doc.on.doc", copied)]
+        if let onQuote {
+            actions.append(
+                UIAction(title: L10n.t("chat.quote"), image: UIImage(systemName: "quote.closing")) { _ in
+                    onQuote(MessageQuote(text: quoted, seq: seq))
+                })
+        }
+        actions.append(
+            UIAction(title: L10n.t("chat.selectText"), image: UIImage(systemName: "selection.pin.in.out")) {
+                [weak self] _ in
+                // VoiceOver cannot take hold of the handles over drawn text; the sheet's text view it can.
+                if let target, !UIAccessibility.isVoiceOverRunning {
+                    self?.textSelection.select(target)
+                } else {
+                    self?.onSelectText(ChatPresentedText(text: written, seq: seq))
+                }
+            })
+        return actions
     }
 
     /// What a pressed row lifts under its menu: the picture or the words pressed, else the row.
@@ -123,18 +118,23 @@ extension ChatHistoryController {
         return cell.rowView.contextMenuTargetedPreview(at: local)
     }
 
-    func shareItem(_ item: Any) {
-        let controller = UIActivityViewController(activityItems: [item], applicationActivities: nil)
-        controller.popoverPresentationController?.sourceView = view
-        present(controller, animated: true)
-    }
-
     /// The row an earlier row became: the streaming draft becomes the stored message in the same place (the last row,
     /// if it is an answer; a draft cleared without one has none).
     func successor(of id: String) -> String? {
         guard id == "live-draft", !rows.contains(where: { $0.id == id }) else { return id }
         guard let last = rows.last, case .assistant = last.kind else { return nil }
         return last.id
+    }
+
+    /// After collapsing a long message from its end: if its top is above the screen, bring it back to the top edge.
+    func revealTop(of id: String) {
+        guard let index = rows.firstIndex(where: { $0.id == id }), let frame = listLayout.frame(at: index) else {
+            return
+        }
+        let visibleTop = collectionView.contentOffset.y + collectionView.contentInset.top
+        guard frame.minY < visibleTop else { return }
+        let target = frame.minY - collectionView.contentInset.top - 8
+        collectionView.setContentOffset(CGPoint(x: 0, y: min(max(target, minOffsetY()), maxOffsetY())), animated: true)
     }
 
     func rowFrame(_ id: String) -> CGRect? {
