@@ -31,8 +31,7 @@ A release is a pushed tag: the desktop app, and the Linux server's packages of t
       request's alone (not also a backport's);
     - main as it was before the merge is in that head, and the pull request was not moved to another base after the
       run: the run then tested that very tree;
-    - every job passed, and the macOS and iOS steps ran (tests, packaging, the window) when the changes since main
-      before the merge call for them, by the table of `scripts/verify-changed.mjs`.
+    - it passed.
 
     A pull request behind main, or merged with other changes, does not count: then wait for main's run.
 - The build is above every release's build.
@@ -41,7 +40,8 @@ A release is a pushed tag: the desktop app, and the Linux server's packages of t
 
 1. Builds the server's package on Linux x86-64 and ARM64 and boots each from its archive (`scripts/server-package.mjs`).
    This is before the approval, and needs no secret.
-2. Builds and signs Gooko.app with the Developer ID certificate.
+2. Runs the macOS-only tests, which "CI result" does not cover, then builds and signs Gooko.app with the Developer ID
+   certificate.
 3. Notarizes it.
 4. Boots its server the way the LaunchAgent does, and opens the window.
 5. Makes the DMG and notarizes it.

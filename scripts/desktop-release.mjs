@@ -17,7 +17,6 @@ import { fileURLToPath } from "node:url";
 import { compareReleases, compareVersions, releaseOfTag } from "../src/shared/version.ts";
 import { ciPassed } from "./ci-passed.mjs";
 import { releaseNotesFile } from "./release-notes.mjs";
-import { ciJobsSince } from "./verify-changed.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -136,7 +135,7 @@ export function latestReleaseTitle(repo) {
 
 /** The checks before a release is built (see the top of this file); `ports` stand in for git, gh and the files in tests. */
 export function plan(env, ports = {}) {
-  const { git: gitRun = git, gh: ghRun = gh, notesFile = releaseNotesFile, ciJobs = ciJobsSince } = ports;
+  const { git: gitRun = git, gh: ghRun = gh, notesFile = releaseNotesFile } = ports;
   const rehearsal = env.REHEARSAL === "1";
   const pkg = ports.pkg ?? JSON.parse(readFileSync(join(ROOT, "apps/desktop/package.json"), "utf8"));
   const { version } = pkg;
@@ -191,7 +190,7 @@ export function plan(env, ports = {}) {
         );
       }
     }
-    console.log(`CI passed: ${ciPassed({ repo, head, gitRun, ghRun, ciJobs })}`);
+    console.log(`CI passed: ${ciPassed({ repo, head, gitRun, ghRun })}`);
   }
 
   const out = { tag, version, build: String(build) };
