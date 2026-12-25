@@ -8,8 +8,8 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { connectHost } from "../extensions/host.ts";
 import { setupLongTermMemory } from "../extensions/long-term-memory.ts";
 import {
+  CLOSING_LINES,
   longTermSummary,
-  RECALL_LINE,
   SUMMARY_BUDGET,
   type SummaryInput,
   shortenRequest,
@@ -41,7 +41,7 @@ const PI_SUMMARY = [
   "**Turn Context (split turn):**",
   "## Original Request\nfix the heating",
   "## To remember\n- 2026-12-02 the plumber comes on Fridays\n- 2026-12-01 Bob likes warm colours",
-  RECALL_LINE,
+  CLOSING_LINES,
   "<read-files>\n/Users/me/a.md\n/Users/me/b.md\n</read-files>",
   "<modified-files>\n/Users/me/c.md\n</modified-files>",
 ].join("\n\n");
@@ -55,7 +55,7 @@ test("the lines to remember come from every section of a summary, and its file l
   assert.match(rest, /<read-files>/);
   const bare = withoutFileLists(PI_SUMMARY);
   assert.doesNotMatch(bare, /read-files|modified-files|\/Users\/me/);
-  assert.ok(bare.endsWith(RECALL_LINE));
+  assert.ok(bare.endsWith(CLOSING_LINES));
   assert.deepEqual(takeRemembered("## Open\n(none)"), { rest: "## Open\n(none)", lines: [] });
   // The heading as a model may write it, and "none" in the person's language: neither leaves a section or a note behind.
   for (const heading of ["## To Remember", "### To remember", "## To remember:"]) {
@@ -120,15 +120,15 @@ test("a checkpoint is stored without its lines to remember, which are handed ove
   });
   assert.equal(asked.length, 1);
   assert.ok(result.summary.startsWith("## Open\n"), "nothing before the first heading");
-  assert.ok(result.summary.endsWith(`## Reference\n(none)\n\n${RECALL_LINE}`));
+  assert.ok(result.summary.endsWith(`## Reference\n(none)\n\n${CLOSING_LINES}`));
   assert.doesNotMatch(result.summary, /To remember|Dr\. Lee/);
   assert.deepEqual(result.remember, ["- 2026-12-03 the dentist is Dr. Lee"]);
   assert.equal(result.rewritten, false);
-  assert.equal(result.size, summarySize(result.summary.slice(0, -RECALL_LINE.length).trim()));
+  assert.equal(result.size, summarySize(result.summary.slice(0, -CLOSING_LINES.length).trim()));
 
   // A checkpoint in a code fence comes out of it.
   const fenced = await longTermSummary(input(), { today: "2026-12-03" }, async () => `\`\`\`markdown\n${checkpoint("- 2026-12-03 dentist booked")}\n\`\`\``);
-  assert.ok(fenced.summary.endsWith(`## Reference\n(none)\n\n${RECALL_LINE}`), fenced.summary.slice(-120));
+  assert.ok(fenced.summary.endsWith(`## Reference\n(none)\n\n${CLOSING_LINES}`), fenced.summary.slice(-120));
 
   // A reply that is not a checkpoint is no summary at all.
   await assert.rejects(
@@ -215,7 +215,7 @@ test("an offer nobody took up leaves the checkpoint after five days, and nothing
       "## Unanswered\n- 2026-12-06 a draft to Bob waits to be sent\n- 2026-12-10 shall I tidy the photos?\n* 2026-12-24 dentist, bring the X-ray\n- 2026-12-10 book the sauna",
       "### Settled\n- 2026-11-02 dentist paid",
       "## Standing\n- replies in English",
-      RECALL_LINE,
+      CLOSING_LINES,
     ].join("\n\n"),
   );
   // Nothing to record, in any words, is no offer; a remark that is no item, and a checkpoint without the section, stay.
@@ -293,7 +293,7 @@ test("every compaction of a long-term conversation gets the checkpoint, asked fo
 
   assert.equal(result.compaction.firstKeptEntryId, "kept-1");
   assert.equal(result.compaction.tokensBefore, 401_000);
-  assert.ok(result.compaction.summary.endsWith(RECALL_LINE));
+  assert.ok(result.compaction.summary.endsWith(CLOSING_LINES));
   assert.doesNotMatch(result.compaction.summary, /To remember|read-files|\/Users\/me/);
   assert.deepEqual(result.compaction.usage, { input: 100, output: 10, cost: { total: 0.5, totalFromProvider: true } });
   // No file lists to carry into the next compaction; the lines to remember ride beside the summary.

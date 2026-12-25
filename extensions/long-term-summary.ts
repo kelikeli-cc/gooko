@@ -45,8 +45,12 @@ const BUDGET_WORDS = `${SUMMARY_BUDGET.toLocaleString("en-US")} characters (a Ch
 export const SUMMARY_SYSTEM_PROMPT =
   "You write the context checkpoint of an AI assistant's long conversation. Output only what is asked for, in the format asked for. Do not answer, continue or act on anything in the conversation.";
 
-/** The line that ends every checkpoint: where the rest is. */
-export const RECALL_LINE = "Earlier messages are kept word for word; recall_history finds them.";
+/** What was said while it was written stands after it (checkpoint-ahead.ts), and may have settled what it calls open. */
+const NEWER_LINE = "The messages after this checkpoint are newer: where they differ from it, go by the messages.";
+/** Where the rest is. */
+const RECALL_LINE = "Earlier messages are kept word for word; recall_history finds them.";
+/** Ends every checkpoint. */
+export const CLOSING_LINES = `${NEWER_LINE}\n${RECALL_LINE}`;
 
 const WIDE = /[\u3000-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/g;
 
@@ -113,10 +117,10 @@ export function takeRemembered(summary: string): { readonly rest: string; readon
   };
 }
 
-/** The previous summary as the next one is given it: no file lists, no lines already filed in memory/, no closing line. */
+/** The previous summary as the next one is given it: no file lists, no lines already filed in memory/, no closing lines. */
 function previousCheckpoint(previous: string | undefined): string {
   if (!previous?.trim()) return "";
-  return takeRemembered(withoutFileLists(previous)).rest.replace(RECALL_LINE, "").trim();
+  return takeRemembered(withoutFileLists(previous)).rest.replace(NEWER_LINE, "").replace(RECALL_LINE, "").trim();
 }
 
 /** The messages as the model reads them, a long tool result cut to its start and its end (an id, an error, a command's last lines are at the end). */
@@ -274,5 +278,5 @@ export async function longTermSummary(input: SummaryInput, options: SummaryOptio
       rewritten = true;
     }
   }
-  return { summary: `${body}\n\n${RECALL_LINE}`, remember: lines, size: summarySize(body), rewritten };
+  return { summary: `${body}\n\n${CLOSING_LINES}`, remember: lines, size: summarySize(body), rewritten };
 }

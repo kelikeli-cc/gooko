@@ -2,7 +2,7 @@
 // is still there afterwards, word for word.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { longTermSummary, RECALL_LINE } from "../extensions/long-term-summary.ts";
+import { CLOSING_LINES, longTermSummary } from "../extensions/long-term-summary.ts";
 
 const BEFORE = [
   "## Open\n- 2026-11-20 passport to renew before 2027-03-01\n- 2026-11-28 offered to sort the photos\n- 2026-12-01 train to book\n  - window seat\n- 2027-01-15 decide on the course",
@@ -17,7 +17,7 @@ const input = {
   messagesToSummarize: [{ role: "user" as const, content: "the train is booked", timestamp: 1 }],
   turnPrefixMessages: [],
   isSplitTurn: false,
-  previousSummary: `${BEFORE}\n\n${RECALL_LINE}`,
+  previousSummary: `${BEFORE}\n\n${CLOSING_LINES}`,
 };
 
 test("what changed is changed, and every other line stays as it was", async () => {
@@ -49,10 +49,16 @@ test("what changed is changed, and every other line stays as it was", async () =
       "## Settled\n- 2026-12-10 chose the early train\n- 2026-12-01 train booked, seat 12A\n- 2026-11-30 dentist paid",
       "## Standing\n- replies in English\n- short answers",
       "## Reference\n(none)",
-      RECALL_LINE,
+      CLOSING_LINES,
     ].join("\n\n"),
   );
   assert.deepEqual(remember, ["- 2026-12-10 Alice prefers early trains"]);
+});
+
+test("a checkpoint from before its closing lines said which messages are newer goes on without its old ending", async () => {
+  const previousSummary = `${BEFORE}\n\n${CLOSING_LINES.split("\n").at(-1)}`;
+  const { summary } = await longTermSummary({ ...input, previousSummary }, { today: "2026-12-10" }, async () => "DEL 2");
+  assert.ok(summary.endsWith(`## Reference\n(none)\n\n${CLOSING_LINES}`), summary.slice(-200));
 });
 
 test("a reply that is not clear about what changes is not guessed at: the checkpoint is asked for in full", async () => {
@@ -67,7 +73,7 @@ test("a reply that is not clear about what changes is not guessed at: the checkp
   for (const reply of unclear) {
     const replies = [reply, whole];
     const { summary } = await longTermSummary(input, { today: "2026-12-10" }, async () => replies.shift()!);
-    assert.equal(summary, `${whole}\n\n${RECALL_LINE}`, reply);
+    assert.equal(summary, `${whole}\n\n${CLOSING_LINES}`, reply);
   }
 });
 

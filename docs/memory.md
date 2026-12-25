@@ -359,7 +359,8 @@ is written in the background, from the conversation as it is then, and the conve
 no turn is at work (nor one resting on a question, which a compaction would end), the compaction puts it in the place of
 what it was written from; what was said meanwhile stays word for word after it. The context is a turn or two longer for
 that. A compaction that cannot wait (Pi's own near the window, a plain `/compact`) takes the one being written; one with
-instructions, one after an overflow, or one in a conversation compacted since writes its own.
+instructions, one after an overflow, or one in a conversation compacted since writes its own. Its last lines tell the
+model to go by the messages after it where they differ.
 
 If the background one fails, the compaction falls back to Pi's own summary as below, which the person does wait for. One
 not written after five minutes (`CHECKPOINT_LIMIT_MS`, the log gets a `checkpoint-late`) is given up without that: its

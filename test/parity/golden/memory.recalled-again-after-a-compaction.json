@@ -4,7 +4,7 @@
       {
         "role": "user",
         "content": [
-          "The conversation history before this point was compacted into the following summary:\n\n<summary>\n## Open\n- LAB-CHECKPOINT nothing open\n\nEarlier messages are kept word for word; recall_history finds them.\n</summary>"
+          "The conversation history before this point was compacted into the following summary:\n\n<summary>\n## Open\n- LAB-CHECKPOINT nothing open\n\nThe messages after this checkpoint are newer: where they differ from it, go by the messages.\nEarlier messages are kept word for word; recall_history finds them.\n</summary>"
         ]
       },
       {
