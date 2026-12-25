@@ -59,7 +59,7 @@ public final class ChatQueueEditor {
         stagedAttachments: Binding<[StagedAttachment]>,
         focus: Binding<Bool>
     ) {
-        guard item.sender == nil, editingItem == nil else { return }
+        guard item.sender == nil, editingItem == nil, savingItemId == nil else { return }
         let store = appState.draftStore
         store.setText(draftText.wrappedValue, for: conversationId)
         editingItem = item
@@ -147,6 +147,8 @@ public final class ChatQueueEditor {
             }
             return nil
         } catch {
+            // As above: what is open now is not this edit.
+            guard editingItem?.id == item.id else { return nil }
             // It may have left the queue while the answer was awaited.
             savingItemId = nil
             reconcile(

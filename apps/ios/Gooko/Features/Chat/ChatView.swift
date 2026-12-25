@@ -666,7 +666,7 @@ public struct ChatView: View {
                     appState.subscribe(conversation: conversationId)
                     await jumpToSeq(seq)
                 } else {
-                    viewModel.clearAnchorMode()
+                    appState.exitAnchorMode(conversation: conversationId)
                     appState.subscribe(conversation: conversationId)
                 }
                 defer {
@@ -930,14 +930,15 @@ public struct ChatView: View {
         isSending = true
         sendError = nil
         defer { isSending = false }
-        let retryKey = quickPromptRetry.key(for: trimmed)
+        let seq = viewModel.latestSeq
+        let retryKey = quickPromptRetry.key(for: trimmed, after: seq)
         let key = retryKey ?? UUID().uuidString
         // Not on a retry: the first attempt may already be there.
         if retryKey == nil { viewModel.addSending(key: key, text: trimmed, files: []) }
         scrollToBottomTick += 1
         let result = await appState.sendCommand(
             conversation: conversationId, command: .prompt(message: trimmed, fileIds: nil), key: key)
-        quickPromptRetry.settle(trimmed, key: key, result)
+        quickPromptRetry.settle(trimmed, after: seq, key: key, result)
         switch result {
         case .accepted, .duplicate:
             sendHapticTick += 1
@@ -965,10 +966,11 @@ public struct ChatView: View {
         defer { isSendingContinue = false }
         sendError = nil
         let message = L10n.t("common.continue")
-        let key = continueRetry.key(for: message) ?? UUID().uuidString
+        let seq = viewModel.latestSeq
+        let key = continueRetry.key(for: message, after: seq) ?? UUID().uuidString
         let result = await appState.sendCommand(
             conversation: conversationId, command: .prompt(message: message), key: key)
-        continueRetry.settle(message, key: key, result)
+        continueRetry.settle(message, after: seq, key: key, result)
         switch result {
         case .accepted, .duplicate:
             sendHapticTick += 1
