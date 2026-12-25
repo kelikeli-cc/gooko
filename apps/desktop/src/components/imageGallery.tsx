@@ -1,5 +1,5 @@
 // Conversation-scoped image gallery registry: combines an optional data-derived `catalog` (so images
-// not mounted, inside folded steps, stay reachable in the Lightbox filmstrip) with mounted `ChatImage` DOM instances (keyed by
+// not mounted, inside folded steps, stay reachable in the Lightbox) with mounted `ChatImage` DOM instances (keyed by
 // per-mount `instanceId` so duplicate `media:<id>` occurrences never overwrite or unregister each other).
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { GookoClient } from "../client.ts";

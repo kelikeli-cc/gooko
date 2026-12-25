@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { messageHoverMarker } from "@/theme/markers.stylex";
-import { bubbleColors, colors, layout, motion, overlay, radii, shadows, typography, zIndex } from "@/theme/tokens.stylex";
+import { bubbleColors, colors, layout, motion, radii, shadows, typography } from "@/theme/tokens.stylex";
 
 const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
@@ -43,32 +43,6 @@ export const conversationStyles = stylex.create({
     minHeight: 0,
     width: "100%",
     height: "100%",
-  },
-  detailsBackdrop: {
-    position: "absolute",
-    inset: 0,
-    zIndex: 9,
-    borderWidth: 0,
-    padding: 0,
-    margin: 0,
-    backgroundColor: overlay.backdrop,
-  },
-  detailsOverlay: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: "auto",
-    width: "min(360px, 86%)",
-    zIndex: zIndex.sticky,
-    backgroundColor: colors.panel,
-    borderLeftWidth: 1,
-    borderLeftStyle: "solid",
-    borderLeftColor: colors.line,
-    boxShadow: shadows.drawer,
-    display: "flex",
-    flexDirection: "column",
-    minHeight: 0,
   },
   pageCol: {
     flex: 1,

@@ -106,7 +106,8 @@ test("a message to the running turn leaves the cards open until the agent takes 
   const open = () => it.cards().flatMap((card) => card.payload.questions.map(({ question }) => question));
   try {
     await it.send({ type: "prompt", message: "do the thing" });
-    await it.until(() => open().length === 2, "both cards");
+    // With the step after them begun: a message sent before it would join that one, not the next.
+    await it.until(() => open().length === 2 && it.requests().length === 3, "both cards and the work after them");
     assert.deepEqual(open(), ["Which branch?", "And who reviews?"], "one does not take the other's place");
     // The cards show before the step after them is asked for: sent sooner, the message would be read with that one.
     await it.until(() => it.requests().length === 3, "the step the message is sent in");

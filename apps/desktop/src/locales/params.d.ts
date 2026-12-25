@@ -179,6 +179,7 @@ export interface MessageParams {
   "decision.skippedCount": { readonly count: string | number };
   "decision.skippedSingle": { readonly summary: string | number };
   "picker.modelOf": { readonly name: string | number };
+  "picker.modelAndEffort": { readonly effort: string | number; readonly name: string | number };
   "picker.context": { readonly size: string | number };
   "composer.placeholderRunning": { readonly keys: string | number };
   "queue.title": { readonly count: number };
@@ -200,6 +201,8 @@ export interface MessageParams {
   "media.downloading": { readonly name: string | number };
   "media.fileDownloaded": { readonly name: string | number };
   "media.playVideoNamed": { readonly name: string | number };
+  "media.positionOf": { readonly length: string | number; readonly time: string | number };
+  "media.imageOf": { readonly count: string | number; readonly index: string | number; readonly name: string | number };
   "media.dirItemCount": { readonly count: number };
   "new.customBranchPlaceholder": { readonly prefix: string | number };
   "new.worktreeSummary": { readonly count: number };
@@ -390,6 +393,8 @@ export interface MessageParams {
   "automation.setup.permissionsAskedRemote": { readonly host: string | number };
   "automation.setup.permissionsManualRemote": { readonly host: string | number };
   "chat.quoteOpen": { readonly text: string | number };
+  "chat.announceReplied": { readonly name: string | number };
+  "chat.announceAsked": { readonly name: string | number };
   "mcp.problemCommandMissing": { readonly name: string | number };
   "mcp.problemSecretMissing": { readonly name: string | number };
   "mcp.problemEnvMissing": { readonly name: string | number };

@@ -40,6 +40,7 @@ import type { SettingsSection } from "../Sidebar.tsx";
 import { conversationStyles } from "./conversation.styles.ts";
 import { QueueDock } from "./QueueDock.tsx";
 import { type QuoteActions, QuoteActionsContext } from "./quoting.ts";
+import { ReplyAnnouncer } from "./ReplyAnnouncer.tsx";
 import { SecretRequestCard } from "./SecretRequestCard.tsx";
 import { lastSeq, type SendingMessage, stillSending, withHandoff } from "./sendingEcho.ts";
 import { useDecisionDock } from "./useDecisionDock.ts";
@@ -82,6 +83,8 @@ export interface ConversationChatColumnProps {
   id: string;
   info?: ConversationInfo;
   assistantTint?: AssistantTint;
+  /** What the conversation's assistant is called; none in a coding session. */
+  assistantName?: string;
   readOnly: boolean;
   jumpSeq?: number;
   jumpNonce?: number;
@@ -101,6 +104,7 @@ export function ConversationChatColumn({
   id,
   info,
   assistantTint,
+  assistantName,
   readOnly,
   jumpSeq,
   jumpNonce,
@@ -625,6 +629,7 @@ export function ConversationChatColumn({
               kind={info?.kind}
               view={view}
               client={client}
+              assistantName={assistantName}
               empty={
                 connectFirst ? (
                   <ConnectToStart client={client} onOpenModels={handleOpenModels} />
@@ -653,6 +658,13 @@ export function ConversationChatColumn({
               }
             />
           </QuoteActionsContext>
+          <ReplyAnnouncer
+            key={id}
+            name={assistantName ?? t("search.roleAssistant")}
+            known={view.loaded && !view.fromCache}
+            streaming={Boolean(view.state.streaming)}
+            asking={dockedDecisions.length > 0}
+          />
           {drop.dragging && <FileDropOverlay maxFileBytes={client.uploadLimits.maxFileBytes} />}
           {!readOnly &&
             routineSecretNotices.map((notice) => (

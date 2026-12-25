@@ -4,7 +4,7 @@
 
 import { Popover } from "@base-ui/react/popover";
 import * as stylex from "@stylexjs/stylex";
-import { Fragment, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { away, floatingStyles, Glide, Tick } from "@/components/ui/floating";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Switch } from "@/components/ui/Switch";
@@ -53,6 +53,15 @@ export function ModelPicker({
   // How it last closed: a click elsewhere or focus moving on leaves the focus where the person put it.
   const closedBy = useRef<string | undefined>(undefined);
   const uid = useId();
+  const groups = useMemo(() => {
+    const all: { label?: string; models: PickerModel[] }[] = [];
+    for (const m of models) {
+      const last = all.at(-1);
+      if (last && last.label === m.group) last.models.push(m);
+      else all.push({ label: m.group, models: [m] });
+    }
+    return all;
+  }, [models]);
   const current = models.find((m) => m.id === value);
   const efforts = current?.efforts ?? ["low", "medium", "high"];
   const canDisable = current?.canDisableThinking ?? true;
@@ -102,7 +111,12 @@ export function ModelPicker({
 
   return (
     <Popover.Root open={open} onOpenChange={setOpenAll}>
-      <Popover.Trigger aria-label={t("picker.modelOf", { name: current?.name ?? value })} className={(s) => sx(styles.trigger, s.open && styles.triggerOpen)}>
+      <Popover.Trigger
+        aria-label={
+          effortTag ? t("picker.modelAndEffort", { name: current?.name ?? value, effort: effortTag }) : t("picker.modelOf", { name: current?.name ?? value })
+        }
+        className={(s) => sx(styles.trigger, s.open && styles.triggerOpen)}
+      >
         {current?.icon && <span {...stylex.props(styles.triggerIcon)}>{current.icon}</span>}
         <span {...stylex.props(styles.triggerName)}>{current?.name ?? value}</span>
         {effortTag && <span {...stylex.props(styles.triggerTag)}>{effortTag}</span>}
@@ -111,6 +125,7 @@ export function ModelPicker({
         <Popover.Positioner side={side} align="start" sideOffset={6} collisionPadding={8} className={sx(floatingStyles.positioner)}>
           <Popover.Popup
             data-model-picker=""
+            aria-label={t("picker.choose")}
             initialFocus={list}
             finalFocus={() => {
               // Pressed or tabbed elsewhere: the focus stays where it went (a function's `true` would pull it back).
@@ -131,17 +146,18 @@ export function ModelPicker({
               {...stylex.props(floatingStyles.list, styles.list)}
             >
               <Glide />
-              {models.map((m, i) => {
-                const head = m.group && m.group !== models[i - 1]?.group ? m.group : undefined;
-                return (
-                  <Fragment key={m.id}>
-                    {head && (
-                      <div aria-hidden="true" {...stylex.props(styles.group, i > 0 && styles.groupRule)}>
-                        {head}
-                      </div>
-                    )}
-                    {/* biome-ignore lint/a11y/useKeyWithClickEvents: the listbox takes the keys */}
+              {groups.map(({ label, models: group }, i) => (
+                // biome-ignore lint/a11y/useSemanticElements: a group of options in a listbox, no fieldset
+                <div key={group[0]!.id} role="group" aria-label={label}>
+                  {label && (
+                    <div aria-hidden="true" {...stylex.props(styles.group, i > 0 && styles.groupRule)}>
+                      {label}
+                    </div>
+                  )}
+                  {group.map((m) => (
+                    // biome-ignore lint/a11y/useKeyWithClickEvents: the listbox takes the keys
                     <div
+                      key={m.id}
                       id={optionId(m.id)}
                       role="option"
                       tabIndex={-1}
@@ -155,9 +171,9 @@ export function ModelPicker({
                       <span {...stylex.props(floatingStyles.label, m.id === value && styles.optionOn)}>{m.name}</span>
                       {m.id === value && <Tick />}
                     </div>
-                  </Fragment>
-                );
-              })}
+                  ))}
+                </div>
+              ))}
             </div>
             {efforts.length > 0 && (
               <div {...stylex.props(styles.settings)}>

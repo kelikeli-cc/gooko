@@ -8,6 +8,28 @@ struct QueueAndSenderTests {
         try JSONDecoder().decode(JSONValue.self, from: Data(raw.utf8))
     }
 
+    @Test("A message whose answer was lost goes again under its key; another one, or an answered one, does not")
+    func retryKey() {
+        var retry = RetryKey()
+        retry.settle("commit", key: "k1", .notSent("offline"))
+        #expect(retry.key(for: "commit") == nil)
+        retry.settle("commit", key: "k1", .unknown("no answer"))
+        #expect(retry.key(for: "commit") == "k1")
+        #expect(retry.key(for: "push") == nil)
+        retry.settle("commit", key: "k1", .notSent("offline"))
+        #expect(retry.key(for: "commit") == "k1")
+        retry.settle("commit", key: "k1", .duplicate)
+        #expect(retry.key(for: "commit") == nil)
+    }
+
+    @Test("The same words sent once the conversation has moved on are a new message, not the lost one again")
+    func retryKeyOfWordsSentAgainAndAgain() {
+        var retry = RetryKey()
+        retry.settle("continue", after: 10, key: "k1", .unknown("no answer"))
+        #expect(retry.key(for: "continue", after: 10) == "k1")
+        #expect(retry.key(for: "continue", after: 14) == nil)
+    }
+
     @Test("MessageParser projects peer metadata and structured answers directly from v11 ProjectedUserEntry")
     func parsesStructuredPeerEntryAndAnswers() throws {
         let peerEntry = ProjectedEntry.user(

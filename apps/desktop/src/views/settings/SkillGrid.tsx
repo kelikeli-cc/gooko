@@ -51,14 +51,14 @@ export function SkillTile({
 }) {
   return (
     <li {...stylex.props(styles.card, fresh && styles.fresh)}>
-      <button type="button" {...stylex.props(stylex.defaultMarker(), styles.open, enabled === false && styles.off)} onClick={onOpen}>
+      <button type="button" {...stylex.props(stylex.defaultMarker(), styles.open)} onClick={onOpen}>
         <span {...stylex.props(styles.head)}>
-          <span {...stylex.props(styles.name)}>{name}</span>
+          <span {...stylex.props(styles.name, enabled === false && styles.nameOff)}>{name}</span>
         </span>
         <span {...stylex.props(styles.desc, problem !== undefined && styles.problem)}>{problem ?? description}</span>
       </button>
       {tags.length > 0 && (
-        <span {...stylex.props(styles.tags, enabled === false && styles.off)}>
+        <span {...stylex.props(styles.tags)}>
           {tags.map((tag) => {
             const chip = (
               <span key={tag.label} {...stylex.props(styles.tag, tag.title != null && styles.tagHover)}>
@@ -212,7 +212,6 @@ const styles = stylex.create({
     outline: "none",
     "::after": { content: '""', position: "absolute", inset: 0, borderRadius: radii.md },
   },
-  off: { opacity: 0.55 },
   head: { display: "flex", alignItems: "center", gap: 10, minWidth: 0, paddingInlineEnd: 34 },
   name: {
     minWidth: 0,
@@ -224,6 +223,7 @@ const styles = stylex.create({
     fontWeight: 500,
     color: colors.strong,
   },
+  nameOff: { color: colors.muted },
   desc: {
     display: "-webkit-box",
     minHeight: 36,

@@ -10,13 +10,13 @@ export interface SettingsPageHeaderProps {
   action?: ReactNode;
 }
 
-/** Page-level heading inside Settings (`<h2>`), with optional subtitle and right-aligned action slot. */
+/** Page-level heading inside Settings (`<h1>`), with optional subtitle and right-aligned action slot. */
 export function SettingsPageHeader({ title, description, descriptionXstyle, action }: SettingsPageHeaderProps) {
   const hasAction = action != null && action !== false && action !== "";
   return (
     <header {...stylex.props(hasAction && styles.row)}>
       <div {...stylex.props(hasAction && styles.text)}>
-        <h2 {...stylex.props(settingsStyles.pageHeadTitle)}>{title}</h2>
+        <h1 {...stylex.props(settingsStyles.pageHeadTitle)}>{title}</h1>
         {description != null && description !== false && <p {...stylex.props(settingsStyles.pageHeadDesc, descriptionXstyle)}>{description}</p>}
       </div>
       {hasAction && <div {...stylex.props(styles.action)}>{action}</div>}
@@ -33,13 +33,13 @@ export interface SettingsSectionHeaderProps {
   action?: ReactNode;
 }
 
-/** Section heading inside Settings (`<h3>`), with optional subtitle and right-aligned action slot. */
+/** Section heading inside Settings (`<h2>`), with optional subtitle and right-aligned action slot. */
 export function SettingsSectionHeader({ title, description, descriptionXstyle, first, action }: SettingsSectionHeaderProps) {
   const hasAction = action != null && action !== false && action !== "";
   return (
     <header {...stylex.props(settingsStyles.head, first && settingsStyles.headFirst, hasAction && styles.row)}>
       <div {...stylex.props(hasAction && styles.text)}>
-        <h3 {...stylex.props(settingsStyles.headTitle)}>{title}</h3>
+        <h2 {...stylex.props(settingsStyles.headTitle)}>{title}</h2>
         {description != null && description !== false && <p {...stylex.props(settingsStyles.headDesc, descriptionXstyle)}>{description}</p>}
       </div>
       {hasAction && <div {...stylex.props(styles.action)}>{action}</div>}

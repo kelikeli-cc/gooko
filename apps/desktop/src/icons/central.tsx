@@ -816,6 +816,14 @@ export const IconPaperclip1: IconComponent = (props) => (
   </Svg>
 );
 
+/** Drawn here in the set's style, as the two for the volume are. */
+export const IconPause: IconComponent = (props) => (
+  <Svg {...props}>
+    <rect x="5.75" y="4.75" width="4" height="14.5" rx="1" stroke="currentColor" strokeLinejoin="round" />
+    <rect x="14.25" y="4.75" width="4" height="14.5" rx="1" stroke="currentColor" strokeLinejoin="round" />
+  </Svg>
+);
+
 export const IconPencil: IconComponent = (props) => (
   <Svg
     {...props}
@@ -1189,5 +1197,29 @@ export const IconVideo: IconComponent = (props) => (
       stroke="currentColor"
       strokeLinejoin="round"
     />
+  </Svg>
+);
+
+const speaker = (
+  <path
+    d="M11.75 5.79C11.75 4.94 10.76 4.48 10.11 5.02L6.75 7.82C6.57 7.97 6.34 8.05 6.11 8.05H4.75C3.65 8.05 2.75 8.95 2.75 10.05V13.95C2.75 15.05 3.65 15.95 4.75 15.95H6.11C6.34 15.95 6.57 16.03 6.75 16.18L10.11 18.98C10.76 19.52 11.75 19.06 11.75 18.21V5.79Z"
+    stroke="currentColor"
+    strokeLinejoin="round"
+  />
+);
+
+export const IconVolume: IconComponent = (props) => (
+  <Svg {...props}>
+    {speaker}
+    <path d="M15.25 9.25C16.79 10.77 16.79 13.23 15.25 14.75" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M18.25 6.25C21.42 9.43 21.42 14.57 18.25 17.75" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
+
+export const IconVolumeOff: IconComponent = (props) => (
+  <Svg {...props}>
+    {speaker}
+    <path d="M16 9.75L20.5 14.25" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M20.5 9.75L16 14.25" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
   </Svg>
 );

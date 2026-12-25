@@ -5,6 +5,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { fieldStyles } from "@/components/ui/field.styles";
 import { Kbd } from "@/components/ui/Kbd";
 import { IconChevronRightMedium, IconMagnifyingGlass } from "@/icons/central";
 import { colors, radii, shadows } from "@/theme/tokens.stylex";
@@ -126,6 +127,7 @@ export function IntegrationPicker({
           placeholder={text.search}
           aria-label={text.search}
           role="combobox"
+          aria-autocomplete="list"
           aria-expanded="true"
           aria-controls={`${uid}-list`}
           aria-activedescendant={current ? optionId(current.id) : undefined}
@@ -134,6 +136,10 @@ export function IntegrationPicker({
           {...stylex.props(styles.searchInput)}
         />
       </label>
+      {/* The focus stays in the field, so an empty list has to say so itself. */}
+      <div role="status" {...stylex.props(fieldStyles.sr)}>
+        {shown.length ? "" : text.empty}
+      </div>
       <div {...stylex.props(styles.split)}>
         <div id={`${uid}-list`} ref={list} role="listbox" aria-label={text.search} {...stylex.props(styles.list)}>
           {shown.length ? (

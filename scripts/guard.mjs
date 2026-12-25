@@ -289,8 +289,7 @@ for (const path of activeFiles) {
 // Renderer colors come from the typed tokens in apps/desktop/src/theme/*.stylex.ts (both themes). Ratchet: the files
 // below predate the rule (media overlays that stay dark in both themes, brand marks); their count may only shrink.
 const COLOR_LITERAL_BUDGETS = {
-  "apps/desktop/src/components/ImageLightbox.styles.ts": 33,
-  "apps/desktop/src/components/imageLightboxMotion.ts": 4,
+  "apps/desktop/src/components/ImageLightbox.styles.ts": 23,
   "apps/desktop/src/components/LinkBrandIcon.tsx": 1,
   "apps/desktop/src/components/MentionChip.tsx": 2,
   "apps/desktop/src/components/ProviderMark.tsx": 4,

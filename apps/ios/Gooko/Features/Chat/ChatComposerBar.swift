@@ -147,6 +147,8 @@ public struct ChatComposerBar: View {
                     }
                     .font(GookoFont.metaMedium)
                     .foregroundStyle(.secondary)
+                    // Being stored, it cannot be taken back.
+                    .disabled(isSending)
                 }
                 .padding(.horizontal, 14)
                 .padding(.top, 10)

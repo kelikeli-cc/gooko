@@ -142,9 +142,10 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
     setInstallStep("copying");
     onHostStep(true);
     try {
-      await client.localInstall(setInstallStep);
-      setInstallStep(undefined);
-      await client.localConnect();
+      await client.localConnect(async () => {
+        await client.localInstall(setInstallStep);
+        setInstallStep(undefined);
+      });
     } catch (reason) {
       setLocalError(pairingErrorMessage(reason, t, true));
       void refreshLocal();

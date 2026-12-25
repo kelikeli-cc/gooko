@@ -20,6 +20,8 @@ export interface Reply {
   readonly tokens?: number;
   /** It never ends by itself. */
   readonly hangs?: true;
+  /** It ends when this does. */
+  readonly until?: Promise<unknown>;
 }
 
 const usage = (input: number): AssistantMessage["usage"] => ({
@@ -113,7 +115,10 @@ export async function agentLab(options: {
               if (request?.signal?.aborted) stopped();
               else if (reply.hangs) request?.signal?.addEventListener("abort", stopped, { once: true });
               else if (reply.error) stream.push({ type: "error", reason: "error", error: message });
-              else stream.push({ type: "done", reason: message.stopReason as "stop" | "length" | "toolUse", message });
+              else
+                void Promise.resolve(reply.until).then(() =>
+                  stream.push({ type: "done", reason: message.stopReason as "stop" | "length" | "toolUse", message }),
+                );
               return stream;
             },
           });

@@ -1,5 +1,5 @@
-// A desktop release's notes (the subset releaseNotesText.ts reads): `###` groups as <h4> (a settings card's section
-// title is the <h3>), paragraphs, lists, bold and code. Text only: nothing in the notes becomes markup of its own.
+// A desktop release's notes (the subset releaseNotesText.ts reads): `###` groups as <h3> (a settings card's section
+// title is the <h2>), paragraphs, lists, bold and code. Text only: nothing in the notes becomes markup of its own.
 // The sidebar's one line is plainReleaseSummary (releaseNotesText.ts).
 
 import * as stylex from "@stylexjs/stylex";
@@ -78,9 +78,9 @@ export function ReleaseNotesView({ blocks, id }: { blocks: ReleaseBlock[]; id?: 
     <div id={id} {...stylex.props(styles.root)}>
       {blocks.map((block, i) =>
         block.kind === "heading" ? (
-          <h4 key={i} {...stylex.props(styles.heading, i === 0 && styles.first)}>
+          <h3 key={i} {...stylex.props(styles.heading, i === 0 && styles.first)}>
             <Inline parts={block.inline} />
-          </h4>
+          </h3>
         ) : block.kind === "paragraph" ? (
           <p key={i} {...stylex.props(styles.paragraph)}>
             <Inline parts={block.inline} />

@@ -30,7 +30,7 @@ export function SettingsSidebarNav({ section, anim, onBack, onPage, showMembers,
         size="sm"
         variant="ghost"
         xstyle={[styles.back, stylex.defaultMarker()]}
-        aria-label={t("settings.back")}
+        aria-description={t("settings.back")}
         icon={<Icon icon={IconChevronLeftMedium} className={stylex.props(styles.backIcon).className} />}
         onClick={onBack}
       >

@@ -274,8 +274,8 @@ export const McpServerCard = memo(function McpServerCard({
                 const mode = exposure === "hidden" || exposure === (item.exposure === "hidden" ? "codemode" : item.exposure) ? undefined : modeNames[exposure];
                 return (
                   <div key={tool.name} {...stylex.props(styles.toolRow, index > 0 && styles.toolRowDivider)}>
-                    <span {...stylex.props(styles.toolMeta, exposure === "hidden" && styles.toolMetaHidden)}>
-                      <span {...stylex.props(styles.toolName)} title={tool.name}>
+                    <span {...stylex.props(styles.toolMeta)}>
+                      <span {...stylex.props(styles.toolName, exposure === "hidden" && styles.toolNameHidden)} title={tool.name}>
                         {tool.name}
                       </span>
                       {tool.description && (
@@ -403,9 +403,6 @@ const styles = stylex.create({
     minWidth: 0,
     flex: 1,
   },
-  toolMetaHidden: {
-    opacity: 0.5,
-  },
   toolName: {
     fontFamily: typography.mono,
     fontSize: 12,
@@ -415,6 +412,7 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
+  toolNameHidden: { color: colors.muted },
   toolDesc: {
     fontSize: 12,
     color: colors.muted,

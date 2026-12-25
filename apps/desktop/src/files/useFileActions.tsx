@@ -102,12 +102,10 @@ export interface FileActions {
   readonly items: () => MenuItem[];
   /** Only the ways to open it outside Gooko, for a view with buttons for the rest. */
   readonly openItems: () => MenuItem[];
-  /** Those and copying the path: the "···" of the image viewer, which has buttons to copy and download the picture. */
+  /** Those, downloading and copying the path: the "···" of the image viewer and the video player. */
   readonly moreItems: () => MenuItem[];
   /** Pass to the menu: looks for newly installed apps when it opens. */
   readonly onMenuOpenChange: (open: boolean) => void;
-  readonly canOpenByDefault: boolean;
-  readonly canReveal: boolean;
   /** Whether it was done; a failure has been told already. */
   readonly run: (action: FileAction, opts?: { readonly quiet?: boolean }) => Promise<boolean>;
 }
@@ -169,6 +167,7 @@ export function useFileActions(
   const openItems = () => openItemsOf(fileOpenRows(facts()));
   // No "Open with" above these says what the default app is for.
   const moreItems = () => [
+    { ...itemOf({ kind: "download" }), icon: undefined },
     ...openItemsOf(fileOpenRows(facts()), t("media.openInApp")),
     ...(hasPath ? [{ ...itemOf({ kind: "copyPath" }), icon: undefined, divider: !client.isLocal }] : []),
   ];
@@ -181,8 +180,6 @@ export function useFileActions(
     openItems,
     moreItems,
     onMenuOpenChange,
-    canOpenByDefault,
-    canReveal: client.isLocal && hasPath,
     run,
   };
 }

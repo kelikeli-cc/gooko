@@ -16,9 +16,10 @@ public struct ChatView: View {
     @State var stagedAttachments: [StagedAttachment] = []
     @State private var isSending = false
     @State private var sendError: String?
-    @State private var pendingRetryKey: String?
-    /// What `pendingRetryKey` was used for (`sendSignature`): the key only goes with that same message again.
-    @State private var pendingRetryText: String?
+    /// For the composer's message (`sendSignature`), a quick prompt and "继续": each is sent on its own.
+    @State private var messageRetry = RetryKey()
+    @State private var quickPromptRetry = RetryKey()
+    @State private var continueRetry = RetryKey()
     @State private var isNearBottom = true
     @State private var isNearTopEdge = false
     @State private var scrollToBottomTick = 0
@@ -37,8 +38,6 @@ public struct ChatView: View {
     @State private var listFrame: CGRect = .zero
     @State private var selectionText: ChatPresentedText?
     @State private var newTaskSeed: NewTaskSeed?
-    /// Idempotency key of a “继续” whose outcome is unknown, reused on the next tap so the host runs it once.
-    @State private var continueRetryKey: String?
     @State private var isSendingContinue = false
     @State private var showSessionDetail = false
     @State private var showDecisionSheet = false
@@ -667,7 +666,7 @@ public struct ChatView: View {
                     appState.subscribe(conversation: conversationId)
                     await jumpToSeq(seq)
                 } else {
-                    viewModel.clearAnchorMode()
+                    appState.exitAnchorMode(conversation: conversationId)
                     appState.subscribe(conversation: conversationId)
                 }
                 defer {
@@ -786,9 +785,8 @@ public struct ChatView: View {
                 .font(GookoFont.meta)
                 .foregroundStyle(.primary)
             Spacer()
-            if pendingRetryKey != nil,
-                pendingRetryText
-                    == Self.sendSignature(draftText, stagedAttachments.compactMap(\.uploadedFile), draftQuote)
+            if messageRetry.key(
+                for: Self.sendSignature(draftText, stagedAttachments.compactMap(\.uploadedFile), draftQuote)) != nil
             {
                 Button {
                     Task { await performSend(mode: isGenerating ? .followUp : .prompt) }
@@ -854,7 +852,7 @@ public struct ChatView: View {
 
         // A retry reuses the key of the attempt that may have arrived, only for that same message (text, files, quote).
         let signature = Self.sendSignature(rawDraft, files, quote)
-        let retryKey = pendingRetryText == signature ? pendingRetryKey : nil
+        let retryKey = messageRetry.key(for: signature)
         let key = retryKey ?? UUID().uuidString
         // Shown in the conversation at once when it will start a turn there: not mid-turn or behind one still on its way
         // (it queues: the host shows it in the dock), not a "/" command (it may never become a message), not a retry
@@ -909,10 +907,9 @@ public struct ChatView: View {
             }
 
         let result = await appState.sendCommand(conversation: conversationId, command: cmd, key: key)
+        messageRetry.settle(signature, key: key, result)
         switch result {
         case .accepted, .duplicate:
-            pendingRetryKey = nil
-            pendingRetryText = nil
             // Accepted without becoming a message (an extension handled it): don't leave it drawn.
             if showsAtOnce {
                 Task { [viewModel] in
@@ -920,21 +917,8 @@ public struct ChatView: View {
                     viewModel.removeSending(key: key)
                 }
             }
-        case .failed(let reason):
+        case .failed(let reason), .notSent(let reason), .unknown(let reason):
             putBack()
-            pendingRetryKey = nil
-            pendingRetryText = nil
-            sendError = reason
-            errorHapticTick += 1
-        case .notSent(let reason):
-            putBack()
-            // Nothing new reached the host; keep a key an earlier attempt may have used.
-            sendError = reason
-            errorHapticTick += 1
-        case .unknown(let reason):
-            putBack()
-            pendingRetryKey = key
-            pendingRetryText = signature
             sendError = reason
             errorHapticTick += 1
         }
@@ -946,11 +930,15 @@ public struct ChatView: View {
         isSending = true
         sendError = nil
         defer { isSending = false }
-        let key = UUID().uuidString
-        viewModel.addSending(key: key, text: trimmed, files: [])
+        let seq = viewModel.latestSeq
+        let retryKey = quickPromptRetry.key(for: trimmed, after: seq)
+        let key = retryKey ?? UUID().uuidString
+        // Not on a retry: the first attempt may already be there.
+        if retryKey == nil { viewModel.addSending(key: key, text: trimmed, files: []) }
         scrollToBottomTick += 1
         let result = await appState.sendCommand(
             conversation: conversationId, command: .prompt(message: trimmed, fileIds: nil), key: key)
+        quickPromptRetry.settle(trimmed, after: seq, key: key, result)
         switch result {
         case .accepted, .duplicate:
             sendHapticTick += 1
@@ -977,24 +965,17 @@ public struct ChatView: View {
         isSendingContinue = true
         defer { isSendingContinue = false }
         sendError = nil
-        let key = continueRetryKey ?? UUID().uuidString
+        let message = L10n.t("common.continue")
+        let seq = viewModel.latestSeq
+        let key = continueRetry.key(for: message, after: seq) ?? UUID().uuidString
         let result = await appState.sendCommand(
-            conversation: conversationId, command: .prompt(message: L10n.t("common.continue")), key: key)
+            conversation: conversationId, command: .prompt(message: message), key: key)
+        continueRetry.settle(message, after: seq, key: key, result)
         switch result {
         case .accepted, .duplicate:
-            continueRetryKey = nil
             sendHapticTick += 1
             scrollToBottomTick += 1
-        case .failed(let reason):
-            continueRetryKey = nil
-            sendError = reason
-            errorHapticTick += 1
-        case .notSent(let reason):
-            // Keep the key: if an earlier attempt may have run, a fresh key next time could run “继续” twice.
-            sendError = reason
-            errorHapticTick += 1
-        case .unknown(let reason):
-            continueRetryKey = key
+        case .failed(let reason), .notSent(let reason), .unknown(let reason):
             sendError = reason
             errorHapticTick += 1
         }

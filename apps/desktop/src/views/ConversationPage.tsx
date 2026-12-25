@@ -17,13 +17,12 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  ViewTransition,
 } from "react";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/Resizable";
 import { toast } from "@/components/ui/Toaster";
 import { isMainId } from "../../../../src/shared/conversation-ids.ts";
 import { type AssistantInfo, type ConnectionStatus, type ConversationInfo, type GookoClient, useClient } from "../client.ts";
-import { handleFocusTrapTab, modalIsOpen } from "../components/focusTrap.ts";
+import { modalIsOpen } from "../components/focusTrap.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { stepNamesOf } from "../components/stepWords.ts";
 import { StepNamesContext } from "../components/TurnProcess.tsx";
@@ -35,6 +34,7 @@ import { ConversationHeader } from "./conversation/ConversationHeader.tsx";
 import { conversationStyles } from "./conversation/conversation.styles.ts";
 import { detailsOpen, sessionHasWorktree } from "./conversation/detailsPanel.ts";
 import { isReadOnly } from "./conversation/readOnly.ts";
+import { SideDrawer } from "./conversation/SideDrawer.tsx";
 import { useSessionInfo } from "./conversation/useSessionInfo.ts";
 import type { HistorySearch } from "./history/historySearch.ts";
 import type { SettingsSection } from "./Sidebar.tsx";
@@ -138,13 +138,6 @@ export function ConversationPage({
   const floating = narrow ? panel : undefined;
   const pageBodyRef = useRef<HTMLElement>(null);
   const detailsToggleRef = useRef<HTMLButtonElement>(null);
-  const drawerCloseRef = useRef<HTMLButtonElement>(null);
-  const wasFloatingRef = useRef(floating);
-  useLayoutEffect(() => {
-    if (floating === "details") drawerCloseRef.current?.focus({ preventScroll: true });
-    else if (!floating && wasFloatingRef.current === "details") detailsToggleRef.current?.focus({ preventScroll: true });
-    wasFloatingRef.current = floating;
-  }, [floating]);
   const [detailsTab, setDetailsTabState] = useState<SessionDetailsTab>(() => detailsTabMemory.get(id) ?? "changes");
   const setDetailsTab = useCallback(
     (next: SessionDetailsTab) => {
@@ -166,57 +159,46 @@ export function ConversationPage({
   const [mergeOpen, setMergeOpen] = useState(false);
   const [merging, setMerging] = useState(false);
   const chatHandleRef = useRef<ChatColumnHandle>(null);
+  const focusComposer = useRef(false);
 
-  /** Opens, closes or swaps the panel beside the chat; on a narrow page it slides over it. */
-  const movePanel = useCallback((update: () => void) => {
+  const showDetails = useCallback((next: boolean) => {
+    detailsRef.current = next;
+    localStorage.setItem(DETAILS_KEY, next ? "1" : "0");
     startTransition(() => {
-      if (narrowRef.current) addTransitionType("drawer");
-      update();
+      if (next) setDetailsDefaultSize(readDetailsSize());
+      setDetailsChoice(next);
+      setHistoryOpen(false);
     });
   }, []);
-
-  const showDetails = useCallback(
-    (next: boolean) => {
-      detailsRef.current = next;
-      localStorage.setItem(DETAILS_KEY, next ? "1" : "0");
-      movePanel(() => {
-        if (next) setDetailsDefaultSize(readDetailsSize());
-        setDetailsChoice(next);
-        setHistoryOpen(false);
-      });
-    },
-    [movePanel],
-  );
   const toggleDetails = useCallback(() => showDetails(!detailsRef.current), [showDetails]);
 
   const openHistory = useCallback(() => {
-    movePanel(() => {
+    startTransition(() => {
       setDetailsDefaultSize(readDetailsSize());
       setHistoryOpen(true);
       setHistoryFocusTick((v) => v + 1);
     });
-  }, [movePanel]);
+  }, []);
 
   const closeHistory = useCallback(() => {
     historySearch.current = undefined;
-    movePanel(() => setHistoryOpen(false));
-    requestAnimationFrame(() => chatHandleRef.current?.focus());
-  }, [movePanel]);
+    focusComposer.current = true;
+    startTransition(() => setHistoryOpen(false));
+  }, []);
+  // Once it is closed, not before: under the drawer the chat is inert and takes no focus.
+  useEffect(() => {
+    if (historyOpen || !focusComposer.current) return;
+    focusComposer.current = false;
+    chatHandleRef.current?.focus();
+  }, [historyOpen]);
 
-  const closeFloating = floating === "history" ? closeHistory : toggleDetails;
+  const closeDetails = useCallback(() => showDetails(false), [showDetails]);
+  const closeFloating = floating === "history" ? closeHistory : closeDetails;
 
   const onPageKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
-    // The drawer is modal too, but its own Esc and ⌘\ close it.
-    const modalOpen = modalIsOpen();
-    if (modalOpen) return;
-    if (e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-      if (floating) {
-        e.preventDefault();
-        closeFloating();
-      }
-      return;
-    }
+    // The narrow page's drawer is not one: ⌘\ closes it.
+    if (modalIsOpen()) return;
     if (!isPrimaryModifier(e) || e.altKey || e.shiftKey) return;
     const key = e.key.toLowerCase();
     if (key === "f") {
@@ -228,7 +210,7 @@ export function ConversationPage({
     }
   });
 
-  // ⌘F / Ctrl+F opens the history; ⌘\ toggles session details; Esc dismisses the narrow page's floating drawer.
+  // ⌘F / Ctrl+F opens the history; ⌘\ toggles session details.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => onPageKey(e);
     window.addEventListener("keydown", handler);
@@ -242,10 +224,10 @@ export function ConversationPage({
   /** A pick in the history: the drawer makes room for the message, and keeps what was looked for. */
   const goToRecord = useCallback(
     (seq: number) => {
-      if (narrowRef.current) movePanel(() => setHistoryOpen(false));
+      if (narrowRef.current) startTransition(() => setHistoryOpen(false));
       handleLocalJump(seq);
     },
-    [handleLocalJump, movePanel],
+    [handleLocalJump],
   );
 
   const infoPr = effectiveInfo?.pr;
@@ -330,6 +312,7 @@ export function ConversationPage({
   const projectTitle = effectiveInfo?.kind === "run" ? t("routines.resultFrom") : (project?.title ?? effectiveInfo?.project ?? t("nav.noProject"));
   const running = !readOnly && (streaming || Boolean(effectiveInfo?.running));
   const pr = sessionInfo?.git?.pr;
+  const assistantName = specialist?.name ?? (isMainId(id) ? own.name : undefined);
   const chatColumn = (
     <StepNamesContext value={stepNames}>
       <ConversationChatColumn
@@ -338,6 +321,7 @@ export function ConversationPage({
         id={id}
         info={effectiveInfo}
         assistantTint={specialist?.tint}
+        assistantName={assistantName}
         readOnly={readOnly}
         jumpSeq={activeJump?.seq}
         jumpNonce={activeJump?.nonce}
@@ -359,7 +343,7 @@ export function ConversationPage({
         <ConversationHistory
           client={client}
           conversationId={id}
-          assistantName={specialist?.name ?? (isMainId(id) ? own.name : undefined)}
+          assistantName={assistantName}
           running={running}
           focusTick={historyFocusTick}
           remembered={historySearch}
@@ -391,7 +375,7 @@ export function ConversationPage({
             onSendPrompt={sendPromptText}
             onOpenMerge={openMergeDialog}
             onDone={finishTask}
-            {...(floating ? { onClose: toggleDetails, closeButtonRef: drawerCloseRef } : {})}
+            {...(floating ? { onClose: closeDetails } : {})}
           />
         </Activity>
       )}
@@ -435,11 +419,7 @@ export function ConversationPage({
       />
       {errorBanner}
 
-      <section
-        ref={pageBodyRef}
-        {...stylex.props(conversationStyles.pageBody)}
-        aria-label={specialist?.name ?? (isMainId(id) ? own.name : (effectiveInfo?.title ?? title))}
-      >
+      <section ref={pageBodyRef} {...stylex.props(conversationStyles.pageBody)} aria-label={assistantName ?? effectiveInfo?.title ?? title}>
         <ResizablePanelGroup
           direction="horizontal"
           inert={floating !== undefined || undefined}
@@ -464,33 +444,17 @@ export function ConversationPage({
             </>
           )}
         </ResizablePanelGroup>
-        {floating && (
-          <>
-            <ViewTransition default="none" enter={{ drawer: "vt-fade", default: "none" }} exit={{ drawer: "vt-fade", default: "none" }}>
-              <button
-                type="button"
-                {...stylex.props(conversationStyles.detailsBackdrop)}
-                aria-label={t("common.close")}
-                tabIndex={-1}
-                onClick={closeFloating}
-              />
-            </ViewTransition>
-            <ViewTransition default="none" enter={{ drawer: "vt-drawer", default: "none" }} exit={{ drawer: "vt-drawer", default: "none" }}>
-              <div
-                {...stylex.props(conversationStyles.detailsOverlay)}
-                role="dialog"
-                aria-modal="true"
-                aria-label={panelLabel}
-                data-details-drawer=""
-                onKeyDown={(e) => {
-                  // A menu or calendar opened from it stands elsewhere in the page and moves the focus itself.
-                  if (e.currentTarget.contains(e.target as Node)) handleFocusTrapTab(e.nativeEvent, e.currentTarget);
-                }}
-              >
-                {sidePanel}
-              </div>
-            </ViewTransition>
-          </>
+        {narrow && (
+          <SideDrawer
+            open={panel !== undefined}
+            label={panelLabel}
+            container={pageBodyRef}
+            // The history moves the focus itself, to the composer.
+            finalFocus={panel === "details" ? detailsToggleRef : undefined}
+            onClose={closeFloating}
+          >
+            {sidePanel}
+          </SideDrawer>
         )}
       </section>
 

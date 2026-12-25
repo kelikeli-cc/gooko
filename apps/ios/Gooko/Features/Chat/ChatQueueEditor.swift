@@ -13,6 +13,18 @@ public final class ChatQueueEditor {
 
     public var isEditing: Bool { editingItem != nil }
 
+    /// The message the host is asked to store the edit of: its answer says what became of it, not the queue.
+    private var savingItemId: String?
+
+    typealias StoreEdit =
+        @MainActor (AppState, _ conversation: String, _ item: String, _ text: String, _ files: [FileObject])
+        async throws -> UpdateQueueResponse
+    /// Asks the host to store an edit; a test answers it itself.
+    @ObservationIgnored var storeEdit: StoreEdit = { appState, conversation, item, text, files in
+        try await appState.updateQueue(
+            conversation: conversation, action: "edit", itemId: item, text: text, files: files)
+    }
+
     public init() {}
 
     /// The edit is over: the composer shows the draft again.
@@ -38,7 +50,7 @@ public final class ChatQueueEditor {
     }
 
     /// Starts editing a queued item in the composer: its text & attachments in a draft of their own, so the
-    /// conversation's stays as it is, uploads included.
+    /// conversation's stays as it is, uploads included. One at a time: another one would take the place of its words.
     public func beginEdit(
         _ item: QueuedMessage,
         appState: AppState,
@@ -47,9 +59,9 @@ public final class ChatQueueEditor {
         stagedAttachments: Binding<[StagedAttachment]>,
         focus: Binding<Bool>
     ) {
-        guard item.sender == nil else { return }
+        guard item.sender == nil, editingItem == nil, savingItemId == nil else { return }
         let store = appState.draftStore
-        if editingItem == nil { store.setText(draftText.wrappedValue, for: conversationId) }
+        store.setText(draftText.wrappedValue, for: conversationId)
         editingItem = item
         noticeMessage = nil
         let key = ComposerDraftStore.queueEditKey(conversationId)
@@ -80,7 +92,7 @@ public final class ChatQueueEditor {
         draftText: Binding<String>,
         stagedAttachments: Binding<[StagedAttachment]>
     ) {
-        guard let editing = editingItem else { return }
+        guard let editing = editingItem, editing.id != savingItemId else { return }
         if !queue.contains(where: { $0.id == editing.id }) {
             editingItem = nil
             if wasEdited(editing, text: draftText.wrappedValue, attachments: stagedAttachments.wrappedValue) {
@@ -104,19 +116,17 @@ public final class ChatQueueEditor {
     ) async -> String? {
         guard let item = editingItem, busyItemId == nil else { return nil }
         busyItemId = item.id
-        defer { busyItemId = nil }
+        savingItemId = item.id
+        defer {
+            busyItemId = nil
+            savingItemId = nil
+        }
         let rawDraft = draftText.wrappedValue
         let trimmed = rawDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         let readyFiles = stagedAttachments.wrappedValue.compactMap(\.uploadedFile)
         do {
-            let res = try await appState.updateQueue(
-                conversation: conversationId,
-                action: "edit",
-                itemId: item.id,
-                text: trimmed,
-                files: readyFiles
-            )
-            // Over already: cancelled, or the queue said first that the message went.
+            let res = try await storeEdit(appState, conversationId, item.id, trimmed, readyFiles)
+            // Over already: cancelled, or ended by a Stop, which put the draft back.
             guard editingItem?.id == item.id else { return nil }
             editingItem = nil
             if res.alreadySent {
@@ -137,6 +147,13 @@ public final class ChatQueueEditor {
             }
             return nil
         } catch {
+            // As above: what is open now is not this edit.
+            guard editingItem?.id == item.id else { return nil }
+            // It may have left the queue while the answer was awaited.
+            savingItemId = nil
+            reconcile(
+                queue: appState.viewModel(for: conversationId).queuedMessages, appState: appState,
+                conversationId: conversationId, draftText: draftText, stagedAttachments: stagedAttachments)
             return error.localizedDescription
         }
     }

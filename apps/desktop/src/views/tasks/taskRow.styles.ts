@@ -76,8 +76,8 @@ export const rowStyles = stylex.create({
     textAlign: "end",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    // Quieter at rest, hidden under the pointer while quick actions take its place.
-    opacity: { default: 0.72, [stylex.when.ancestor(":hover")]: 0, [stylex.when.ancestor(":has(:focus-visible)")]: 1 },
+    // Hidden under the pointer while quick actions take its place.
+    opacity: { default: null, [stylex.when.ancestor(":hover")]: 0, [stylex.when.ancestor(":has(:focus-visible)")]: 1 },
     transitionProperty: "opacity",
     transitionDuration: motion.fast,
   },

@@ -1,15 +1,16 @@
 // Fullscreen image-first Lightbox: flies in from (and back into) the thumbnail; gallery navigation (←/→ keys, prev/next
-// buttons, a trackpad swipe that follows the fingers, thumbnail filmstrip); zoom around the pointer (pinch, double-click
+// buttons, a trackpad swipe that follows the fingers); zoom around the pointer (pinch, double-click
 // fit ⇄ actual pixels, +/-/0/1 keys), drag-to-pan within the image's edges; a tall picture opens as a
 // column from its top, to scroll through; the controls fade out while the pointer rests.
 
 import * as stylex from "@stylexjs/stylex";
 import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { fieldStyles } from "@/components/ui/field.styles";
 import { ContextMenu } from "@/components/ui/Menu";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
-import { IconCrossMedium } from "@/icons/central";
+import { IconCheckmark1, IconCrossMedium, IconSquareBehindSquare1 } from "@/icons/central";
 import { isTallImage } from "../../../../src/shared/file-preview.ts";
 import type { GookoClient } from "../client.ts";
 import type { FileSource } from "../files/fileSource.ts";
@@ -18,7 +19,7 @@ import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { handleFocusTrapTab } from "./focusTrap.ts";
 import { lightboxStyles as styles } from "./ImageLightbox.styles.ts";
-import { ImageLightboxDock, ImageLightboxNav } from "./ImageLightboxDock.tsx";
+import { ImageLightboxNav } from "./ImageLightboxNav.tsx";
 import {
   actualScale,
   clampOffset,
@@ -30,17 +31,16 @@ import {
   panLimits,
   readingScale,
   reducedMotion,
-  stripMask,
   ZERO,
-  zoomLabel,
 } from "./imageLightboxMotion.ts";
 import { isPlatformCloseChord, useMediaOverlay } from "./mediaOverlay.ts";
+import { chromeProps, onChrome, useIdleChrome } from "./useIdleChrome.ts";
+import { BarButton, BarMore } from "./ViewerBar.tsx";
 
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 5;
 const ENTER_MS = 260;
 const EXIT_MS = 200;
-const CHROME_IDLE_MS = 2000;
 /** A two-finger swipe follows the fingers and switches image past this distance */
 const SWIPE_COMMIT_PX = 90;
 /** Past an edge with no image there, the swipe gives this much of the movement */
@@ -54,6 +54,7 @@ export interface LightboxImage {
   readonly thumbUrl?: string;
   readonly name: string;
   readonly alt?: string;
+  /** Its size in pixels and bytes, for the "···" menu */
   readonly meta?: string;
   /** Canonical path on the execution host (used for direct open/reveal when connected locally). */
   readonly hostPath?: string;
@@ -133,11 +134,10 @@ export function ImageLightbox(props: ImageLightboxProps) {
   const [dragging, setDragging] = useState(false);
   /** The image's size when fitted, against its own pixels (1 when it fits as it is) */
   const [fit, setFit] = useState(1);
-  const [chromeOn, setChromeOn] = useState(false);
+  const { shown: chromeOn, wake, hold } = useIdleChrome();
   const [chromeReady, setChromeReady] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [copying, setCopying] = useState(false);
-  const [mask, setMask] = useState("none");
   const [fallbackState, setFallbackState] = useState<{ forUrl: string; url: string } | null>(null);
   const fallbackUrl = fallbackState && fallbackState.forUrl === current?.url ? fallbackState.url : null;
 
@@ -146,8 +146,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
   const scrimRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
-  const stripRef = useRef<HTMLDivElement>(null);
-  const activeThumbRef = useRef<HTMLButtonElement>(null);
   const view = useRef({ scale, offset, fit });
   const viewSyncRaf = useRef(0);
   const chromeShownRef = useRef(false);
@@ -169,7 +167,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
   useEffect(() => () => cancelAnimationFrame(viewSyncRaf.current), []);
   const swipe = useRef({ accumX: 0, lastEventAt: 0, lockedUntil: 0, settle: 0 });
   const motion = useRef({ entered: false, closing: false, shownId: null as string | null, dir: 1 as -1 | 1 });
-  const idleTimer = useRef(0);
 
   const source = useMemo<FileSource>(
     () => ({ name: current?.name ?? "image", path: current?.hostPath, url: current?.url, mediaType: "image/*" }),
@@ -180,7 +177,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
   const rest = useRef<{ id: string | null; scale: number }>({ id: null, scale: 1 });
 
   const originOf = useCallback((id: string | undefined) => (id ? originRef.current?.(id) : undefined), []);
-  const chromeRef = useRef<HTMLDivElement>(null);
 
   /** The image's untransformed box and centre on screen */
   const geometry = useCallback(() => {
@@ -247,7 +243,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
   );
 
   const fitView = useCallback(() => applyView(1, ZERO, true), [applyView]);
-  /** Fit ⇄ actual pixels (a tall picture: ⇄ its reading width): the zoom label, double-click and the 1 key */
+  /** Fit ⇄ actual pixels (a tall picture: ⇄ its reading width): a click */
   const toggleActual = useCallback(
     (point?: Point) => {
       if (view.current.scale !== 1) fitView();
@@ -277,19 +273,13 @@ export function ImageLightbox(props: ImageLightboxProps) {
 
   const goStep = useCallback((delta: -1 | 1) => goToIndex(activeIndexRef.current + delta), [goToIndex]);
 
-  /** Shows the toolbar and the rest; they fade out after a moment without the pointer moving, unless it rests on them */
-  const wakeChrome = useCallback((stay = false) => {
-    setChromeReady(true);
-    setChromeOn(true);
-    window.clearTimeout(idleTimer.current);
-    if (stay) return;
-    idleTimer.current = window.setTimeout(() => {
-      // Keep controls awake while any lightbox control (including the always-visible close button) has keyboard focus.
-      const focused = document.activeElement;
-      if (focused instanceof Element && focused.closest("[data-lightbox-chrome]") && focused.matches(":focus-visible")) return;
-      setChromeOn(false);
-    }, CHROME_IDLE_MS);
-  }, []);
+  const wakeChrome = useCallback(
+    (stay = false) => {
+      setChromeReady(true);
+      wake(stay);
+    },
+    [wake],
+  );
 
   /** The thumbnail hidden while the image flies from or to it; always shown again */
   const hiddenOrigin = useRef<HTMLElement | null>(null);
@@ -407,7 +397,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
     return () => {
       window.clearTimeout(late);
       cancelAnimationFrame(raf);
-      window.clearTimeout(idleTimer.current);
       window.clearTimeout(swipe.current.settle);
       showOrigin();
     };
@@ -437,17 +426,16 @@ export function ImageLightbox(props: ImageLightboxProps) {
     if (!active || !hasGallery) return;
     const neighbors = [items[activeIndex - 1], items[activeIndex + 1]];
     for (const item of neighbors) {
-      // An oversized one shows its thumbnail, which the strip has loaded.
-      if (!item?.url || item.oversized) continue;
+      const src = item?.oversized ? item.thumbUrl : item?.url;
+      if (!src) continue;
       const img = new Image();
       img.decoding = "async";
-      img.src = item.url;
+      img.src = src;
       void img.decode?.().catch(() => undefined);
     }
   }, [active, hasGallery, items, activeIndex]);
 
-  // The fitted size changes with the window; a zoomed image stays within its new edges, and
-  // the filmstrip's fades follow its width.
+  // The fitted size changes with the window; a zoomed image stays within its new edges.
   useEffect(() => {
     const img = imgRef.current;
     if (!active || !img) return;
@@ -455,20 +443,10 @@ export function ImageLightbox(props: ImageLightboxProps) {
       measureFit();
       const { scale: s, offset: o } = view.current;
       if (s > 1) applyView(s, o, false);
-      if (stripRef.current) setMask(stripMask(stripRef.current));
     });
     ro.observe(img);
-    if (stripRef.current) ro.observe(stripRef.current);
     return () => ro.disconnect();
   }, [active, measureFit, applyView]);
-
-  // Keep the active filmstrip thumbnail centered in view when navigating.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: activeIndex triggers smooth centering
-  useEffect(() => {
-    if (!open || !hasGallery) return;
-    activeThumbRef.current?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-    if (stripRef.current) setMask(stripMask(stripRef.current));
-  }, [open, hasGallery, activeIndex]);
 
   useEffect(() => {
     if (!active) return;
@@ -569,8 +547,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
         applyView(s, { x: column ? o.x : o.x - e.deltaX, y: o.y - e.deltaY }, false);
         return;
       }
-      // Allow horizontal scrolling inside the thumbnail filmstrip without triggering page switches.
-      if (e.target instanceof HTMLElement && e.target.closest("[data-lightbox-strip]")) return;
       if (!several() || !sideways) return;
       e.preventDefault();
       const sw = swipe.current;
@@ -622,9 +598,12 @@ export function ImageLightbox(props: ImageLightboxProps) {
   if (!active || !current) return null;
 
   const { url, name, alt } = current;
-  const meta = current.oversized && current.thumbUrl ? [current.meta, t("media.thumbnailShown")].filter(Boolean).join(" · ") : current.meta;
   const caption = alt || name;
-  const zoomText = zoomLabel(scale, fit) ?? t("media.fit");
+
+  const onMenuOpenChange = (menuOpen: boolean) => {
+    hold(menuOpen);
+    actions.onMenuOpenChange(menuOpen);
+  };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLImageElement>) => {
     if (e.button !== 0) return;
@@ -672,20 +651,20 @@ export function ImageLightbox(props: ImageLightboxProps) {
       data-lightbox=""
       aria-label={caption}
       tabIndex={-1}
-      onPointerMove={(e) => wakeChrome(e.target instanceof Element && Boolean(e.target.closest("[data-lightbox-chrome]")))}
+      onPointerMove={(e) => wakeChrome(onChrome(e.target))}
     >
       <div ref={scrimRef} {...stylex.props(styles.scrim)} aria-hidden="true" />
 
-      <div {...stylex.props(styles.stage, hasGallery && styles.stageWithStrip)} onPointerDown={closeOnBackdrop}>
+      <div {...stylex.props(styles.stage, hasGallery && styles.stageWithNav)} onPointerDown={closeOnBackdrop}>
         <div ref={frameRef} {...stylex.props(styles.frame)}>
-          <ContextMenu aria-label={caption} items={actions.items} onOpenChange={actions.onMenuOpenChange}>
+          <ContextMenu aria-label={caption} items={actions.items} onOpenChange={onMenuOpenChange}>
             <img
               ref={imgRef}
               src={fallbackUrl ?? (current.oversized ? (current.thumbUrl ?? url) : url)}
               alt={caption}
               {...stylex.props(
                 styles.img,
-                hasGallery && styles.imgWithStrip,
+                hasGallery && styles.imgWithNav,
                 scale > 1 && styles.imgZoomed,
                 (dragging || !smooth) && styles.imgInstant,
                 dragging && styles.imgDragging,
@@ -717,51 +696,44 @@ export function ImageLightbox(props: ImageLightboxProps) {
           {...stylex.props(styles.close, !isChromeVisible && styles.closeQuiet, (exiting || !chromeReady) && styles.closeExiting)}
           aria-label={t("common.close")}
           onClick={requestClose}
-          data-lightbox-chrome=""
+          {...chromeProps}
         >
           <Icon icon={IconCrossMedium} />
         </button>
       </Tooltip>
 
-      <div ref={chromeRef} {...stylex.props(styles.chrome, !isChromeVisible && styles.chromeHidden)} data-lightbox-chrome="">
-        {(caption || meta || hasGallery) && (
-          <div {...stylex.props(styles.caption)}>
-            {hasGallery && (
-              <span {...stylex.props(styles.captionCount)}>
-                {activeIndex + 1} / {items.length}
-              </span>
-            )}
-            {caption && <span {...stylex.props(styles.captionName)}>{caption}</span>}
-            {meta && <span {...stylex.props(styles.captionMeta)}>{meta}</span>}
-          </div>
-        )}
+      {/* The arrow keys change the picture without moving the focus: a screen reader is told. */}
+      {hasGallery && (
+        <span role="status" {...stylex.props(fieldStyles.sr)}>
+          {t("media.imageOf", { index: activeIndex + 1, count: items.length, name: caption })}
+        </span>
+      )}
+
+      <div {...stylex.props(styles.chrome, !isChromeVisible && styles.chromeHidden)} {...chromeProps}>
+        <div {...stylex.props(styles.caption)}>
+          {hasGallery && (
+            <span {...stylex.props(styles.captionNote)}>
+              {activeIndex + 1} / {items.length}
+            </span>
+          )}
+          <span {...stylex.props(styles.captionName)}>{caption}</span>
+          {current.oversized && current.thumbUrl && <span {...stylex.props(styles.captionNote)}>{t("media.thumbnailShown")}</span>}
+        </div>
 
         {hasGallery && <ImageLightboxNav canPrev={canPrev} canNext={canNext} onStep={goStep} />}
 
-        <ImageLightboxDock
-          items={items}
-          activeIndex={activeIndex}
-          hasGallery={hasGallery}
-          chromeReady={chromeReady}
-          caption={caption}
-          scale={scale}
-          zoomText={zoomText}
-          mask={mask}
-          copying={copying}
-          moreItems={actions.moreItems}
-          stripRef={stripRef}
-          activeThumbRef={activeThumbRef}
-          onMaskChange={setMask}
-          onSelectIndex={goToIndex}
-          onToggleActual={() => toggleActual()}
-          copied={copied}
-          onCopy={() => void copyFromDock()}
-          onDownload={() => void actions.run("download")}
-          onMenuOpenChange={(menuOpen) => {
-            wakeChrome(menuOpen);
-            actions.onMenuOpenChange(menuOpen);
-          }}
-        />
+        <div {...stylex.props(styles.dock)}>
+          <div {...stylex.props(styles.bar)} role="toolbar" aria-label={caption}>
+            <BarButton
+              icon={copied ? IconCheckmark1 : IconSquareBehindSquare1}
+              label={t("media.copyImage")}
+              shortcut="⌘C"
+              disabled={copying}
+              onClick={() => void copyFromDock()}
+            />
+            <BarMore facts={current.meta} items={actions.moreItems()} onOpenChange={onMenuOpenChange} />
+          </div>
+        </div>
       </div>
     </div>,
     document.body,

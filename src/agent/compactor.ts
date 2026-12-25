@@ -22,10 +22,17 @@ const FAILED: Record<Reason, string> = {
   overflow: "Context overflow recovery failed",
 };
 
+interface Running {
+  readonly stop: AbortController;
+  /** Resolves once everybody was told of its end: whether the conversation is shorter now. */
+  readonly over: PromiseWithResolvers<boolean>;
+}
+
 export class Compactor {
   readonly #core: Core;
   readonly #ended: () => void;
-  #running: AbortController | undefined;
+  /** One at a time: one asked for takes the place of the last (`#run`), one that is due waits for it (`#now`). */
+  #running: Running | undefined;
   #overflowed = false;
 
   constructor(core: Core, ended: () => void) {
@@ -38,7 +45,7 @@ export class Compactor {
   }
 
   abort(): void {
-    this.#running?.abort();
+    this.#running?.stop.abort();
   }
 
   /** The context fits again (an answer came through, or a new message did): a later overflow gets its own second try. */
@@ -132,6 +139,11 @@ export class Compactor {
 
   /** Whether it was done and the last request is to be made again. */
   async #now(reason: "threshold" | "overflow", willRetry: boolean): Promise<boolean> {
+    if (this.#running) {
+      let isDone = false;
+      while (this.#running) isDone = await this.#running.over.promise;
+      return isDone && willRetry;
+    }
     const { model, settings, transcript } = this.#core;
     if (!model || !prepareCompaction(transcript, settings.getCompactionSettings(model))) return false;
     const outcome = await this.#run(reason, willRetry);
@@ -139,9 +151,26 @@ export class Compactor {
   }
 
   async #run(reason: Reason, willRetry: boolean, customInstructions?: string): Promise<CompactionResult | Error> {
+    const earlier = this.#running;
+    const running: Running = { stop: new AbortController(), over: Promise.withResolvers() };
+    // From here on a Stop reaches this one, also while it waits for the other to end.
+    this.#running = running;
+    earlier?.stop.abort();
+    let outcome: CompactionResult | Error = new Error("Compaction cancelled");
+    try {
+      if (earlier) await earlier.over.promise;
+      if (!running.stop.signal.aborted) outcome = await this.#compact(running, reason, willRetry, customInstructions);
+      return outcome;
+    } finally {
+      this.#leave(running);
+      running.over.resolve(!(outcome instanceof Error));
+      this.#ended();
+    }
+  }
+
+  async #compact(running: Running, reason: Reason, willRetry: boolean, customInstructions?: string): Promise<CompactionResult | Error> {
     const { transcript, emit, model, settings } = this.#core;
-    const stop = new AbortController();
-    this.#running = stop;
+    const { stop } = running;
     emit({ type: "compaction_start", reason });
     let fromExtension = false;
     let cancelled = false;
@@ -164,19 +193,22 @@ export class Compactor {
       const estimatedTokensAfter = sumTokens(transcript.messages);
       await this.#core.tell((runner) => runner.emit({ type: "session_compact", compactionEntry, fromExtension, reason, willRetry }));
       const result = { summary: summary.summary, firstKeptEntryId, tokensBefore, estimatedTokensAfter, ...(usage ? { usage } : {}), details };
-      this.#running = undefined;
+      this.#leave(running);
       emit({ type: "compaction_end", reason, result, aborted: false, willRetry });
       return result;
     } catch (error) {
       const aborted = stop.signal.aborted || cancelled;
       const problem = aborted ? {} : { errorMessage: `${FAILED[reason]}: ${messageOf(error)}` };
-      this.#running = undefined;
+      this.#leave(running);
       emit({ type: "compaction_end", reason, result: undefined, aborted, willRetry: false, ...problem });
       await this.#core.tell((runner) => runner.emit({ type: "session_compact_failed", reason, aborted, willRetry: false, fromExtension, ...problem }));
       return error instanceof Error ? error : new Error(messageOf(error));
-    } finally {
-      this.#ended();
     }
+  }
+
+  /** Nothing is compacted any more, unless another one waits for this one's end. */
+  #leave(running: Running): void {
+    if (this.#running === running) this.#running = undefined;
   }
 
   #summarise(preparation: CompactionPreparation, model: Model<string>, instructions: string | undefined, signal: AbortSignal): Promise<CompactionResult> {

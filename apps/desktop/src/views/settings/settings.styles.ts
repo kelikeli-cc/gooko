@@ -120,7 +120,11 @@ export const settingsStyles = stylex.create({
     fontWeight: 500,
     color: colors.strong,
     overflowWrap: "anywhere",
+    transitionProperty: "color",
+    transitionDuration: "180ms",
+    transitionTimingFunction: "ease",
   },
+  /** Something switched off: its name as quiet as what stands under it, and still readable. */
   labelTitleOff: { color: colors.muted },
   labelVersion: {
     fontWeight: 400,
