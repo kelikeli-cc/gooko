@@ -127,7 +127,7 @@ export function localDate(at = new Date()): string {
   return at.toLocaleDateString("en-CA");
 }
 
-function isCalendarDate(date: string): boolean {
+export function isCalendarDate(date: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!m) return false;
   const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];

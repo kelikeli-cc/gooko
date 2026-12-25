@@ -1,10 +1,11 @@
 // The checkpoint a long-term conversation keeps when its context is compacted (docs/memory.md). Pi's own summary is
 // made for coding work: it keeps every finished item and every file it ever listed, so in a conversation that never
 // ends it grows with each compaction and is carried by every request after it. This one is the state of things now,
-// within a budget: what is open stays, what is settled stays while there is room, its oldest lines going first (the
-// messages stay findable with recall_history), and the `## To remember` lines go to memory/ instead of staying in it.
+// within a budget: what is open stays, what the assistant only offered goes when nobody takes it up, and what is settled
+// stays while there is room, its oldest lines going first (the messages stay findable with recall_history). The
+// `## To remember` lines go to memory/ instead of staying in it.
 import { convertToLlm, serializeConversation } from "@earendil-works/pi-coding-agent";
-import { MEMORY_WORTH, NOTE_MAX_CHARS } from "../src/shared/memory-notes.ts";
+import { isCalendarDate, MEMORY_WORTH, NOTE_MAX_CHARS } from "../src/shared/memory-notes.ts";
 import { withResultEnds } from "./result-ends.ts";
 
 type Messages = Parameters<typeof convertToLlm>[0];
@@ -36,6 +37,8 @@ export type Ask = (prompt: string) => Promise<string>;
  */
 export const SUMMARY_BUDGET = 16_000;
 const SUMMARY_TOLERANCE = 1.5;
+/** How long a line under Unanswered stays: as long as an unanswered suggestion (`SUGGESTION_LIFE_MS`, src/tasks/suggestions.ts). */
+const UNANSWERED_DAYS = 5;
 const BUDGET_WORDS = `${SUMMARY_BUDGET.toLocaleString("en-US")} characters (a Chinese, Japanese or Korean character counts as two)`;
 
 export const SUMMARY_SYSTEM_PROMPT =
@@ -140,7 +143,8 @@ export function summaryRequest(input: SummaryInput, options: SummaryOptions): st
     `Today is ${options.today}. Above is the part of a long-term assistant's conversation with their person that is leaving the assistant's context${previous ? ", and the checkpoint that stood for everything before it" : ""}. Write the checkpoint that takes their place. The conversation never ends, so the checkpoint says where things stand and how settled matters ended, not the steps in between: every message stays stored word for word and the assistant can search them.`,
     "Use exactly these headings, in this order, and write `(none)` under one with nothing to record:",
     [
-      "## Open\nEverything not finished: work under way, what the assistant promised or was asked and has not done, what it is waiting for and from whom, follow-ups, unanswered questions, and whatever has a date still ahead (deadlines, expiries, appointments, scheduled runs). One line each, with its date and the exact names, links, IDs, paths, commands and numbers needed to carry on.",
+      "## Open\nEverything not finished: work under way, what the assistant promised or was asked and has not done, what it is waiting for and from whom, whatever has a date still ahead (deadlines, expiries, appointments, scheduled runs), and unsettled matters of health or money. One line each, with its date and the exact names, links, IDs, paths, commands and numbers needed to carry on.",
+      `## Unanswered\nWhat the assistant brought up by itself and goes on only if the person says so: an offer, a suggestion, an idea to choose from, a draft left for them to send, a question whether they did something. One short line each, beginning with \`- YYYY-MM-DD\`, the day it was last put to them. A line here is taken out ${UNANSWERED_DAYS} days after that day, so nothing that belongs under Open goes here: work the person asked for or a problem they want solved, a promise, a date ahead, health or money. A question, choice or draft that is part of an item under Open is written in that item's line, not here.`,
       "## Settled\nWhat was finished, decided or cancelled, newest first, one line each with its date: what it was, how it ended (done, cancelled, or what was chosen and over what), and the exact value, name, place or path that came of it. Not the steps taken.",
       `## Standing\nWhat still governs the assistant's work here, one line each, the same thing said once: what the person told it (preferences, corrections with the reason, rules for ongoing work), and what it found out about its own means and would otherwise run into again (access it lacks, a tool's pitfall and the way around it). Skip general boundaries already owned by Gooko rules or USER.md (keep only narrower project, repo, or workflow exceptions and active corrections), and drop any line from the previous checkpoint that newer messages or rules overtook. Note here that replies to the person are in ${language}.`,
       "## Reference\nExact values the open items need and that their own lines do not carry: identifiers, addresses, file paths, error texts.",
@@ -152,11 +156,15 @@ export function summaryRequest(input: SummaryInput, options: SummaryOptions): st
       .filter(Boolean)
       .join("\n\n"),
     [
-      `- Keep the checkpoint within about ${BUDGET_WORDS}. Make it fit by dropping the oldest lines of Settled first, then by shortening Reference and Standing. Open is never cut to fit, and whether an open item still matters is not yours to judge: it stays, with its details, until a message finishes or cancels it.`,
+      `- Keep the checkpoint within about ${BUDGET_WORDS}. Make it fit by dropping the oldest lines of Settled first, then of Unanswered, then by shortening Reference and Standing. Open is never cut to fit, and whether an item that belongs there still matters is not yours to judge: it stays, with its details, until a message finishes or cancels it.`,
+      "- Work that is done (merged, sent, paid, closed) goes to Settled, also when a check nobody asked for was never made: say there what is unchecked.",
+      "- A question of the person's that was answered is not open, unless it leaves something of theirs unsettled (their health, their money, a date ahead). What the answer offered to do besides goes under Unanswered.",
+      "- Gooko's own lists keep tasks and suggestions with their state, and the assistant reads them with list_tasks. Write no line for a suggestion (`sug_…`) as such, and for a task or a session only what the list does not say: what was decided, what it waits for, an exact value needed to go on.",
+      "- Work handed to another assistant is that assistant's: at most one line, naming who has it and what the person still expects from this one.",
       "- Leave out the steps and tool output behind a result, and anything only read or discussed that led to nothing.",
       "- When a later message finishes, changes or cancels something, write only how it stands now.",
       previous
-        ? "- Update the previous checkpoint rather than starting over: keep its lines that still hold as they are, move the ones the new messages finished to Settled, and change or remove the ones that no longer hold. It may use other headings (Recent, Goal, Progress, Done, Blocked, Next Steps, Critical Context, Turn Context): sort what still holds under the headings above, and take everything it lists as in progress, pending, undecided or next as an open item, however short."
+        ? "- Update the previous checkpoint rather than starting over: keep its lines that still hold as they are, move the ones the new messages finished to Settled, and change or remove the ones that no longer hold. It may use other headings (Recent, Goal, Progress, Done, Blocked, Next Steps, Critical Context, Turn Context): sort what still holds under the headings above, and take everything it lists as in progress, pending, undecided or next as an open item, however short. Its Open may hold lines that by these rules belong under Unanswered or Settled, or nowhere: sort them the same way. A line keeps its date under Unanswered unless the new messages put it to the person again; one that does not say when it was put to them gets today's date, not another date it names."
         : undefined,
       `- Write in ${language}, also what you carry over from a checkpoint in another language; keep the headings as given.`,
       "- Keep names of people and places, dates, numbers, links, file paths and quoted wording exactly as written; a date comes from the messages or the previous checkpoint, never from a guess. Never write a key, token or password.",
@@ -175,7 +183,7 @@ export function summaryRequest(input: SummaryInput, options: SummaryOptions): st
 export function shortenRequest(checkpoint: string): string {
   return [
     wrap("checkpoint", checkpoint),
-    `The checkpoint above is about ${summarySize(checkpoint).toLocaleString("en-US")} characters and has to fit in ${BUDGET_WORDS}. Write it again, shorter, under the same headings in the same order and language. Keep every line of Open and of Current turn, with its exact names, dates, links, IDs and paths. Drop the oldest lines of Settled first, then shorten Reference, then join the lines of Standing that say the same. Add nothing. Output only the checkpoint.`,
+    `The checkpoint above is about ${summarySize(checkpoint).toLocaleString("en-US")} characters and has to fit in ${BUDGET_WORDS}. Write it again, shorter, under the same headings in the same order and language. Keep every line of Open and of Current turn, with its exact names, dates, links, IDs and paths. Drop the oldest lines of Settled first, then of Unanswered, then shorten Reference, then join the lines of Standing that say the same. Add nothing. Output only the checkpoint.`,
   ].join("\n\n");
 }
 
@@ -189,6 +197,34 @@ function cuttable(checkpoint: string): string {
     .split(/^(?=## )/m)
     .filter((section) => !/^## (Open|Current turn)\s*$/m.test(section))
     .join("");
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The checkpoint without the lines under Unanswered that nobody took up for `UNANSWERED_DAYS` (the messages stay
+ * findable). A line without a date counts from today, so it goes in its turn too; one with a date ahead, which should
+ * have been under Open, stays until that is past as well.
+ */
+export function withoutLapsed(checkpoint: string, today: string): string {
+  const sections = checkpoint.split(/^(?=#{1,6}\s)/m).map((section) => {
+    const heading = /^## Unanswered\s*\n/.exec(section)?.[0];
+    if (!heading) return section;
+    const items = section
+      .slice(heading.length)
+      .trim()
+      .split(/\n(?=[-*] )/);
+    const kept = items.flatMap((item) => {
+      const [, date, text = ""] = /^[-*]\s+(?:(\d{4}-\d{2}-\d{2})\b)?\s*([\s\S]*)$/.exec(item) ?? [];
+      // "(none)" in whatever language, or a remark that is no item.
+      if (!date && !text) return [item];
+      if (!date && /^([(（].*[)）]|.{1,5})$/.test(text)) return [];
+      if (!date || !isCalendarDate(date)) return [`- ${today} ${text}`];
+      return Date.parse(today) - Date.parse(date) < UNANSWERED_DAYS * DAY_MS ? [item] : [];
+    });
+    return `${heading}${kept.join("\n") || "(none)"}\n\n`;
+  });
+  return sections.join("").trim();
 }
 
 /** The checkpoint in a reply: from its first heading on, without a code fence put around it, or undefined when the reply is not one. */
@@ -215,7 +251,7 @@ export async function longTermSummary(input: SummaryInput, options: SummaryOptio
   const first = checkpointOf(await ask(summaryRequest(input, options)));
   if (!first) throw new Error("the summary did not follow the checkpoint format");
   const { rest, lines } = takeRemembered(first);
-  let body = rest;
+  let body = withoutLapsed(rest, options.today);
   let rewritten = false;
   if (summarySize(cuttable(body)) > SUMMARY_BUDGET * SUMMARY_TOLERANCE) {
     // One more request, and only its result when it is a checkpoint and shorter: a compaction never fails over size.
