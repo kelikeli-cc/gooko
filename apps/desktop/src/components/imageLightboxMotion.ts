@@ -113,11 +113,3 @@ function shownShare(el: HTMLElement, box: DOMRect): number {
   }
   return (Math.max(0, right - left) * Math.max(0, bottom - top)) / (box.width * box.height);
 }
-
-/** The filmstrip's edge fade: an edge fades only while there are more thumbnails past it */
-export function stripMask(el: HTMLElement): string {
-  const start = el.scrollLeft > 1;
-  const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-  if (!start && !end) return "none";
-  return `linear-gradient(to right, ${start ? "transparent" : "#000"}, #000 28px, #000 calc(100% - 28px), ${end ? "transparent" : "#000"})`;
-}

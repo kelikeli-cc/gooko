@@ -1,5 +1,5 @@
 // Fullscreen image-first Lightbox: flies in from (and back into) the thumbnail; gallery navigation (←/→ keys, prev/next
-// buttons, a trackpad swipe that follows the fingers, thumbnail filmstrip); zoom around the pointer (pinch, double-click
+// buttons, a trackpad swipe that follows the fingers); zoom around the pointer (pinch, double-click
 // fit ⇄ actual pixels, +/-/0/1 keys), drag-to-pan within the image's edges; a tall picture opens as a
 // column from its top, to scroll through; the controls fade out while the pointer rests.
 
@@ -10,7 +10,7 @@ import { fieldStyles } from "@/components/ui/field.styles";
 import { ContextMenu } from "@/components/ui/Menu";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
-import { IconCrossMedium } from "@/icons/central";
+import { IconCheckmark1, IconCrossMedium, IconSquareBehindSquare1 } from "@/icons/central";
 import { isTallImage } from "../../../../src/shared/file-preview.ts";
 import type { GookoClient } from "../client.ts";
 import type { FileSource } from "../files/fileSource.ts";
@@ -19,7 +19,7 @@ import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { handleFocusTrapTab } from "./focusTrap.ts";
 import { lightboxStyles as styles } from "./ImageLightbox.styles.ts";
-import { ImageLightboxDock, ImageLightboxNav } from "./ImageLightboxDock.tsx";
+import { ImageLightboxNav } from "./ImageLightboxNav.tsx";
 import {
   actualScale,
   clampOffset,
@@ -31,11 +31,11 @@ import {
   panLimits,
   readingScale,
   reducedMotion,
-  stripMask,
   ZERO,
 } from "./imageLightboxMotion.ts";
 import { isPlatformCloseChord, useMediaOverlay } from "./mediaOverlay.ts";
 import { chromeProps, onChrome, useIdleChrome } from "./useIdleChrome.ts";
+import { BarButton, BarMore } from "./ViewerBar.tsx";
 
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 5;
@@ -137,7 +137,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
   const [chromeReady, setChromeReady] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [copying, setCopying] = useState(false);
-  const [mask, setMask] = useState("none");
   const [fallbackState, setFallbackState] = useState<{ forUrl: string; url: string } | null>(null);
   const fallbackUrl = fallbackState && fallbackState.forUrl === current?.url ? fallbackState.url : null;
 
@@ -146,8 +145,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
   const scrimRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
-  const stripRef = useRef<HTMLDivElement>(null);
-  const activeThumbRef = useRef<HTMLButtonElement>(null);
   const view = useRef({ scale, offset, fit });
   const viewSyncRaf = useRef(0);
   const chromeShownRef = useRef(false);
@@ -428,17 +425,16 @@ export function ImageLightbox(props: ImageLightboxProps) {
     if (!active || !hasGallery) return;
     const neighbors = [items[activeIndex - 1], items[activeIndex + 1]];
     for (const item of neighbors) {
-      // An oversized one shows its thumbnail, which the strip has loaded.
-      if (!item?.url || item.oversized) continue;
+      const src = item?.oversized ? item.thumbUrl : item?.url;
+      if (!src) continue;
       const img = new Image();
       img.decoding = "async";
-      img.src = item.url;
+      img.src = src;
       void img.decode?.().catch(() => undefined);
     }
   }, [active, hasGallery, items, activeIndex]);
 
-  // The fitted size changes with the window; a zoomed image stays within its new edges, and
-  // the filmstrip's fades follow its width.
+  // The fitted size changes with the window; a zoomed image stays within its new edges.
   useEffect(() => {
     const img = imgRef.current;
     if (!active || !img) return;
@@ -446,20 +442,10 @@ export function ImageLightbox(props: ImageLightboxProps) {
       measureFit();
       const { scale: s, offset: o } = view.current;
       if (s > 1) applyView(s, o, false);
-      if (stripRef.current) setMask(stripMask(stripRef.current));
     });
     ro.observe(img);
-    if (stripRef.current) ro.observe(stripRef.current);
     return () => ro.disconnect();
   }, [active, measureFit, applyView]);
-
-  // Keep the active filmstrip thumbnail centered in view when navigating.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: activeIndex triggers smooth centering
-  useEffect(() => {
-    if (!open || !hasGallery) return;
-    activeThumbRef.current?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-    if (stripRef.current) setMask(stripMask(stripRef.current));
-  }, [open, hasGallery, activeIndex]);
 
   useEffect(() => {
     if (!active) return;
@@ -560,8 +546,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
         applyView(s, { x: column ? o.x : o.x - e.deltaX, y: o.y - e.deltaY }, false);
         return;
       }
-      // Allow horizontal scrolling inside the thumbnail filmstrip without triggering page switches.
-      if (e.target instanceof HTMLElement && e.target.closest("[data-lightbox-strip]")) return;
       if (!several() || !sideways) return;
       e.preventDefault();
       const sw = swipe.current;
@@ -671,7 +655,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
     >
       <div ref={scrimRef} {...stylex.props(styles.scrim)} aria-hidden="true" />
 
-      <div {...stylex.props(styles.stage, hasGallery && styles.stageWithStrip)} onPointerDown={closeOnBackdrop}>
+      <div {...stylex.props(styles.stage, hasGallery && styles.stageWithNav)} onPointerDown={closeOnBackdrop}>
         <div ref={frameRef} {...stylex.props(styles.frame)}>
           <ContextMenu aria-label={caption} items={actions.items} onOpenChange={onMenuOpenChange}>
             <img
@@ -680,7 +664,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
               alt={caption}
               {...stylex.props(
                 styles.img,
-                hasGallery && styles.imgWithStrip,
+                hasGallery && styles.imgWithNav,
                 scale > 1 && styles.imgZoomed,
                 (dragging || !smooth) && styles.imgInstant,
                 dragging && styles.imgDragging,
@@ -740,24 +724,18 @@ export function ImageLightbox(props: ImageLightboxProps) {
 
         {hasGallery && <ImageLightboxNav canPrev={canPrev} canNext={canNext} onStep={goStep} />}
 
-        <ImageLightboxDock
-          items={items}
-          activeIndex={activeIndex}
-          hasGallery={hasGallery}
-          chromeReady={chromeReady}
-          caption={caption}
-          mask={mask}
-          copying={copying}
-          moreItems={actions.moreItems}
-          stripRef={stripRef}
-          activeThumbRef={activeThumbRef}
-          onMaskChange={setMask}
-          onSelectIndex={goToIndex}
-          copied={copied}
-          onCopy={() => void copyFromDock()}
-          onDownload={() => void actions.run("download")}
-          onMenuOpenChange={onMenuOpenChange}
-        />
+        <div {...stylex.props(styles.dock)}>
+          <div {...stylex.props(styles.bar)} role="toolbar" aria-label={caption}>
+            <BarButton
+              icon={copied ? IconCheckmark1 : IconSquareBehindSquare1}
+              label={t("media.copyImage")}
+              shortcut="⌘C"
+              disabled={copying}
+              onClick={() => void copyFromDock()}
+            />
+            <BarMore items={actions.moreItems()} onOpenChange={onMenuOpenChange} />
+          </div>
+        </div>
       </div>
     </div>,
     document.body,

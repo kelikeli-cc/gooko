@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex";
 import { type PointerEvent as ReactPointerEvent, useRef, useState } from "react";
 import type { MenuItem } from "@/components/ui/Menu";
 import { sx } from "@/components/ui/sx";
-import { IconArrowDownWall, IconExpand45, IconMinimize45, IconPause, IconPlay, IconVolume, IconVolumeOff } from "@/icons/central";
+import { IconExpand45, IconMinimize45, IconPause, IconPlay, IconVolume, IconVolumeOff } from "@/icons/central";
 import { formatClock } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { overlay, radii } from "../theme/tokens.stylex.ts";
@@ -20,12 +20,11 @@ export interface VideoControlsProps {
   readonly shown: boolean;
   readonly fullScreen: boolean;
   readonly onToggleFullScreen: () => void;
-  readonly onDownload: () => void;
   readonly moreItems: () => MenuItem[];
   readonly onMenuOpenChange: (open: boolean) => void;
 }
 
-export function VideoControls({ video, state, shown, fullScreen, onToggleFullScreen, onDownload, moreItems, onMenuOpenChange }: VideoControlsProps) {
+export function VideoControls({ video, state, shown, fullScreen, onToggleFullScreen, moreItems, onMenuOpenChange }: VideoControlsProps) {
   const t = useT();
   const speed = (playing: HTMLVideoElement): MenuItem => ({
     label: t("media.speed"),
@@ -64,14 +63,9 @@ export function VideoControls({ video, state, shown, fullScreen, onToggleFullScr
             shortcut="F"
             onClick={onToggleFullScreen}
           />
-          <span {...stylex.props(lightboxStyles.sep)} aria-hidden="true" />
         </>
       )}
-      <BarButton icon={IconArrowDownWall} label={t("media.downloadVideo")} onClick={onDownload} />
-      <BarMore
-        items={video ? [speed(video), ...moreItems().map((item, i) => (i === 0 ? { ...item, divider: true } : item))] : moreItems()}
-        onOpenChange={onMenuOpenChange}
-      />
+      <BarMore items={video ? [speed(video), ...moreItems()] : moreItems()} onOpenChange={onMenuOpenChange} />
     </div>
   );
 }

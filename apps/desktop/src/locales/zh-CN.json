@@ -573,7 +573,6 @@
   "media.fullScreen": "全屏",
   "media.exitFullScreen": "退出全屏",
   "media.imageOf": "第 {index} 张，共 {count} 张：{name}",
-  "media.downloadVideo": "下载视频",
   "media.dirEmpty": "空目录",
   "media.dirItemCount": "共 {count} 项",
   "media.dirItemCountOne": "共 1 项",

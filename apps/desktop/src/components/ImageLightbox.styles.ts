@@ -135,8 +135,8 @@ export const lightboxStyles = stylex.create({
   },
   navBtn: {
     position: "fixed",
-    // Align with the vertical center of `stageWithStrip` (paddingTop 54, paddingBottom 132 -> (54 - 132) / 2 = -39px).
-    top: "calc(50% - 39px)",
+    // Level with the middle of `stage`: (paddingTop 54 - paddingBottom 78) / 2.
+    top: "calc(50% - 12px)",
     zIndex: 3,
     transform: "translateY(-50%)",
     display: "grid",
@@ -192,9 +192,8 @@ export const lightboxStyles = stylex.create({
     placeItems: "center",
     // No will-change: Chromium would then keep the picture as it was drawn when fitted, and zoomed in it is a blur.
   },
-  stageWithStrip: {
+  stageWithNav: {
     paddingRight: 72,
-    paddingBottom: 132,
     paddingLeft: 72,
   },
   img: {
@@ -220,9 +219,8 @@ export const lightboxStyles = stylex.create({
   imgInstant: {
     transitionProperty: "none",
   },
-  imgWithStrip: {
+  imgWithNav: {
     maxWidth: "calc(100vw - 144px)",
-    maxHeight: "calc(100vh - 192px)",
   },
   imgZoomed: {
     // The corners and the hairline would grow with the picture, and cut a tall one's first line.
@@ -246,49 +244,6 @@ export const lightboxStyles = stylex.create({
     gap: 10,
     maxWidth: "calc(100vw - 32px)",
     pointerEvents: "auto",
-  },
-  strip: {
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    maxWidth: "min(680px, calc(100vw - 48px))",
-    paddingBlock: 5,
-    paddingInline: 7,
-    overflowX: "auto",
-    scrollbarWidth: "none",
-    borderRadius: radii.md,
-    backgroundColor: "rgba(24, 24, 27, 0.84)",
-    boxShadow: "inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 8px 24px rgba(0, 0, 0, 0.38)",
-  },
-  thumb: {
-    flexShrink: 0,
-    width: 44,
-    height: 36,
-    padding: 0,
-    borderWidth: 0,
-    borderRadius: radii.xs,
-    overflow: "hidden",
-    backgroundColor: "rgba(255, 255, 255, 0.06)",
-    opacity: {
-      default: 0.72,
-      ":hover": 1,
-    },
-    transitionProperty: "opacity, transform",
-    transitionDuration: "140ms",
-    transitionTimingFunction: "ease",
-  },
-  thumbActive: {
-    opacity: 1,
-    boxShadow: "0 0 0 1.5px rgba(255, 255, 255, 0.92)",
-  },
-  thumbImg: {
-    display: "block",
-    width: "100%",
-    height: "100%",
-    objectFit: "cover",
-    // As the conversation shows a tall one: its beginning.
-    objectPosition: "top",
-    userSelect: "none",
   },
   bar: {
     display: "inline-flex",
@@ -327,12 +282,5 @@ export const lightboxStyles = stylex.create({
     transitionProperty: "background-color, opacity",
     transitionDuration: "120ms",
     transitionTimingFunction: "ease",
-  },
-  sep: {
-    width: 1,
-    height: 16,
-    marginBlock: 0,
-    marginInline: 4,
-    backgroundColor: "rgba(255, 255, 255, 0.16)",
   },
 });

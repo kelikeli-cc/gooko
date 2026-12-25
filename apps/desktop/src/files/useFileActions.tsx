@@ -102,7 +102,7 @@ export interface FileActions {
   readonly items: () => MenuItem[];
   /** Only the ways to open it outside Gooko, for a view with buttons for the rest. */
   readonly openItems: () => MenuItem[];
-  /** Those and copying the path: the "···" of the image viewer and the video player, which have buttons for the rest. */
+  /** Those, downloading and copying the path: the "···" of the image viewer and the video player. */
   readonly moreItems: () => MenuItem[];
   /** Pass to the menu: looks for newly installed apps when it opens. */
   readonly onMenuOpenChange: (open: boolean) => void;
@@ -167,6 +167,7 @@ export function useFileActions(
   const openItems = () => openItemsOf(fileOpenRows(facts()));
   // No "Open with" above these says what the default app is for.
   const moreItems = () => [
+    { ...itemOf({ kind: "download" }), icon: undefined },
     ...openItemsOf(fileOpenRows(facts()), t("media.openInApp")),
     ...(hasPath ? [{ ...itemOf({ kind: "copyPath" }), icon: undefined, divider: !client.isLocal }] : []),
   ];

@@ -573,7 +573,6 @@
   "media.fullScreen": "Full screen",
   "media.exitFullScreen": "Exit full screen",
   "media.imageOf": "Image {index} of {count}: {name}",
-  "media.downloadVideo": "Download video",
   "media.dirEmpty": "Empty folder",
   "media.dirItemCount": "{count} items",
   "media.dirItemCountOne": "1 item",

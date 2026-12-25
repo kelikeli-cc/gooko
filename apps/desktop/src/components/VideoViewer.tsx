@@ -177,7 +177,6 @@ export function VideoViewer({ client, source, onClose }: { client: GookoClient; 
                 shown={chromeShown}
                 fullScreen={fullScreen}
                 onToggleFullScreen={toggleFullScreen}
-                onDownload={() => void actions.run("download")}
                 moreItems={actions.moreItems}
                 onMenuOpenChange={onMenuOpenChange}
               />
