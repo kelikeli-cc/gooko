@@ -1,4 +1,4 @@
-import type { App, Session, WebContents } from "electron";
+import type { App, Session, Shell, WebContents } from "electron";
 
 export function acquireSingleInstance(app: Pick<App, "requestSingleInstanceLock" | "quit" | "on">, onSecondInstance: (argv: string[]) => void): boolean {
   if (!app.requestSingleInstanceLock()) {
@@ -12,6 +12,17 @@ export function acquireSingleInstance(app: Pick<App, "requestSingleInstanceLock"
 export function blockWebviewAttachment(app: Pick<App, "on">): void {
   app.on("web-contents-created", (_event, contents) => {
     contents.on("will-attach-webview", (event) => event.preventDefault());
+  });
+}
+
+/** The privileged window never leaves Gooko's page; links open in the default browser. */
+export function keepOnOwnPage(contents: WebContents, isOwnPage: (url: string) => boolean, shell: Pick<Shell, "openExternal">): void {
+  contents.on("will-navigate", (event, url) => {
+    if (!isOwnPage(url)) event.preventDefault();
+  });
+  contents.setWindowOpenHandler(({ url }) => {
+    if (/^(?:https?:\/\/|mailto:)/i.test(url)) void shell.openExternal(url);
+    return { action: "deny" };
   });
 }
 

@@ -18,6 +18,7 @@ import {
   session,
   shell,
   systemPreferences,
+  WebContentsView,
 } from "electron";
 import { createMainRuntime } from "./main-runtime.ts";
 
@@ -40,6 +41,7 @@ createMainRuntime({
     session,
     shell,
     systemPreferences,
+    WebContentsView,
   },
   dirname: import.meta.dirname,
 }).launch();

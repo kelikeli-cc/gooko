@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import type { IncomingHttpHeaders } from "node:http";
 import { Readable } from "node:stream";
-import type { Protocol } from "electron";
+import type { CustomScheme, Protocol } from "electron";
 import { FILE_ID_RE } from "../../../src/shared/gooko-uri.ts";
 import type { CachedEntry, FileDiskCache } from "./file-disk-cache.ts";
 import { type HttpTarget, openPinnedHttps } from "./pinned-https.ts";
@@ -219,9 +219,15 @@ async function streamPassthrough(target: HttpTarget, request: Request, reqPath: 
 /** Answers one `gooko-file://` request, with its body still to come. */
 export type FileFetch = (request: Request) => Promise<Response>;
 
+/** To be registered before the app is ready. */
+export const FILE_SCHEME: CustomScheme = {
+  scheme: "gooko-file",
+  privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true },
+};
+
 /** Registers the Electron `gooko-file://` custom scheme. */
 export function registerFileProtocol(protocol: Pick<Protocol, "handle">, fetchFile: FileFetch): void {
-  protocol.handle("gooko-file", fetchFile);
+  protocol.handle(FILE_SCHEME.scheme, fetchFile);
 }
 
 /**

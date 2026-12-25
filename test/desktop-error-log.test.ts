@@ -10,10 +10,9 @@ import { scratch } from "./helpers.ts";
 const require = createRequire(import.meta.url);
 const { createErrorLog, describeError } = require("../apps/desktop/electron/error-log.ts");
 
-const FRAMES = [
-  "    at renderTurn (file:///Applications/My%20App/dist/assets/index-BAq9xSZR.js:12:3456)",
-  "    at async file:///Applications/My%20App/dist/assets/index-BAq9xSZR.js:7:89",
-].join("\n");
+const FRAMES = ["    at renderTurn (gooko-app://app/assets/index-BAq9xSZR.js:12:3456)", "    at async gooko-app://app/assets/index-BAq9xSZR.js:7:89"].join(
+  "\n",
+);
 
 /** An error as the window reports it: Chromium puts the message at the head of the stack. */
 const report = (name: string, message: string) => ({ name, message, stack: `${name}: ${message}\n${FRAMES}` });
@@ -31,7 +30,7 @@ test("an error is written with the engine's own message and its places in the ap
   assert.equal(
     describeError({
       ...report("TypeError", "Cannot read properties of undefined (reading 'entries')"),
-      componentStack: "\n    at Turn (file:///Applications/My%20App/dist/assets/index-BAq9xSZR.js:3:4)\n    at div",
+      componentStack: "\n    at Turn (gooko-app://app/assets/index-BAq9xSZR.js:3:4)\n    at div",
     }),
     [
       "TypeError: Cannot read properties of undefined (reading 'entries')",
@@ -65,7 +64,7 @@ test("an error that quotes a conversation, a path or a secret is written without
     { name: "Error", message: `cannot open /Users/me/diary-${secret}.txt` },
     { name: `diary ${secret}`, message: "" },
     // A message that itself quotes a stack: its lines are not the error's own places.
-    { name: "Error", message: `the command failed\n    at diary (file:///${secret}/diary.js:1:2)` },
+    { name: "Error", message: `the command failed\n    at diary (gooko-app://app/${secret}/diary.js:1:2)` },
   ];
   for (const { name, message } of quoting) {
     const written = describeError(report(name, message));
@@ -94,7 +93,7 @@ test("a repeating error is written once, a flood of different ones stops, and a 
   tell(failure);
   assert.equal(readFileSync(file, "utf8"), entry);
   assert.equal(statSync(file).mode & 0o777, 0o600);
-  for (let i = 0; i < 1000; i++) tell({ ...failure, stack: `\n    at file:///dist/index.js:${i}:1` });
+  for (let i = 0; i < 1000; i++) tell({ ...failure, stack: `\n    at gooko-app://app/index.js:${i}:1` });
   assert.ok(readFileSync(file, "utf8").split("RangeError").length < 300);
 
   writeFileSync(file, "x".repeat(1024 * 1024 + 1));
