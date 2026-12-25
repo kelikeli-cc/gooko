@@ -71,6 +71,8 @@ export type ImageLightboxProps =
       onOpenChange: (open: boolean) => void;
       client: GookoClient;
       items: readonly LightboxImage[];
+      /** False when the opener puts the focus back itself: on the picture gone to last, not the one opened first. */
+      restoresFocus?: boolean;
       activeId: string;
       onActiveIdChange: (id: string) => void;
       origin?: OriginOf;
@@ -87,6 +89,7 @@ export type ImageLightboxProps =
       onOpenChange: (open: boolean) => void;
       client: GookoClient;
       items?: undefined;
+      restoresFocus?: undefined;
       activeId?: undefined;
       onActiveIdChange?: undefined;
       origin?: OriginOf;
@@ -101,7 +104,7 @@ export type ImageLightboxProps =
     };
 
 export function ImageLightbox(props: ImageLightboxProps) {
-  const { open, onOpenChange, client } = props;
+  const { open, onOpenChange, client, restoresFocus = true } = props;
   const t = useT();
 
   const items = useMemo<readonly LightboxImage[]>(() => {
@@ -374,7 +377,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
   const runRef = useRef(actions.run);
   runRef.current = actions.run;
 
-  const managedByGallery = Boolean(props.items);
   const active = open && Boolean(current);
   useMediaOverlay(active, requestClose);
 
@@ -589,9 +591,9 @@ export function ImageLightbox(props: ImageLightboxProps) {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKey, true);
       el?.removeEventListener("wheel", onNativeWheel);
-      if (!managedByGallery && prevFocus?.isConnected) prevFocus.focus({ preventScroll: true });
+      if (restoresFocus && prevFocus?.isConnected) prevFocus.focus({ preventScroll: true });
     };
-  }, [active, managedByGallery, applyView, geometry, zoomAt, fitView, goStep, goToIndex, requestClose, wakeChrome]);
+  }, [active, restoresFocus, applyView, geometry, zoomAt, fitView, goStep, goToIndex, requestClose, wakeChrome]);
 
   const isChromeVisible = chromeOn && !exiting;
 

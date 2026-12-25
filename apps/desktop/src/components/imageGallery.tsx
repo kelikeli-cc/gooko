@@ -191,6 +191,7 @@ export function ImageGalleryProvider({
           activeId={activeId}
           onActiveIdChange={handleActiveIdChange}
           origin={originOf}
+          restoresFocus={false}
         />
       )}
     </ImageGalleryContext>

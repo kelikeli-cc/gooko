@@ -27,7 +27,7 @@ import { ContextMenu } from "@/components/ui/Menu";
 import { Toaster, toast } from "@/components/ui/Toaster";
 import { Tooltip, TooltipProvider } from "@/components/ui/Tooltip";
 import { IconSidebarSimpleLeftWide } from "@/icons/central";
-import { type AssistantInfo, type ConnectionStatus, GookoClient, type SafePairLink, useClient } from "./client.ts";
+import { type AssistantInfo, type ConnectionStatus, GookoClient, useClient } from "./client.ts";
 import { modalIsOpen } from "./components/focusTrap.ts";
 import { GookoIdentityContext, gookoIdentityOf } from "./components/GookoIdentity.tsx";
 import { buildMainContextItems } from "./components/LinkHoverPreview.tsx";
@@ -80,6 +80,8 @@ const SIDEBAR_MAX = 380;
 const clampSidebar = (w: number) => Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, Math.round(w)));
 
 export function App() {
+  const t = useT();
+  const hasConnection = useClient(client, () => Boolean(client.connection));
   const status = useClient(client, () => client.status);
   const pendingPairLink = useClient(client, () => client.pendingPairLink);
   const unpaired = status === "unpaired" || status === "revoked" || status === "unauthorized" || status === "fingerprint";
@@ -103,6 +105,13 @@ export function App() {
       client.setDraftHandlers(undefined, undefined);
     };
   }, []);
+  // While already paired, an external gooko:// link never silently replaces the server: ask user to disconnect first.
+  // Here and not in the workspace, which the first set-up holds back.
+  useEffect(() => {
+    if (unpaired || !pendingPairLink || !hasConnection) return;
+    client.consumePairLink();
+    toast.info(t("pair.disconnectFirst"));
+  }, [unpaired, pendingPairLink, hasConnection, t]);
   const [justPaired, setJustPaired] = useState(false);
   const [hostStep, setHostStep] = useState(false);
   useEffect(() => {
@@ -128,7 +137,7 @@ export function App() {
           <>
             <ClientActiveReporter client={client} connected={status === "connected"} />
             <SetupGate client={client} connected={status === "connected"} waitForFirstCheck={justPaired} hostStep={hostStep}>
-              <Workspace status={status} pendingPairLink={pendingPairLink} />
+              <Workspace status={status} />
             </SetupGate>
             <FilePreviewHost client={client} />
           </>
@@ -139,7 +148,7 @@ export function App() {
   );
 }
 
-function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pendingPairLink?: SafePairLink }) {
+function Workspace({ status }: { status: ConnectionStatus }) {
   const t = useT();
   const conversations = useClient(client, () => client.conversations);
   const projects = useClient(client, () => client.projects);
@@ -287,12 +296,6 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
   }, [pendingSelect, setPage]);
   // The app menu's Settings… and Check for Updates… (electron/menu.ts); ⌘, itself stays with onGlobalKey above.
   useEffect(() => window.gooko?.onOpenSettings?.((section) => setPage({ kind: "settings", section })), [setPage]);
-  // While already paired, an external gooko:// link never silently replaces the server: ask user to disconnect first.
-  useEffect(() => {
-    if (!pendingPairLink || !hasConnection) return;
-    client.consumePairLink();
-    toast.info(t("pair.disconnectFirst"));
-  }, [pendingPairLink, hasConnection, t]);
   // Before the list arrives there is no page; then it is the person's own Gooko.
   const homeId = homeIdOf(conversations);
   useEffect(() => {
