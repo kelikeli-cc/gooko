@@ -218,7 +218,7 @@ function LinkPreviewCardBody({ href, host, pathLabel, iconKind }: { href: string
             {showFavicon ? (
               <img src={preview!.favicon} alt="" {...stylex.props(styles.favicon)} onError={() => setFaviconFailed(true)} />
             ) : iconKind ? (
-              <LinkBrandIcon kind={iconKind} className={stylex.props(styles.brand).className} />
+              <LinkBrandIcon kind={iconKind} medium className={stylex.props(styles.brand).className} />
             ) : (
               <Icon icon={IconGlobe2} className={stylex.props(styles.globe).className} />
             )}
