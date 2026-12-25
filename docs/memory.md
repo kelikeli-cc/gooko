@@ -95,9 +95,10 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
    - `## Current turn`: only when the cut falls inside a turn: what this turn asked and how far it has got.
 
    The budget is about 16,000 characters (a Chinese, Japanese or Korean character counts as two, so about 8,000
-   Chinese characters; `SUMMARY_BUDGET`). When it does not fit, the oldest Settled lines go first. A summary more than
-   half over the budget is sent back to the model once to shorten; if it is still over, it is used anyway: a
-   compaction never fails over size (the size is recorded in the compaction's `details.size`, and
+   Chinese characters; `SUMMARY_BUDGET`). When it does not fit, the oldest Settled lines go first. A summary whose
+   other sections (without Open and Current turn, which are never cut) are more than half over the budget by
+   themselves is sent back to the model once to shorten; if it is still over, it is used anyway: a compaction never
+   fails over size (the size is recorded in the compaction's `details.size`, and
    `scripts/usage-report.mjs` lists the median, maximum and latest summary size per conversation kind). Before the
    previous summary goes to the model for updating, its file list and the `## To remember` already saved are taken
    out; Gooko's summary carries no file list, so Pi does not carry one into the next compaction either. The
@@ -133,7 +134,10 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
    the latest compactions of real conversations were replayed (each new summary building on the previous new one,
    2026-12-10): summaries of Gooko and of assistants came out much shorter, no rewrite was triggered, and nearly every
    open item of the old summaries that carried a number, link or date was still there. Open is never cut, so the more
-   unresolved items pile up, the longer the summary: when summaries grow, look there first.
+   unresolved items pile up, the longer the summary: when summaries grow, look there first. Until 2026-12-25 a summary
+   half over the budget in all was rewritten. In two busy conversations Open alone had grown past the budget (60 and
+   100 items), so 9 of 16 compactions were written twice, taking about 3.5 to 4 minutes instead of 2, and the second
+   time shortened Standing, Settled and Reference, never Open.
    Compared with pi-durable's own compaction (2026-12-24, deepseek-flash, nine made-up conversations compacted three
    times or once, questions with known answers, asked of the context alone). Coding sessions: Pi's summary, which Gooko
    uses, is as good, and better after three compactions. Long-term conversations: this checkpoint used to leave out what was

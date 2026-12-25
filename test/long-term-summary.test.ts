@@ -182,6 +182,22 @@ test("a checkpoint far over the budget is written again once, and the shorter on
   assert.equal(once.asked.length, 1);
 });
 
+test("open items and the turn under way never make a checkpoint be written again: a rewrite may not cut them", async () => {
+  const items = Array.from({ length: 1000 }, (_, i) => `- 2026-12-01 waiting for answer number ${i}`).join("\n");
+  const busy = checkpoint("- 2026-12-02 chores done")
+    .replace("## Open\n", `## Open\n${items}\n`)
+    .replace("## To remember", `## Current turn\n${items}\n\n## To remember`);
+  assert.ok(summarySize(busy) > SUMMARY_BUDGET * 4);
+  let asked = 0;
+  const result = await longTermSummary(input(), { today: "2026-12-03" }, async () => {
+    asked++;
+    return busy;
+  });
+  assert.equal(asked, 1);
+  assert.equal(result.rewritten, false);
+  assert.match(result.summary, /answer number 999\n- 2026-12-02 waiting/);
+});
+
 /** Gooko's long-term hooks on a stand-in for Pi, with the model's replies given. */
 function bridge(replies: (() => { stopReason: string; text?: string; errorMessage?: string; fromProvider?: boolean })[]) {
   const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();

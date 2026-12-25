@@ -31,7 +31,8 @@ export type Ask = (prompt: string) => Promise<string>;
 
 /**
  * What the checkpoint is asked to fit in (`summarySize`): about 8,000 Chinese characters, or 16,000 of English (some
- * 4,000 tokens of it). One up to half again as long is taken as it is, a longer one rewritten once.
+ * 4,000 tokens of it). One is written again only when what may be cut (`cuttable`) is more than half over that by
+ * itself.
  */
 export const SUMMARY_BUDGET = 16_000;
 const SUMMARY_TOLERANCE = 1.5;
@@ -178,6 +179,18 @@ export function shortenRequest(checkpoint: string): string {
   ].join("\n\n");
 }
 
+/**
+ * A checkpoint without what a rewrite has to keep whole: everything not finished, and the turn under way. Many open
+ * items make a checkpoint long, and writing it again for them takes as long as the first time and only costs the person's
+ * rules and what was settled.
+ */
+function cuttable(checkpoint: string): string {
+  return checkpoint
+    .split(/^(?=## )/m)
+    .filter((section) => !/^## (Open|Current turn)\s*$/m.test(section))
+    .join("");
+}
+
 /** The checkpoint in a reply: from its first heading on, without a code fence put around it, or undefined when the reply is not one. */
 function checkpointOf(reply: string): string | undefined {
   const at = reply.search(/^## Open\s*$/m);
@@ -193,7 +206,7 @@ export interface LongTermSummary {
   readonly remember: string[];
   /** Its size (`summarySize`). */
   readonly size: number;
-  /** Whether it came back far over the budget and was written again. */
+  /** Whether what may be cut came back far over the budget and it was written again. */
   readonly rewritten: boolean;
 }
 
@@ -204,7 +217,7 @@ export async function longTermSummary(input: SummaryInput, options: SummaryOptio
   const { rest, lines } = takeRemembered(first);
   let body = rest;
   let rewritten = false;
-  if (summarySize(body) > SUMMARY_BUDGET * SUMMARY_TOLERANCE) {
+  if (summarySize(cuttable(body)) > SUMMARY_BUDGET * SUMMARY_TOLERANCE) {
     // One more request, and only its result when it is a checkpoint and shorter: a compaction never fails over size.
     const shorter = await ask(shortenRequest(body)).then(checkpointOf, () => undefined);
     const again = shorter ? takeRemembered(shorter).rest : undefined;
