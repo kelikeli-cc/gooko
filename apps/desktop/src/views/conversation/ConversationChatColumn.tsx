@@ -661,6 +661,7 @@ export function ConversationChatColumn({
           <ReplyAnnouncer
             key={id}
             name={assistantName ?? t("search.roleAssistant")}
+            known={view.loaded && !view.fromCache}
             streaming={Boolean(view.state.streaming)}
             asking={dockedDecisions.length > 0}
           />

@@ -85,13 +85,13 @@ export function useVideoState(video: HTMLVideoElement | null): VideoState {
   return state;
 }
 
-/** Where it is; while `moving` (it plays, and the time line shows) on every frame: `timeupdate` comes four times a second, a jump in a short video. */
-export function useVideoTime(video: HTMLVideoElement, moving: boolean): number {
+/** Where it is; while it `plays` and the time line is `shown` on every frame: `timeupdate` comes four times a second, a jump in a short video. */
+export function useVideoTime(video: HTMLVideoElement, plays: boolean, shown: boolean): number {
   const [time, setTime] = useState(video.currentTime);
   useEffect(() => {
     const update = () => setTime(video.currentTime);
     update();
-    if (!moving) {
+    if (!plays || !shown) {
       video.addEventListener("seeking", update);
       return () => video.removeEventListener("seeking", update);
     }
@@ -100,7 +100,7 @@ export function useVideoTime(video: HTMLVideoElement, moving: boolean): number {
       frame = requestAnimationFrame(next);
     });
     return () => cancelAnimationFrame(frame);
-  }, [video, moving]);
+  }, [video, plays, shown]);
   return time;
 }
 
@@ -113,15 +113,15 @@ export function togglePlay(video: Playable): void {
   else video.pause();
 }
 
-/** Does what `key` says; false for a key that is not the video's. */
-export function pressVideoKey(video: Playable, key: string): boolean {
+/** Does what `key` says; false for a key that is not the video's. Held down (`repeat`), it only seeks on. */
+export function pressVideoKey(video: Playable, key: string, repeat = false): boolean {
   const duration = lengthOf(video);
   const seek = (to: number) => {
     if (duration) video.currentTime = Math.min(duration, Math.max(0, to));
   };
   switch (key) {
     case " ":
-      togglePlay(video);
+      if (!repeat) togglePlay(video);
       return true;
     case "ArrowLeft":
       seek(video.currentTime - SKIP_S);
@@ -137,7 +137,7 @@ export function pressVideoKey(video: Playable, key: string): boolean {
       return true;
     case "m":
     case "M":
-      video.muted = !video.muted;
+      if (!repeat) video.muted = !video.muted;
       return true;
     default:
       return false;

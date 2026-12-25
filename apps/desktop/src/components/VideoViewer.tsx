@@ -61,6 +61,13 @@ export function VideoViewer({ client, source, onClose }: { client: GookoClient; 
     setOpen(false);
   };
   useMediaOverlay(open, close);
+  // Closed from outside (disconnected, say), it does not leave the window in full screen.
+  useEffect(
+    () => () => {
+      if (document.fullscreenElement) toggleFullScreen();
+    },
+    [],
+  );
 
   const prevConnStatusRef = useRef(connStatus);
   useEffect(() => {
@@ -118,7 +125,7 @@ export function VideoViewer({ client, source, onClose }: { client: GookoClient; 
             if (e.key.toLowerCase() === "f") {
               taken();
               if (!e.repeat) toggleFullScreen();
-            } else if (pressVideoKey(video, e.key)) taken();
+            } else if (pressVideoKey(video, e.key, e.repeat)) taken();
           }}
         >
           <div
@@ -148,7 +155,7 @@ export function VideoViewer({ client, source, onClose }: { client: GookoClient; 
             )}
             {url && state.waiting && (
               <span {...stylex.props(styles.waiting)}>
-                <Spinner size={28} />
+                <Spinner size={28} label={t("chat.loading")} />
               </span>
             )}
           </div>
@@ -171,6 +178,7 @@ export function VideoViewer({ client, source, onClose }: { client: GookoClient; 
             </div>
             <div {...stylex.props(lightboxStyles.dock)}>
               <VideoControls
+                name={caption}
                 video={url ? video : null}
                 state={state}
                 shown={chromeShown}

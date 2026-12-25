@@ -57,7 +57,11 @@ export function escFocusOf<T extends Focusable>(
  *  search bar, or an open list. A toast is a non-modal dialog, so only modal ones count. */
 function overlayOpen(): boolean {
   if (modalIsOpen()) return true;
-  if (document.querySelector("[data-model-picker]:not([data-ending-style]), [data-menu]:not([data-ending-style]), [data-details-drawer], search[aria-label]")) {
+  if (
+    document.querySelector(
+      "[data-model-picker]:not([data-ending-style]), [data-menu]:not([data-ending-style]), [data-details-drawer]:not([data-ending-style]), search[aria-label]",
+    )
+  ) {
     return true;
   }
   // A select's list stays in the page once opened; only one on screen counts.

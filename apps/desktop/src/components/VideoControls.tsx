@@ -5,7 +5,6 @@ import { type PointerEvent as ReactPointerEvent, useRef, useState } from "react"
 import type { MenuItem } from "@/components/ui/Menu";
 import { sx } from "@/components/ui/sx";
 import { IconExpand45, IconMinimize45, IconPause, IconPlay, IconVolume, IconVolumeOff } from "@/icons/central";
-import { formatClock } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { overlay, radii } from "../theme/tokens.stylex.ts";
 import { lightboxStyles } from "./ImageLightbox.styles.ts";
@@ -13,6 +12,7 @@ import { BarButton, BarMore } from "./ViewerBar.tsx";
 import { clockAt, holdStill, PLAYBACK_RATES, togglePlay, useVideoTime, type VideoState } from "./videoPlayback.ts";
 
 export interface VideoControlsProps {
+  readonly name: string;
   /** Null when it cannot be played here: then only the file's own actions are left. */
   readonly video: HTMLVideoElement | null;
   readonly state: VideoState;
@@ -26,7 +26,7 @@ export interface VideoControlsProps {
   readonly onMenuOpenChange: (open: boolean) => void;
 }
 
-export function VideoControls({ video, state, shown, fullScreen, onToggleFullScreen, facts, moreItems, onMenuOpenChange }: VideoControlsProps) {
+export function VideoControls({ name, video, state, shown, fullScreen, onToggleFullScreen, facts, moreItems, onMenuOpenChange }: VideoControlsProps) {
   const t = useT();
   const speed = (playing: HTMLVideoElement): MenuItem => ({
     label: t("media.speed"),
@@ -39,7 +39,7 @@ export function VideoControls({ video, state, shown, fullScreen, onToggleFullScr
     })),
   });
   return (
-    <div {...stylex.props(lightboxStyles.bar, video && styles.bar)}>
+    <div {...stylex.props(lightboxStyles.bar, video && styles.bar)} role="toolbar" aria-label={name}>
       {video && (
         <>
           <BarButton
@@ -75,7 +75,7 @@ export function VideoControls({ video, state, shown, fullScreen, onToggleFullScr
 /** Where it is, the line to drag, and how long it is. Pointing at the line shows the time there. */
 function TimeLine({ video, state: { paused, duration, loaded }, shown }: { video: HTMLVideoElement; state: VideoState; shown: boolean }) {
   const t = useT();
-  const time = useVideoTime(video, shown && !paused);
+  const time = useVideoTime(video, !paused, shown);
   /** While the line is dragged: lets the video go on. */
   const release = useRef<(() => void) | null>(null);
   /** 0 to 1 along the line, while the pointer is on it. */
@@ -84,7 +84,7 @@ function TimeLine({ video, state: { paused, duration, loaded }, shown }: { video
     const box = e.currentTarget.getBoundingClientRect();
     setPointed(Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)));
   };
-  const length = formatClock(duration * 1000);
+  const length = clockAt(duration);
   return (
     <>
       <span {...stylex.props(styles.time, styles.timeNow)} aria-hidden="true">

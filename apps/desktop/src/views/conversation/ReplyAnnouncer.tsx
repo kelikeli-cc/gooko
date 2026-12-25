@@ -6,15 +6,16 @@ import { fieldStyles } from "@/components/ui/field.styles";
 import { useT } from "../../i18n.ts";
 import { type ReplyNews, type ReplyState, replyNews } from "./replyNews.ts";
 
-export const ReplyAnnouncer = memo(function ReplyAnnouncer({ name, streaming, asking }: ReplyState & { name: string }) {
+export const ReplyAnnouncer = memo(function ReplyAnnouncer({ name, known, streaming, asking }: ReplyState & { name: string }) {
   const t = useT();
   const [news, setNews] = useState<ReplyNews>();
-  const before = useRef<ReplyState>({ streaming, asking });
+  const before = useRef<ReplyState>({ known, streaming, asking });
   useEffect(() => {
-    const next = replyNews(before.current, { streaming, asking });
-    before.current = { streaming, asking };
+    const now = { known, streaming, asking };
+    const next = replyNews(before.current, now);
+    before.current = now;
     if (next) setNews(next);
-  }, [streaming, asking]);
+  }, [known, streaming, asking]);
   return (
     <div role="status" {...stylex.props(fieldStyles.sr)}>
       {/* Empty while it works, so that the same words are said again next time. */}

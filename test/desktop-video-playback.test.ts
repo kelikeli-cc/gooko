@@ -63,3 +63,11 @@ test("the arrow keys stay inside the video, and do nothing to one whose length i
 test("the count reaches the length only at the end", () => {
   assert.deepEqual([0, 5.9, 6, 59.99, 3600].map(clockAt), ["0:00", "0:05", "0:06", "0:59", "1:00:00"]);
 });
+
+test("a key held down does not make the video start and stop, or its sound come and go", () => {
+  const video = fakeVideo();
+  for (const key of [" ", "m"]) for (const repeat of [false, true, true]) pressVideoKey(video, key, repeat);
+  assert.deepEqual([video.paused, video.muted], [true, true]);
+  pressVideoKey(video, "ArrowRight", true);
+  assert.ok(video.currentTime > 0);
+});

@@ -179,6 +179,7 @@ export interface MessageParams {
   "decision.skippedCount": { readonly count: string | number };
   "decision.skippedSingle": { readonly summary: string | number };
   "picker.modelOf": { readonly name: string | number };
+  "picker.modelAndEffort": { readonly effort: string | number; readonly name: string | number };
   "picker.context": { readonly size: string | number };
   "composer.placeholderRunning": { readonly keys: string | number };
   "queue.title": { readonly count: number };

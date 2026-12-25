@@ -112,7 +112,9 @@ export function ModelPicker({
   return (
     <Popover.Root open={open} onOpenChange={setOpenAll}>
       <Popover.Trigger
-        aria-label={[t("picker.modelOf", { name: current?.name ?? value }), effortTag].filter(Boolean).join(" ")}
+        aria-label={
+          effortTag ? t("picker.modelAndEffort", { name: current?.name ?? value, effort: effortTag }) : t("picker.modelOf", { name: current?.name ?? value })
+        }
         className={(s) => sx(styles.trigger, s.open && styles.triggerOpen)}
       >
         {current?.icon && <span {...stylex.props(styles.triggerIcon)}>{current.icon}</span>}
