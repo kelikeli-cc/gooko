@@ -1,6 +1,6 @@
 import { Toast } from "@base-ui/react/toast";
 import * as stylex from "@stylexjs/stylex";
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { Icon } from "@/icon";
 import { IconCheckmark1, IconCrossMedium, IconExclamationTriangle } from "@/icons/central";
 import { colors, layout, radii, shadows, zIndex } from "@/theme/tokens.stylex";
@@ -9,7 +9,8 @@ import { sx } from "./sx.ts";
 
 // Toasts are the last resort (docs/design-system.md, feedback rules): for what has an action or an undo, for things
 // done without a visible control (a menu item, a shortcut), and for what happened elsewhere with no place on the page.
-// One stack, top center under the title bar; the same text again within 2 s shows once.
+// One stack in the bottom right corner, over the composer where the window is too narrow for both; the same text again
+// within 2 s shows once.
 
 type Kind = "default" | "success" | "error" | "info";
 export type ToastAction = { label: string; onClick: () => void };
@@ -89,11 +90,33 @@ export function Toaster() {
   return (
     <Toast.Provider toastManager={manager} limit={3}>
       <Toast.Portal>
-        <Toast.Viewport aria-label={labels.notifications} className={sx(styles.viewport)}>
-          <List />
-        </Toast.Viewport>
+        <Corner label={labels.notifications} />
       </Toast.Portal>
     </Toast.Provider>
+  );
+}
+
+const EDGE = 16;
+const WIDTH = 356;
+
+/** How far up the stack starts: the corner, or above a composer that reaches into it (its Send button is there). */
+function bottomEdge(): number {
+  const composer = document.querySelector("[data-composer]")?.getBoundingClientRect();
+  const isUnder = composer && composer.height > 0 && composer.right > window.innerWidth - EDGE - WIDTH;
+  return isUnder ? window.innerHeight - composer.top + 8 : EDGE;
+}
+
+function Corner({ label }: { label: string }) {
+  const { toasts } = Toast.useToastManager();
+  const [bottom, setBottom] = useState(EDGE);
+  const newest = toasts[0]?.id;
+  useLayoutEffect(() => {
+    if (newest) setBottom(bottomEdge());
+  }, [newest]);
+  return (
+    <Toast.Viewport aria-label={label} className={sx(styles.viewport)} style={{ bottom }}>
+      <List />
+    </Toast.Viewport>
   );
 }
 
@@ -104,7 +127,7 @@ function List() {
     <Toast.Root
       key={t.id}
       toast={t}
-      swipeDirection="up"
+      swipeDirection="right"
       className={(s) =>
         sx(
           styles.toast,
@@ -134,20 +157,18 @@ function List() {
 }
 
 const styles = stylex.create({
-  // Under the window's title bar, above every other layer.
+  // Above every other layer.
   viewport: {
     position: "fixed",
-    top: 56,
-    left: "50%",
+    right: 16,
     zIndex: zIndex.toast,
     width: 356,
     maxWidth: "calc(100vw - 48px)",
-    transform: "translateX(-50%)",
     outline: "none",
   },
   toast: {
     position: "absolute",
-    top: 0,
+    bottom: 0,
     left: 0,
     right: 0,
     zIndex: "calc(1000 - var(--toast-index))",
@@ -161,12 +182,12 @@ const styles = stylex.create({
     WebkitAppRegion: "no-drag",
     outline: { default: "none", ":focus-visible": `2px solid ${colors.focus}` },
     outlineOffset: 2,
-    // Collapsed: the ones behind peek out under the front one, a little smaller.
+    // Collapsed: the ones behind peek out over the front one, a little smaller.
     height: "var(--toast-frontmost-height, var(--toast-height))",
-    transformOrigin: "50% 100%",
-    transform: "translateY(calc(var(--toast-swipe-movement-y) + var(--toast-index) * 8px)) scale(calc(max(0, 1 - var(--toast-index) * 0.05)))",
+    transformOrigin: "50% 0",
+    transform: "translate(var(--toast-swipe-movement-x), calc(var(--toast-index) * -8px)) scale(calc(max(0, 1 - var(--toast-index) * 0.05)))",
     // Bridges the gap to the next toast, so moving between them keeps the stack open.
-    "::after": { content: '""', position: "absolute", top: "100%", left: 0, right: 0, height: 9 },
+    "::after": { content: '""', position: "absolute", bottom: "100%", left: 0, right: 0, height: 9 },
     transitionProperty: "transform, opacity",
     transitionDuration: "440ms, 320ms",
     transitionTimingFunction: `${layout.ease}, ease`,
@@ -174,10 +195,10 @@ const styles = stylex.create({
   // Hovered or focused: the stack spreads out.
   expanded: {
     height: "var(--toast-height)",
-    transform: "translateY(calc(var(--toast-offset-y) + var(--toast-index) * 8px + var(--toast-swipe-movement-y)))",
+    transform: "translate(var(--toast-swipe-movement-x), calc((var(--toast-offset-y) + var(--toast-index) * 8px) * -1))",
   },
-  // Off the top; a swipe keeps going from where the finger let go instead of snapping back first.
-  away: { opacity: 0, transform: "translateY(calc(var(--toast-swipe-movement-y, 0px) - 150%))" },
+  // Off the right edge; a swipe keeps going from where the finger let go instead of snapping back first.
+  away: { opacity: 0, transform: "translateX(calc(var(--toast-swipe-movement-x, 0px) + 110%))" },
   limited: { opacity: 0 },
   content: {
     display: "flex",

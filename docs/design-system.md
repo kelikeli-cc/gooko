@@ -244,7 +244,7 @@ Say what happened where the person is looking, and only when they can't see it:
    large or did not upload (`components/AttachmentChip.tsx`), a settings row's own error.
 4. **A toast**, for the rest: an action with an undo; something done from a menu or a shortcut, where no button
    changes (copying, a download); a failure or a note from the background or another place with nowhere else to go.
-   Toasts sit top center; information goes after 2.2 s, errors and toasts with an action after 5 s; the same text
+   Toasts sit in the bottom right corner, over the composer where the window is too narrow for both; information goes after 2.2 s, errors and toasts with an action after 5 s; the same text
    within 2 s shows once.
 
 ## 10. Conversation timeline

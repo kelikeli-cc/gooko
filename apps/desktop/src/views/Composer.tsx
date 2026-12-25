@@ -618,7 +618,7 @@ export const Composer = memo(function Composer({
 
   return (
     <div ref={rootRef} {...stylex.props(composerStyles.wrap, embedded ? composerStyles.wrapEmbedded : composerStyles.wrapFade)}>
-      <div {...stylex.props(composerStyles.composer)}>
+      <div data-composer="" {...stylex.props(composerStyles.composer)}>
         {(above || foot) && (
           <div {...stylex.props(composerStyles.shelf)}>
             {foot && <div {...stylex.props(composerStyles.foot)}>{foot}</div>}
