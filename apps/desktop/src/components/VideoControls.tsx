@@ -1,10 +1,9 @@
-// The video player's one bar: play, the time line, speed, sound, full screen, then what can be done with the file.
+// The video player's one bar: play, the time line, sound where there is any, full screen, then what can be done with the file.
 import { Slider } from "@base-ui/react/slider";
 import * as stylex from "@stylexjs/stylex";
 import { type PointerEvent as ReactPointerEvent, useRef, useState } from "react";
-import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
+import type { MenuItem } from "@/components/ui/Menu";
 import { sx } from "@/components/ui/sx";
-import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowDownWall, IconExpand45, IconMinimize45, IconPause, IconPlay, IconVolume, IconVolumeOff } from "@/icons/central";
 import { formatClock } from "../format.ts";
 import { useT } from "../i18n.ts";
@@ -28,6 +27,16 @@ export interface VideoControlsProps {
 
 export function VideoControls({ video, state, shown, fullScreen, onToggleFullScreen, onDownload, moreItems, onMenuOpenChange }: VideoControlsProps) {
   const t = useT();
+  const speed = (playing: HTMLVideoElement): MenuItem => ({
+    label: t("media.speed"),
+    items: PLAYBACK_RATES.map((rate) => ({
+      label: `${rate}×`,
+      checked: state.rate === rate,
+      onSelect: () => {
+        playing.playbackRate = rate;
+      },
+    })),
+  });
   return (
     <div {...stylex.props(lightboxStyles.bar, video && styles.bar)}>
       {video && (
@@ -39,27 +48,7 @@ export function VideoControls({ video, state, shown, fullScreen, onToggleFullScr
             onClick={() => togglePlay(video)}
           />
           <TimeLine video={video} state={state} shown={shown} />
-          <DropdownMenu
-            align="end"
-            side="top"
-            aria-label={t("media.speed")}
-            items={PLAYBACK_RATES.map((rate) => ({
-              label: `${rate}×`,
-              checked: state.rate === rate,
-              onSelect: () => {
-                video.playbackRate = rate;
-              },
-            }))}
-            onOpenChange={onMenuOpenChange}
-            trigger={({ triggerProps }) => (
-              <Tooltip content={t("media.speed")} side="top">
-                <button {...triggerProps} type="button" {...stylex.props(lightboxStyles.pct, styles.rate)} aria-label={`${t("media.speed")} ${state.rate}×`}>
-                  {state.rate}×
-                </button>
-              </Tooltip>
-            )}
-          />
-          {state.sound ? (
+          {state.sound && (
             <BarButton
               icon={state.muted ? IconVolumeOff : IconVolume}
               label={state.muted ? t("media.unmute") : t("media.mute")}
@@ -68,8 +57,6 @@ export function VideoControls({ video, state, shown, fullScreen, onToggleFullScr
                 video.muted = !video.muted;
               }}
             />
-          ) : (
-            <BarButton icon={IconVolumeOff} label={t("media.noSound")} disabled />
           )}
           <BarButton
             icon={fullScreen ? IconMinimize45 : IconExpand45}
@@ -81,7 +68,10 @@ export function VideoControls({ video, state, shown, fullScreen, onToggleFullScr
         </>
       )}
       <BarButton icon={IconArrowDownWall} label={t("media.downloadVideo")} onClick={onDownload} />
-      <BarMore items={moreItems()} onOpenChange={onMenuOpenChange} />
+      <BarMore
+        items={video ? [speed(video), ...moreItems().map((item, i) => (i === 0 ? { ...item, divider: true } : item))] : moreItems()}
+        onOpenChange={onMenuOpenChange}
+      />
     </div>
   );
 }
@@ -146,7 +136,6 @@ function TimeLine({ video, state: { paused, duration, loaded }, shown }: { video
 
 const styles = stylex.create({
   bar: { width: "min(640px, calc(100vw - 32px))" },
-  rate: { minWidth: 36 },
   time: {
     flexShrink: 0,
     paddingInline: 6,

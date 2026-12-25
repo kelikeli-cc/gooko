@@ -33,7 +33,6 @@ import {
   reducedMotion,
   stripMask,
   ZERO,
-  zoomLabel,
 } from "./imageLightboxMotion.ts";
 import { isPlatformCloseChord, useMediaOverlay } from "./mediaOverlay.ts";
 import { chromeProps, onChrome, useIdleChrome } from "./useIdleChrome.ts";
@@ -246,7 +245,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
   );
 
   const fitView = useCallback(() => applyView(1, ZERO, true), [applyView]);
-  /** Fit ⇄ actual pixels (a tall picture: ⇄ its reading width): the zoom label, double-click and the 1 key */
+  /** Fit ⇄ actual pixels (a tall picture: ⇄ its reading width): a click */
   const toggleActual = useCallback(
     (point?: Point) => {
       if (view.current.scale !== 1) fitView();
@@ -616,7 +615,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
   const { url, name, alt } = current;
   const meta = current.oversized && current.thumbUrl ? [current.meta, t("media.thumbnailShown")].filter(Boolean).join(" · ") : current.meta;
   const caption = alt || name;
-  const zoomText = zoomLabel(scale, fit) ?? t("media.fit");
 
   const onMenuOpenChange = (menuOpen: boolean) => {
     hold(menuOpen);
@@ -748,8 +746,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
           hasGallery={hasGallery}
           chromeReady={chromeReady}
           caption={caption}
-          scale={scale}
-          zoomText={zoomText}
           mask={mask}
           copying={copying}
           moreItems={actions.moreItems}
@@ -757,7 +753,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
           activeThumbRef={activeThumbRef}
           onMaskChange={setMask}
           onSelectIndex={goToIndex}
-          onToggleActual={() => toggleActual()}
           copied={copied}
           onCopy={() => void copyFromDock()}
           onDownload={() => void actions.run("download")}

@@ -55,7 +55,7 @@ export function offsetForZoom(from: number, to: number, offset: Point, point: Po
   };
 }
 
-/** Where double-click or the zoom label goes from fit: actual pixels, unless that is barely larger than fit */
+/** Where a click goes from fit: actual pixels, unless that is barely larger than fit */
 export const actualScale = (fit: number) => (fit > 0 && fit < 0.67 ? 1 / fit : 2);
 
 /** How wide a tall picture opens, in CSS pixels: a comfortable column, never past its own pixels or the window. */
@@ -64,9 +64,6 @@ const READING_WIDTH = 760;
 /** The scale at which a picture `fittedWidth` wide when fitted (`naturalWidth` in its own pixels) opens as a column to scroll. */
 export const readingScale = (naturalWidth: number, fittedWidth: number, viewportWidth: number) =>
   fittedWidth > 0 ? Math.max(1, Math.min(naturalWidth, READING_WIDTH, viewportWidth - 56) / fittedWidth) : 1;
-
-/** The zoom label: null while fitted to the window (shown as "Fit"), else the size against the image's own pixels */
-export const zoomLabel = (scale: number, fit: number) => (scale === 1 && fit < 0.995 ? null : `${Math.round(scale * fit * 100)}%`);
 
 /**
  * The frames for flying between `origin` (the thumbnail in the conversation) and the image's place in the Lightbox.

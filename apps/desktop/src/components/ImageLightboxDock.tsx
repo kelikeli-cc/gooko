@@ -17,8 +17,6 @@ export interface ImageLightboxDockProps {
   readonly hasGallery: boolean;
   readonly chromeReady: boolean;
   readonly caption: string;
-  readonly scale: number;
-  readonly zoomText: string;
   readonly mask: string;
   readonly copying: boolean;
   /** What else can be done with the picture; copying and downloading have buttons of their own. */
@@ -27,7 +25,6 @@ export interface ImageLightboxDockProps {
   readonly activeThumbRef: RefObject<HTMLButtonElement | null>;
   readonly onMaskChange: (mask: string) => void;
   readonly onSelectIndex: (index: number) => void;
-  readonly onToggleActual: () => void;
   /** The image was just copied from the dock's button. */
   readonly copied: boolean;
   readonly onCopy: () => void;
@@ -41,8 +38,6 @@ export function ImageLightboxDock({
   hasGallery,
   chromeReady,
   caption,
-  scale,
-  zoomText,
   mask,
   copying,
   moreItems,
@@ -50,7 +45,6 @@ export function ImageLightboxDock({
   activeThumbRef,
   onMaskChange,
   onSelectIndex,
-  onToggleActual,
   copied,
   onCopy,
   onDownload,
@@ -102,14 +96,6 @@ export function ImageLightboxDock({
       )}
 
       <div {...stylex.props(styles.bar)} role="toolbar" aria-label={caption}>
-        <Tooltip content={scale === 1 ? t("media.actualSize") : t("media.fitWindow")} shortcut={scale === 1 ? "1" : "0"} side="top">
-          <button type="button" {...stylex.props(styles.pct)} onClick={onToggleActual} aria-label={scale === 1 ? t("media.actualSize") : t("media.fitWindow")}>
-            {zoomText}
-          </button>
-        </Tooltip>
-
-        <span {...stylex.props(styles.sep)} aria-hidden="true" />
-
         <BarButton icon={copied ? IconCheckmark1 : IconSquareBehindSquare1} label={t("media.copyImage")} shortcut="⌘C" disabled={copying} onClick={onCopy} />
         <BarButton icon={IconArrowDownWall} label={t("media.download")} onClick={onDownload} />
         <BarMore items={moreItems()} onOpenChange={onMenuOpenChange} />
