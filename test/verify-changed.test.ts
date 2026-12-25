@@ -10,7 +10,7 @@ const {
   parityAreas,
   PARITY,
 }: {
-  checksFor(files: readonly string[]): { local: string[]; ci: CiJobs };
+  checksFor(files: readonly string[], options?: { pullRequest?: boolean }): { local: string[]; ci: CiJobs };
   parityAreas(files: readonly string[]): string[];
   PARITY: Record<string, string[]>;
 } = await import(new URL("../scripts/verify-changed.mjs", import.meta.url).href);
@@ -49,10 +49,11 @@ test("verify:changed maps changed paths to the checks they call for, locally and
     [["apps/desktop/scripts/scroll-lab-runner.cjs"], ["verify", "scroll", "macos"], { macos_tests: true, desktop_app: true }],
     [["test/models/wake-gate.tear.ts"], ["verify", "guard-tests", "tear", "macos"], { macos_tests: true }],
     [["skills/code-review/SKILL.md"], ["verify"], { desktop_app: true }],
-    // The workflow and the table itself turn every path-filtered CI job on; locally they are files like any other.
-    [[".github/workflows/ci.yml"], ["verify"], { ios: true, macos_tests: true, desktop_app: true }],
+    // A Mac job's workflow turns that job on, the table itself all of them; locally they are files like any other.
+    [[".github/workflows/ci.yml"], ["verify"], {}],
+    [[".github/workflows/ios.yml"], ["verify"], { ios: true }],
     [["scripts/verify-changed.mjs"], ["verify", "macos"], { ios: true, macos_tests: true, desktop_app: true }],
-    [[".github/actions/setup/action.yml"], ["verify"], { ios: true, macos_tests: true, desktop_app: true }],
+    [[".github/actions/setup/action.yml"], ["verify"], { macos_tests: true, desktop_app: true }],
     // The pinned Node: what the tests run on and the desktop app ships.
     [["mise.toml"], ["verify", "macos"], { macos_tests: true, desktop_app: true }],
     // A file is matched whole, a folder by its prefix.
@@ -63,6 +64,18 @@ test("verify:changed maps changed paths to the checks they call for, locally and
     assert.deepEqual(ran, local, files.join(", "));
     assert.deepEqual(jobs, { ...none, ...ci }, files.join(", "));
   }
+});
+
+test("a pull request takes a Mac only for what the iOS tests read or what makes the Mac app", () => {
+  const cases: [string, Partial<CiJobs>][] = [
+    ["src/attention/store.ts", {}],
+    ["apps/desktop/src/views/Conversation.tsx", {}],
+    ["test/fixtures/tool-words.json", { ios: true }],
+    ["apps/ios/Gooko/App.swift", { ios: true }],
+    ["apps/desktop/scripts/shortcuts.applescript", { macos_tests: true, desktop_app: true }],
+    [".github/actions/mac-plan/action.yml", { ios: true, macos_tests: true, desktop_app: true }],
+  ];
+  for (const [file, ci] of cases) assert.deepEqual(checksFor([file], { pullRequest: true }).ci, { ...none, ...ci }, file);
 });
 
 test("a change to the engine runs the behaviour scenarios it is about, another Pi or what they share all of them", () => {

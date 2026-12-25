@@ -109,6 +109,9 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           pnpm-cache: "false"
+      # CI's result, which the plan asked for, says nothing of what needs a Mac: here it runs before the certificate.
+      - name: macOS-only tests
+        run: pnpm test:macos
       - name: Install the Developer ID certificate and the notary key
         env:
           MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
