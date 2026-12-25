@@ -60,7 +60,7 @@ test("real Pi E2E wrap_up: called alone, the turn goes on to the closing message
   try {
     const first = '[TOOLJSON:wrap_up:{"todo":"看看","replies":[{"label":"继续"}]}]';
     assert.equal((await host.command("w1", conv, { type: "prompt", message: first })).t, "ack");
-    await pi.until(() => pi.live("agent_settled").length > 0 && pi.shape().at(-1) === "message:assistant", "the turn to go on and end");
+    await pi.until(() => pi.live("agent_settled").length > 0 && talk(pi.shape()).length === 4, "the turn to go on and end");
     // The call, its result, then the closing message (the scripted reply after a tool result).
     assert.deepEqual(talk(pi.shape()), ["message:user", "message:assistant", "message:toolResult", "message:assistant"]);
     const shown = host.history(conv, Number.MAX_SAFE_INTEGER).filter((entry) => entry.kind !== "hidden");

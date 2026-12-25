@@ -238,14 +238,14 @@ test("of two compactions asked for at once the later one is done, and a Stop rea
 
 test("a run that is due a compaction waits for the one its person asked for, and makes no second one", async () => {
   let api: ExtensionAPI | undefined;
-  const written = Promise.withResolvers<void>();
+  const written = Promise.withResolvers<{ text: string }>();
   const lab = await agentLab({
     settings: COMPACTS,
     replies: [
       { text: "one ".repeat(300) },
       { text: "two ".repeat(300), tokens: FULL },
       BUSY,
-      { text: "summary", until: written.promise },
+      written.promise,
       { text: "and of the cut turn" },
       { text: "third" },
     ],
@@ -261,10 +261,49 @@ test("a run that is due a compaction waits for the one its person asked for, and
   await until(() => lab.session.isCompacting);
   api!.sendMessage({ customType: "news", content: "news", display: true }, { triggerTurn: true });
   await sleep(20);
-  written.resolve();
+  written.resolve({ text: "summary" });
   assert.match((await asked).summary, /summary/);
   await until(() => lab.said().includes("assistant: third"));
   assert.equal(lab.events.slice(before).filter(({ type }) => type === "compaction_start").length, 1);
+});
+
+test("a Stop during a compaction between two requests begins no other one", async () => {
+  const lab = await agentLab({ settings: COMPACTS, replies: [{ text: "one ".repeat(300), tokens: FULL }, { hangs: true }, { hangs: true }] });
+  lab.send("first ".repeat(100));
+  assert.equal(await lab.send("second").became, "queued");
+  await until(() => lab.session.isCompacting);
+  await lab.session.clearQueue();
+  lab.session.stop();
+  await until(() => !lab.session.isStreaming);
+  assert.equal(lab.events.filter(({ type }) => type === "compaction_start").length, 1);
+});
+
+test("a Stop also stops a compaction asked for during a turn whose tool is slow to let go", async () => {
+  const letGo = Promise.withResolvers<void>();
+  const lab = await agentLab({
+    settings: COMPACTS,
+    replies: [{ text: "one ".repeat(300) }, { calls: [{ id: "slow", name: "slow", arguments: {} }] }, { text: "summary" }],
+    extension: (pi) =>
+      pi.registerTool({
+        ...{ name: "slow", label: "slow", description: "slow", parameters: { type: "object", properties: {} } as never },
+        execute: async () => {
+          await letGo.promise;
+          return { content: [{ type: "text", text: "done" }], details: undefined };
+        },
+      }),
+  });
+  await lab.send("first ".repeat(100)).over;
+  const { over } = lab.send("second");
+  await until(() => lab.events.some(({ type }) => type === "tool_execution_start"));
+  const asked = lab.session.compact().then(
+    () => "compacted",
+    (error) => String(error),
+  );
+  const stopped = lab.session.stop();
+  letGo.resolve();
+  await Promise.all([over, stopped]);
+  assert.match(await asked, /cancelled/);
+  assert.ok(!lab.events.some(({ type }) => type === "compaction_start"));
 });
 
 test("a cut-off answer whose recovery was stopped leaves no result without its call", async () => {

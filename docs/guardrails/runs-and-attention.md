@@ -10,7 +10,7 @@ and teardown code in `src/gooko.ts`.
 
 - **Two axes.** `ProcessPhase` (`none | starting | ready | compacting | closing`) is the process of the conversation's agent. `Run[]` holds the
   turns, each with a `RunPhase` (`starting | streaming | settling`). They are tracked separately
-  (`src/conversation-runs.ts`).
+  (`src/conversation-runs.ts`). In the agent, `src/agent/phase.ts`: while a turn ends (`isEnding`) none may begin.
 - **`AttentionStore`** (`src/attention/store.ts`): the persisted record of what blocks a conversation on its owner. An
   item is a `question`, an `update` or a `secret`. It talks to SQLite only through a backend
   (`src/attention/sqlite-backend.ts`), so the Tear models run the same class on a memory backend.
@@ -126,7 +126,7 @@ and teardown code in `src/gooko.ts`.
   (`Session.close`). A turn of which nothing was stored is lost, not resumed: the agent would take up the one before it.
   No call is run again (`endLeftover` in `src/agent/cut-off.ts`): a turn cut off inside a script is left as it is when
   its agent opens with `goesOn`, and `go_on` has Durable go on with that script after the calls it had finished
-  (`leftWithScript`). So such an agent stores nothing between the script's call and its result (`Session.#left`).
+  (`leftWithScript`). So such an agent stores nothing between the script's call and its result (`Turn.left`).
   A command can outlive an agent that was killed: it is left alone, and the model is told that it may still run
   (`goOnNote`, `ToolCalls.explain`).
   A turn cut off while its card waits is over, not lost: its question is parked and the turn rests.
@@ -174,6 +174,6 @@ and teardown code in `src/gooko.ts`.
   `test/conversation-handoff.test.ts`, `test/jobs.test.ts`, `test/job-tools.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/pbt-wake-gate.test.ts`
 - `pnpm test:tear`: `test/models/attention.tear.ts`, `test/models/wake-gate.tear.ts`,
   `test/models/background-pump.tear.ts`, `test/models/conversation-runs.tear.ts`,
-  `test/models/message-queue.tear.ts`
+  `test/models/message-queue.tear.ts`, `test/models/agent-session.tear.ts`
 - `pnpm test:e2e`: `test/e2e/queue.test.ts`, `test/e2e/in-turn-ask.test.ts`, `test/e2e/ask-keep-working.test.ts`, `test/e2e/jobs.test.ts`
 - `pnpm test:parity`, when `src/agent/` or the start, stop or queue code changed

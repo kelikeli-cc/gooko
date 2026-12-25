@@ -30,14 +30,17 @@ interface Running {
 
 export class Compactor {
   readonly #core: Core;
+  readonly #isStopped: () => boolean;
   readonly #ended: () => void;
   /** One at a time: one asked for takes the place of the last (`#run`), one that is due waits for it (`#now`). */
   #running: Running | undefined;
   #overflowed = false;
 
-  constructor(core: Core, ended: () => void) {
+  /** `isStopped`: the run it would be done for is. */
+  constructor(core: Core, on: { readonly isStopped: () => boolean; readonly ended: () => void }) {
     this.#core = core;
-    this.#ended = ended;
+    this.#isStopped = on.isStopped;
+    this.#ended = on.ended;
   }
 
   get running(): boolean {
@@ -64,7 +67,7 @@ export class Compactor {
   async check(answer: AssistantMessage, afterRun: boolean): Promise<boolean> {
     const { transcript, model } = this.#core;
     const settings = this.#core.settings.getCompactionSettings(model);
-    if (!settings.enabled || (afterRun && answer.stopReason === "aborted")) return false;
+    if (this.#isStopped() || !settings.enabled || (afterRun && answer.stopReason === "aborted")) return false;
     const compactedAt = Date.parse(transcript.getLatestCompaction()?.timestamp ?? "");
     if (answer.timestamp <= compactedAt) return false;
     const [stored, ...later] = transcript.from(answer);
@@ -145,7 +148,7 @@ export class Compactor {
       return isDone && willRetry;
     }
     const { model, settings, transcript } = this.#core;
-    if (!model || !prepareCompaction(transcript, settings.getCompactionSettings(model))) return false;
+    if (this.#isStopped() || !model || !prepareCompaction(transcript, settings.getCompactionSettings(model))) return false;
     const outcome = await this.#run(reason, willRetry);
     return !(outcome instanceof Error) && willRetry;
   }

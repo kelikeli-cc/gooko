@@ -34,6 +34,7 @@ import { MessageQueue, type Queued, triggerOf, WaitingDoc } from "./message-queu
 import { ModelChoice } from "./model-choice.ts";
 import { customEntry, customInput, type Input, inputDraft, noteOf } from "./notes.ts";
 import { type OpenedStore, observe, openStore } from "./opened-store.ts";
+import { Turn } from "./phase.ts";
 import { withStream } from "./requests.ts";
 import { Rests, restsOn } from "./rests.ts";
 import { Retries } from "./retries.ts";
@@ -80,19 +81,11 @@ export class Session {
   readonly #boundaries: Boundaries;
   readonly #rests: Rests;
   readonly #instructions: Instructions;
-  /** The run its last agent died in, while it can still be taken up. */
-  #left: LeftRun | undefined;
-
-  /** None while the turn rests (`Rests`). */
-  #run: Run | undefined;
-  /** The last run is ending, over for everyone but the extensions. */
-  #settling = false;
+  readonly #turn = new Turn();
   /** Counts the person's Stops: a message on its way in when one comes is not begun. */
   #stops = 0;
   /** An extension ended the run, nobody else: what waits is answered all the same. */
   #goesOn = false;
-  /** Messages that came while the last run was settling. */
-  readonly #afterSettling: (() => Promise<void>)[] = [];
   #idle = Promise.withResolvers<void>();
   /** The process is about to end (`close`). */
   #ends = false;
@@ -114,7 +107,7 @@ export class Session {
     this.#queue = new MessageQueue((waiting) => core.emit({ type: "queue_update", waiting }));
     this.#rests = new Rests(harness, core);
     this.#boundaries = new Boundaries(core, { queue: this.#queue, stopped: () => this.#stopped, writeNotes: () => this.#writeNotes() });
-    this.#compactor = new Compactor(core, () => this.#becameIdle());
+    this.#compactor = new Compactor(core, { isStopped: () => this.#stopped, ended: () => this.#becameIdle() });
     this.#answers = new Answers(core, {
       signal: () => this.#run?.stop.signal,
       turn: () => this.#boundaries.turn,
@@ -151,7 +144,7 @@ export class Session {
       resting: () => this.restsOn !== undefined,
       rest: (callId) => this.#rest(callId),
       goesOn: (signal) => this.#rests.goesOn(signal),
-      areLost: () => !this.#run || this.#left !== undefined,
+      areLost: () => !this.#run || this.#turn.left !== undefined,
       rounds: { afterTools: () => this.#turnEnded(), beforeRequest: () => this.#retries.beforeRequest() },
     });
     this.#instructions = new Instructions(core, options.cwd, this.#tools.loadout, loaded, (sections) => this.#tools.install(sections));
@@ -179,11 +172,13 @@ export class Session {
     });
     opened.#queue.restore(await harness.snapshot(WaitingDoc, root.id, ctx));
     const live = await harness.snapshot(LiveDoc, root.id, ctx);
-    if (options.goesOn) opened.#left = leftWithScript(live);
-    if (opened.#left) return opened;
+    if (options.goesOn) opened.#turn.left = leftWithScript(live);
+    if (opened.#turn.left) return opened;
     const callId = restsOn(live);
-    if (callId !== undefined) opened.#rests.begin(callId);
-    else if (live?.run) await endLeftover(harness, opened.#core);
+    if (callId !== undefined) {
+      opened.#rests.begin(callId);
+      opened.#turn.to({ is: "resting", callId });
+    } else if (live?.run) await endLeftover(harness, opened.#core);
     harness.resume();
     return opened;
   }
@@ -209,7 +204,11 @@ export class Session {
 
   /** The call a turn that rests waits for. */
   get restsOn(): string | undefined {
-    return this.#rests.callId;
+    return this.#turn.restsOn;
+  }
+
+  get #run(): Run | undefined {
+    return this.#turn.run;
   }
 
   get #isIdle(): boolean {
@@ -250,7 +249,8 @@ export class Session {
 
   /** A message from the person or an extension. Resolves when the run it started is over, or once it is queued. */
   async prompt(text: string, options: PromptOptionsIn, expand = true, stops = this.#stops): Promise<void> {
-    if (this.#settling) return this.#later(async () => (stops === this.#stops ? this.prompt(text, options, expand, stops) : options.taken?.("stopped")));
+    if (this.#turn.isEnding)
+      return this.#turn.later(async () => (stops === this.#stops ? this.prompt(text, options, expand, stops) : options.taken?.("stopped")));
     if (options.answers !== undefined && options.answers === this.restsOn) {
       await this.choice.checkSignIn();
       if (options.answers === this.restsOn) return this.#takeUp(() => options.taken?.("resumed"));
@@ -263,10 +263,7 @@ export class Session {
       return over;
     }
     if (expand && (await runCommand(this.#core.runner, text))) return options.taken?.("handled");
-    if (this.#compactor.running && !this.#run) {
-      if (!options.taken) throw new Error("The conversation is being compacted; send the message when that is over.");
-      return options.taken("compacting");
-    }
+    if (this.#isHeldBack(options)) return;
     const said = await this.#core.runner.emitInput(
       text,
       options.images ? [...options.images] : undefined,
@@ -277,26 +274,41 @@ export class Session {
     const images = said.action === "transform" ? (said.images ?? options.images) : options.images;
     const written = said.action === "transform" ? said.text : text;
     const prompt = expand ? this.#instructions.expand(written) : written;
-    if (!this.#run) await this.choice.checkSignIn();
-    if (stops !== this.#stops) return options.taken?.("stopped");
-    if (this.#run) return this.#wait({ text: prompt, ...(images?.length ? { images } : {}) }, options);
-    await this.#start({ messageType: "user", prompt, ...(images ? { images: [...images] } : {}) }, () => options.taken?.("started"));
+    if (!this.#run || this.#turn.isEnding) await this.choice.checkSignIn();
+    const admit = async (): Promise<void> => {
+      if (this.#turn.isEnding) return this.#turn.later(admit);
+      if (stops !== this.#stops) return options.taken?.("stopped");
+      if (this.#isHeldBack(options)) return;
+      if (this.#run) return this.#wait({ text: prompt, ...(images?.length ? { images } : {}) }, options);
+      await this.#start({ messageType: "user", prompt, ...(images ? { images: [...images] } : {}) }, () => options.taken?.("started"));
+    };
+    await admit();
+  }
+
+  /** No message begins a turn during a compaction: its sender hears so. */
+  #isHeldBack({ taken }: PromptOptionsIn): boolean {
+    if (!this.#compactor.running || this.#run) return false;
+    if (!taken) throw new Error("The conversation is being compacted; send the message when that is over.");
+    taken("compacting");
+    return true;
   }
 
   /** Goes on with a turn its last agent died in; `taken`: whether there is something left to do in it. */
   async goOn(time: number, taken: (goesOn: boolean) => void): Promise<void> {
+    if (this.#turn.isEnding) return this.#turn.later(() => this.goOn(time, taken));
     if (this.#run) return taken(true);
     if (this.restsOn) return this.#takeUp(() => taken(true));
-    if (this.#left) return this.#start({ messageType: "custom", message: goOnNote(time) }, () => taken(true), this.#left);
+    if (this.#turn.left) return this.#start({ messageType: "custom", message: goOnNote(time) }, () => taken(true), this.#turn.left);
     const stops = this.#stops;
+    const mayBegin = () => stops === this.#stops && !this.#run && !this.#turn.isEnding;
     if (isUnfinished(this.transcript.messages)) {
       await this.#core.append(...cutOffResults(this.transcript.messages));
-      if (stops !== this.#stops) return taken(false);
+      if (!mayBegin()) return taken(this.#run !== undefined);
       return this.#start({ messageType: "custom", message: goOnNote(time) }, () => taken(true));
     }
     const left = await this.#nextQueued(["steer", "followUp"]);
-    if (left && stops === this.#stops) await this.#startQueued(left, () => taken(true));
-    else taken(false);
+    if (left && mayBegin()) await this.#startQueued(left, () => taken(true));
+    else taken(this.#run !== undefined);
   }
 
   /** For the running turn. Said to wait once it is in the store. */
@@ -320,11 +332,9 @@ export class Session {
     if (!run) return;
     this.#rests.begin(callId);
     // Stopped, or a message waits: the question's call ends like the others, and the turn goes on from there.
-    if (this.#stopped || this.#queue.items.length > 0) {
-      this.#rests.leave();
-      return void this.#rests.wake(false).catch(this.#core.onProblem);
-    }
-    this.#run = undefined;
+    const goesOn = this.#stopped || this.#turn.isEnding || this.#queue.items.length > 0;
+    if (goesOn) return void this.#rests.wake(false).catch(this.#core.onProblem);
+    this.#turn.to({ is: "resting", callId });
     run.rested.resolve();
     this.#instructions.end();
     this.#tools.calls.endRound();
@@ -336,16 +346,11 @@ export class Session {
     this.#becameIdle();
   }
 
-  #leaveRest(): Run {
-    this.#rests.leave();
-    this.#tools.calls.goOn();
-    this.#run = newRun(true);
-    return this.#run;
-  }
-
   /** The person answered: the turn goes on with that. */
   async #takeUp(taken: () => void): Promise<void> {
-    const run = this.#leaveRest();
+    const run = newRun(true);
+    this.#turn.to({ is: "running", run });
+    this.#tools.calls.goOn();
     taken();
     await this.#drive(run, async () => {
       await this.#began();
@@ -356,37 +361,37 @@ export class Session {
   }
 
   /**
-   * Something else comes first: the question's call ends as unanswered, and the turn with it. False when a Stop
-   * (not an extension) did that: what was to come next is stopped too, as the person saw one turn only.
+   * Something else comes first: the question's call ends as unanswered, and the turn with it. False when a Stop (not an
+   * extension) did that: what was to come `next` is stopped too, as the person saw one turn only.
    */
-  async #endRest(): Promise<boolean> {
+  async #endRest(next?: Run): Promise<boolean> {
     if (!this.restsOn) return true;
-    this.#settling = true;
     // The call may have to ask the server what to end with, which it does only in a run that is not stopped.
-    const run = this.#leaveRest();
+    const run = newRun(true);
+    this.#turn.to({ is: "unasking", run, after: [] });
+    this.#tools.calls.goOn();
     await this.#over(run, await this.#rests.wake(false));
     this.#writeNotes();
     await this.#core.written;
     this.#tools.calls.endRun();
-    this.#run = undefined;
-    this.#settling = false;
+    const after = this.#turn.ended(next);
     // What came meanwhile goes after what ended the turn, which begins now.
     setImmediate(() => {
-      for (const next of this.#afterSettling.splice(0)) void next();
+      for (const send of after) void send();
     });
     return !run.stop.signal.aborted || this.#goesOn;
   }
 
   /** A `/compact` the person sent. */
-  async #compactByHand(instructions: string): Promise<void> {
+  async #compactByHand(instructions: string, stops = this.#stops): Promise<void> {
     const goesOn = await this.#endRest();
     await this.#endLeft();
-    if (!goesOn) return this.#becameIdle();
+    if (!goesOn || stops !== this.#stops) return this.#becameIdle();
     if (!this.#compactor.running) await this.#compactor.byHand(instructions || undefined).catch(() => undefined);
   }
 
   /** The next message that waits. A `/compact` before it is done now: the step it waited for is over. */
-  async #nextQueued(modes: readonly QueueMode[]): Promise<Queued | undefined> {
+  async #nextQueued(modes: readonly QueueMode[], stops = this.#stops): Promise<Queued | undefined> {
     for (;;) {
       const item = this.#stopped ? undefined : this.#queue.peek(modes);
       const compaction = item && !("custom" in item) && item.id !== undefined && !item.images?.length ? compactCommand(item.text) : undefined;
@@ -394,24 +399,17 @@ export class Session {
       this.#queue.take(item);
       await this.#core.written;
       // The conversation may just have been compacted by itself.
-      if (this.transcript.getLeafEntry()?.type !== "compaction") await this.#compactByHand(compaction.instructions);
+      if (this.transcript.getLeafEntry()?.type !== "compaction") await this.#compactByHand(compaction.instructions, stops);
       await this.#keepQueue(true);
     }
   }
 
-  /** Done once the last run has settled. */
-  #later(send: () => Promise<void>): Promise<void> {
-    const done = Promise.withResolvers<void>();
-    this.#afterSettling.push(() => send().then(done.resolve, done.reject));
-    return done.promise;
-  }
-
   async #sendCustom(message: CustomMessage, options: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" } = {}): Promise<void> {
     if (options.deliverAs === "nextTurn") this.#forNextTurn.push(message);
-    else if (options.triggerTurn && this.#settling) await this.#later(() => this.#sendCustom(message, options));
+    else if (options.triggerTurn && this.#turn.isEnding) await this.#turn.later(() => this.#sendCustom(message, options));
     else if (this.#run && options.triggerTurn !== false) this.#queue.push({ mode: options.deliverAs ?? "steer", custom: message });
     else if (options.triggerTurn) await this.#start({ messageType: "custom", message });
-    else if (this.#run || this.#left) this.#atTurnEnd.push(message);
+    else if (this.#run || this.#turn.left) this.#atTurnEnd.push(message);
     else if (this.restsOn) await this.#writeAfterCalls(message);
     else this.#core.write(customEntry(message));
   }
@@ -450,10 +448,9 @@ export class Session {
 
   /** `takesUp`: goes on with that run where its agent left it, instead of saying `trigger` to the model. */
   async #start(trigger: Trigger, onStarted?: () => void, takesUp?: LeftRun): Promise<void> {
-    const goesOn = !this.restsOn || (await this.#endRest());
     const run = newRun(false);
-    if (!goesOn) run.stop.abort();
-    this.#run = run;
+    if (!this.restsOn) this.#turn.to({ is: "running", run });
+    else if (!(await this.#endRest(run))) run.stop.abort();
     this.#retries.reset();
     this.#goesOn = false;
     let first: Start | LeftRun;
@@ -461,7 +458,7 @@ export class Session {
       if (takesUp) this.#atTurnEnd.push(...(await this.#beforeStart(trigger)));
       first = takesUp ?? (await this.#prepare(trigger));
     } catch (error) {
-      this.#run = undefined;
+      this.#turn.to({ is: "idle" });
       this.#writeNotes();
       this.#becameIdle();
       throw error;
@@ -492,7 +489,7 @@ export class Session {
         this.#instructions.end();
         this.#writeNotes();
         await this.#core.written;
-        await this.#settle();
+        await this.#settle(run);
       }
     }
   }
@@ -530,7 +527,7 @@ export class Session {
   async #prepare(trigger: Trigger): Promise<Start> {
     await this.#endLeft();
     const last = this.#core.lastMessage("assistant");
-    if (last && !this.#stopped) await this.#compactor.check(last, false);
+    if (last) await this.#compactor.check(last, false);
     const said = await this.#beforeStart(trigger);
     const input =
       trigger.messageType === "custom" ? customInput(trigger.message) : { content: await fitPrompt(trigger.prompt, trigger.images ?? [], this.#core) };
@@ -585,7 +582,7 @@ export class Session {
     this.#tools.calls.startRound(callsOf(this.#core.lastMessage("assistant")), left);
     // The script goes on with the tools it started with.
     await this.#tools.allHere(run.stop.signal);
-    this.#left = undefined;
+    this.#turn.left = undefined;
     run.busy = true;
     // Stopped meanwhile: before Durable is at work again, or the script would go on for a moment.
     const stopped = this.#stopped ? this.#core.root.abort(ctx) : undefined;
@@ -596,9 +593,9 @@ export class Session {
 
   /** Nobody goes on with the run the last agent died in: it ends here. */
   async #endLeft(): Promise<void> {
-    if (!this.#left) return;
+    if (!this.#turn.left) return;
     await endLeftover(this.#harness, this.#core);
-    this.#left = undefined;
+    this.#turn.left = undefined;
     this.#writeNotes();
   }
 
@@ -615,7 +612,7 @@ export class Session {
   }
 
   #writeNotes(): void {
-    if (this.#left) return;
+    if (this.#turn.left) return;
     for (const note of this.#atTurnEnd.splice(0)) this.#core.write(customEntry(note));
   }
 
@@ -625,7 +622,7 @@ export class Session {
     await this.#core.told;
     const run = this.#run;
     if (!run) return undefined;
-    const ending = this.#settling;
+    const ending = this.#turn.isEnding;
     if (!ending) await this.#boundaries.turnOver(this.#answered);
     // The calls ended by themselves when the run was stopped; now the run does.
     if (this.#stopped || ending) return void this.#core.root.abort(ctx).catch(this.#core.onProblem);
@@ -714,25 +711,28 @@ export class Session {
     return (await this.#boundaries.beforeSettling(this.#answered)) ? "continue" : this.#dequeue(["steer", "followUp"]);
   }
 
-  async #settle(): Promise<void> {
+  async #settle(run: Run): Promise<void> {
+    if (this.#run !== run) return;
     const aborted = this.#stopped;
     this.#answers.settled();
     this.#tools.calls.endRun();
     if (aborted) this.#ended(false);
     await this.#core.told;
-    this.#run = undefined;
-    this.#settling = true;
+    // It failed beside a question, on which it rests now.
+    if (this.#run !== run) return;
+    this.#turn.to({ is: "settling", after: [] });
+    let after: ReturnType<Turn["ended"]>;
     try {
       await this.#core.tell((runner) => runner.emit({ type: "agent_settled", aborted }));
       // One cut off by the end of its process is not over: the server has the next one go on with it.
       if (!this.#ends) this.#core.emit({ type: "agent_settled", aborted });
     } finally {
-      this.#settling = false;
+      after = this.#turn.ended();
     }
-    for (const next of this.#afterSettling.splice(0)) await next();
+    for (const send of after) await send();
     const left = this.#goesOn ? await this.#nextQueued(["steer", "followUp"]) : undefined;
     // A run begun during a compaction in between takes what waits.
-    if (!left || this.#run) return this.#becameIdle();
+    if (!left || this.#run || this.#turn.isEnding) return this.#becameIdle();
     await this.#startQueued(left);
   }
 
@@ -769,9 +769,9 @@ export class Session {
   // --- Compaction ---
 
   /** The person or an extension asks for a compaction. */
-  async compact(instructions?: string): Promise<CompactionResult> {
+  async compact(instructions?: string, stops = this.#stops): Promise<CompactionResult> {
     await this.abort();
-    if (!(await this.#endRest())) {
+    if (!(await this.#endRest()) || stops !== this.#stops) {
       this.#becameIdle();
       throw new Error("Compaction cancelled");
     }

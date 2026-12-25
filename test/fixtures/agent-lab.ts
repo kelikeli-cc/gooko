@@ -4,7 +4,13 @@
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { type AssistantMessage, createAssistantMessageEventStream, type Message, type Model } from "@earendil-works/pi-ai";
-import { createAgentSessionServices, type ExtensionAPI, type SettingsManager as Settings, SettingsManager } from "@earendil-works/pi-coding-agent";
+import {
+  createAgentSessionServices,
+  type ExtensionAPI,
+  type SettingsManager as Settings,
+  SettingsManager,
+  type ToolDefinition,
+} from "@earendil-works/pi-coding-agent";
 import type { AgentEvent, Disposition } from "../../src/agent/channel.ts";
 import { durableTools } from "../../src/agent/durable-tools.ts";
 import { type PromptOptionsIn, Session } from "../../src/agent/session.ts";
@@ -20,8 +26,6 @@ export interface Reply {
   readonly tokens?: number;
   /** It never ends by itself. */
   readonly hangs?: true;
-  /** It ends when this does. */
-  readonly until?: Promise<unknown>;
 }
 
 const usage = (input: number): AssistantMessage["usage"] => ({
@@ -39,9 +43,13 @@ export function copyStore(from: string, to: string): void {
 }
 
 export async function agentLab(options: {
-  readonly replies: readonly Reply[];
+  /** One after the other, or what each request is answered with; one still to come is written until then or a Stop. */
+  readonly replies: readonly (Reply | Promise<Reply>)[] | ((messages: readonly Message[], stop: AbortSignal | undefined) => Reply | Promise<Reply>);
   readonly extension?: (pi: ExtensionAPI) => void;
   readonly settings?: Parameters<typeof SettingsManager.inMemory>[0];
+  readonly onProblem?: (error: unknown) => void;
+  /** What an extension's action failed with. */
+  readonly onExtensionError?: (error: string) => void;
   /** What the model costs, and how long its provider keeps a prompt cached, in seconds. */
   readonly model?: Pick<Model<string>, "cost" | "promptCache">;
   /** The conversation of an agent that is killed now: this one has what it had stored up to here. */
@@ -50,7 +58,8 @@ export async function agentLab(options: {
   const root = scratch("agent");
   const cwd = join(root, "work");
   mkdirSync(cwd);
-  const replies = [...options.replies];
+  const listed = typeof options.replies === "function" ? [] : [...options.replies];
+  const replyTo = typeof options.replies === "function" ? options.replies : () => listed.shift() ?? { text: "ok" };
   const requests: Message[][] = [];
   /** The longest answer each of them asked for. */
   const limits: (number | undefined)[] = [];
@@ -92,9 +101,8 @@ export async function agentLab(options: {
             streamSimple(model, context, request) {
               requests.push(structuredClone(context.messages) as Message[]);
               limits.push(request?.maxTokens);
-              const reply = replies.shift() ?? { text: "ok" };
               const stream = createAssistantMessageEventStream();
-              const message: AssistantMessage = {
+              const answer = (reply: Reply): AssistantMessage => ({
                 role: "assistant",
                 content: [
                   ...(reply.text ? [{ type: "text" as const, text: reply.text }] : []),
@@ -107,18 +115,23 @@ export async function agentLab(options: {
                 stopReason: reply.error ? "error" : (reply.stop ?? (reply.calls ? "toolUse" : "stop")),
                 ...(reply.error ? { errorMessage: reply.error } : {}),
                 timestamp: Date.now(),
-              };
+              });
               const stopped = () => {
-                const error = { ...message, content: [], stopReason: "aborted" as const, errorMessage: "Request was aborted" };
+                const error = { ...answer({}), stopReason: "aborted" as const, errorMessage: "Request was aborted" };
                 stream.push({ type: "error", reason: "aborted", error });
               };
+              const reply = replyTo(context.messages as Message[], request?.signal);
+              const give = (given: Reply) => {
+                if (request?.signal?.aborted) return;
+                const message = answer(given);
+                if (given.hangs) return;
+                if (given.error) stream.push({ type: "error", reason: "error", error: message });
+                else stream.push({ type: "done", reason: message.stopReason as "stop" | "length" | "toolUse", message });
+              };
               if (request?.signal?.aborted) stopped();
-              else if (reply.hangs) request?.signal?.addEventListener("abort", stopped, { once: true });
-              else if (reply.error) stream.push({ type: "error", reason: "error", error: message });
-              else
-                void Promise.resolve(reply.until).then(() =>
-                  stream.push({ type: "done", reason: message.stopReason as "stop" | "length" | "toolUse", message }),
-                );
+              else if (reply instanceof Promise || reply.hangs) request?.signal?.addEventListener("abort", stopped, { once: true });
+              if (reply instanceof Promise) void reply.then(give);
+              else give(reply);
               return stream;
             },
           });
@@ -140,13 +153,13 @@ export async function agentLab(options: {
     tools: {},
     goesOn: options.after !== undefined,
     emit: (event) => events.push(event),
-    onProblem: (error) => console.error(error),
+    onProblem: options.onProblem ?? ((error) => console.error(error)),
     skillsByHand: (loaded) => loaded,
     onBroken: (error) => broken.push(error),
   });
   const isNew = options.after === undefined;
   await session.choice.start(services.modelRuntime.getModel("acme", "m")!, "off", { model: isNew, thinkingLevel: isNew });
-  await session.start(({ error }) => console.error("extension:", error));
+  await session.start(({ error }) => (options.onExtensionError ?? ((what) => console.error("extension:", what)))(error));
 
   return {
     file,
@@ -175,6 +188,19 @@ export async function agentLab(options: {
     },
   };
 }
+
+/** What the question tool says of a question that is not answered in time. */
+export const waits = (text: string) => ({ content: [{ type: "text" as const, text }], details: {}, terminate: true, waits: true });
+
+/** The question tool; what it does when called is the test's. */
+export const askTool = (execute: ToolDefinition["execute"]) => (pi: ExtensionAPI) =>
+  pi.registerTool({
+    name: "ask_user",
+    label: "Ask",
+    description: "Asks",
+    parameters: { type: "object", properties: {} } as never,
+    execute,
+  });
 
 /** Until `what` holds. */
 export async function until(what: () => boolean): Promise<void> {

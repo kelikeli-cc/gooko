@@ -4,23 +4,12 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { agentLab, copyStore, until } from "./fixtures/agent-lab.ts";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { agentLab, askTool, copyStore, until, waits } from "./fixtures/agent-lab.ts";
 import { scratch } from "./temp.ts";
 
 const ASK = { calls: [{ id: "ask", name: "ask_user", arguments: {} }] };
 const HANGS = { calls: [{ id: "slow", name: "bash", arguments: { command: "sleep 30" } }] };
-const waits = (text: string) => ({ content: [{ type: "text" as const, text }], details: {}, terminate: true, waits: true });
-
-/** The question tool; what it does when called is the test's. */
-const askTool = (execute: ToolDefinition["execute"]) => (pi: ExtensionAPI) =>
-  pi.registerTool({
-    name: "ask_user",
-    label: "Ask",
-    description: "Asks",
-    parameters: { type: "object", properties: {} } as never,
-    execute,
-  });
 
 /** A question that nobody answers in time (`late`), until `answers` has something. */
 function asking(answers: string[] = [], late?: Promise<void>) {

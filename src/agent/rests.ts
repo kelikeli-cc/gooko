@@ -20,8 +20,7 @@ interface Rest {
 export class Rests {
   readonly #harness: Harness;
   readonly #core: Core;
-  #now: Rest | undefined;
-  /** The last one, on its way to go on or to end. */
+  /** The one the turn rests on (`Turn.restsOn`), or the last, on its way to go on or to end. */
   #last: Rest | undefined;
 
   constructor(harness: Harness, core: Core) {
@@ -29,19 +28,8 @@ export class Rests {
     this.#core = core;
   }
 
-  /** The call the turn waits for, while it rests. */
-  get callId(): string | undefined {
-    return this.#now?.callId;
-  }
-
   begin(callId: string): void {
-    this.#now = { callId, goesOn: Promise.withResolvers() };
-    this.#last = this.#now;
-  }
-
-  /** The turn is at work again. */
-  leave(): void {
-    this.#now = undefined;
+    this.#last = { callId, goesOn: Promise.withResolvers() };
   }
 
   /** What the call goes on with, once the turn is at work: the answer, or (false) something else came first. */
