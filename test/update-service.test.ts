@@ -172,6 +172,19 @@ test("up to date, refused checkouts and a server without a service manager are s
   manual.service.dispose();
 });
 
+test("commits that change nothing the server runs are no update: neither the owner nor an agent is offered a restart", async () => {
+  const commits = [{ sha: B, subject: "fix(desktop): b" }];
+  const { service, launched } = setup({
+    plan: { ok: true, plan: { from: A, to: B, branch: "main", source: "origin/main", commits, serverCommits: [], toVersion: "0.1.1" } },
+  });
+  const { check, version } = await service.check();
+  assert.deepEqual([version, check?.behind, check?.to, check?.toVersion], ["0.1.0", 0, B, "0.1.1"]);
+  assert.deepEqual(await service.request("assistant_a"), { upToDate: true, commit: A });
+  assert.throws(() => service.start({ to: B }), /check for updates again/);
+  assert.deepEqual(launched, []);
+  service.dispose();
+});
+
 test("the outcome goes once to the conversation that asked", () => {
   const { service, paths, notes } = setup();
   saveReport(paths, report("20270115T080000-aaaa", { status: "rolled_back", error: "the server did not come up" }));

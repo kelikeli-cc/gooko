@@ -178,7 +178,8 @@ export interface DesktopBridge {
   cacheNotificationAvatar?(key: string, dataUrl: string): void;
   selected?(conversation: string): void;
   getUpdateState?(): Promise<DesktopUpdateState | undefined>;
-  checkForUpdate?(): Promise<DesktopUpdateState | undefined>;
+  /** `quiet`: as the periodic check, with nothing on screen while it runs or when it fails. */
+  checkForUpdate?(quiet?: boolean): Promise<DesktopUpdateState | undefined>;
   installUpdate?(): Promise<DesktopUpdateState | undefined>;
   cancelUpdate?(): Promise<DesktopUpdateState | undefined>;
   dismissUpdate?(): Promise<DesktopUpdateState | undefined>;

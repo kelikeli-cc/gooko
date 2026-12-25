@@ -1576,8 +1576,8 @@
   "serverUpdate.unavailable": "无法更新：{reason}",
   "serverUpdate.update": "更新",
   "serverUpdate.confirmTitle": "更新服务端到 {commit}？",
-  "serverUpdate.confirmBody": "共 {count} 个提交。等当前任务结束后重启，若新版本启动失败会自动回滚到 {current}。",
-  "serverUpdate.confirmBodyOne": "共 1 个提交。待当前任务空闲后重启，若新版本启动失败将自动回滚到 {current}。",
+  "serverUpdate.confirmBody": "共 {count} 项服务端改动。等当前任务结束后重启，若新版本启动失败会自动回滚到 {current}。",
+  "serverUpdate.confirmBodyOne": "共 1 项服务端改动。等当前任务结束后重启，若新版本启动失败会自动回滚到 {current}。",
   "serverUpdate.confirmBodyApp": "等当前任务结束后重启到新版本，若启动失败会自动回滚到 {current}",
   "serverUpdate.updating": "正在更新：{step}",
   "serverUpdate.waitingFor": "等待任务完成：{items}",
@@ -1585,7 +1585,7 @@
   "serverUpdate.superseded": "已换成较新的版本",
   "serverUpdate.confirmReplace": "正在等待的 {commit} 会换成这个版本",
   "serverUpdate.byDeadline": "最晚 {time} 更新",
-  "serverUpdate.byDeadlineHint": "到达该时间时，仍在运行的任务将被中断",
+  "serverUpdate.byDeadlineHint": "到时还在运行的任务会在重启后自动继续，定时任务除外",
   "serverUpdate.succeeded": "已更新到 {commit}",
   "serverUpdate.rolledBack": "更新失败，已回滚到 {commit}：{error}",
   "serverUpdate.failed": "没有更新，服务端未受影响：{error}",
@@ -2028,5 +2028,8 @@
   "mcp.toolsAllOff": "全部关闭",
   "machines.here": "允许助手使用这台电脑",
   "machines.hereHint": "Gooko 打开时，助手能以你的身份在这里运行命令、修改文件，不会每次询问",
-  "machines.usable": "{device}，助手可以使用"
+  "machines.usable": "{device}，助手可以使用",
+  "serverUpdate.noChange": "已是最新，之后的版本没有改动服务端",
+  "serverUpdate.behindVersions": "{from} → {to}，{count} 项服务端改动",
+  "serverUpdate.behindVersionsOne": "{from} → {to}，1 项服务端改动"
 }

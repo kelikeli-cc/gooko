@@ -25,7 +25,10 @@ const MAX_COMMITS = 50;
 export interface UpdateCheck {
   readonly from: string;
   readonly to: string;
+  /** The version of `to`, when `to` is a commit. */
+  readonly toVersion?: string;
   readonly source: string;
+  /** How many changes to the server `to` has. 0 with another `to`: only the apps or the docs changed, nothing to update. */
   readonly behind: number;
   readonly commits: readonly UpdateCommit[];
   readonly checkedAt: number;
@@ -49,6 +52,8 @@ export interface UpdateRunView {
 export interface ServerUpdateState {
   /** The release this server process started from (src/release.ts): a commit, or `version+build` for a packaged copy. */
   readonly commit?: string;
+  /** Its version, also for a commit. */
+  readonly version: string;
   /** How it was installed: from a checkout (updates from git), by the app (from its copy) or as a package (from the releases). */
   readonly mode: Release["mode"];
   readonly check?: UpdateCheck;
@@ -191,6 +196,7 @@ export function createUpdateService(options: UpdateServiceOptions): UpdateServic
     const run = view(latest());
     return {
       commit: release.id,
+      version: release.version,
       mode: release.mode,
       ...(check ? { check } : {}),
       ...(unavailable ? { unavailable: localizeUpdateReason(unavailable, language) } : {}),
@@ -203,9 +209,19 @@ export function createUpdateService(options: UpdateServiceOptions): UpdateServic
       try {
         const result = await plan(release.id);
         if (result.ok) {
-          const { from, to, source, commits } = result.plan;
-          const current = upToDate(result.plan);
-          check = { from, to, source, behind: current ? 0 : Math.max(commits.length, 1), commits: commits.slice(0, MAX_COMMITS), checkedAt: now() };
+          const { from, to, toVersion, source, serverCommits } = result.plan;
+          const commits = serverCommits ?? result.plan.commits;
+          // A restart for the same server would hold up what runs for nothing.
+          const current = upToDate(result.plan) || serverCommits?.length === 0;
+          check = {
+            from,
+            to,
+            ...(toVersion ? { toVersion } : {}),
+            source,
+            behind: current ? 0 : Math.max(commits.length, 1),
+            commits: commits.slice(0, MAX_COMMITS),
+            checkedAt: now(),
+          };
           unavailable = current ? undefined : serviceUnavailable();
         } else {
           check = undefined;

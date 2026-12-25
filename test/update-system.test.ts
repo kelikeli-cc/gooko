@@ -173,6 +173,31 @@ test("a rollback after a schema change: the previous server starts on the backup
   assert.equal(putBackupBack(p, file), undefined);
 });
 
+test("a plan tells the commits that change the server from those of the apps and of a release", async () => {
+  const root = scratch("update-git-server");
+  const repo = repoWithUpstream(root);
+  const port = gitPort(repo, async (_command, args, options = {}) => git(options.cwd ?? repo, ...args));
+  const other = join(root, "other");
+  git(root, "clone", "-q", join(root, "upstream.git"), other);
+  const push = async (files: Record<string, string>, subject: string) => {
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(join(other, name, ".."), { recursive: true });
+      writeFileSync(join(other, name), text);
+    }
+    git(other, "add", ".");
+    git(other, "commit", "-qm", subject);
+    git(other, "push", "-q", "origin", "HEAD:main");
+    const planned = await planUpdate({ git: port });
+    assert.ok(planned.ok);
+    const { commits, serverCommits, toVersion } = planned.plan;
+    return [commits.length, serverCommits?.map((c) => c.subject), toVersion];
+  };
+  assert.deepEqual(await push({ "apps/desktop/a.ts": "1", "src/shared/file-icons.json": "{}" }, "fix(desktop): a"), [1, [], undefined]);
+  assert.deepEqual(await push({ "package.json": '{"version":"0.2.0"}' }, "chore(release): 0.2.0"), [2, [], "0.2.0"]);
+  assert.deepEqual(await push({ "src/a.ts": "1", "apps/desktop/a.ts": "2" }, "feat: a"), [3, ["feat: a"], "0.2.0"]);
+  assert.deepEqual(await push({ "pnpm-lock.yaml": "1" }, "chore: a dependency"), [4, ["chore: a dependency", "feat: a"], "0.2.0"]);
+});
+
 test("git in a real checkout: plan, refusals, worktree, fast-forward and back", async () => {
   const root = scratch("update-git");
   const repo = repoWithUpstream(root);

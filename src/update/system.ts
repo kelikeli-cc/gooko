@@ -96,11 +96,19 @@ export function gitPort(dir: string, run: Run): GitPort {
     resolve: (ref) => quiet("rev-parse", "--verify", "--quiet", `${ref}^{commit}`),
     isAncestor: async (ancestor, descendant) => (await quiet("merge-base", "--is-ancestor", ancestor, descendant)) !== undefined,
     tagsAt: async (sha) => (await git("tag", "--points-at", sha)).split("\n").filter(Boolean),
-    log: async (from, to) =>
-      (await git("log", "--format=%H%x09%s", `${from}..${to}`))
+    log: async (from, to, paths) =>
+      (await git("log", "--format=%H%x09%s", `${from}..${to}`, ...(paths ? ["--", ...paths] : [])))
         .split("\n")
         .filter(Boolean)
         .map((line) => ({ sha: line.slice(0, line.indexOf("\t")), subject: line.slice(line.indexOf("\t") + 1) })),
+    versionAt: async (sha) => {
+      try {
+        const { version } = JSON.parse((await quiet("show", `${sha}:package.json`)) ?? "") as { version?: unknown };
+        return typeof version === "string" ? version : undefined;
+      } catch {
+        return undefined;
+      }
+    },
     addWorktree: async (target, sha) => {
       if (existsSync(target)) await quiet("worktree", "remove", "--force", target);
       rmSync(target, { recursive: true, force: true });

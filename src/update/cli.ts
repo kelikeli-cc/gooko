@@ -135,6 +135,7 @@ export async function updateCommand(home: GookoHome, args: readonly string[]): P
     if (plan.installed) console.log(`install ${plan.installed} (not what the server runs: the update brings it to the target and restarts onto it)`);
     if (plan.jump) console.log(`moves ${plan.branch} to the target: a newer release that does not contain this fix of an older one (not a fast-forward)`);
     if (upToDate(plan)) console.log("up to date");
+    else if (plan.serverCommits?.length === 0) console.log("nothing the server runs changes: only the apps or the docs");
     for (const commit of plan.commits) console.log(`  ${short(commit.sha)} ${commit.subject}`);
     return 0;
   }

@@ -107,6 +107,10 @@ export interface UpdatePlan {
    */
   readonly jump?: true;
   readonly commits: UpdateCommit[];
+  /** A checkout's: those of `commits` that change what the server runs. The apps live in the same repository. */
+  readonly serverCommits?: readonly UpdateCommit[];
+  /** A checkout's: the version of `to`, whose id is a commit. */
+  readonly toVersion?: string;
 }
 
 export type PlanResult = { readonly ok: true; readonly plan: UpdatePlan } | { readonly ok: false; readonly reason: string };
@@ -140,7 +144,10 @@ export interface GitPort {
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
   /** The tags on `sha`. */
   tagsAt(sha: string): Promise<string[]>;
-  log(from: string, to: string): Promise<UpdateCommit[]>;
+  /** The commits after `from` up to `to`, the newest first; only those that touch `paths`, when given. */
+  log(from: string, to: string, paths?: readonly string[]): Promise<UpdateCommit[]>;
+  /** The version in the `package.json` of `sha`. */
+  versionAt(sha: string): Promise<string | undefined>;
   addWorktree(dir: string, sha: string): Promise<void>;
   removeWorktree(dir: string): Promise<void>;
   fastForward(sha: string): Promise<void>;

@@ -355,7 +355,7 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
   const settled = (): boolean => phase === "idle" || phase === "available" || phase === "error";
 
   /**
-   * The periodic check, never an error on screen. The host is asked first: on the host Mac its answer says which proxy
+   * The periodic check, and the one as Updates & about opens: never an error on screen. The host is asked first: on the host Mac its answer says which proxy
    * the feed's requests take.
    */
   const refreshPublic = async (): Promise<void> => {
@@ -542,9 +542,11 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
       if (!deps.trusted(event)) return undefined;
       return getState();
     },
-    "gooko:checkForUpdate": async (event) => {
+    "gooko:checkForUpdate": async (event, quiet) => {
       if (!deps.trusted(event)) return undefined;
-      return checkForUpdate();
+      if (quiet !== true) return checkForUpdate();
+      if (deps.app.isPackaged) await refreshPublic();
+      return getState();
     },
     "gooko:installUpdate": async (event) => {
       if (!deps.trusted(event)) return undefined;

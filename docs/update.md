@@ -32,7 +32,8 @@ The app's Update button and the agent's request start this same command; no mode
 
 The desktop app updates itself (`apps/desktop/electron/updater.ts`) from the public releases: the `latest.json` of the
 latest GitHub release (`gookoReleaseFeed` in `apps/desktop/package.json`, or `GOOKO_RELEASE_FEED` in the app's
-environment), read by the app itself (`public-release.ts`) shortly after it starts, every six hours and when asked,
+environment), read by the app itself (`public-release.ts`) shortly after it starts, every six hours, as Settings →
+Updates & about opens and when asked,
 whichever server it is connected to. Every file in it is an `https://` address. A pushed release tag publishes one
 (`docs/releases/README.md`): a draft release with its files, then its `latest.json`, then published. Every release goes
 to everyone. Servers know nothing of desktop builds.
@@ -197,7 +198,10 @@ command, detached and in its own session (a shell backgrounds it and exits, so i
 with `--ref <the commit the owner was shown>`.
 
 - **Settings → Updates & about**, the server's row in the Updates card: the version it runs (a checkout's commit is in
-  the tooltip), the one it can move to or how many commits it is behind its tracked branch, **Check for updates** and **Update** with a confirmation, whose **Update by 03:00** (on by default)
+  the tooltip), the one it can move to and, for a checkout, how many commits on its tracked branch change what the server
+  runs (`SERVER_PATHS` in `src/update/git-source.ts`). With none, there is nothing to update: the branch has only moved on
+  for the apps or the docs, and a restart would hold up what runs for nothing. `node src/cli.ts update` still moves to
+  the tip. **Check for updates** and **Update** with a confirmation, whose **Update by 03:00** (on by default)
   passes `by: "03:00"`. The request is `server_update` (`op`: `state`, `check`, `start`); `start` is refused unless
   `to` is the target of the last check. While a run is in progress the row shows its step or what it waits for (and
   its deadline), afterwards how it ended; while one waits for idle on an older commit, **Check for updates** and

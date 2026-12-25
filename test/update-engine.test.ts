@@ -101,6 +101,7 @@ function ports(w: World, patch: (parts: GitSourceParts) => GitSourceParts = (par
           isAncestor: async (ancestor, descendant) => ancestor === A && !w.diverged.has(descendant),
           tagsAt: async (sha) => Object.keys(w.tags).filter((tag) => w.tags[tag] === sha),
           log: async (_from, to) => [{ sha: to, subject: "feat: something" }],
+          versionAt: async () => undefined,
           addWorktree: async (dir, sha) => {
             call(`worktree add ${sha.slice(0, 3)}`);
             w.worktrees.add(dir);
@@ -308,7 +309,8 @@ test("a server that does not answer yet (starting, draining) is asked again for 
 test("--check plans without touching anything; settings override the tracked remote and branch", async () => {
   const w = world();
   const plan = await ports(w).source.plan({ remote: "fork", branch: "next" });
-  assert.deepEqual(plan, { ok: true, plan: { from: A, to: B, branch: "main", source: "fork/next", commits: [{ sha: B, subject: "feat: something" }] } });
+  const commits = [{ sha: B, subject: "feat: something" }];
+  assert.deepEqual(plan, { ok: true, plan: { from: A, to: B, branch: "main", source: "fork/next", commits, serverCommits: commits } });
   assert.deepEqual(w.calls, ["fetch fork next"]);
 });
 

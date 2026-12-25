@@ -4,7 +4,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dot, type DotTone } from "@/components/ui/Dot";
 import { toast } from "@/components/ui/Toaster";
@@ -13,7 +13,7 @@ import { IconArrowRotateClockwise } from "@/icons/central";
 import { colors, typography } from "@/theme/tokens.stylex";
 import type { DoctorCheck } from "../../../../../src/setup/types.ts";
 import { type GookoClient, useClient } from "../../client.ts";
-import { useDesktopUpdate } from "../../desktopUpdate.ts";
+import { checkForDesktopUpdate, useDesktopUpdate } from "../../desktopUpdate.ts";
 import { saveBlob } from "../../files/fileSource.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
@@ -171,6 +171,8 @@ export function AboutSettingsSection({ client }: { client: GookoClient }) {
   const serverUpdate = useServerUpdate(client, role !== "member");
   const { data: exportOffer, isPending: exportPending } = useExportOffer();
   const openNotices = window.gooko?.openThirdPartyNotices;
+  // "Up to date" is true of now, not of the last periodic check.
+  useEffect(() => void checkForDesktopUpdate(true), []);
   return (
     <>
       <SettingsPageHeader title={t("settings.about")} />

@@ -43,8 +43,8 @@ export function useDesktopUpdate(): DesktopUpdateState | undefined {
   return useSyncExternalStore(subscribe, getSnapshot, () => undefined);
 }
 
-export async function checkForDesktopUpdate(): Promise<DesktopUpdateState | undefined> {
-  const next = await window.gooko?.checkForUpdate?.();
+export async function checkForDesktopUpdate(quiet = false): Promise<DesktopUpdateState | undefined> {
+  const next = await window.gooko?.checkForUpdate?.(quiet);
   if (next) setState(next);
   return next;
 }

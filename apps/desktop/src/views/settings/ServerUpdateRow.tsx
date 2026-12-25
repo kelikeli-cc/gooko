@@ -34,9 +34,11 @@ interface ServerUpdateRun {
 
 export interface ServerUpdateState {
   readonly commit?: string;
+  /** Its version, also for a commit; missing from servers before it. */
+  readonly version?: string;
   /** How the server was installed; missing from servers before it: a checkout. */
   readonly mode?: "app" | "standalone" | "source";
-  readonly check?: { readonly from: string; readonly to: string; readonly source: string; readonly behind: number };
+  readonly check?: { readonly from: string; readonly to: string; readonly toVersion?: string; readonly source: string; readonly behind: number };
   readonly unavailable?: string;
   readonly run?: ServerUpdateRun;
 }
@@ -67,7 +69,7 @@ const STEP_KEYS = {
 
 /**
  * The line under the title: a run in progress, how the last one ended, or how far behind the server is. `version` is
- * the one it runs, for beside the title, when the line does not name it (a checkout has none).
+ * the one it runs, for beside the title, when the line does not name it.
  */
 export function serverUpdateSubtitle(
   state: ServerUpdateState,
@@ -77,7 +79,9 @@ export function serverUpdateSubtitle(
   elsewhere?: string,
 ): { readonly text: string; readonly version?: string | undefined; readonly error?: boolean } {
   const { run, check } = state;
-  const version = versionLabel(state.commit);
+  const version = versionLabel(state.commit) ?? versionLabel(state.version);
+  // The branch has moved on, but nothing the server runs has changed.
+  const passedBy = check?.behind === 0 && check.from !== check.to;
   if (run?.status === "running") {
     if (run.step === "wait_idle" && run.waiting?.length) {
       const items = run.waiting.join(t("common.listJoin"));
@@ -92,7 +96,8 @@ export function serverUpdateSubtitle(
   // The outcome of the last run stays until the server is on another commit than that run left it on.
   const settled = run?.status === "succeeded" ? run.to : run?.from;
   if (run && settled && settled === state.commit) {
-    if (run.status === "succeeded" && (!check || check.behind === 0)) return { text: t("serverUpdate.succeeded", { commit: short(run.to) }) };
+    if (run.status === "succeeded" && (!check || check.behind === 0) && !passedBy)
+      return { text: t("serverUpdate.succeeded", { commit: version ?? short(run.to) }) };
     if (run.status === "rolled_back") return { text: t("serverUpdate.rolledBack", { commit: short(run.from), error: run.error ?? "" }), error: true };
     if (run.status === "failed") return { text: t("serverUpdate.failed", { error: run.error ?? "" }), version, error: true };
   }
@@ -101,13 +106,15 @@ export function serverUpdateSubtitle(
     return { text: t("serverUpdate.needsHost", { error: run.error ?? "" }), version, error: true };
   if (state.unavailable) return { text: t("serverUpdate.unavailable", { reason: state.unavailable }), version, error: true };
   if (!check) return { text: t("serverUpdate.checking"), version };
-  if (check.behind === 0) return { text: t("serverUpdate.upToDate"), version };
+  if (check.behind === 0) return { text: t(passedBy ? "serverUpdate.noChange" : "serverUpdate.upToDate"), version };
   const versions = { from: short(check.from, check.to), to: short(check.to, check.from) };
   // The app's copy: the newer one is in the app on the server's Mac.
   if (state.mode === "app")
     return { text: elsewhere ? t("serverUpdate.behindAppRemote", { ...versions, host: elsewhere }) : t("serverUpdate.behindApp", versions) };
   if (state.mode === "standalone") return { text: t("update.versionArrow", versions) };
-  return { text: t("serverUpdate.behind", { count: check.behind }) };
+  const next = versionLabel(check.toVersion);
+  if (version && next && next !== version) return { text: t("serverUpdate.behindVersions", { from: version, to: next, count: check.behind }) };
+  return { text: t("serverUpdate.behind", { count: check.behind }), version };
 }
 
 /** The server's update for the row, and whether there is a row at all: the card has none of its own to show without it. */
@@ -213,6 +220,9 @@ export function ServerUpdateRow({
   // A run still waiting for idle on an older commit gives way to this one (the server keeps its deadline).
   const replacing = state.run?.status === "running" && BEFORE_HOLD.has(state.run.step ?? "") && Boolean(state.check && state.check.to !== state.run.to);
   const busy = running && !replacing;
+  // Two versions are named by them; two commits of one version by the commits.
+  const [current, target] = [versionLabel(state.version), versionLabel(state.check?.toVersion)];
+  const byVersion = Boolean(current && target && current !== target);
   const canUpdate = behind > 0 && !state.unavailable && (!running || (replacing && !starting));
 
   return (
@@ -241,12 +251,12 @@ export function ServerUpdateRow({
       <AlertDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={t("serverUpdate.confirmTitle", { commit: short(state.check?.to, state.commit) })}
+        title={t("serverUpdate.confirmTitle", { commit: (byVersion && target) || short(state.check?.to, state.commit) })}
         description={
           <>
             {state.mode === "app" || state.mode === "standalone"
               ? t("serverUpdate.confirmBodyApp", { current: short(state.commit, state.check?.to) })
-              : t("serverUpdate.confirmBody", { count: behind, current: short(state.commit) })}
+              : t("serverUpdate.confirmBody", { count: behind, current: (byVersion && current) || short(state.commit) })}
             {replacing && (
               <>
                 <br />

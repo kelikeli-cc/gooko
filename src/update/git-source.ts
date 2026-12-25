@@ -19,6 +19,23 @@ export interface GitSourceParts {
   candidateDir(sha: string): string;
 }
 
+/**
+ * What the server runs, of the repository: its code and what it ships (as `SERVER_PARTS` in
+ * apps/desktop/scripts/server-bundle.mjs) and its dependencies. `package.json` is not here: every release changes its
+ * version, and a dependency changes the lockfile too.
+ */
+const SERVER_PATHS = [
+  "src",
+  "extensions",
+  "skills",
+  "templates",
+  "pnpm-lock.yaml",
+  // Only the apps read these.
+  ":(exclude)src/shared/changed-rows.ts",
+  ":(exclude)src/shared/file-icons.json",
+  ":(exclude)src/shared/integration-brand.ts",
+];
+
 const short = (sha: string) => sha.slice(0, 9);
 
 /** What an update would do, without doing it: `update --check`. `running`: the commit the live server reports. */
@@ -80,8 +97,10 @@ export async function planUpdate(
     }
     from = running;
   }
-  const commits = to === from ? [] : await git.log(from, to);
-  return { ok: true, plan: { from, to, ...(head !== from ? { installed: head } : {}), branch, source, commits, ...(jump ? { jump: true as const } : {}) } };
+  const plan = { from, to, ...(head !== from ? { installed: head } : {}), branch, source, ...(jump ? { jump: true as const } : {}) };
+  if (to === from) return { ok: true, plan: { ...plan, commits: [] } };
+  const [commits, serverCommits, toVersion] = await Promise.all([git.log(from, to), git.log(from, to, SERVER_PATHS), git.versionAt(to)]);
+  return { ok: true, plan: { ...plan, commits, serverCommits, ...(toVersion ? { toVersion } : {}) } };
 }
 
 /**

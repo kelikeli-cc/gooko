@@ -410,4 +410,5 @@ export interface MessageParams {
   "mcp.addNoMatch": { readonly query: string | number };
   "mcp.sameAddress": { readonly name: string | number };
   "machines.usable": { readonly device: string | number };
+  "serverUpdate.behindVersions": { readonly count: number; readonly from: string | number; readonly to: string | number };
 }
