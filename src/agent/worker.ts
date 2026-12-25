@@ -2,11 +2,12 @@
 // stdout; what the two say is in channel.ts.
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { type AgentSessionServices, createAgentSessionServices, createMcpExtension, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { type AgentSessionServices, createAgentSessionServices, createMcpExtension, getAgentDir, SettingsManager } from "@earendil-works/pi-coding-agent";
 import gooko from "../../extensions/gooko-bridge.ts";
 import { connectHost } from "../../extensions/host.ts";
 import { skillDirs, skillsByHand } from "../../extensions/skill-precedence.ts";
 import { jsonLines } from "../jsonl.ts";
+import { clearCatalogLock } from "./catalog-lock.ts";
 import type { AgentCommand, AgentOptions, AnswerOf, CommandOf, CommandType, FromAgent, ToAgent } from "./channel.ts";
 import { messageOf } from "./core.ts";
 import { durableTools } from "./durable-tools.ts";
@@ -104,6 +105,7 @@ async function main(): Promise<void> {
   const cwd = process.cwd();
   const options = JSON.parse(process.argv[2] ?? "{}") as AgentOptions;
   holdAlone(join(options.sessionDir, "agent.lock"));
+  await clearCatalogLock(getAgentDir());
   const parts = await services(options, cwd);
   const id = randomUUID();
   const file = options.sessionFile ? await storeOf(options.sessionFile) : join(options.sessionDir, `${id}.sqlite`);
