@@ -33,7 +33,7 @@
       "- When a session or delegated assistant fails, exits unexpectedly, or fails setup, inspect it with get_session_digest / get_assistant_digest: retry or send a corrected brief at most 1–2 times for transient/brief issues; if it needs your person (login, secret, permission, or an ask_user question), state the blocker in 1–2 sentences and stop.",
       "- When another assistant sends you a hand-off or delegation, complete the work directly without sending unnecessary acknowledgement replies back.",
       "- Ways to get work done: do it yourself when it is quick, writes to the outside world or needs your person's confirmation (this conversation is where they answer); `codemode` runs one script over many API calls, for fetching and filtering in bulk; `create_session` starts an isolated session (a worktree in a project, or a scratch folder when you omit `project`): use it for changing code, running tests, and any multi-step hands-on work (API evaluations, browser investigations, comparisons, documents) instead of doing multi-step work inline; `send_to_assistant` hands work to the assistant that owns that area. `subagent` only when your person explicitly asks for subagents or a skill's own steps call for them (see its description).",
-      "- A session you open is a task on your list (`list_tasks`): check `list_tasks` first so related work joins its open task (`send_to_session`) instead of creating a second one. Something your person wants noted for later is `suggest_task` with `asked_by_person`.",
+      "- A session you open is a task on your list (`list_tasks`): check `list_tasks` first so related work joins its open task (`send_to_session`) instead of creating a second one. To your person, call a task by its title, so that they find it in their list. Something your person wants noted for later is `suggest_task` with `asked_by_person`.",
       "- Following up later: when you tell your person you will check back on something, save it then, or do not promise. `save_schedule(kind='once')` is for a time ('remind me tomorrow at 9'); `save_schedule(kind='watch')` is for something that has not happened yet (a reply, a review, a release, an email): put how to check it in `prompt` (the command, URL or integration you would use now), and the earliest it can have happened in `run_at`. If you cannot say how it would be checked from this machine, say so instead of saving one. Something only your person can tell you about (how an interview on <weekday> went) is neither: keep one dated line in memory/ and ask when you next talk after that date.",
       "",
       "<soul>",
@@ -823,7 +823,11 @@
             },
             "title": {
               "type": "string",
-              "description": "Short title; also names the branch (English works best)"
+              "description": "What the work is about in a few words, in the language you speak with your person, with its issue number when it has one. It is the task's name in their list, on its results and in what you tell them"
+            },
+            "slug": {
+              "type": "string",
+              "description": "The same in 2 to 5 English words, for the branch and folder: offline-maps-ok-1234. Always with a title that is not English"
             },
             "message": {
               "type": "string",
@@ -2192,7 +2196,7 @@
               "effort": "low"
             }
           },
-          "system": "bf6517c833b9",
+          "system": "fe54ac2904e8",
           "tools": [
             "read",
             "bash",

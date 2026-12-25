@@ -99,7 +99,7 @@
               "effort": "low"
             }
           },
-          "system": "bf6517c833b9",
+          "system": "fe54ac2904e8",
           "tools": [
             "read",
             "bash",
@@ -187,7 +187,7 @@
               "display": "summarized"
             }
           },
-          "system": "f701324d6bed",
+          "system": "e4957a4311d9",
           "tools": [
             "read",
             "bash",
