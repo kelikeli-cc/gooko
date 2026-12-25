@@ -18,7 +18,7 @@ export function SettingsFold({ title, desc, defaultOpen = false, children }: { t
   return (
     <>
       <header {...stylex.props(settingsStyles.head)}>
-        <h3 {...stylex.props(settingsStyles.headTitle)}>
+        <h2 {...stylex.props(settingsStyles.headTitle)}>
           <button
             type="button"
             aria-expanded={open}
@@ -32,7 +32,7 @@ export function SettingsFold({ title, desc, defaultOpen = false, children }: { t
             <FoldChevron open={open} xstyle={[styles.chevron, !toggled && styles.instant]} />
             {title}
           </button>
-        </h3>
+        </h2>
         {desc && (
           <Fold open={!open} xstyle={!toggled && styles.instant}>
             <p {...stylex.props(settingsStyles.headDesc, styles.desc)}>{desc}</p>

@@ -234,10 +234,10 @@ export function RoutineDetail({
 function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
     <section {...stylex.props(styles.section)}>
-      <h4 {...stylex.props(styles.label)}>
+      <h3 {...stylex.props(styles.label)}>
         {title}
         {note && <span {...stylex.props(styles.labelNote)}>{note}</span>}
-      </h4>
+      </h3>
       {children}
     </section>
   );

@@ -4,11 +4,13 @@
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/Card";
+import { fieldStyles } from "@/components/ui/field.styles";
 import { IconButton } from "@/components/ui/IconButton";
+import { Progress } from "@/components/ui/Progress";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconCrossMedium } from "@/icons/central";
-import { colors, motion, radii, typography } from "@/theme/tokens.stylex";
+import { colors, motion, typography } from "@/theme/tokens.stylex";
 import { cancelDesktopUpdate, dismissDesktopUpdate, installDesktopUpdate, openDesktopUpdateDmg, releaseNotes, useDesktopUpdate } from "../desktopUpdate.ts";
 import { useT } from "../i18n.ts";
 import { plainReleaseSummary } from "../releaseNotesText.ts";
@@ -58,22 +60,6 @@ const styles = stylex.create({
     lineHeight: "17px",
     color: colors.ink,
   },
-  progressTrack: {
-    width: "100%",
-    height: "3px",
-    borderRadius: radii.pill,
-    backgroundColor: colors.chip,
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-    borderRadius: radii.pill,
-    backgroundColor: colors.accent,
-    width: "100%",
-    transformOrigin: "left center",
-    transitionProperty: "transform",
-    transitionDuration: "120ms",
-  },
   footer: {
     minHeight: "26px",
     marginTop: "2px",
@@ -103,9 +89,9 @@ export function UpdateBanner({ onOpenNotes }: { onOpenNotes: () => void }) {
   const current = `${update.current.version}+${update.current.build}`;
   const summary = plainReleaseSummary(releaseNotes(update.release));
 
-  const headingText =
+  const phaseText =
     update.phase === "downloading"
-      ? t("update.downloadingPct", { pct: String(pct) })
+      ? t("update.downloading")
       : update.phase === "verifying"
         ? t("update.verifying")
         : update.phase === "extracting"
@@ -115,13 +101,17 @@ export function UpdateBanner({ onOpenNotes }: { onOpenNotes: () => void }) {
             : t("update.availableTitle");
 
   return (
-    <Card as="section" role="status" aria-live="polite" xstyle={styles.card}>
+    <Card as="section" xstyle={styles.card}>
+      {/* Said once a phase; the percentage in the title would be read at every step. */}
+      <div role="status" {...stylex.props(fieldStyles.sr)}>
+        {update.phase === "error" && update.error ? update.error : phaseText}
+      </div>
       <CardHeader
         titleAs="p"
         title={
           <span {...stylex.props(styles.titleRow)}>
             {isWorking && <Spinner size={12} />}
-            <span>{headingText}</span>
+            <span>{update.phase === "downloading" ? t("update.downloadingPct", { pct: String(pct) }) : phaseText}</span>
           </span>
         }
         description={
@@ -144,16 +134,7 @@ export function UpdateBanner({ onOpenNotes }: { onOpenNotes: () => void }) {
 
       {update.phase === "downloading" && (
         <CardContent>
-          <div
-            {...stylex.props(styles.progressTrack)}
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={pct}
-            aria-label={t("update.downloadingPct", { pct: String(pct) })}
-          >
-            <div {...stylex.props(styles.progressFill)} style={{ transform: `scaleX(${pct / 100})` }} />
-          </div>
+          <Progress value={pct} label={t("update.downloading")} />
         </CardContent>
       )}
 

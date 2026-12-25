@@ -392,6 +392,8 @@ export interface MessageParams {
   "automation.setup.permissionsAskedRemote": { readonly host: string | number };
   "automation.setup.permissionsManualRemote": { readonly host: string | number };
   "chat.quoteOpen": { readonly text: string | number };
+  "chat.announceReplied": { readonly name: string | number };
+  "chat.announceAsked": { readonly name: string | number };
   "mcp.problemCommandMissing": { readonly name: string | number };
   "mcp.problemSecretMissing": { readonly name: string | number };
   "mcp.problemEnvMissing": { readonly name: string | number };

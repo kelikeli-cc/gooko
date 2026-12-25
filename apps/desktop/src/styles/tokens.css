@@ -35,7 +35,7 @@
   /* Dark enough to read as text on every ground, that of an iOS list included (4.5:1); the soft tints keep the brighter hue. */
   --warn: light-dark(#946300, #e6b04a);
   --warn-soft: light-dark(rgba(201, 138, 18, 0.12), rgba(230, 176, 74, 0.12));
-  --ok: light-dark(#1a7f37, #4cc785);
+  --ok: light-dark(#197b35, #4cc785);
   --ok-soft: light-dark(rgba(26, 143, 76, 0.12), rgba(76, 199, 133, 0.16));
   --merged: light-dark(#7c3aed, #a78bfa);
   --merged-soft: rgba(139, 92, 246, 0.14);

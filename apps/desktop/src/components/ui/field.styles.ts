@@ -138,7 +138,8 @@ export const fieldTrigger = stylex.create({
   },
   open: { boxShadow: { default: shadows.fieldFocus, ":hover": shadows.fieldFocus } },
   value: { flex: 1, minWidth: 0, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" },
-  placeholder: { color: colors.faint },
+  // Read like a value ("Default"), so not as faint as a hint in a text field.
+  placeholder: { color: colors.muted },
 });
 
 /** Height, padding, text size and corner by size. */

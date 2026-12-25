@@ -7,7 +7,7 @@ enum Palette {
     /// A link in text. Never a button, a selection or an icon.
     static let link = shared(light: 0x2563EB, dark: 0x58A6FF)
     /// Connected, checks passed, an open pull request, an added line.
-    static let ok = shared(light: 0x1A7F37, dark: 0x4CC785)
+    static let ok = shared(light: 0x197B35, dark: 0x4CC785)
     /// Words and icons for what waits on the person.
     static let warn = shared(light: 0x946300, dark: 0xE6B04A)
     /// What destroys something, a removed line, and a server that no longer knows this device.

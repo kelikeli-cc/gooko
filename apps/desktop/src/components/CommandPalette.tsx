@@ -6,6 +6,7 @@ import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, memo, type ReactNode, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { fieldStyles } from "@/components/ui/field.styles";
 import { IconButton } from "@/components/ui/IconButton";
 import { Kbd } from "@/components/ui/Kbd";
 import { DropdownMenu } from "@/components/ui/Menu";
@@ -515,6 +516,8 @@ export function CommandPalette({ client, conversations, projects, assistants, on
     }
   };
 
+  const empty = flatRows.length === 0 && !loading;
+
   // Base UI keeps the focus inside, hides the rest from screen readers, closes on a press outside and gives the focus
   // back. `data-modal`: focusTrap.ts `modalIsOpen()`.
   return (
@@ -635,9 +638,13 @@ export function CommandPalette({ client, conversations, projects, assistants, on
               )}
             </div>
 
+            {/* The focus stays in the field, so an empty list has to say so itself. */}
+            <div role="status" {...stylex.props(fieldStyles.sr)}>
+              {trimmed && empty ? t("search.emptyTitle") : ""}
+            </div>
             {/* Scrollable results list */}
             <div id={listboxId} ref={listRef} {...stylex.props(styles.list)} role="listbox" aria-label={t("cmd.title")}>
-              {flatRows.length === 0 && !loading ? (
+              {empty ? (
                 <div {...stylex.props(styles.emptyWrap)}>
                   <EmptyState
                     bare
@@ -648,8 +655,11 @@ export function CommandPalette({ client, conversations, projects, assistants, on
                 </div>
               ) : (
                 sections.map((section) => (
-                  <div key={section.id} {...stylex.props(styles.section)}>
-                    <div {...stylex.props(styles.sectionLabel)}>{section.label}</div>
+                  // biome-ignore lint/a11y/useSemanticElements: a group of options in a listbox, no fieldset
+                  <div key={section.id} role="group" aria-label={section.label} {...stylex.props(styles.section)}>
+                    <div aria-hidden="true" {...stylex.props(styles.sectionLabel)}>
+                      {section.label}
+                    </div>
                     {section.rows.map((row) => (
                       <ResultRow key={row.key} domId={optionDomId(row.key)} row={row} selected={currentRow?.key === row.key} actions={rowActions} />
                     ))}

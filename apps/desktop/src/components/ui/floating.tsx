@@ -161,7 +161,7 @@ export function Glide({ danger }: { danger?: (row: HTMLElement) => boolean }) {
     const el = self.current?.parentElement;
     if (!el) return;
     const place = () => {
-      const row = [...el.querySelectorAll<HTMLElement>("[data-highlighted]")].find((r) => r.parentElement === el) ?? null;
+      const row = el.querySelector<HTMLElement>("[data-highlighted]");
       setAt((prev) => (row ? { y: row.offsetTop, h: row.offsetHeight, danger: danger?.(row) ?? false, glide: prev != null } : null));
     };
     const mo = new MutationObserver(place);

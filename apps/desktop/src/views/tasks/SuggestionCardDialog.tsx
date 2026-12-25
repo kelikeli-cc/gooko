@@ -37,7 +37,7 @@ export function SuggestionCardDialog({
   const part = (label: string, text?: string) =>
     text ? (
       <section {...stylex.props(styles.part)}>
-        <h4 {...stylex.props(styles.label)}>{label}</h4>
+        <h3 {...stylex.props(styles.label)}>{label}</h3>
         <p dir="auto" {...stylex.props(styles.text)}>
           {text}
         </p>
@@ -100,7 +100,7 @@ export function SuggestionCardDialog({
         {part(t("tasks.suggestion.plan"), shown.plan)}
         {shown.sourceLink && (
           <section {...stylex.props(styles.part)}>
-            <h4 {...stylex.props(styles.label)}>{t("tasks.suggestion.source")}</h4>
+            <h3 {...stylex.props(styles.label)}>{t("tasks.suggestion.source")}</h3>
             <a href={shown.sourceLink} title={shown.sourceLink} target="_blank" rel="noopener noreferrer" dir="auto" {...stylex.props(styles.link)}>
               {linkLabel(shown.sourceLink)}
             </a>

@@ -91,6 +91,8 @@ const styles = stylex.create({
     outlineOffset: 2,
     transitionProperty: "background-color",
     transitionDuration: "200ms",
+    // A press a little beside it counts too: 24 px high at least.
+    "::after": { content: '""', position: "absolute", inset: -4 },
   },
   trackSm: { width: 26, height: 16 },
   trackOn: {

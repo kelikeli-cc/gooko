@@ -112,7 +112,10 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   itemId,
   highlighted,
   revealSeq,
+  speaker,
 }: {
+  /** Who says it, for a screen reader: on screen its place and shape do. */
+  speaker: string;
   entries: readonly ProjectedAssistantEntry[];
   results: ReadonlyMap<string, ProjectedToolResultEntry>;
   /** What is streaming now (`LiveDraft.parts`). */
@@ -253,7 +256,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   }
 
   return (
-    <div
+    <article
+      aria-label={speaker}
       {...stylex.props(styles.msgAssistant, highlighted && styles.msgJumpHighlight, messageHoverMarker)}
       data-ui-message=""
       data-item-id={itemId}
@@ -433,7 +437,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           {turnTimestamp !== undefined && <MessageTimestamp at={turnTimestamp} hoverOnly={isLatest} />}
         </div>
       )}
-    </div>
+    </article>
   );
 });
 
@@ -471,6 +475,7 @@ export function Conversation({
   kind,
   view,
   client,
+  assistantName,
   empty,
   pendingAskCallId,
   pendingSteers,
@@ -490,6 +495,8 @@ export function Conversation({
   kind?: "main" | "assistant" | "session" | "run";
   view: ConversationView;
   client: GookoClient;
+  /** What its assistant is called. */
+  assistantName?: string;
   /** What a conversation without a message shows. */
   empty?: ReactNode;
   pendingAskCallId?: string;
@@ -511,6 +518,7 @@ export function Conversation({
   onRestoreUnsent?: () => void;
 }) {
   const t = useT();
+  const speaker = assistantName ?? t("search.roleAssistant");
   // Gooko and long-term assistants compact on their own (docs/memory.md): out of sight unless someone waits on it.
   const longTerm = kind ? kind === "main" || kind === "assistant" : isLongTermId(id);
   const box = useRef<HTMLDivElement>(null);
@@ -942,6 +950,7 @@ export function Conversation({
       return (
         <EntryBoundary key={item.id} fallback={renderFailedFallback} gap={gaps[idx]}>
           <AssistantTurnItem
+            speaker={speaker}
             entries={item.entries}
             results={turnResults.get(item.id) ?? results}
             draftParts={live?.parts}
@@ -1008,6 +1017,7 @@ export function Conversation({
     onSelectConversation,
     onOpenSettings,
     onRevealDecision,
+    speaker,
   ]);
 
   // Put the reader back on the row they were reading (if it is still loaded) or at the bottom, once loaded.
@@ -1198,6 +1208,7 @@ export function Conversation({
                 {showStandaloneLiveTurn && (!isCompacting || retry) && (
                   <EntryBoundary fallback={renderFailedFallback} gap={tailGap("assistant")}>
                     <AssistantTurnItem
+                      speaker={speaker}
                       entries={EMPTY_ENTRIES}
                       results={results}
                       draftParts={view.draft.parts}

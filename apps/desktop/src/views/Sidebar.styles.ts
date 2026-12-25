@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { folderHoverMarker, rowHoverMarker, searchHoverMarker, sessionRowMarker } from "@/theme/markers.stylex";
+import { folderHoverMarker, searchHoverMarker, sessionRowMarker } from "@/theme/markers.stylex";
 import { colors, layout, motion, radii } from "@/theme/tokens.stylex";
 
 const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
@@ -307,13 +307,6 @@ export const styles = stylex.create({
   },
   navAssistantTime: {
     fontSize: 11,
-    opacity: {
-      default: 0.68,
-      [stylex.when.ancestor(":hover", rowHoverMarker)]: 1,
-      [stylex.when.ancestor(":focus-visible", rowHoverMarker)]: 1,
-    },
-    transitionProperty: "opacity",
-    transitionDuration: motion.fast,
   },
   navDraftTag: {
     color: colors.ink,

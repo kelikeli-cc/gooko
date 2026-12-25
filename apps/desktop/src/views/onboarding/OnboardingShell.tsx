@@ -37,7 +37,7 @@ export function OnboardingShell({ children, preview, stage, shotId, mark, onBack
   const t = useT();
   return (
     <div {...stylex.props(shellStyles.root)}>
-      <div {...stylex.props(shellStyles.main)}>
+      <main {...stylex.props(shellStyles.main)}>
         <div data-drag-region="" {...stylex.props(shellStyles.topBar)}>
           <div {...stylex.props(shellStyles.measure, shellStyles.toEnd)}>{stage && <StepBars stage={stage} />}</div>
         </div>
@@ -68,7 +68,7 @@ export function OnboardingShell({ children, preview, stage, shotId, mark, onBack
             </span>
           )}
         </div>
-      </div>
+      </main>
       <div {...stylex.props(shellStyles.aside)}>{preview ? <WorkspacePreview state={preview} /> : <WelcomeScenes />}</div>
     </div>
   );

@@ -4,8 +4,9 @@ import * as stylex from "@stylexjs/stylex";
 import { useId, useMemo, useState } from "react";
 import { ReleaseNotesView } from "@/components/ReleaseNotes";
 import { Button } from "@/components/ui/Button";
+import { Progress } from "@/components/ui/Progress";
 import { IconArrowInbox, IconArrowRotateClockwise } from "@/icons/central";
-import { colors, motion, radii, typography } from "@/theme/tokens.stylex";
+import { colors, typography } from "@/theme/tokens.stylex";
 import type { DesktopUpdateState } from "../../clientTypes.ts";
 import { cancelDesktopUpdate, checkForDesktopUpdate, installDesktopUpdate, openDesktopUpdateDmg, releaseNotes } from "../../desktopUpdate.ts";
 import { useT } from "../../i18n.ts";
@@ -30,23 +31,6 @@ const styles = stylex.create({
     display: "flex",
     flexDirection: "column",
     gap: "6px",
-  },
-  progressTrack: {
-    width: "100%",
-    height: "5px",
-    borderRadius: radii.pill,
-    backgroundColor: colors.chip,
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-    borderRadius: radii.pill,
-    backgroundColor: colors.accent,
-    width: "100%",
-    transformOrigin: "left center",
-    transitionProperty: "transform",
-    transitionDuration: motion.fast,
-    transitionTimingFunction: "linear",
   },
   notesBox: {
     paddingBlock: "10px",
@@ -148,18 +132,7 @@ export function AppUpdateRows({ update }: { update: DesktopUpdateState }) {
                   ? t("update.extracting")
                   : t("update.relaunching")}
           </span>
-          {update.phase === "downloading" && (
-            <div
-              {...stylex.props(styles.progressTrack)}
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={pct}
-              aria-label={t("update.downloadingPct", { pct: String(pct) })}
-            >
-              <div {...stylex.props(styles.progressFill)} style={{ transform: `scaleX(${pct / 100})` }} />
-            </div>
-          )}
+          {update.phase === "downloading" && <Progress size="md" value={pct} label={t("update.downloading")} />}
         </div>
       )}
 

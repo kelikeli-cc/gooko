@@ -10,7 +10,7 @@ import type { ProjectedEntry, QueuedSender } from "../../../../../src/protocol.t
 import type { GookoClient } from "../../client.ts";
 import { useClock } from "../../clock.ts";
 import { type AskQuestion, isSkippedAnswer } from "../../decisions.ts";
-import { useRegionLocale } from "../../i18n.ts";
+import { useRegionLocale, useT } from "../../i18n.ts";
 import { formatMessageTime, formatMessageTimeFull } from "../../time.ts";
 import { CollapsibleUserBubble } from "./CollapsibleUserBubble.tsx";
 import { conversationStyles as styles } from "./conversation.styles.ts";
@@ -54,6 +54,7 @@ export const UserItem = memo(function UserItem({
   pendingNote?: string;
   onSelectConversation?: (id: string) => void;
 }) {
+  const t = useT();
   const sender: QueuedSender | undefined = entry.peer
     ? { kind: "assistant", id: entry.peer.id, conversationId: entry.peer.conversationId, name: entry.peer.name }
     : undefined;
@@ -78,7 +79,8 @@ export const UserItem = memo(function UserItem({
       </div>
     ) : null;
   return (
-    <div
+    <article
+      aria-label={sender?.name ?? t("search.roleUser")}
       {...stylex.props(styles.msgUserWrap, highlighted && styles.msgJumpHighlight, pendingNote !== undefined && styles.msgPending, messageHoverMarker)}
       data-ui-message=""
       data-item-id={itemId}
@@ -123,6 +125,6 @@ export const UserItem = memo(function UserItem({
           {canCopy && <MessageCopy text={userText} seq={entry.seq} />}
         </div>
       )}
-    </div>
+    </article>
   );
 });

@@ -27,7 +27,7 @@ The look and the rules are in `docs/design-system.md`; this is how to write the 
 
 - Use `@base-ui/react` for anything with behavior: focus, keyboard, floating, dismissal, typeahead (Dialog,
   AlertDialog, Menu, ContextMenu, Select, Popover, PreviewCard — wrapped here as `HoverCard`, Tooltip, Toast, Switch,
-  Checkbox, NumberField, ScrollArea, Tabs). Plain elements for the rest (Button, Badge, Card, Kbd).
+  Checkbox, NumberField, Progress, ScrollArea, Tabs). Plain elements for the rest (Button, Badge, Card, Kbd).
 - Docs: `apps/desktop/node_modules/@base-ui/react/docs/react/components/<name>.md`, or
   <https://base-ui.com/llms.txt>. Check the installed version's docs, not memory.
 - Render your own element with `render={<button … />}` or `render={(props, state) => …}`; combine handlers with
@@ -39,6 +39,18 @@ The look and the rules are in `docs/design-system.md`; this is how to write the 
   list's first child for the highlight that glides between rows.
 - A closed Select keeps its listbox in the DOM: check visibility (`el.checkVisibility()`, not `[inert]`/`[hidden]`)
   before treating one as open. `modalIsOpen()` (`components/focusTrap.ts`) says whether a modal dialog is up.
+
+## Screen readers and the keyboard
+
+- A page has one `h1`, a dialog's title is an `h2`, and sections go down from there without a gap.
+- A control's name holds what is written on it; what it leads to is its `aria-description`. A value it shows (the
+  effort on the model button) is part of the name.
+- The list a field works on (`aria-activedescendant`) stays put: options in a `role="group"` with the heading as its
+  label, the heading itself `aria-hidden`.
+- Something that changes away from the focus is said in a `role="status"` that is there before its text
+  (`ReplyAnnouncer`). Never put a streaming reply in one: it would be read over and over.
+- A mark drawn as colour or motion only (a dot, a spinner) has words too. No `opacity` on text a person
+  reads, except on what is not sent yet: the name of something switched off is `colors.muted`.
 
 ## StyleX
 
