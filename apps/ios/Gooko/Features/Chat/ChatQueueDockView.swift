@@ -137,6 +137,11 @@ public struct ChatQueueDockView: View {
         .frame(minHeight: 36)
     }
 
+    /// One is edited at a time.
+    private func isAnotherEdited(_ item: QueuedMessage) -> Bool {
+        editingId != nil && editingId != item.id
+    }
+
     private func displayText(for item: QueuedMessage) -> String {
         item.trigger?.line.words ?? item.text
     }
@@ -266,7 +271,7 @@ public struct ChatQueueDockView: View {
                     textBody
                 }
                 .buttonStyle(.plain)
-                .disabled(isBusy)
+                .disabled(isBusy || isAnotherEdited(item))
                 .accessibilityHint(isEditing ? L10n.t("queue.cancelEditA11y") : L10n.t("queue.editItemA11y"))
             } else {
                 textBody
@@ -353,6 +358,7 @@ public struct ChatQueueDockView: View {
         } label: {
             Label(isEditing ? L10n.t("queue.cancelEditA11y") : L10n.t("queue.edit"), systemImage: "pencil")
         }
+        .disabled(isAnotherEdited(item))
         Button(role: .destructive) {
             onDelete(item)
         } label: {

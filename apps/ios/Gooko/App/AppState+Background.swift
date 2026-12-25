@@ -196,8 +196,8 @@ extension AppState {
                     ? id : nil
             }
         for id in subscribed {
-            cursors.removeValue(forKey: id)
             if id == validPiggybacked {
+                cursors.removeValue(forKey: id)
                 awaitingSnapshot.insert(id)
             } else {
                 sendSubscribe(id, forceFull: forceFull)

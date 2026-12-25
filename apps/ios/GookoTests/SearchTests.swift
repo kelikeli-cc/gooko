@@ -155,6 +155,40 @@ struct SearchTests {
         #expect(app.awaitingSnapshot == ["main"])
     }
 
+    @Test("Back from an older part, a message sent live before the snapshot is not put behind it; offline it stays")
+    @MainActor
+    func backToTheNewestWithoutAGap() async {
+        func entry(_ seq: Int) -> ProjectedEntry {
+            .user(ProjectedUserEntry(seq: seq, id: "u\(seq)", text: "message \(seq)"))
+        }
+        func snapshot(_ seqs: ClosedRange<Int>) -> TransportEvent {
+            .message(
+                .snapshot(
+                    SnapshotPayload(
+                        conversation: "main", epoch: 1, seq: seqs.upperBound, entries: seqs.map(entry),
+                        total: seqs.upperBound, state: .idle, draft: .empty, unsent: [])))
+        }
+        let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
+        let vm = app.viewModel(for: "main")
+        app.subscribe(conversation: "main")
+        await app.handleTransportEvent(snapshot(190...200))
+        await app.showWindow(
+            HistoryAroundResponse(
+                conversation: "main", epoch: 1, entries: (10...13).map(entry), total: 200, hasOlder: true,
+                hasNewer: true, info: nil), conversation: "main")
+        app.exitAnchorMode(conversation: "main")
+        #expect(vm.anchorHasNewer)
+
+        await app.handleTransportEvent(.statusChanged(.connected))
+        app.exitAnchorMode(conversation: "main")
+        await app.handleTransportEvent(.message(.entry(conversation: "main", epoch: 1, seq: 201, entry: entry(201))))
+        #expect(vm.latestSeq == 13)
+        await app.handleTransportEvent(snapshot(191...201))
+        #expect(!vm.anchorHasNewer)
+        #expect(vm.earliestSeq == 191)
+        #expect(vm.latestSeq == 201)
+    }
+
     @Test("ConversationViewModel preserves anchor window against live snapshots and maps seq to display item")
     @MainActor
     func anchorWindowAndSeqMapping() {

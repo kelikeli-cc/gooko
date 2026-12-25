@@ -536,9 +536,9 @@ public final class AppState {
     /// Exits anchor-window viewing and re-subscribes to restore the live conversation tail.
     public func exitAnchorMode(conversation id: String) {
         let vm = viewModel(for: id)
-        guard vm.anchorHasNewer else { return }
+        // Offline the window stays marked as what it is, an older part.
+        guard vm.anchorHasNewer, connectionStatus == .connected else { return }
         vm.clearAnchorMode()
-        guard connectionStatus == .connected else { return }
         if subscribed.contains(id) { sendSubscribe(id) }
     }
 
@@ -656,6 +656,8 @@ public final class AppState {
 
     func sendSubscribe(_ id: String, forceFull: Bool = false) {
         awaitingSnapshot.insert(id)
+        // What is sent live follows the snapshot, not what is loaded: nothing is taken in before it is here.
+        cursors.removeValue(forKey: id)
         let since = forceFull ? nil : viewModels[id]?.tailCursor
         Task { [weak self] in
             guard let self else { return }
