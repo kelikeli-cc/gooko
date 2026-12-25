@@ -349,7 +349,6 @@ export interface MessageParams {
   "nav.showMoreCount": { readonly count: string | number };
   "nav.rowMenu": { readonly name: string | number };
   "tasks.followedBy": { readonly name: string | number };
-  "nav.parked": { readonly count: string | number };
   "tasks.runningCount": { readonly count: number };
   "tasks.moreSuggestions": { readonly count: number };
   "tasks.reason.withLine": { readonly line: string | number; readonly word: string | number };

@@ -1718,7 +1718,6 @@
   "tasks.saveFromMessage": "作为任务开始",
   "tasks.startAction": "开始",
   "tasks.followedBy": "由 {name} 跟进",
-  "nav.parked": "稍后 {count}",
   "tasks.tab.waiting": "待处理",
   "tasks.tab.parked": "稍后",
   "tasks.section.waiting": "等你",
@@ -2029,6 +2028,7 @@
   "machines.here": "允许助手使用这台电脑",
   "machines.hereHint": "Gooko 打开时，助手能以你的身份在这里运行命令、修改文件，不会每次询问",
   "machines.usable": "{device}，助手可以使用",
+  "nav.allParked": "都在「稍后」里",
   "serverUpdate.noChange": "已是最新，之后的版本没有改动服务端",
   "serverUpdate.behindVersions": "{from} → {to}，{count} 项服务端改动",
   "serverUpdate.behindVersionsOne": "{from} → {to}，1 项服务端改动"

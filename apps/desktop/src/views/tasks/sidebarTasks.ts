@@ -43,7 +43,7 @@ export interface TaskFolder {
   readonly kind: "project" | "none";
   /** Its open tasks that are not set aside, the most urgent first. */
   readonly tasks: readonly TaskInfo[];
-  /** Its tasks set aside, collected in one row at the end of the folder. */
+  /** Its tasks set aside: not shown among them. */
   readonly parked: readonly TaskInfo[];
 }
 

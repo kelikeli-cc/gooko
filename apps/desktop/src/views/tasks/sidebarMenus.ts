@@ -1,11 +1,24 @@
 // Shared dropdown and right-click context menu builders for sidebar projects and tasks.
 import type { MenuItem } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toaster";
-import { IconCheckmark1, IconEyeOpen, IconFinder, IconPencil, IconSettingsGear2, IconSquareBehindSquare1, IconStopCircle, IconTextEdit } from "@/icons/central";
+import {
+  IconCheckmark1,
+  IconClock,
+  IconEyeOpen,
+  IconFinder,
+  IconPencil,
+  IconSettingsGear2,
+  IconSquareBehindSquare1,
+  IconStopCircle,
+  IconTextEdit,
+} from "@/icons/central";
 import type { TaskInfo } from "../../../../../src/protocol.ts";
 import type { ConversationInfo, ProjectInfo } from "../../client.ts";
-import type { useT } from "../../i18n.ts";
+import { regionLocale, type useT } from "../../i18n.ts";
+import { workWeekStart } from "../../systemClock.ts";
+import { formatMessageTime } from "../../time.ts";
 import { sessionBusy } from "./taskFinish.ts";
+import { canPark, parkTimes } from "./taskList.ts";
 
 /** Actions a task's menu can invoke from either a row button or a right-click context menu. */
 export interface TaskMenuHandlers {
@@ -51,6 +64,21 @@ export function projectMenuItems(
   ];
 }
 
+/** "Later", with the usual times. A note or a time of one's own is on the "For you" page's rows (ParkMenu). */
+function parkItem(t: ReturnType<typeof useT>, task: TaskInfo, onPark: TaskMenuHandlers["onPark"]): MenuItem {
+  const { later, tomorrow, nextWeek } = parkTimes(undefined, workWeekStart(regionLocale()));
+  const choice = (label: string, until: number): MenuItem => ({ label, description: formatMessageTime(until), onSelect: () => onPark(task, until) });
+  return {
+    label: t("tasks.tab.parked"),
+    icon: IconClock,
+    items: [
+      ...(later ? [choice(t("tasks.park.laterToday"), later)] : []),
+      choice(t("tasks.park.tomorrow"), tomorrow),
+      choice(t("tasks.park.nextWeek"), nextWeek),
+    ],
+  };
+}
+
 /** Menu items for a task. `session`: its conversation, as the list has it. */
 export function taskMenuItems(t: ReturnType<typeof useT>, task: TaskInfo, session: ConversationInfo | undefined, h: TaskMenuHandlers): MenuItem[] {
   const reveal = h.onRevealInFinder;
@@ -58,6 +86,7 @@ export function taskMenuItems(t: ReturnType<typeof useT>, task: TaskInfo, sessio
   const branch = session?.branch;
   return [
     { label: t("tasks.markDone"), icon: IconCheckmark1, disabled: sessionBusy(session), onSelect: () => h.onDone(task) },
+    ...(canPark(task) ? [parkItem(t, task, h.onPark)] : []),
     ...(task.attention === "parked" ? [{ label: t("tasks.unpark"), icon: IconEyeOpen, onSelect: () => h.onUnpark(task) }] : []),
     ...(session?.running ? [{ label: t("nav.stop"), icon: IconStopCircle, onSelect: () => h.onStop(task.id) }] : []),
     { label: t("tasks.rename"), icon: IconTextEdit, onSelect: () => h.onRename(task.id, task.title) },

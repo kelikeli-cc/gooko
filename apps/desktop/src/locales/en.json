@@ -1718,7 +1718,6 @@
   "tasks.saveFromMessage": "Start as a task",
   "tasks.startAction": "Start",
   "tasks.followedBy": "{name} will follow up",
-  "nav.parked": "Set aside {count}",
   "tasks.tab.waiting": "For you",
   "tasks.tab.parked": "Set aside",
   "tasks.section.waiting": "Waiting on you",
@@ -2029,6 +2028,7 @@
   "machines.here": "Let your assistants use this computer",
   "machines.hereHint": "While Gooko is open, they can run commands and change files here as you, without asking each time",
   "machines.usable": "{device}, available to your assistants",
+  "nav.allParked": "All set aside for later",
   "serverUpdate.noChange": "Up to date, with no server changes since",
   "serverUpdate.behindVersions": "{from} → {to}, {count} server changes",
   "serverUpdate.behindVersionsOne": "{from} → {to}, 1 server change"

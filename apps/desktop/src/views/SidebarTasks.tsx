@@ -1,24 +1,14 @@
 // The sidebar is a map: every project holds its open tasks, each in
 // its place by zone (waits on you, new reply, running, quiet); only its mark changes with where it stands.
-// What is set aside is collected in one folded row at the end of its folder; what is done is on the "For you" page.
+// What is set aside is on the "For you" page, as what is done is: it comes back here by itself.
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useRef, useState } from "react";
 import { WithDot } from "@/components/ui/Dot";
-import { FoldChevron } from "@/components/ui/Fold";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
-import {
-  IconCheckmark1,
-  IconClock,
-  IconDotGrid1x3Horizontal,
-  IconEyeOpen,
-  IconFolder1,
-  IconFolderAddRight,
-  IconFolderOpen,
-  IconPlusLarge,
-} from "@/icons/central";
+import { IconDotGrid1x3Horizontal, IconFolder1, IconFolderAddRight, IconFolderOpen, IconPlusLarge } from "@/icons/central";
 import { folderHoverMarker, projectsSectionMarker, sessionRowMarker } from "@/theme/markers.stylex";
 import { colors } from "@/theme/tokens.stylex";
 import type { TaskInfo } from "../../../../src/protocol.ts";
@@ -31,21 +21,17 @@ import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import type { Page } from "../navigation.ts";
 import { styles } from "./Sidebar.styles.ts";
-import { ParkMenu } from "./tasks/ParkMenu.tsx";
 import { projectMenuItems, type TaskMenuHandlers, taskMenuItems } from "./tasks/sidebarMenus.ts";
 import { folderMark, markOf, tasksByProject } from "./tasks/sidebarTasks.ts";
 import { ALERT_TONE, TaskMark } from "./tasks/TaskRow.tsx";
-import { sessionBusy } from "./tasks/taskFinish.ts";
-import { canPark } from "./tasks/taskList.ts";
 import { useTaskListName, useTaskText } from "./tasks/taskText.ts";
 
 /** Tasks a project folder shows before "N more". */
 const TASKS_SHOWN = 5;
 
-/** Keeps "N more", "Set aside" and empty projects' expansions across Settings round-trips. */
+/** Keeps "N more" and empty projects' expansions across Settings round-trips. */
 const unfolded = {
   showAllIn: [] as readonly string[],
-  parkedIn: [] as readonly string[],
   emptyIn: [] as readonly string[],
 };
 
@@ -89,7 +75,6 @@ export function SidebarTasks({
   const treeRef = useRef<HTMLElement>(null);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [showAllIn, setShowAllState] = useState<readonly string[]>(unfolded.showAllIn);
-  const [parkedIn, setParkedState] = useState<readonly string[]>(unfolded.parkedIn);
   // Projects without tasks start folded, so they are kept the other way round from `folded`.
   const [emptyIn, setEmptyState] = useState<readonly string[]>(unfolded.emptyIn);
 
@@ -98,19 +83,11 @@ export function SidebarTasks({
       unfolded.showAllIn = next(prev);
       return unfolded.showAllIn;
     });
-  const toggleParked = (id: string) =>
-    setParkedState((prev) => {
-      unfolded.parkedIn = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
-      return unfolded.parkedIn;
-    });
-
   const toggleEmpty = (id: string) =>
     setEmptyState((prev) => {
       unfolded.emptyIn = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
       return unfolded.emptyIn;
     });
-
-  const finish = menu.onDone;
 
   const rowMenu = (id: string, name: string, items: MenuItem[]) => (
     <DropdownMenu
@@ -192,7 +169,6 @@ export function SidebarTasks({
     const hasDraft = !current && draftStore.hasDraft(task.id);
     const menuOpen = openMenu === task.id;
     const tipText = task.title.length > 22 ? (says ? `${task.title} · ${says}` : task.title) : says;
-    const holdMenu = (isOpen: boolean) => setOpenMenu((prev) => (isOpen ? task.id : prev === task.id ? null : prev));
 
     const meta = hasDraft ? (
       <span {...stylex.props(styles.navMeta, styles.sessionMeta, styles.navDraftMeta, menuOpen && styles.sessionMetaHidden)}>{t("nav.draft")}</span>
@@ -229,34 +205,10 @@ export function SidebarTasks({
           </button>
         </Tooltip>
         <span {...stylex.props(styles.sessionActions, current && styles.sessionActionsCurrent, menuOpen && local.actionsOpen)}>
-          {finishing.includes(task.id) ? (
+          {finishing.includes(task.id) && (
             <span {...stylex.props(local.spin)} role="status" aria-label={t("tasks.markDone")}>
               <Spinner size={12} />
             </span>
-          ) : (
-            <Tooltip content={sessionBusy(session) ? t("tasks.stopFirst") : t("tasks.markDone")} side="top">
-              <span {...stylex.props(local.tipWrap)}>
-                <IconButton icon={IconCheckmark1} size="sm" label={t("tasks.markDone")} title="" disabled={sessionBusy(session)} onClick={() => finish(task)} />
-              </span>
-            </Tooltip>
-          )}
-          {task.attention === "parked" ? (
-            <Tooltip content={t("tasks.unpark")} side="top">
-              <IconButton icon={IconEyeOpen} size="sm" label={t("tasks.unpark")} title="" onClick={() => menu.onUnpark(task)} />
-            </Tooltip>
-          ) : (
-            canPark(task) && (
-              <ParkMenu
-                title={task.title}
-                onPark={(until, note) => menu.onPark(task, until, note)}
-                onOpenChange={holdMenu}
-                trigger={({ triggerProps }) => (
-                  <Tooltip content={t("tasks.park.action")} side="top">
-                    <IconButton icon={IconClock} size="sm" label={t("tasks.park.action")} title="" {...triggerProps} />
-                  </Tooltip>
-                )}
-              />
-            )
           )}
           {rowMenu(task.id, task.title, taskMenuItems(t, task, session, menu))}
         </span>
@@ -265,18 +217,15 @@ export function SidebarTasks({
   };
 
   const folder = (id: string, title: string, rows: readonly TaskInfo[], parked: readonly TaskInfo[], project: ProjectInfo | undefined) => {
-    const count = rows.length + parked.length;
-    const has = count > 0;
+    // One that is open stays until the person moves on.
+    const here = parked.filter(isCurrent);
+    const has = rows.length + here.length > 0;
     const open = has ? !folded.includes(id) : emptyIn.includes(id);
     const menuOpen = openMenu === id;
     const mark = open ? "none" : folderMark(rows);
-    const holdsCurrent = !open && [...rows, ...parked].some(isCurrent);
+    const holdsCurrent = !open && [...rows, ...here].some(isCurrent);
     const all = showAllIn.includes(id) || rows.length <= TASKS_SHOWN + 1;
     const shown = all ? rows : rows.filter((task, i) => i < TASKS_SHOWN || isCurrent(task));
-    const parkedId = `${id}:parked`;
-    // Set aside and folded: one that is open still shows, under the row.
-    const parkedOpen = parkedIn.includes(id);
-    const parkedShown = parkedOpen ? parked : parked.filter(isCurrent);
 
     return (
       <section key={id} aria-label={title}>
@@ -311,10 +260,10 @@ export function SidebarTasks({
             </span>
           </button>
           {/* An open folder shows its tasks; a folded one their count and the most urgent mark among them (a dot on its icon). */}
-          {!open && has && (
+          {!open && rows.length > 0 && (
             <span {...stylex.props(styles.folderMeta, menuOpen && styles.folderMetaHidden)} aria-hidden="true">
               {mark === "running" && <TaskMark mark={mark} />}
-              <span {...stylex.props(styles.folderCount)}>{count}</span>
+              <span {...stylex.props(styles.folderCount)}>{rows.length}</span>
             </span>
           )}
           {project && (
@@ -339,8 +288,9 @@ export function SidebarTasks({
         <div {...stylex.props(styles.folderFold, open && styles.folderFoldOpen)} inert={!open || undefined} aria-hidden={!open || undefined}>
           <div {...stylex.props(styles.folderFoldInner)}>
             <div {...stylex.props(styles.folderSessions)}>
-              {!has && <div {...stylex.props(local.emptyRow)}>{t("nav.empty")}</div>}
+              {!has && <div {...stylex.props(local.emptyRow)}>{t(parked.length > 0 ? "nav.allParked" : "nav.empty")}</div>}
               {shown.map((task) => taskRow(task, id, open))}
+              {here.map((task) => taskRow(task, id, open))}
               {rows.length > TASKS_SHOWN + 1 && (
                 <button
                   type="button"
@@ -352,21 +302,6 @@ export function SidebarTasks({
                   {all ? t("nav.showLess") : t("nav.showMoreCount", { count: rows.length - shown.length })}
                 </button>
               )}
-              {parked.length > 0 && (
-                <button
-                  type="button"
-                  data-tree-item={open ? "" : undefined}
-                  data-tree-parent={open ? id : undefined}
-                  data-tree-group={parkedId}
-                  aria-expanded={parkedOpen}
-                  {...stylex.props(styles.moreRow, local.parkedRow)}
-                  onClick={() => toggleParked(id)}
-                >
-                  <span {...stylex.props(local.parkedLabel)}>{t("nav.parked", { count: parked.length })}</span>
-                  <FoldChevron open={parkedOpen} xstyle={local.chevron} />
-                </button>
-              )}
-              {parkedShown.map((task) => taskRow(task, parkedId, open))}
             </div>
           </div>
         </div>
@@ -433,13 +368,8 @@ const local = stylex.create({
     transitionTimingFunction: "ease",
   },
   actionsOpen: { opacity: 1, pointerEvents: "auto" },
-  tipWrap: { display: "inline-flex" },
   spin: { display: "grid", placeItems: "center", width: 24, height: 24 },
   mark: { flexShrink: 0, display: "grid", placeItems: "center", width: 16, height: 16 },
-  // "Set aside N": quieter than a task, at the end of its folder.
-  parkedRow: { gap: 4 },
-  parkedLabel: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  chevron: { color: colors.hint },
   // An open project without tasks: a word, not a row to press, in line with the task titles.
   emptyRow: { display: "flex", alignItems: "center", height: 26, paddingLeft: 32, fontSize: 12, color: colors.muted },
   addFirst: { color: colors.muted },
