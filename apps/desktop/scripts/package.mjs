@@ -6,7 +6,6 @@
 //   pnpm --filter @gooko/desktop package
 import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FuseV1Options, FuseVersion, flipFuses } from "@electron/fuses";
@@ -15,6 +14,7 @@ import { buildElectron, ELECTRON_MAIN_DEPS } from "./build-electron.mjs";
 import { notarizeAndStapleApp, resolveNotaryAuthArgs, resolveSignIdentity, signAppBundle } from "./codesign.mjs";
 import { desktopReleaseId } from "./release-id.mjs";
 import { bundleServer } from "./server-bundle.mjs";
+import { stageRuntimeDependencies } from "./stage-dependencies.mjs";
 import { bundledComponents, installedPackages, NOTICES_FILE, renderNotices, vendoredMaterial, WITHOUT_LICENSE_FILE } from "./third-party-notices.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -96,38 +96,6 @@ mkdirSync(join(stage, "node_modules"), { recursive: true });
 mkdirSync(iconOut, { recursive: true });
 cpSync(join(root, "dist"), join(stage, "dist"), { recursive: true });
 cpSync(electronOut, join(stage, "dist-electron"), { recursive: true });
-
-function findPackageRoot(entryPath, expectedName) {
-  let dir = dirname(entryPath);
-  while (true) {
-    const pkgJsonPath = join(dir, "package.json");
-    if (existsSync(pkgJsonPath)) {
-      const parsed = JSON.parse(readFileSync(pkgJsonPath, "utf8"));
-      if (parsed.name === expectedName) return { dir, pkg: parsed, pkgJsonPath };
-    }
-    const parent = dirname(dir);
-    if (parent === dir) throw new Error(`Could not locate package.json for ${expectedName}`);
-    dir = parent;
-  }
-}
-
-function stageRuntimeDependencies(entryFile, seeds, targetNodeModules) {
-  const seen = new Set();
-  const queue = seeds.map((name) => ({ name, from: entryFile }));
-  while (queue.length > 0) {
-    const { name, from } = queue.shift();
-    if (seen.has(name)) continue;
-    seen.add(name);
-    const resolved = createRequire(from).resolve(name);
-    const { dir, pkg: depPkg, pkgJsonPath } = findPackageRoot(resolved, name);
-    const dest = join(targetNodeModules, ...name.split("/"));
-    mkdirSync(dirname(dest), { recursive: true });
-    cpSync(dir, dest, { recursive: true, dereference: true });
-    for (const child of Object.keys(depPkg.dependencies ?? {})) {
-      queue.push({ name: child, from: pkgJsonPath });
-    }
-  }
-}
 
 stageRuntimeDependencies(join(electronOut, "main.cjs"), ELECTRON_MAIN_DEPS, join(stage, "node_modules"));
 writeFileSync(
