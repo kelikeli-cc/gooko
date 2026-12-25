@@ -179,7 +179,7 @@ export const conversationStyles = stylex.create({
     overflowWrap: "break-word",
     color: bubbleColors.ink,
     fontSize: 14,
-    lineHeight: 1.55,
+    lineHeight: "22px",
     "::selection": {
       backgroundColor: bubbleColors.selection,
     },
@@ -317,7 +317,8 @@ export const conversationStyles = stylex.create({
     display: "flex",
     flexDirection: "column",
     gap: 8,
-    lineHeight: 1.68,
+    // 24px, as a ratio so that smaller text inside keeps its own.
+    lineHeight: "calc(24 / 14)",
     color: colors.ink,
     fontSize: 14,
   },

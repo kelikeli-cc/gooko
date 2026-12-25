@@ -622,8 +622,12 @@ const scenarios: Record<string, () => Promise<unknown>> = {
       await readerScroll(atTop ? -(box().scrollTop + 200) : -(box().scrollTop - 400));
       const was = firstVisible();
       const topBefore = box().scrollTop;
+      const lines = [...box().querySelectorAll(":is(p, li, h2, tr, pre)")].map((el) => ({ el, top: el.getBoundingClientRect().top }));
       await apply((v) => ({ ...v, entries: all, total: all.length }), 4);
       await sleep(300);
+      // The browser makes up for the page in whole pixels: a fraction in its height would move some lines by a pixel.
+      const moved = lines.map(({ el, top }) => Math.abs(el.getBoundingClientRect().top - top));
+      if (!atTop) atMost("near the top: no line moves by part of a pixel", maxOf(moved), 0.05);
       atMost(atTop ? "at the top: the row stays" : "near the top: the row stays", driftOf(was), HOLD);
       if (atTop) atMost("was at the very top", topBefore, 0);
     }

@@ -71,7 +71,14 @@ export const controlScenarios = ({ root, client, sleep, truthy, atMost }: Lab): 
       </div>
     );
     flushSync(() => root.render(page("first")));
+    let least = Number.POSITIVE_INFINITY;
+    const first = setInterval(() => {
+      const after = [...document.querySelectorAll("#lab-page p")].at(-1)?.getBoundingClientRect().top ?? 0;
+      least = Math.min(least, after - document.querySelector("#lab-page")!.getBoundingClientRect().top);
+    }, 5);
     await drawn();
+    clearInterval(first);
+    truthy("the first time, what stands under it never comes up into its room", least >= 250, `${least}`);
     const height = block()?.getBoundingClientRect().height ?? 0;
     flushSync(() => root.render(page("again")));
     let moved = 0;

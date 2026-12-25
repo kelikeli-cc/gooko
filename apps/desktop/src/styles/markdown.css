@@ -24,9 +24,10 @@
   text-autospace: no-autospace;
 }
 /* Space says what belongs together: least inside a list, more between paragraphs, most above a heading, which stands
-   close to the text it names. */
+   close to the text it names. In whole pixels, line heights too: a fraction in a message's height moves some of the
+   lines below it by a pixel when something above changes (scroll lab: olderPageArrives). */
 .gooko-prose :is(p, ul, ol) {
-  margin: 0.6em 0;
+  margin: 8px 0;
 }
 :is(.gooko-prose, .gooko-prose > div) > :first-child {
   margin-top: 0;
@@ -158,12 +159,12 @@
 .gooko-prose [data-streamdown="code-block-body"] pre {
   margin: 0;
   background: transparent !important;
-  font: 12px / 1.6 var(--mono);
+  font: 12px / 19px var(--mono);
   color: var(--ink);
 }
 .gooko-prose [data-streamdown="code-block-body"] code > span {
   display: block;
-  min-height: 1.6em;
+  min-height: 19px;
 }
 .gooko-prose [data-streamdown="code-block-body"] span[style*="--sdm-c"] {
   color: var(--sdm-c, inherit);
@@ -174,6 +175,12 @@
 
 /* Mermaid diagrams */
 /* Being drawn (diagramSpace.ts): an empty box, not its code for a moment. */
+.gooko-prose [data-diagram-pending] {
+  margin: 10px 0;
+  border-radius: 10px;
+  background: var(--tray);
+  box-shadow: 0 0 0 0.5px var(--line);
+}
 .gooko-prose [data-diagram-pending] > * {
   visibility: hidden;
 }
@@ -358,6 +365,7 @@
   border-collapse: separate;
   border-spacing: 0;
   font-size: 13px;
+  line-height: 22px;
   font-variant-numeric: tabular-nums;
 }
 .gooko-prose [data-streamdown="table-header"] {
@@ -431,11 +439,12 @@
   text-wrap: balance;
   margin: 20px 0 6px;
   font-weight: 600;
-  line-height: 1.38;
+  line-height: calc(22 / 16);
   color: var(--strong);
 }
 .gooko-prose h1 {
   font-size: 20px;
+  line-height: calc(28 / 20);
 }
 .gooko-prose h2 {
   font-size: 16px;
@@ -443,6 +452,7 @@
 .gooko-prose :is(h3, h4) {
   margin: 16px 0 6px;
   font-size: 14px;
+  line-height: calc(20 / 14);
 }
 .gooko-prose :is(h1, h2, h3, h4) + :is(p, ul, ol, [data-streamdown]) {
   margin-top: 0;
@@ -451,7 +461,7 @@
   padding-left: 1.45em;
 }
 .gooko-prose li {
-  margin: 0.25em 0;
+  margin: 3px 0;
 }
 /* Markers guide the eye without competing with the text. */
 .gooko-prose li::marker {
@@ -459,10 +469,10 @@
   font-variant-numeric: tabular-nums;
 }
 .gooko-prose li > p {
-  margin: 0.25em 0;
+  margin: 3px 0;
 }
 .gooko-prose li > :is(ul, ol) {
-  margin: 0.25em 0;
+  margin: 3px 0;
 }
 .gooko-prose ul.contains-task-list {
   list-style: none;
@@ -498,15 +508,20 @@
 }
 .gooko-prose section[data-footnotes] {
   margin-top: 14px;
-  padding-top: 10px;
+  padding-top: 9.5px;
   border-top: 0.5px solid var(--line);
   font-size: 12px;
+  line-height: 20px;
   color: var(--muted);
 }
 .gooko-prose hr {
   border: 0;
   border-top: 0.5px solid var(--line-strong);
-  margin: 14px 0;
+  margin: 14px 0 13.5px;
+}
+/* Raised and lowered text does not make its line taller. */
+.gooko-prose :is(sup, sub) {
+  line-height: 0;
 }
 
 /* Compact prose inside ReceiptPreviewContent HoverCard: after the rules it overrides. */

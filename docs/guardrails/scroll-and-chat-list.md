@@ -62,6 +62,10 @@ Read this before changing how a conversation scrolls or lays out its rows:
   size) then grows into what is already scrolled past, instead of pushing the text being read down.
 - **I10 No full reload while streaming.** Streaming deltas, tool steps and a live draft becoming a stored turn do not
   call `reloadData()` on iOS. `fullReloadCount` counts the calls and the tests hold it steady.
+- **I11 Desktop whole pixels.** Line heights and margins of messages come out as whole pixels: a line height is
+  written as the pixels wanted over the font size (`calc(24 / 14)`). Chromium's scroll anchoring
+  moves by whole pixels, so a fraction in the height of what loads above moves some of the lines being read by a pixel
+  and leaves the others (`olderPageArrives` in the scroll lab). A display formula is the exception.
 
 ## Before you change it
 

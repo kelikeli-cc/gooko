@@ -342,7 +342,8 @@ const styles = stylex.create({
     objectFit: "contain",
   },
   imgBox: (w: number, h: number) => ({
-    width: `min(${w}px, 480px, calc(min(40vh, 360px) * ${w / h}))`,
+    // By its height, in whole pixels as the lines around it are (markdown.css).
+    width: `calc(max(1px, round(down, min(${h}px, ${(480 * h) / w}px, 40vh, 360px), 1px)) * ${w / h})`,
     aspectRatio: `${w} / ${h}`,
   }),
   imgTall: (side: number) => ({

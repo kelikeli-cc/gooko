@@ -15,8 +15,9 @@ function remember(source: string, height: number): void {
 
 const FENCE = /(?:^|\n)[ \t>]*(`{3,}|~{3,})[ \t]*mermaid\b[^\n]*\n([\s\S]*?)\n[ \t>]*\1/gi;
 
-/** A diagram's box, and the code block that stands in for it until Mermaid itself is loaded. */
-const BLOCK = '[data-streamdown="mermaid-block"], [data-streamdown="code-block"][data-language="mermaid"]';
+/** A diagram's box, and what stands in for it the first time: the code block until Mermaid itself is loaded, then
+ *  Streamdown's placeholder (which has nothing but its shape to know it by) until its drawing part is. */
+const BLOCK = '[data-streamdown="mermaid-block"], [data-streamdown="code-block"][data-language="mermaid"], div:has(> [class*="h-[46px]"])';
 /** Drawn (the spinner and the zoom buttons are drawings too), or its error with the code to unfold. */
 const DONE = '[data-streamdown="mermaid"] svg[id^="mermaid"], details';
 
@@ -30,7 +31,11 @@ export function useDiagramSpace(root: RefObject<HTMLElement | null>, text: strin
     const sources = Array.from(text.matchAll(FENCE), (match) => match[2] ?? "");
     const sizes = new ResizeObserver((entries) => {
       for (const { target } of entries) {
-        const height = target.getBoundingClientRect().height;
+        // Whole pixels, as the lines around it are (markdown.css): a drawing's own height has a fraction.
+        const drawing = target.lastElementChild as HTMLElement | null;
+        const own = target.getBoundingClientRect().height - (Number.parseFloat(drawing?.style.paddingBottom ?? "") || 0);
+        const height = Math.ceil(own - 0.02);
+        if (drawing) drawing.style.paddingBottom = `${Math.max(0, height - own)}px`;
         const source = sources[Array.from(el.querySelectorAll(BLOCK)).indexOf(target)];
         // Not while it is hidden with its page.
         if (source !== undefined && height > 0 && !target.hasAttribute(PENDING)) remember(source, height);
