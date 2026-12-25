@@ -197,6 +197,73 @@ struct MessageQuoteTests {
         #expect(app.draftStore.text(for: "s-1") == text)
     }
 
+    /// "first" open for editing over "my draft", its words changed.
+    @MainActor
+    private final class OpenEdit {
+        let app: AppState
+        let editor = ChatQueueEditor()
+        var text = "my draft"
+        private var staged: [StagedAttachment] = []
+        var draftText: Binding<String> { Binding(get: { self.text }, set: { self.text = $0 }) }
+        var attachments: Binding<[StagedAttachment]> { Binding(get: { self.staged }, set: { self.staged = $0 }) }
+
+        init(_ defaults: UserDefaults) {
+            app = AppState(
+                historyCache: HistoryCacheStore(databaseURL: nil), draftStore: ComposerDraftStore(defaults: defaults))
+            begin("q1", "first")
+            text = "first edited"
+        }
+
+        func begin(_ id: String, _ words: String) {
+            editor.beginEdit(
+                QueuedMessage(id: id, mode: "follow_up", text: words), appState: app, conversationId: "s-1",
+                draftText: draftText, stagedAttachments: attachments, focus: .constant(false))
+        }
+
+        func save() async -> String? {
+            await editor.saveEdit(
+                appState: app, conversationId: "s-1", draftText: draftText, stagedAttachments: attachments)
+        }
+    }
+
+    @MainActor
+    @Test(
+        "An edit whose message the agent takes while it is being stored is kept once if it came too late, else not at all",
+        arguments: [true, false])
+    func editTakenWhileStored(tooLate: Bool) async throws {
+        let suite = "gooko.edit.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let edit = OpenEdit(defaults)
+        edit.editor.storeEdit = { app, _, _, _, _ in
+            // The queue without the message is here before the answer.
+            edit.editor.reconcile(
+                queue: [], appState: app, conversationId: "s-1", draftText: edit.draftText,
+                stagedAttachments: edit.attachments)
+            return UpdateQueueResponse(ok: true, alreadySent: tooLate, queue: [])
+        }
+        #expect(await edit.save() == nil)
+        #expect(edit.text == (tooLate ? "my draft\n\nfirst edited" : "my draft"))
+        #expect(edit.app.draftStore.text(for: "s-1") == edit.text)
+        #expect(!edit.editor.isEditing)
+    }
+
+    @MainActor
+    @Test("One edit at a time; one that could not be stored goes to the draft when its message is gone")
+    func editNotStored() async throws {
+        let suite = "gooko.edit.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let edit = OpenEdit(defaults)
+        edit.begin("q2", "second")
+        #expect(edit.editor.editingItem?.id == "q1")
+        #expect(edit.text == "first edited")
+        // Not connected, and the conversation's queue is empty by now: nothing says so again.
+        #expect(await edit.save() != nil)
+        #expect(!edit.editor.isEditing)
+        #expect(edit.text == "my draft\n\nfirst edited")
+    }
+
     @MainActor
     @Test("Files upload on, in the draft and in a queued message, while that message is open for editing")
     func editKeepsUploads() throws {
