@@ -377,6 +377,8 @@ public enum ProjectedNotice: Codable, Sendable, Equatable {
 public struct ProjectedUserEntry: Sendable, Equatable {
     public let seq: Int
     public let id: String
+    /// The key of the command that sent it.
+    public let key: String?
     public let timestamp: Double?
     public let text: String
     public let files: [FileObject]?
@@ -388,6 +390,7 @@ public struct ProjectedUserEntry: Sendable, Equatable {
     public init(
         seq: Int,
         id: String,
+        key: String? = nil,
         timestamp: Double? = nil,
         text: String,
         files: [FileObject]? = nil,
@@ -397,6 +400,7 @@ public struct ProjectedUserEntry: Sendable, Equatable {
     ) {
         self.seq = seq
         self.id = id
+        self.key = key
         self.timestamp = timestamp
         self.text = text
         self.files = files
@@ -511,6 +515,8 @@ public struct ProjectedToolResultEntry: Sendable, Equatable {
 public struct ProjectedTriggerEntry: Sendable, Equatable {
     public let seq: Int
     public let id: String
+    /// The key of the command that sent it.
+    public let key: String?
     public let timestamp: Double?
     public let intent: String
     public let name: String
@@ -526,6 +532,7 @@ public struct ProjectedTriggerEntry: Sendable, Equatable {
     public init(
         seq: Int,
         id: String,
+        key: String? = nil,
         timestamp: Double? = nil,
         intent: String,
         name: String,
@@ -537,6 +544,7 @@ public struct ProjectedTriggerEntry: Sendable, Equatable {
     ) {
         self.seq = seq
         self.id = id
+        self.key = key
         self.timestamp = timestamp
         self.intent = intent
         self.name = name
@@ -628,18 +636,8 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
         return false
     }
 
-    public var isUser: Bool {
-        if case .user = self { return true }
-        return false
-    }
-
-    public var isTrigger: Bool {
-        if case .trigger = self { return true }
-        return false
-    }
-
     private enum CodingKeys: String, CodingKey {
-        case seq, id, timestamp, kind
+        case seq, id, key, timestamp, kind
         case text, files, peer, answers, quote
         case parts, embeddedFileIds, todo, thinkingMs, turnMs, stop, expectingTools, tooLarge
         case callId, toolName, isError, aborted, durationMs, receipt, output, nestedCalls
@@ -659,6 +657,7 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
                 ProjectedUserEntry(
                     seq: seq,
                     id: id,
+                    key: try c.decodeIfPresent(String.self, forKey: .key),
                     timestamp: timestamp,
                     text: try c.decodeIfPresent(String.self, forKey: .text) ?? "",
                     files: try c.decodeIfPresent([FileObject].self, forKey: .files),
@@ -707,6 +706,7 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
                 ProjectedTriggerEntry(
                     seq: seq,
                     id: id,
+                    key: try c.decodeIfPresent(String.self, forKey: .key),
                     timestamp: timestamp,
                     intent: try c.decode(String.self, forKey: .intent),
                     name: try c.decodeIfPresent(String.self, forKey: .name) ?? "",
@@ -747,6 +747,7 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
             try c.encode("hidden", forKey: .kind)
         case .user(let e):
             try c.encode("user", forKey: .kind)
+            try c.encodeIfPresent(e.key, forKey: .key)
             try c.encode(e.text, forKey: .text)
             try c.encodeIfPresent(e.files, forKey: .files)
             try c.encodeIfPresent(e.peer, forKey: .peer)
@@ -779,6 +780,7 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
             try c.encodeIfPresent(e.tooLarge, forKey: .tooLarge)
         case .trigger(let e):
             try c.encode("trigger", forKey: .kind)
+            try c.encodeIfPresent(e.key, forKey: .key)
             try c.encode(e.intent, forKey: .intent)
             try c.encode(e.name, forKey: .name)
             try c.encode(e.absorb, forKey: .absorb)

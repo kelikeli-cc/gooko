@@ -10,7 +10,7 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
 `src/shared/draft-parts.ts`, `src/shared/system-trigger.ts`, `src/shared/plain-preview.ts`, `src/shared/media-type.ts`,
 `src/run-card-view.ts`, `src/shared/task-view.ts`, `src/shared/pr-tone.ts`, `src/sessions/next-steps.ts`,
 `src/conversation-records.ts`),
-`src/shared/turn-start.ts`, `apps/desktop/src/historyMerge.ts`, `apps/desktop/src/olderServer.ts`,
+`src/server-conversations.ts`, `src/shared/turn-start.ts`, `apps/desktop/src/views/conversation/sendingEcho.ts`, `apps/desktop/src/historyMerge.ts`, `apps/desktop/src/olderServer.ts`,
 `apps/desktop/src/clientEarlier.ts`, `apps/desktop/electron/history-cache.ts`,
 `apps/ios/Gooko/Store/EarlierHistory.swift`, `apps/ios/Gooko/Network/ProtocolModels.swift`,
 `apps/ios/Gooko/Store/HistoryCacheStore.swift` or `apps/ios/Gooko/Store/ConversationReducer.swift`.
@@ -28,17 +28,31 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
 - **Ranges**: the client cache table `ranges (conversation_id, epoch, min_seq, max_seq)`. It records which contiguous
   runs of `seq` are cached, so a slice is served only when it has no hole.
 
+## Whose work it is
+
+| The server's | The app's |
+| --- | --- |
+| A rule both apps would need, or that needs what is stored or the server's clock: whether and since when a turn runs, which message an entry is, what has ended, order, counts | What depends on this window or this moment: scrolling, folding, drafts, the connection, a message between Send and the answer |
+| Facts as fields and keys | Words in the app's language, times and dates, layout, colors of a tone |
+
+The server sends facts, not a layout. A field costs next to nothing; sending a whole list again for one row of it does.
+
 ## Invariants
 
 - **I1 One protocol number, two places.** `apps/desktop/electron/transport.ts` imports `PROTOCOL_VERSION` from
   `src/protocol.ts`, so the desktop cannot drift. The server and iOS must be changed together; `scripts/guard.mjs`
   compares `src/protocol.ts` with `apps/ios/Gooko/App/AppIdentity.swift`. A change to any wire field also updates
   `test/fixtures/protocol-samples.json`.
-- **I2 Marker boundary.** Plain-text owner `chat` carries no marker: `piMessage === rawMessage === command.message`.
+- **I2 A message is known by its command's key, never by its words.** The key is the id it waits under in the agent's
+  queue; the agent stores it beside the message (`sentAs`, `src/agent/transcript.ts`), the server binds the entry to
+  that command (`CLAIM_COMMAND`), and the apps get it as the entry's `key`. An app draws its own message only until the
+  command is answered: before that the host has listed it (`handoff`), from then on it is the host's, in the hand-off, the
+  queue or the conversation, each by that key. No app counts messages, compares texts or waits a while to tell.
+- **I2a Marker boundary.** Plain-text owner `chat` carries no marker: `piMessage === rawMessage === command.message`.
   Every input with files or a quote and every non-chat input carries exactly one `<!--gooko:cmd <key>-->`
-  (`src/conversation-input.ts`), and only those rows (`MARKED_COMMAND`) bind an entry to a command. When matching
-  undelivered commands, `src/store-commands.ts` allows the text fallback only for chat without files or a quote, with
-  non-empty text.
+  (`src/conversation-input.ts`). For entries of an agent that said no `sentAs`, the marker binds them, and only those rows
+  (`MARKED_COMMAND`); when matching undelivered commands, `src/store-commands.ts` then allows the text fallback only
+  for chat without files or a quote, with non-empty text.
 - **I2b A quote is worded for the model once.** Clients send and read `MessageQuote` (`{ text, seq? }`) and never put
   a quote into `message`. `src/shared/message-quote.ts` alone cuts it and turns it into what the model reads.
 - **I3 Budgets never split a URI.** `src/entry-projection-fit.ts` caps one entry at `ENTRY_BYTES` (512 KiB), one
@@ -74,7 +88,7 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   what the server sends to every version in the window, and the iOS tests decode their samples too. A change an older
   app cannot read raises `MIN_CLIENT_PROTOCOL` with `PROTOCOL_VERSION`. The desktop app following a server
   of the window fills in what it cannot draw without (`apps/desktop/src/olderServer.ts`: a wake-up without its `line`,
-  tasks without their `row`, a pull request without its `tone`) and translates nothing else, and nothing at all for a
+  tasks without their `row`, a pull request without its `tone`, a running turn without its start) and translates nothing else, and nothing at all for a
   server below the window; it offers no quote to one before protocol 17, which would drop it (`takesQuotes`, on iOS
   `hostTakesQuotes`). iOS fills in nothing: until the server is updated it shows no number beside "For you", tasks in the
   order they come and a pull request without its color. It shows a tool call whose `step` it cannot read by its name, and
@@ -105,7 +119,17 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   numbers beside "For you" (`taskCounts`), a pull request's `tone` and the next steps of a session with the messages they
   send are worked out in `src/shared/task-view.ts`, `src/shared/pr-tone.ts` and `src/sessions/next-steps.ts`. An app
   filters by `attention`, puts keys into words and writes times; it never sorts tasks, counts them for a badge, reads a
-  color out of a pull request's state, or writes a message to the model.
+  color out of a pull request's state, or writes a message to the model. Whether a routine has ended is said the same way
+  (`ended`, `hasEnded` in `src/routines/cron.ts`).
+- **I14 The server says when a turn is going.** `ConversationState.turnStartedAt` is there exactly while one is, from the
+  moment its message is taken, and counts from the message that began it once that is stored
+  (`buildConversationState`). It is sent whenever the active run changes (`#turnChanged` in `src/conversations.ts`) and
+  when such a message is stored. An app shows a turn as working by this field alone; `streaming` only says that the
+  written answer is over, and `ConversationInfo.running` is for lists.
+- **I15 The list of conversations is sent as its changes.** `src/server-conversations.ts` keeps what each app was last
+  told: `conversations_changed` brings only the rows that differ, nothing is sent when none does, and the whole list goes
+  when a conversation came, went or moved, or to an app from before protocol 19. So an app never drops a row of such a
+  message, and never changes one for good by itself: the server would not say it again.
 
 ## Before you change it
 
@@ -144,7 +168,8 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   `test/input-origin.test.ts`, `test/desktop-history-cache.test.ts`, `test/pbt-desktop-state.test.ts`,
   `test/desktop-client.test.ts` (an older server), `test/draft-parts.test.ts`, `test/tool-summary.test.ts`,
   `test/receipts.test.ts`, `test/system-trigger.test.ts`, `test/trigger-words.test.ts`, `test/run-card-view.test.ts`,
-  `test/task-view.test.ts` and `test/next-steps.test.ts` (I13), `test/entry-facts.test.ts` (I12), `test/turn-assembly.test.ts` (the cases both apps run:
+  `test/task-view.test.ts` and `test/next-steps.test.ts` (I13), `test/live-turn-start.test.ts` (I14),
+  `test/server-conversations.test.ts` (I15), `test/sending-echo.test.ts` (I2), `test/entry-facts.test.ts` (I12), `test/turn-assembly.test.ts` (the cases both apps run:
   `test/fixtures/turn-assembly.json`)
 - `pnpm verify`: `test/turn-aligned-window.test.ts`, the older-history cases in `test/desktop-client.test.ts`
 - `pnpm test:tear`: `test/models/protocol-sync.tear.ts`, `test/models/history-paging.tear.ts`

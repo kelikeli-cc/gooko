@@ -22,24 +22,3 @@ export const TURN_REACH_MAX = 192;
 export function opensTurn(entry: { readonly kind: string; readonly answers?: unknown }): boolean {
   return (entry.kind === "user" && !entry.answers) || entry.kind === "trigger";
 }
-
-/**
- * When a live turn began, as the apps count it: the run's opening (`ConversationInfo.runStartedAt`), or the stored
- * message that began the turn once it is there, whichever is later. Until that message is stored, the newest one that
- * is belongs to an earlier turn (hours ago, after a long pause). Without the run's time (nothing runs): no
- * start, so no count rather than a wrong one. `entries` oldest first; iOS repeats this in `LiveTurnStart.swift`.
- */
-export function liveTurnStartedAt(
-  runStartedAt: number | undefined,
-  entries: readonly { readonly kind: string; readonly answers?: unknown; readonly timestamp?: number }[],
-): number | undefined {
-  if (runStartedAt === undefined) return undefined;
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const entry = entries[i]!;
-    const at = entry.timestamp;
-    // Stored before the run opened: neither this nor anything older began it.
-    if (typeof at === "number" && at < runStartedAt) return runStartedAt;
-    if (opensTurn(entry)) return typeof at === "number" ? at : runStartedAt;
-  }
-  return runStartedAt;
-}

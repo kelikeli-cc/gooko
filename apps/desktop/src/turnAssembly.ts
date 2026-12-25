@@ -336,7 +336,7 @@ export interface TurnDraftInput {
   readonly streaming: boolean;
   /** What is streaming now (`LiveDraft.parts`). */
   readonly draftParts?: LiveDraft["parts"];
-  /** When the live turn began (`liveTurnStartedAt`): a thought streaming now began no earlier. */
+  /** When the live turn began (`ConversationState.turnStartedAt`): a thought streaming now began no earlier. */
   readonly startedAt?: number;
 }
 

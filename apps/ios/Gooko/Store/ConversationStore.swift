@@ -12,9 +12,8 @@ public final class ConversationViewModel {
     /// True while showing disk-cached history before a live snapshot arrives on the current connection.
     public private(set) var isFromCache = false
     public private(set) var displayItems: [DisplayItem] = []
-    /// Messages sent from this device that the host has not shown back yet: drawn at the tail at once, so a send never
-    /// waits on the round trip (or on a cold agent) to appear (`unshownSending`). Each is forgotten when its send fails,
-    /// or a little after the host accepted it.
+    /// Messages sent from this device that the host has not answered for yet: drawn at the tail at once, so a send never
+    /// waits on the round trip to appear (`outgoing`).
     public internal(set) var sending: [SendingMessage] = []
     public private(set) var draftSegments: [TurnSegment] = []
     public private(set) var state: ConversationState = .idle
@@ -50,15 +49,12 @@ public final class ConversationViewModel {
         loaded && rawState.entries.count < total && (earliestSeq ?? 0) > 1
     }
 
-    /// When the live turn began (ms since 1970), for its elapsed count: the run's opening until the message that began
-    /// the turn is stored (`LiveTurnStart`). Not the newest stored message's time: that one may be from hours before.
+    /// When the live turn began (ms since 1970), for its elapsed count, as the server says.
     /// Nothing counts while the turn waits on a card (its person is the one to act), and the time it waited on one is
     /// not the turn's: the count starts that much later.
-    public func liveTurnStartedAt(runStartedAt: Double?) -> Double? {
+    public var liveTurnStartedAt: Double? {
         if pendingDecisions?.holdsTurn == true { return nil }
-        guard let start = LiveTurnStart.startedAt(runStartedAt: runStartedAt, entries: rawState.entries) else {
-            return nil
-        }
+        guard let start = state.turnStartedAt else { return nil }
         let waited = trailingAssistantEntries.reduce(0) { sum, entry in
             entry.parts.reduce(sum) { sum, part in
                 guard case .toolCall(let callId, "ask_user", _, _, _) = part, let result = toolResults[callId],
@@ -704,7 +700,7 @@ public final class ConversationViewModel {
     /// Applies the unified server-authoritative `Dock` snapshot atomically.
     private func applyDock(_ dock: Dock?) {
         queuedMessages = dock?.queue ?? []
-        setHandoff(dock?.handoff ?? [])
+        handoff = dock?.handoff ?? []
         pendingNotes = dock?.notes ?? []
         dockNext = dock?.next
         pendingDecisions = dock?.pendingDecision

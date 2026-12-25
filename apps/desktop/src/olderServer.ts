@@ -6,7 +6,7 @@
 // wake-up's line, a pull request's tone and the tasks' rows): raising that number takes out what it covered here. An
 // assistant's `tint` is also missing before 0.3.6, but its chat then gets a color from its id (theme/chatColors.ts).
 
-import type { ConversationInfo, HostInfo, ProjectedEntry, ServerMessage, TaskCounts, TaskInfo } from "../../../src/protocol.ts";
+import type { ConversationInfo, ConversationState, HostInfo, ProjectedEntry, ServerMessage, TaskCounts, TaskInfo } from "../../../src/protocol.ts";
 import { prBadgeOf } from "../../../src/shared/pr-tone.ts";
 import { systemTriggerOf } from "../../../src/shared/system-trigger.ts";
 import { byPlace, taskCountsOf, taskView } from "../../../src/shared/task-view.ts";
@@ -30,6 +30,13 @@ export function conversationsFromOlderServer(conversations: readonly Conversatio
   return conversations.map((c) => (c.pr && !c.pr.tone ? { ...c, pr: prBadgeOf(c.pr) } : c));
 }
 
+/** When a conversation's turn began, as far as the app knows. */
+type TurnStart = (conversation: string) => number | undefined;
+
+/** A turn that goes on without its start, which a server before protocol 19 says in the list only. */
+const stateFromOlderServer = (state: ConversationState, conversation: string, since: TurnStart): ConversationState =>
+  state.streaming && state.turnStartedAt === undefined ? { ...state, turnStartedAt: since(conversation) ?? Date.now() } : state;
+
 /** Tasks sent without what their rows say, and so in no order. */
 export function tasksFromOlderServer(tasks: readonly TaskInfo[]): readonly TaskInfo[] {
   return tasks.every((task) => task.row) ? tasks : tasks.map(taskView).sort(byPlace);
@@ -42,7 +49,7 @@ export function taskBoardFromOlderServer<T extends { readonly tasks?: readonly T
   return { ...board, tasks, taskCounts: taskCountsOf(tasks) };
 }
 
-export function fromOlderServer(message: ServerMessage): ServerMessage {
+export function fromOlderServer(message: ServerMessage, since: TurnStart = () => undefined): ServerMessage {
   switch (message.t) {
     case "welcome": {
       const board = taskBoardFromOlderServer(message);
@@ -55,7 +62,15 @@ export function fromOlderServer(message: ServerMessage): ServerMessage {
     }
     case "tasks":
       return taskBoardFromOlderServer(message);
-    case "snapshot":
+    case "snapshot": {
+      const entries = entriesFromOlderServer(message.entries);
+      const state = stateFromOlderServer(message.state, message.conversation, since);
+      return entries === message.entries && state === message.state ? message : { ...message, entries, state };
+    }
+    case "state": {
+      const state = stateFromOlderServer(message.state, message.conversation, since);
+      return state === message.state ? message : { ...message, state };
+    }
     case "history": {
       const entries = entriesFromOlderServer(message.entries);
       return entries === message.entries ? message : { ...message, entries };

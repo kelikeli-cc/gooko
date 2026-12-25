@@ -246,12 +246,12 @@ struct ConversationReducerTests {
     }
 
     @Test(
-        "A message on its way shows at the tail until the stored one arrives; older history or the queue's own items don't count"
+        "A message on its way shows at the tail until it is stored; older history or another with its words don't count"
     )
     @MainActor
     func sendingMessageGivesWayToStoredOne() throws {
-        func user(_ seq: Int, _ id: String, _ text: String) -> ProjectedEntry {
-            .user(ProjectedUserEntry(seq: seq, id: id, text: text))
+        func user(_ seq: Int, _ id: String, _ text: String, key: String? = nil) -> ProjectedEntry {
+            .user(ProjectedUserEntry(seq: seq, id: id, key: key, text: text))
         }
         func reply(_ seq: Int, _ id: String) -> ProjectedEntry {
             .assistant(ProjectedAssistantEntry(seq: seq, id: id, parts: [.text(text: "好")]))
@@ -264,20 +264,24 @@ struct ConversationReducerTests {
         let vm = ConversationViewModel(id: "main")
         vm.applySnapshot(snapshot([user(5, "u5", "早"), reply(6, "a6")]))
         vm.addSending(key: "k1", text: "在吗", files: [])
-        let rows = ChatRow.rows(items: vm.displayItems, draft: [], isGenerating: false, sending: vm.unshownSending)
+        let rows = ChatRow.rows(items: vm.displayItems, draft: [], isGenerating: false, sending: vm.outgoing)
         #expect(rows.map(\.id) == ["u5", "a6", "sending-k1"])
 
         // Older history arriving above is not it.
         vm.applySnapshot(
             snapshot([user(3, "u3", "更早"), reply(4, "a4"), user(5, "u5", "早"), reply(6, "a6")]))
-        #expect(vm.unshownSending.count == 1)
+        #expect(vm.outgoing.count == 1)
+
+        // The same words, sent from another device: that is not it either.
+        vm.applySnapshot(snapshot([user(5, "u5", "早"), reply(6, "a6"), user(7, "u7", "在吗", key: "k0")]))
+        #expect(vm.outgoing.count == 1)
 
         // Stored, even with the reply already after it (a reconnect snapshot): it gives way.
         vm.applySnapshot(
-            snapshot([user(5, "u5", "早"), reply(6, "a6"), user(7, "u7", "在吗"), reply(8, "a8")]))
-        #expect(vm.unshownSending.isEmpty)
+            snapshot([user(5, "u5", "早"), reply(6, "a6"), user(7, "u7", "在吗", key: "k1"), reply(8, "a8")]))
+        #expect(vm.outgoing.isEmpty)
         #expect(
-            ChatRow.rows(items: vm.displayItems, draft: [], isGenerating: false, sending: vm.unshownSending).last?.id
+            ChatRow.rows(items: vm.displayItems, draft: [], isGenerating: false, sending: vm.outgoing).last?.id
                 == "a8")
 
         // In an older window, or while the last reply is still a draft, it is not drawn.
@@ -285,12 +289,12 @@ struct ConversationReducerTests {
         vm.addSending(key: "k2", text: "再来", files: [])
         #expect(
             ChatRow.rows(
-                items: vm.displayItems, draft: [], isGenerating: false, atLatest: false, sending: vm.unshownSending
+                items: vm.displayItems, draft: [], isGenerating: false, atLatest: false, sending: vm.outgoing
             ).last?.id == "a8")
         #expect(
             !ChatRow.rows(
                 items: vm.displayItems, draft: [.text(id: "d", markdown: "上一轮")], isGenerating: false,
-                sending: vm.unshownSending
+                sending: vm.outgoing
             ).map(\.id).contains("sending-k2"))
         vm.removeSending(key: "k2")
         #expect(vm.sending.isEmpty)
@@ -307,12 +311,14 @@ struct ConversationReducerTests {
                 seq: 1,
                 entries: [],
                 total: 0,
-                state: .idle,
+                state: ConversationState(
+                    running: true, streaming: true, turnStartedAt: 1_000, model: nil, thinkingLevel: nil),
                 draft: .empty,
                 unsent: []
             ))
 
         vm.applyLiveEvent(try decodeJSON(#"{"type":"compaction_start","reason":"overflow"}"#))
+        #expect(vm.state.turnStartedAt == 1_000)
         #expect(vm.state.isCompacting)
         #expect(vm.state.compactionReason == "overflow")
         #expect(vm.compactionError == nil)
@@ -321,6 +327,7 @@ struct ConversationReducerTests {
             try decodeJSON(
                 #"{"type":"compaction_end","reason":"overflow","aborted":false,"errorMessage":"model timeout"}"#))
         #expect(!vm.state.isCompacting)
+        #expect(vm.state.turnStartedAt == 1_000)
         #expect(vm.compactionError == "model timeout")
         vm.dismissCompactionError()
         #expect(vm.compactionError == nil)

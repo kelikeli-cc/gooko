@@ -119,6 +119,7 @@ describe("v11 entry projection guardrails", () => {
       seq: rows[0]!.seq,
       id: "m1",
       kind: "user",
+      key: "k-old",
       text: "see the report",
       files: [{ id: blob.id, name: "shot.png", mediaType: "image/png", size: blob.size }],
     });

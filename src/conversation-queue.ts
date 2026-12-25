@@ -1,7 +1,6 @@
 // The messages that wait for a running turn. The agent keeps what it sends the model (src/agent/message-queue.ts); what the
 // apps show of each (clean text, files, sender) is kept here under the same id, and beside it in the agent's store, so
 // that both are there after a crash.
-import { randomBytes } from "node:crypto";
 import type { QueuedId } from "./agent/channel.ts";
 import type { AgentProcess } from "./agent/process.ts";
 import { cleanPendingNoteText } from "./entry-projection.ts";
@@ -23,7 +22,6 @@ import type {
   QueueMode,
 } from "./protocol.ts";
 import { parseFileInputs } from "./server-parse.ts";
-import { compactCommand } from "./shared/compact-command.ts";
 import { cut, safeSlice } from "./shared/message-format.ts";
 import { quoteForModel } from "./shared/message-quote.ts";
 import { waitingTrigger } from "./shared/system-trigger.ts";
@@ -32,6 +30,7 @@ import type { Store } from "./store.ts";
 
 /** The agent stores it as it is beside the message, so a later version of the server may read one from this version. */
 export interface TrackedQueuedItem {
+  /** The key of its command, by which the agent, the apps and its stored entry know it too. */
   readonly id: string;
   readonly commandKey: string;
   readonly mode: QueueMode;
@@ -74,7 +73,7 @@ export function buildTrackedQueuedItem(
 ): TrackedQueuedItem {
   const stripped = stripCommandKeyMarker(input.originalMessage);
   return {
-    id: input.id ?? `q-${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`,
+    id: input.id ?? input.commandKey,
     commandKey: input.commandKey,
     mode: input.mode,
     text: input.intent === "peer" ? stripAssistantPrefix(stripped) : stripped,
@@ -211,10 +210,6 @@ export function parseQueueMutation(params: Readonly<Record<string, unknown>>): Q
 /** The agent's name for how a message waits. */
 export const agentMode = (mode: QueueMode): QueuedId["mode"] => (mode === "steer" ? "steer" : "followUp");
 
-/** A person's plain chat carries no key of its command: when it is stored, it is known by being expected. A `/compact` never is stored. */
-export const isUnmarkedOwnerChat = (item: TrackedQueuedItem): boolean =>
-  item.origin === "owner" && item.intent === "chat" && !item.rawMessage.includes("<!--gooko:cmd") && !compactCommand(item.rawMessage);
-
 export interface QueueChangeInput {
   readonly home: GookoHome;
   readonly store: Pick<Store, "cancelQueued" | "updateQueuedCommand">;
@@ -276,12 +271,8 @@ export async function executeQueueMutation(input: QueueChangeInput): Promise<Que
 }
 
 /** The same for a person, from one of their devices: only what is theirs changes, and an answer they withdraw gives its card back. */
-export async function changeQueue(
-  input: QueueChangeInput & { readonly store: Store; readonly queue: { queuedUnmarkedOwnerChats: number } },
-): Promise<QueueChanged> {
+export async function changeQueue(input: QueueChangeInput & { readonly store: Store }): Promise<QueueChanged> {
   const changed = await executeQueueMutation({ ...input, personOnly: true });
-  const { queue, store } = input;
-  queue.queuedUnmarkedOwnerChats = Math.max(0, queue.queuedUnmarkedOwnerChats - changed.withdrawn.filter(isUnmarkedOwnerChat).length);
-  store.attention.releaseAnswerClaimsByKeys(changed.withdrawn.map((item) => item.commandKey));
+  input.store.attention.releaseAnswerClaimsByKeys(changed.withdrawn.map((item) => item.commandKey));
   return changed;
 }

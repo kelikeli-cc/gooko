@@ -93,11 +93,7 @@ public struct ChatView: View {
         .resolve(conversationId: conversationId, kind: conversationInfo?.kind, tint: assistantInfo?.tint)
     }
 
-    /// `state.running` only indicates the Pi child process is warm/alive; `state.streaming` (or `info.running`)
-    /// is the authoritative flag for an actively generating turn (aligned with desktop `ConversationPage.tsx:166`).
-    private var isGenerating: Bool {
-        viewModel.state.streaming || (conversationInfo?.running == true)
-    }
+    private var isGenerating: Bool { viewModel.state.isTurnGoing }
 
     /// The card to show: once its turn has ended, or now when the running turn waits on it or goes on without it (`inTurn`).
     private var activePendingDecisions: PendingDecisionBatch? {
@@ -164,7 +160,6 @@ public struct ChatView: View {
                     mentions: MentionTarget.targets(
                         appState.assistants, home: appState.conversations.first { $0.kind == "main" }),
                     isGenerating: isGenerating,
-                    runStartedAt: conversationInfo?.running == true ? conversationInfo?.runStartedAt : nil,
                     scrollToBottomTick: scrollToBottomTick,
                     jumpRowId: jumpRowId,
                     jumpNonce: jumpNonce,
@@ -880,7 +875,6 @@ public struct ChatView: View {
             for: conversationId, expectedText: rawDraft, submittedAttachmentIds: submittedIds, quote: quote)
         scrollToBottomTick += 1
         let putBack = {
-            viewModel.removeSending(key: key)
             // Before whatever was typed or came back meanwhile. (Left meanwhile, the draft is in the store alone.)
             let since = store.text(for: conversationId)
             let text = since == rawDraft ? rawDraft : ComposerDraftStore.joined(rawDraft, since)
@@ -908,15 +902,9 @@ public struct ChatView: View {
 
         let result = await appState.sendCommand(conversation: conversationId, command: cmd, key: key)
         messageRetry.settle(signature, key: key, result)
+        viewModel.removeSending(key: key)
         switch result {
-        case .accepted, .duplicate:
-            // Accepted without becoming a message (an extension handled it): don't leave it drawn.
-            if showsAtOnce {
-                Task { [viewModel] in
-                    try? await Task.sleep(for: .seconds(8))
-                    viewModel.removeSending(key: key)
-                }
-            }
+        case .accepted, .duplicate: break
         case .failed(let reason), .notSent(let reason), .unknown(let reason):
             putBack()
             sendError = reason
@@ -939,14 +927,11 @@ public struct ChatView: View {
         let result = await appState.sendCommand(
             conversation: conversationId, command: .prompt(message: trimmed, fileIds: nil), key: key)
         quickPromptRetry.settle(trimmed, after: seq, key: key, result)
+        viewModel.removeSending(key: key)
         switch result {
         case .accepted, .duplicate:
             sendHapticTick += 1
-            Task { [viewModel] in
-                try? await Task.sleep(for: .seconds(8)); viewModel.removeSending(key: key)
-            }
         case .failed(let reason), .notSent(let reason), .unknown(let reason):
-            viewModel.removeSending(key: key)
             sendError = reason
             errorHapticTick += 1
         }

@@ -300,7 +300,7 @@
       },
       "host": {
         "historyGeneration": "g1",
-        "protocol": 18,
+        "protocol": 19,
         "name": "host.local",
         "platform": "darwin",
         "lanAddresses": ["192.168.1.2"],
@@ -433,6 +433,28 @@
           "runningJobs": 1,
           "pendingJobs": 2
         },
+        {
+          "id": "main_u1",
+          "kind": "main",
+          "title": "Gooko",
+          "cwd": "/Users/me/.gooko/users/u1/gooko",
+          "origin": "owner",
+          "setup": "ready",
+          "running": false,
+          "createdAt": 1765000000000,
+          "extraDirs": [],
+          "unread": false,
+          "updatedAt": 1765000000000,
+          "userId": "u1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "conversations_changed",
+    "message": {
+      "t": "conversations_changed",
+      "conversations": [
         {
           "id": "main_u1",
           "kind": "main",
@@ -759,6 +781,7 @@
           "id": "e1",
           "timestamp": 1765440000000,
           "kind": "user",
+          "key": "k-1",
           "text": "hi",
           "quote": {
             "text": "All green\nShip it?",
@@ -935,6 +958,7 @@
           "id": "e4",
           "timestamp": 1765440015000,
           "kind": "trigger",
+          "key": "k-2",
           "intent": "job",
           "name": "Background command",
           "absorb": true,
@@ -2391,8 +2415,9 @@
       "epoch": 3,
       "seq": 2,
       "state": {
-        "running": false,
-        "streaming": false
+        "running": true,
+        "streaming": true,
+        "turnStartedAt": 1765000090400
       }
     }
   },
@@ -2407,6 +2432,7 @@
           "id": "e1",
           "timestamp": 1765440000000,
           "kind": "user",
+          "key": "k-1",
           "text": "hi",
           "quote": {
             "text": "All green\nShip it?",

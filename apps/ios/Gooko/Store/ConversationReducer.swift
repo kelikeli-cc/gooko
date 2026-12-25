@@ -272,6 +272,7 @@ public enum ConversationReducer {
             let nextState = ConversationState(
                 running: view.state.running,
                 streaming: view.state.streaming,
+                turnStartedAt: view.state.turnStartedAt,
                 compacting: true,
                 compactionReason: event["reason"]?.stringValue,
                 retry: view.state.retry,
@@ -286,6 +287,7 @@ public enum ConversationReducer {
             let nextState = ConversationState(
                 running: view.state.running,
                 streaming: view.state.streaming,
+                turnStartedAt: view.state.turnStartedAt,
                 compacting: nil,
                 compactionReason: nil,
                 retry: view.state.retry,

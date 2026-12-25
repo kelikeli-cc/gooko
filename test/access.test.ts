@@ -157,7 +157,7 @@ test("each device is sent only its person's conversations, drafts and presence",
     hers.ws.send(JSON.stringify({ t: "command", key: "k1", conversation: "s-owner", command: { type: "prompt", message: "hi" } }));
     const answer = await ack;
     assert.equal(answer.t === "ack" && answer.status, "failed");
-    // Later lists too: a new conversation of his reaches his device, hers gets her list without it.
+    // Later lists too: a new conversation reaches its person's device only.
     const nextList = (ws: WebSocket) =>
       new Promise<string[]>((resolve) => {
         const on = (raw: unknown) => {
@@ -171,8 +171,10 @@ test("each device is sent only its person's conversations, drafts and presence",
     const [mineNext, hersNext] = [nextList(mine.ws), nextList(hers.ws)];
     store.upsertConversation({ id: "s-owner-2", kind: "session", cwd: dir, title: "new", userId: TEST_USER, ownerConversation: TEST_MAIN });
     host.listChanged();
+    store.upsertConversation({ id: "s-bob-2", kind: "session", cwd: dir, title: "new", userId: bob.userId, ownerConversation: mainOf(bob.userId) });
+    host.listChanged();
     assert.deepEqual(await mineNext, [TEST_MAIN, "s-owner", "s-owner-2"]);
-    assert.deepEqual(await hersNext, ["s-bob"]);
+    assert.deepEqual(await hersNext, ["s-bob", "s-bob-2"]);
     mine.ws.close();
     hers.ws.close();
   } finally {

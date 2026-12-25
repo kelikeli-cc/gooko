@@ -130,7 +130,7 @@ struct QueueAndSenderTests {
     func handoffShowsWaitingOnce() throws {
         func held(_ key: String, _ mode: String, _ text: String) -> JSONValue {
             .object([
-                "id": .string("q-\(key)"), "key": .string(key), "mode": .string(mode), "afterSeq": .number(6),
+                "id": .string(key), "key": .string(key), "mode": .string(mode), "afterSeq": .number(6),
                 "text": .string(text), "createdAt": .number(1000),
             ])
         }
@@ -159,7 +159,7 @@ struct QueueAndSenderTests {
         #expect(vm.handoff.count == 3)
 
         // Stored: the first gives way, before the host takes it off its list.
-        vm.applyEntry(.user(ProjectedUserEntry(seq: 7, id: "u7", text: "一")))
+        vm.applyEntry(.user(ProjectedUserEntry(seq: 7, id: "u7", key: "k1", text: "一")))
         #expect(vm.outgoing.map(\.key) == ["k2"])
         vm.applyLiveEvent(
             .object([
@@ -170,7 +170,5 @@ struct QueueAndSenderTests {
                 ]),
             ]))
         #expect(vm.handoff.isEmpty)
-        // This device's own copy goes with the host's (stopped or refused ones never come back from it).
-        #expect(vm.sending.isEmpty)
     }
 }

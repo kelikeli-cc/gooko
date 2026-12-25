@@ -30,6 +30,7 @@ import type {
   TaskInfo,
   UploadLimits,
 } from "../../../src/protocol.ts";
+import { withChanged } from "../../../src/shared/changed-rows.ts";
 import { runningParts } from "../../../src/shared/draft-parts.ts";
 import type { SystemSettingsPane } from "../electron/ipc-contract.ts";
 import type { MacAppIcons } from "../electron/mac-app-icons.ts";
@@ -155,13 +156,14 @@ export class GookoClient {
       this.status = "no-bridge";
       return;
     }
+    const since = (id: string) => this.conversations.find((c) => c.id === id)?.runStartedAt ?? this.view(id).state.turnStartedAt;
     this.#unsubs.push(
       this.#bridge.onMessage((message) => {
-        this.#on(fromOlderServer(message));
+        this.#on(fromOlderServer(message, since));
       }),
     );
     const unsubMessages = this.#bridge.onMessages?.((messages) => {
-      for (const message of messages) this.#on(fromOlderServer(message));
+      for (const message of messages) this.#on(fromOlderServer(message, since));
     });
     if (unsubMessages) this.#unsubs.push(unsubMessages);
     this.#unsubs.push(
@@ -918,6 +920,10 @@ export class GookoClient {
         this.#liveFields.add("conversations");
         this.#setConversations(message.conversations);
         this.#pruneViews();
+        this.#emit();
+        return;
+      case "conversations_changed":
+        this.conversations = withChanged(this.conversations, message.conversations);
         this.#emit();
         return;
       // A list of the person's, sent whole whenever it changes.

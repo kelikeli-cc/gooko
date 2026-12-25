@@ -132,6 +132,13 @@ export function computeNextRun(
   return schedule.cronExpr ? nextCronTime(schedule.cronExpr, schedule.timezone, afterMs) : null;
 }
 
+/** It will not run again by itself: a one-time routine whose time has passed, a follow-up that told its person or reached its last day. */
+export function hasEnded(schedule: ScheduleInfo, now = Date.now()): boolean {
+  if (schedule.enabled || schedule.lastStatus === "running") return false;
+  if (schedule.kind === "once") return !schedule.runAt || schedule.runAt <= now;
+  return schedule.kind === "watch" && (schedule.lastStatus === "notified" || (schedule.untilAt !== undefined && schedule.untilAt <= now));
+}
+
 /** The next few run times: for a paused routine, when it would run once turned on. Manual routines have none. */
 export function upcomingRuns(schedule: ScheduleInfo, count = 3, now = Date.now()): number[] {
   if (schedule.kind === "manual") return [];

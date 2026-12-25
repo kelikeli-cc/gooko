@@ -10,6 +10,7 @@ import { routinePrecheckEnv, saveRoutineSchedule } from "../src/routines/run.ts"
 import {
   clearRoutineFailureStreak,
   computeNextRun,
+  hasEnded,
   nextCronTime,
   parseCron,
   RoutineScheduler,
@@ -372,6 +373,21 @@ test("a paused routine still lists when it would run once turned on", () => {
   );
   const upcoming = upcomingRuns({ ...paused, createdAt: 0, updatedAt: 0, lastRunAt: null }, 3, now);
   assert.deepEqual(upcoming, [Date.UTC(2026, 10, 30, 2, 0), Date.UTC(2026, 11, 1, 2, 0), Date.UTC(2026, 11, 2, 2, 0)]);
+});
+
+test("a routine that will not run again by itself says so, and one that was only paused does not", () => {
+  const now = Date.UTC(2026, 10, 30);
+  const day = 24 * 3_600_000;
+  const base = { ...validateScheduleInput({ userId: TEST_USER, name: "One", kind: "manual", enabled: false, prompt: "p" }, now), id: "r1" };
+  const ended = (over: Partial<ScheduleInfo>) => hasEnded({ ...base, createdAt: 0, updatedAt: 0, lastRunAt: null, ...over }, now);
+  assert.equal(ended({}), false);
+  assert.equal(ended({ kind: "once", runAt: now - 1 }), true);
+  assert.equal(ended({ kind: "once", runAt: now + day }), false, "turned off before its time");
+  assert.equal(ended({ kind: "once", runAt: now - 1, lastStatus: "running" }), false);
+  assert.equal(ended({ kind: "watch", untilAt: now - 1 }), true);
+  assert.equal(ended({ kind: "watch", untilAt: now + day, lastStatus: "notified" }), true);
+  assert.equal(ended({ kind: "watch", untilAt: now + day }), false);
+  assert.equal(ended({ kind: "watch", untilAt: now - 1, enabled: true }), false);
 });
 
 test("a script-only routine runs no model, keeps its output, and posts it when it delivers to a conversation", async () => {

@@ -22,6 +22,7 @@ import type {
   TaskCounts,
   TaskInfo,
 } from "../../../src/protocol.ts";
+import { withChanged } from "../../../src/shared/changed-rows.ts";
 import type { ConnectionInfo, ConnectionStatus, SafePairLink } from "../src/clientTypes.ts";
 import { acquireSingleInstance, blockWebviewAttachment, installPermissionPolicy, keepOnOwnPage } from "./desktop-policy.ts";
 import { applyDraftUpdate } from "./draft-snapshot.ts";
@@ -408,9 +409,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         pendingDraftSaves.delete(message.key);
         const res: { applied?: unknown; text?: unknown; updatedAt?: unknown; files?: unknown; quote?: unknown } | null | undefined =
           typeof message.result === "object" ? message.result : undefined;
-        if (!message.error && res?.applied) {
-          drafts = applyDraftUpdate(drafts, conv, res);
-        }
+        if (!message.error && res?.applied) drafts = applyDraftUpdate(drafts, conv, res);
       } else if (message.t === "presence") {
         onlineDevices = Array.isArray(message.onlineDevices) ? message.onlineDevices : [];
       } else if (message.t === "snapshot" || message.t === "entry" || message.t === "entry_updated" || message.t === "history") {
@@ -429,6 +428,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         taskBoard = { tasks: message.tasks ?? [], suggestions: message.suggestions ?? [], taskCounts: message.taskCounts };
       }
       if (message.t === "welcome" || message.t === "conversations") conversations = message.conversations;
+      if (message.t === "conversations_changed") conversations = withChanged(conversations, message.conversations);
       if (message.t === "welcome" || message.t === "badge") notifications.showBadge(message.badge ?? 0);
       if (message.t === "notify") {
         notifications.show(message.notification, { conversations, assistants });

@@ -10,8 +10,6 @@ struct ChatHistoryList: UIViewControllerRepresentable {
     /// Assistants whose `@Name` shows as a chip.
     var mentions: [MentionTarget] = []
     let isGenerating: Bool
-    /// When the conversation's active run opened (`ConversationInfo.runStartedAt`), while it runs.
-    var runStartedAt: Double? = nil
     /// Bump to scroll to the newest message.
     let scrollToBottomTick: Int
     /// Target row id + monotonic nonce for search jump scrolling.
@@ -56,7 +54,6 @@ struct ChatHistoryList: UIViewControllerRepresentable {
         controller.bubbleTone = bubbleTone
         controller.mentionTargets = mentions
         controller.isGenerating = isGenerating
-        controller.runStartedAt = runStartedAt
         controller.setInsets(top: insets.top, bottom: insets.bottom)
         return controller
     }
@@ -71,7 +68,6 @@ struct ChatHistoryList: UIViewControllerRepresentable {
         controller.bubbleTone = bubbleTone
         controller.mentionTargets = mentions
         controller.isGenerating = isGenerating
-        controller.runStartedAt = runStartedAt
         controller.setInsets(top: insets.top, bottom: insets.bottom)
         let currentLang = AppLanguage.shared.resolved
         if context.coordinator.language != currentLang {

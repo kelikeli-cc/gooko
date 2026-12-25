@@ -127,7 +127,6 @@ export function applyPersistedEntriesToAttention(
   lookupMeta: (
     keys: readonly string[],
   ) => Map<string, { readonly disposition: string | null; readonly details?: { readonly kind: string; readonly request?: string } }>,
-  options?: { readonly consumeQueuedUnmarkedOwnerChat?: () => boolean },
 ): void {
   const userKeys = added.flatMap((row) => ((row.entry as { message?: { role?: string } }).message?.role === "user" && row.commandKey ? [row.commandKey] : []));
   const cmdMeta = userKeys.length > 0 ? lookupMeta(userKeys) : undefined;
@@ -136,20 +135,18 @@ export function applyPersistedEntriesToAttention(
     const role = (row.entry as { message?: { role?: string } }).message?.role;
     if (role !== "user" || !row.origin || !row.intent) continue;
     const cmdKey = row.commandKey;
-    // Plain owner `chat` carries no command-key marker: only apply here when a queued plain chat is expected,
-    // so `started` turns (already applied at handoff) and pre-restart entries never supersede cards opened after them.
-    if (!cmdKey && row.origin === "owner" && row.intent === "chat" && options?.consumeQueuedUnmarkedOwnerChat && !options.consumeQueuedUnmarkedOwnerChat()) {
-      continue;
-    }
-    const meta = cmdKey ? cmdMeta?.get(cmdKey) : undefined;
-    if (cmdKey && (appliedKeys.has(cmdKey) || meta?.disposition === "started")) continue;
-    if (cmdKey) markAttentionKeyApplied(appliedKeys, cmdKey);
+    // Only what one of the server's commands sent: an extension's message answers nothing for the person.
+    if (!cmdKey) continue;
+    const meta = cmdMeta?.get(cmdKey);
+    // A `started` one took effect at its hand-off, and must not supersede cards opened after it.
+    if (appliedKeys.has(cmdKey) || meta?.disposition === "started") continue;
+    markAttentionKeyApplied(appliedKeys, cmdKey);
     const request = meta?.details?.kind === "answer" ? meta.details.request : undefined;
     const later = collectLaterOpenedAttention(added, i);
     const entryTs = entryTimestampMs(row.entry);
     applyInputToAttention(attention, {
       conversationId,
-      commandKey: cmdKey ?? row.entryId,
+      commandKey: cmdKey,
       origin: row.origin,
       intent: row.intent,
       ...(request ? { request } : {}),

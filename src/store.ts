@@ -2,6 +2,7 @@
 // keyed by their stable ids, so it can always be reconciled with the session file (`get_entries since <id>`).
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { Accounts, type DeviceRow, initAccounts, type PairingResult } from "./accounts.ts";
+import type { SentEntry } from "./agent/transcript.ts";
 import { initAttentionTable, SqliteAttentionBackend } from "./attention/sqlite-backend.ts";
 import { AttentionStore } from "./attention/store.ts";
 import { type DraftFiles, deleteDraftRecord, initDraftsTable, listDraftRecords, type SavedDraft, setDraftRecord } from "./drafts.ts";
@@ -39,6 +40,7 @@ import { finishScheduleRunRow, type ScheduleRow, takeScheduleRunDeliveryRows, wr
 import { SearchIndex, type SearchQueryInput } from "./search.ts";
 import { isConversationId } from "./shared/conversation-ids.ts";
 import {
+  CLAIM_COMMAND,
   CLAIM_MARKED_COMMAND,
   cancelQueuedCommandRows,
   insertCommandRow,
@@ -354,6 +356,7 @@ export class Store {
       );
       CREATE INDEX IF NOT EXISTS idx_entries_conv_role_seq ON entries (conversation_id, entry_type, role, seq DESC);
       CREATE INDEX IF NOT EXISTS idx_entries_conv_custom_seq ON entries (conversation_id, custom_type, seq DESC) WHERE custom_type IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS idx_entries_conv_command ON entries (conversation_id, command_key) WHERE command_key IS NOT NULL;
       CREATE INDEX IF NOT EXISTS idx_schedule_runs_schedule ON schedule_runs (schedule_id, started_at DESC);
       CREATE INDEX IF NOT EXISTS idx_commands_conv_state ON commands (conversation_id, state, created_at);
       CREATE INDEX IF NOT EXISTS idx_notes_conv_delivered ON notes (conversation_id, delivered_at);
@@ -770,7 +773,9 @@ export class Store {
     const insert = this.#stmt(
       "INSERT OR IGNORE INTO entries (conversation_id, seq, entry_id, entry, entry_type, role, custom_type, timestamp_ms, command_key, origin, intent, tool_duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     );
-    const findCmd = this.#stmt(CLAIM_MARKED_COMMAND);
+    type Claimed = { origin: string | null; intent: string | null; command: string; file_ids: string | null };
+    const claim = (sql: string, key: string | undefined) =>
+      key && !claimedKeys.has(key) ? (this.#stmt(sql).get(key, conversationId, conversationId, key) as Claimed | undefined) : undefined;
     const claimedKeys = new Set<string>();
     const upsertUsage = this.#stmt(
       "INSERT INTO usage (day, conversation_id, tokens, cost) VALUES (?, ?, ?, ?) ON CONFLICT(day, conversation_id) DO UPDATE SET tokens = tokens + excluded.tokens, cost = cost + excluded.cost",
@@ -790,13 +795,10 @@ export class Store {
         const customType = typeof meta.customType === "string" ? meta.customType : null;
         const parsedTs = typeof meta.timestamp === "string" ? Date.parse(meta.timestamp) : Number.NaN;
         const tsMs = Number.isFinite(parsedTs) ? parsedTs : null;
-        const cmdKey = extractEntryCommandKey(entry) ?? null;
-        const cmdRow =
-          cmdKey && !claimedKeys.has(cmdKey)
-            ? (findCmd.get(cmdKey, conversationId, conversationId, cmdKey) as
-                | { origin: string | null; intent: string | null; command: string; file_ids: string | null }
-                | undefined)
-            : undefined;
+        const { sentAs } = entry as SentEntry;
+        const said = claim(CLAIM_COMMAND, sentAs);
+        const cmdKey = said ? sentAs : extractEntryCommandKey(entry);
+        const cmdRow = said ?? claim(CLAIM_MARKED_COMMAND, cmdKey);
         const { origin: entryOrigin, intent: entryIntent } = resolveEntryOriginIntent(
           role,
           entryType,
@@ -804,7 +806,7 @@ export class Store {
           (cmdRow?.origin as InputOrigin | null) ?? null,
           (cmdRow?.intent as InputIntent | null) ?? null,
         );
-        const storedKey = cmdRow ? cmdKey : null;
+        const storedKey = cmdRow && cmdKey ? cmdKey : null;
         if (storedKey) claimedKeys.add(storedKey);
         const result = insert.run(
           conversationId,
@@ -941,6 +943,11 @@ export class Store {
   /** The newest seq from `fromSeq` to `toSeq` (both included) whose message begins a turn (src/shared/turn-start.ts). */
   turnStartBetween(conversationId: string, fromSeq: number, toSeq: number): number | undefined {
     return windows.turnStartBetween((sql) => this.#stmt(sql), conversationId, fromSeq, toSeq);
+  }
+
+  /** When the newest message that begins a turn was stored (ms). */
+  turnOpenedAt(conversationId: string): number | undefined {
+    return windows.turnOpenedAt((sql) => this.#stmt(sql), conversationId);
   }
 
   /** The newest reply of a conversation, unless its person wrote after it. */

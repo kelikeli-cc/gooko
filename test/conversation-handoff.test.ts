@@ -39,7 +39,8 @@ test("one that started a run stays until its message is stored; the rest leave w
     "a queued one shows in the queue instead",
   );
   assert.equal(handoff.release("k2"), true);
-  assert.equal(handoff.landed(1), true);
+  assert.equal(handoff.landed(["k-other"]), false, "another message was stored");
+  assert.equal(handoff.landed(["k1"]), true);
   assert.deepEqual(keys(handoff), []);
 });
 

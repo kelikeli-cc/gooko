@@ -411,6 +411,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
   const id = strField(raw, "id") ?? row.entryId;
   const timestamp = parseTimestampMs(raw?.timestamp);
   const base = { seq: row.seq, id, ...(timestamp !== undefined ? { timestamp } : {}) };
+  const sent = row.commandKey ? { key: row.commandKey } : {};
   const hidden = (): ProjectedEntry => ({ ...base, kind: "hidden" });
 
   const type = strField(raw, "type");
@@ -432,7 +433,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     const intent = row.intent ?? (customType === "gooko-job" ? "job" : customType === "gooko-pr-follow" ? "pr_follow" : undefined);
     if (intent && isTriggerIntent(intent)) {
       const from = entryFromOf(row.origin, intent, ctx.cmdMeta?.details, ctx.resolvePeer);
-      return { ...base, ...triggerOf(intent, from?.name, ctx.cmdMeta?.details, stripCommandKeyMarker(bodyText)) };
+      return { ...base, ...sent, ...triggerOf(intent, from?.name, ctx.cmdMeta?.details, stripCommandKeyMarker(bodyText)) };
     }
     if (customType === "gooko-routine-result") {
       const name = strField(details, "name")?.trim();
@@ -514,7 +515,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     const from = entryFromOf(row.origin, row.intent, cmdDetails, ctx.resolvePeer ?? (() => undefined));
     const rawJoined = extractTextBlocks(message.content).join("\n");
     if (from && isTriggerIntent(from.intent)) {
-      return { ...base, ...triggerOf(from.intent, from.name, cmdDetails, row.commandKey ? stripCommandKeyMarker(rawJoined) : rawJoined) };
+      return { ...base, ...sent, ...triggerOf(from.intent, from.name, cmdDetails, row.commandKey ? stripCommandKeyMarker(rawJoined) : rawJoined) };
     }
 
     const userFiles: FileObject[] = [];
@@ -546,6 +547,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     if (!text && userFiles.length === 0 && !answers?.length) return hidden();
     return {
       ...base,
+      ...sent,
       kind: "user",
       text,
       ...(userFiles.length > 0 ? { files: userFiles } : {}),

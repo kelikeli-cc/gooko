@@ -84,11 +84,10 @@ export class Handoff {
     return back.map((held) => held.item);
   }
 
-  /** User messages were stored: they are the started ones, in order. True if any left. */
-  landed(count: number): boolean {
-    let left = count;
+  /** The messages of these commands were stored. True if any left. */
+  landed(keys: readonly string[]): boolean {
     const before = this.#held.length;
-    this.#held = this.#held.filter((held) => !(held.started && left-- > 0));
+    this.#held = this.#held.filter((held) => !keys.includes(held.item.commandKey));
     return this.#held.length !== before;
   }
 

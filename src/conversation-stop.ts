@@ -31,7 +31,6 @@ export function dropQueued(runtime: Runtime, store: Store, id: string, items: re
     items.filter((item) => !own.includes(item)).map((item) => item.commandKey),
   );
   runtime.queuedItems = [];
-  runtime.queuedUnmarkedOwnerChats = 0;
   store.attention.releaseAnswerClaimsByKeys(keys, { silentChanged: true });
   return giveBack(store, id, own);
 }

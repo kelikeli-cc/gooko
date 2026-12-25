@@ -1,42 +1,54 @@
-// When a live turn began, as the apps count it (src/shared/turn-start.ts `liveTurnStartedAt`; iOS `LiveTurnStart`).
-// The bug: after a long pause a message took seconds to be stored (Pi starting again, memory recall), and meanwhile the
-// apps counted the live turn from the newest stored message, the one hours before: "Working 7h 28m" for a message just
-// sent, then back to 0s. The run's own time comes with `running` and holds until the turn's message is stored.
+// When a live turn began, as the server tells every app (`ConversationState.turnStartedAt`), and what the desktop counts
+// from it. The bug: after a long pause a message took seconds to be stored (the agent starting again, memory recall), and
+// meanwhile the live turn counted from the newest stored message, the one hours before: "Working 7h 28m" for a message
+// just sent, then back to 0s.
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import { assembleTurnBase, mergeTurnDraft } from "../apps/desktop/src/turnAssembly.ts";
+import { beginStartingRun, takeActiveRunForExit } from "../src/conversation-runs.ts";
+import { buildConversationState, createRuntime } from "../src/conversation-runtime.ts";
 import { toolStepOf } from "../src/shared/tool-step.ts";
-import { liveTurnStartedAt } from "../src/shared/turn-start.ts";
+import { scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 
 const HOURS_AGO = 1_000_000;
 const RUN = HOURS_AGO + 8 * 3_600_000;
 
-const earlier = [
-  { kind: "user", timestamp: HOURS_AGO },
-  { kind: "assistant", timestamp: HOURS_AGO + 9_000 },
-];
+test("a turn is going from the moment its run opens, and counts from its own message once that is stored", () => {
+  const dir = scratch("turn-started");
+  const store = testStore(join(dir, "app.sqlite"));
+  const id = "s1";
+  store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id, kind: "session", cwd: dir, title: "One", status: "ready" });
+  let last = 0;
+  const say = (role: "user" | "assistant", at: number) => {
+    last += 1;
+    const entry = {
+      type: "message" as const,
+      id: `e${last}`,
+      parentId: null,
+      timestamp: new Date(at).toISOString(),
+      message: { role, content: "hi", timestamp: at },
+    };
+    store.appendEntries(id, [entry as never]);
+  };
+  const runtime = createRuntime(id, false);
+  const since = () => buildConversationState(runtime, store).turnStartedAt;
+  say("user", HOURS_AGO);
+  say("assistant", HOURS_AGO + 9_000);
+  assert.equal(since(), undefined, "nothing runs");
 
-test("a run whose message is not stored yet counts from the run, never from the turn before it", () => {
-  assert.equal(liveTurnStartedAt(RUN, earlier), RUN);
-  // A hidden entry or a tool result of the earlier turn stops the look back the same way.
-  assert.equal(liveTurnStartedAt(RUN, [...earlier, { kind: "hidden", timestamp: HOURS_AGO + 9_500 }]), RUN);
-  // Nothing stored at all: the run.
-  assert.equal(liveTurnStartedAt(RUN, []), RUN);
-});
+  const run = beginStartingRun(runtime.runs, "prompt", 2)!;
+  assert.equal(since(), run.startedAt, "not from the turn before");
+  say("user", run.startedAt + 400);
+  assert.equal(since(), run.startedAt + 400);
+  say("assistant", run.startedAt + 5_000);
+  assert.equal(since(), run.startedAt + 400);
+  say("user", run.startedAt + 60_000);
+  assert.equal(since(), run.startedAt + 60_000, "a message queued during the run begins the next turn in it");
 
-test("once the message that began the turn is stored, the turn counts from it, as its time when it is done", () => {
-  const stored = [...earlier, { kind: "hidden", timestamp: RUN + 400 }, { kind: "user", timestamp: RUN + 400 }, { kind: "assistant", timestamp: RUN + 5_000 }];
-  assert.equal(liveTurnStartedAt(RUN, stored), RUN + 400);
-  // A trigger (a job, a PR follow-up) that woke the agent begins a turn too.
-  assert.equal(liveTurnStartedAt(RUN, [...earlier, { kind: "trigger", timestamp: RUN + 50 }]), RUN + 50);
-  // A message queued during the run begins the next turn within it.
-  assert.equal(liveTurnStartedAt(RUN, [...stored, { kind: "user", timestamp: RUN + 60_000 }]), RUN + 60_000);
-  // A reply to questions does not begin a turn: the run's time holds.
-  assert.equal(liveTurnStartedAt(RUN, [...earlier, { kind: "user", answers: [{}], timestamp: RUN + 300 }]), RUN);
-});
-
-test("without the run's time (nothing runs) there is no count, not a guessed one", () => {
-  assert.equal(liveTurnStartedAt(undefined, earlier), undefined);
+  takeActiveRunForExit(runtime.runs);
+  assert.equal(since(), undefined);
+  store.close();
 });
 
 test("a thought streaming on top of the turn before counts from the live turn, not from that turn's last step", () => {

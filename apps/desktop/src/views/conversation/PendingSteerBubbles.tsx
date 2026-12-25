@@ -30,18 +30,7 @@ export function PendingSteerBubbles({
     ) : (
       render(
         `steer-${item.id}`,
-        sendingEntry({
-          key: item.id,
-          conversation: "",
-          text: item.text,
-          files: item.files,
-          quote: item.quote,
-          sender: item.sender,
-          intent: item.intent,
-          answers: item.answers,
-          afterSeq: 0,
-          queuedIds: [],
-        }),
+        sendingEntry({ ...item, key: item.id }),
         !waitingIds?.has(item.id) ? t("queue.steerPending") : held ? t("queue.afterCompaction") : t("queue.sending"),
       )
     ),

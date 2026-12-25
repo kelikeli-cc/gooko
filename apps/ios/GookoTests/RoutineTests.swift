@@ -9,20 +9,16 @@ struct RoutineTests {
         try JSONDecoder().decode(T.self, from: Data(json.utf8))
     }
 
-    @Test("A one-time task that ran and a follow-up that is over have ended; a paused one has not")
+    @Test("A task the server says has ended is told from one that is only paused")
     func ended() throws {
         let list: RoutineList = try decode(
             """
             {"schedules":[
               {"id":"cron","name":"Report","enabled":false,"kind":"cron","nextRunAt":null,"lastStatus":"ok"},
-              {"id":"past","name":"Reminder","enabled":false,"kind":"once","runAt":1000,"nextRunAt":null},
-              {"id":"ahead","name":"Reminder","enabled":false,"kind":"once","runAt":9000000,"nextRunAt":null},
-              {"id":"told","name":"Follow-up","enabled":false,"kind":"watch","untilAt":9000000,"nextRunAt":null,"lastStatus":"notified"},
-              {"id":"on","name":"Follow-up","enabled":true,"kind":"watch","untilAt":1000,"nextRunAt":5000000}
+              {"id":"past","name":"Reminder","enabled":false,"kind":"once","runAt":1000,"nextRunAt":null,"ended":true}
             ]}
             """)
-        let now = Date(timeIntervalSince1970: 5000)
-        #expect(list.schedules.filter { $0.hasEnded(now: now) }.map(\.id) == ["past", "told"])
+        #expect(list.schedules.filter(\.hasEnded).map(\.id) == ["past"])
     }
 
     @Test("Each streak of skipped runs is one line")

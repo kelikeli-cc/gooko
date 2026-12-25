@@ -135,7 +135,8 @@ export function scenario(name: string, options: ScenarioOptions, play: (stage: S
                     .history(id, Number.MAX_SAFE_INTEGER, 200)
                     // One nobody sees is the engine's own bookkeeping, or shows in the requests.
                     .filter((entry) => entry.kind !== "hidden")
-                    .map((entry) => normal.value({ ...entry, seq: undefined })),
+                    // Its command's key is said since after the recordings: test/input-origin.test.ts has it.
+                    .map((entry) => normal.value({ ...entry, seq: undefined, key: undefined })),
                 }),
             ...(without.has("live") ? {} : { live: watchedOf(list, normal) }),
             ...(without.has("requests") ? {} : { requests: requestsOf(stage.requests(id), normal) }),

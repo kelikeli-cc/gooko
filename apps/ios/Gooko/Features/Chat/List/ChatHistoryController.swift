@@ -24,10 +24,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     var isGenerating = false {
         didSet { if isGenerating != oldValue { scheduleUpdate() } }
     }
-    /// When the conversation's active run opened (`ConversationInfo.runStartedAt`), while it runs.
-    var runStartedAt: Double? = nil {
-        didSet { if runStartedAt != oldValue { scheduleUpdate() } }
-    }
 
     var onNearBottomChange: (Bool) -> Void = { _ in }
     /// True only when the reader is right at the oldest loaded edge (controls the subtle top spinner pill).
@@ -476,7 +472,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             rows.isEmpty && reader.jumpTarget == nil && allRows.count > 12 ? Array(allRows.suffix(10)) : allRows
         let partial = showing.count < allRows.count
 
-        let liveStartedAt = viewModel.liveTurnStartedAt(runStartedAt: runStartedAt)
+        let liveStartedAt = viewModel.liveTurnStartedAt
         var missing: [(ChatRow, LayoutKey)] = []
         for row in showing {
             let key = makeKey(row, width: width, liveStartedAt: liveStartedAt)
@@ -582,7 +578,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     private func isCurrent(_ snapshot: [ChatRow]) -> (commit: Bool, exact: Bool) {
         let width = collectionView.bounds.width
         let latest = Dictionary(buildRows().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let liveStartedAt = viewModel.liveTurnStartedAt(runStartedAt: runStartedAt)
+        let liveStartedAt = viewModel.liveTurnStartedAt
         var exact = true
         for row in snapshot {
             guard let now = latest[row.id], let prepared = prepared[row.id] else { return (false, false) }

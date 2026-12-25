@@ -3,21 +3,27 @@
 import { clientError } from "../client-errors.ts";
 import { makeParamHelpers, unknownRequest } from "../gooko/helpers.ts";
 import type { GookoRequestContext, RequestCall } from "../gooko/requests.ts";
-import type { ScheduleDelivery, ScheduleKind } from "../protocol.ts";
+import type { ScheduleDelivery, ScheduleInfo, ScheduleKind } from "../protocol.ts";
 import type { MethodsIn } from "../shared/methods.ts";
 import { localizeBuiltinSchedule } from "./builtins.ts";
-import { clearRoutineFailureStreak, upcomingRuns } from "./scheduler.ts";
+import { clearRoutineFailureStreak, hasEnded, upcomingRuns } from "./scheduler.ts";
 import { allowRoutineSecrets, refreshRoutineSecretNotices, withMissingSecrets } from "./secrets.ts";
 
 export async function handleRoutineRequest(ctx: GookoRequestContext, method: MethodsIn<"routines">, { params, client }: RequestCall): Promise<unknown> {
   const { typed, str, bool, strings, need } = makeParamHelpers(params);
+  /** As the apps list it. */
+  const listed = (schedule: ScheduleInfo): ScheduleInfo => ({
+    ...withMissingSecrets(ctx, localizeBuiltinSchedule(schedule, client.language)),
+    upcoming: upcomingRuns(schedule),
+    ...(hasEnded(schedule) ? { ended: true } : {}),
+  });
   switch (method) {
     case "list_schedules":
       return {
         schedules: ctx.store
           .listSchedules()
           .filter((s) => s.userId === client.userId)
-          .map((s) => ({ ...withMissingSecrets(ctx, localizeBuiltinSchedule(s, client.language)), upcoming: upcomingRuns(s) })),
+          .map(listed),
       };
     case "save_schedule": {
       const schedule = ctx.saveSchedule({
@@ -44,20 +50,20 @@ export async function handleRoutineRequest(ctx: GookoRequestContext, method: Met
         secrets: strings("secrets"),
       });
       refreshRoutineSecretNotices(ctx, client.userId);
-      return { schedule: { ...withMissingSecrets(ctx, localizeBuiltinSchedule(schedule, client.language)), upcoming: upcomingRuns(schedule) } };
+      return { schedule: listed(schedule) };
     }
     case "allow_schedule_secrets": {
       const names = strings("names");
       if (!names?.length) throw new Error("names is required");
       const updated = allowRoutineSecrets(ctx, need("id"), names);
-      return { schedule: { ...withMissingSecrets(ctx, localizeBuiltinSchedule(updated, client.language)), upcoming: upcomingRuns(updated) } };
+      return { schedule: listed(updated) };
     }
     case "set_schedule_enabled": {
       // Only the switch: a stale copy of the rest (secrets, prompt) in another window cannot ride along.
       const existing = ctx.store.getSchedule(need("id"));
       if (!existing) throw clientError("Scheduled task not found", "找不到这个定时任务");
       const saved = ctx.saveSchedule({ ...existing, enabled: bool("enabled") === true });
-      return { schedule: { ...withMissingSecrets(ctx, localizeBuiltinSchedule(saved, client.language)), upcoming: upcomingRuns(saved) } };
+      return { schedule: listed(saved) };
     }
     case "delete_schedule": {
       const id = need("id");

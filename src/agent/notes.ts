@@ -1,6 +1,6 @@
 // Notes from extensions: messages the model reads and the person does not write.
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
-import type { EntryDraft, InputEntry } from "@earendil-works/pi-durable";
+import { type EntryDraft, type InputEntry, UserEntry } from "@earendil-works/pi-durable";
 import type { CustomMessage } from "./core.ts";
 import { entryDraft, messageDraft, type NewEntry } from "./transcript.ts";
 
@@ -25,6 +25,12 @@ export const customEntry = ({ customType, content, display, details }: CustomMes
 
 /** It as the entry it becomes, for one that starts nothing any more. */
 export const inputDraft = ({ content, entry }: Input): EntryDraft => ({ ...messageDraft({ role: "user", content, timestamp: Date.now() }), ...entry });
+
+/** A message the server handed over: its entry keeps the id it had there. */
+export const saidInput = (content: Input["content"], id: string | undefined): Input => ({
+  content,
+  ...(id === undefined ? {} : { entry: { kind: UserEntry.kind, data: { sentAs: id } } }),
+});
 
 /** A note as something to answer. */
 export function customInput(message: CustomMessage): Input {

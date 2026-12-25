@@ -119,7 +119,8 @@ of asking a model.
   are derived from `commands` rows bound to `run_id`.
 - **Structured input origin & pending attention**: every command records `origin`, `intent`, structured `details`, and
   `run_id` in `commands`; non-chat prompt bodies carry only a hidden command-key marker (`<!--gooko:cmd <key>-->`) and
-  owner chat carries none (`src/conversation-input.ts`, `src/store-commands.ts`). Open blocking requests (`question`
+  owner chat carries none (`src/conversation-input.ts`, `src/store-commands.ts`). The agent keeps each message's command
+  key beside it (`src/agent/transcript.ts`), so an entry is bound to its command exactly. Open blocking requests (`question`
   from `ask_user`, `secret` from `request_secret`, `update` from `request_update`) live in SQLite `attention`
   (`src/attention/`). `request_secret` and `request_update` return `terminate: true` on write so the turn stops
   cleanly. `ask_user` waits in its turn instead: the answer is the call's result and the turn goes on
@@ -202,6 +203,9 @@ of asking a model.
   tail with the agent (`get_entries`).
 - Per conversation a client gets a snapshot, then numbered updates. A gap in `seq` or a new `epoch` means subscribe
   again. History pages are fetched separately.
+- Rules both apps need are the server's, and it sends their outcome as fields; what depends on one window is the app's
+  (the table in `docs/guardrails/protocol-and-projection.md`). The list of conversations goes as its changed rows
+  (protocol `v19`, `src/server-conversations.ts`).
 - Composer and blocking state (`queue`, `handoff`, `notes`, `attention`, `notices`) are delivered as one `Dock` object
   in snapshots and replaced whole on `gooko_dock` live events.
 - Commands are serialized per conversation and carry an idempotency key; a command counts as sent only once the

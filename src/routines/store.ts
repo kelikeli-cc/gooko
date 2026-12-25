@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { ScheduleInfo, ScheduleRunInfo, ScheduleRunStatus } from "../protocol.ts";
 import { asRows, type ScheduleRunSql, toScheduleRun } from "../store-format.ts";
 
-export type ScheduleRow = Omit<ScheduleInfo, "createdAt" | "updatedAt" | "lastRunAt" | "lastStatus" | "lastSummary" | "upcoming">;
+export type ScheduleRow = Omit<ScheduleInfo, "createdAt" | "updatedAt" | "lastRunAt" | "lastStatus" | "lastSummary" | "upcoming" | "ended">;
 
 const MAX_SKIPPED_RUNS_PER_SCHEDULE = 20;
 

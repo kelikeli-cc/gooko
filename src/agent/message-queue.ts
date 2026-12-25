@@ -26,7 +26,7 @@ const isKept = (item: Queued | undefined): item is Kept => item !== undefined &&
 export const triggerOf = (item: Queued) =>
   "custom" in item
     ? { messageType: "custom" as const, message: item.custom }
-    : { messageType: "user" as const, prompt: item.text, ...(item.images ? { images: [...item.images] } : {}) };
+    : { messageType: "user" as const, prompt: item.text, ...(item.images ? { images: [...item.images] } : {}), id: item.id };
 
 /** What a message says is kept apart from its place, which changes more often: it may have pictures. */
 type Words = Pick<Kept, "text" | "images" | "shown">;

@@ -189,8 +189,6 @@ public struct ConversationInfo: Codable, Sendable, Equatable, Identifiable {
     public let setupStage: String?
     public let error: String?
     public var running: Bool
-    /// When the active run opened (ms, the server's clock): the live turn counts from it (`LiveTurnStart`).
-    public var runStartedAt: Double? = nil
     public let createdAt: Double
     public let extraDirs: [String]
     public let workspaces: [SessionWorkspace]?
@@ -304,6 +302,8 @@ public struct OnlineDeviceInfo: Codable, Sendable, Equatable, Identifiable {
 public struct ConversationState: Codable, Sendable, Equatable {
     public let running: Bool
     public let streaming: Bool
+    /// When the turn going on began (ms, the server's clock); nil when none is, or from a server before protocol 19.
+    public let turnStartedAt: Double?
     public let compacting: Bool?
     public let compactionReason: String?
     public let retry: RetryStatus?
@@ -311,10 +311,13 @@ public struct ConversationState: Codable, Sendable, Equatable {
     public let thinkingLevel: String?
 
     public var isCompacting: Bool { compacting == true }
+    /// A turn is going on: from the message being taken until the reply is done. `running` is only its process.
+    public var isTurnGoing: Bool { turnStartedAt != nil || streaming }
 
     public init(
         running: Bool,
         streaming: Bool,
+        turnStartedAt: Double? = nil,
         compacting: Bool? = nil,
         compactionReason: String? = nil,
         retry: RetryStatus? = nil,
@@ -323,6 +326,7 @@ public struct ConversationState: Codable, Sendable, Equatable {
     ) {
         self.running = running
         self.streaming = streaming
+        self.turnStartedAt = turnStartedAt
         self.compacting = compacting
         self.compactionReason = compactionReason
         self.retry = retry
@@ -599,7 +603,10 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
     case welcome(WelcomePayload)
     case presence(onlineDevices: [OnlineDeviceInfo])
     case draft(conversation: String, draft: DraftRecord)
+    /// The list, whole.
     case conversations([ConversationInfo])
+    /// The rows of the list that changed, each in the place it has.
+    case conversationsChanged([ConversationInfo])
     case projects([ProjectInfo])
     case assistants([AssistantInfo])
     case tasks([TaskInfo], suggestions: [SuggestionInfo] = [], counts: TaskCounts? = nil)
@@ -641,6 +648,8 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
             )
         case "conversations":
             self = .conversations(try c.decode([ConversationInfo].self, forKey: .conversations))
+        case "conversations_changed":
+            self = .conversationsChanged(try c.decode([ConversationInfo].self, forKey: .conversations))
         case "projects":
             self = .projects(try c.decode([ProjectInfo].self, forKey: .projects))
         case "assistants":

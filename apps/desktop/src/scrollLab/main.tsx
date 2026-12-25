@@ -61,6 +61,7 @@ const noop = () => {};
 const client = new GookoClient();
 
 const LAB = labConversation();
+const WORKING = { running: true, streaming: true, turnStartedAt: Date.now() };
 let setView: (f: (v: V) => V) => void = noop;
 let setSending: (s: SendingMessage[]) => void = noop;
 let setSteers: (s: QueuedMessage[]) => void = noop;
@@ -171,7 +172,7 @@ function turnSteps(turn: Entry[]): Step[] {
   const [user, ...rest] = turn;
   steps.push({
     tags: ["user"],
-    f: (v) => ({ ...v, entries: [...v.entries, user!], total: v.total + 1, state: { running: true, streaming: true }, draft: { parts: [] } }),
+    f: (v) => ({ ...v, entries: [...v.entries, user!], total: v.total + 1, state: WORKING, draft: { parts: [] } }),
   });
   const results = rest.filter((e) => e.kind === "tool_result").length;
   let resultsSeen = 0;
@@ -211,7 +212,7 @@ function turnSteps(turn: Entry[]): Step[] {
 /** Sends the turn's message the way the composer does when idle: drawn at once, then down to the bottom. */
 async function sendEcho(turn: Entry[]) {
   const user = turn[0] as Extract<Entry, { kind: "user" }>;
-  flushSync(() => setSending([{ key: `k-${user.seq}`, conversation: "lab", text: user.text, afterSeq: current.entries.at(-1)!.seq, queuedIds: [] }]));
+  flushSync(() => setSending([{ key: `k-${user.seq}`, conversation: "lab", text: user.text }]));
   convRef.current?.scrollToBottom();
   await frames(4);
 }
@@ -454,7 +455,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
   async newTurnBeforeMessageLands() {
     await mount(LAB.history);
     await sendEcho(LAB.turn);
-    await apply((v) => ({ ...v, state: { running: true, streaming: true }, draft: { parts: [{ type: "text", text: "Starting on it now." }] } }));
+    await apply((v) => ({ ...v, state: WORKING, draft: { parts: [{ type: "text", text: "Starting on it now." }] } }));
     await sleep(200);
     await snap("stream-below-message");
     const bubble = [...box().querySelectorAll("*")].find((el) => el.children.length === 0 && el.textContent === (LAB.turn[0] as { text: string }).text);
@@ -557,7 +558,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     const text = "Neither, tell me more.";
     const message = () => [...box().querySelectorAll("*")].find((el) => el.children.length === 0 && el.textContent === text);
     const live = () => [...box().querySelectorAll("*")].some((el) => el.children.length === 0 && el.textContent === "思考中");
-    flushSync(() => setSending([{ key: "k-typed", conversation: "lab", text, afterSeq: current.entries.at(-1)!.seq, queuedIds: [] }]));
+    flushSync(() => setSending([{ key: "k-typed", conversation: "lab", text }]));
     convRef.current?.scrollToBottom();
     truthy("the buttons go as the message is drawn", buttons() === 0, `${buttons()}`);
     truthy("the live line shows with it", live());
@@ -565,7 +566,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     await snap("sent");
     const drawn = topOf(message());
     // The host: the run starts (the dock drops its replies), then the message is stored.
-    await apply((v) => ({ ...v, state: { running: true, streaming: true }, draft: { parts: [], dock: { ...dock, next: undefined } } }));
+    await apply((v) => ({ ...v, state: WORKING, draft: { parts: [], dock: { ...dock, next: undefined } } }));
     await sleep(200);
     const started = topOf(message());
     const seq = current.entries.at(-1)!.seq + 1;

@@ -161,7 +161,8 @@ export function watchedOf(frames: readonly ServerMessage[], normal: Normalizer):
     if (frame.t === "entry") {
       if (frame.entry.kind === "assistant") answering = false;
     } else if (frame.t === "state") {
-      const { model: _model, thinkingLevel: _level, retry, ...rest } = frame.state;
+      // When the turn began (`turnStartedAt`) is said since after the recordings: test/live-turn-start.test.ts has it.
+      const { model: _model, thinkingLevel: _level, turnStartedAt: _since, retry, ...rest } = frame.state;
       const line = JSON.stringify({ ...rest, ...(retry ? { retry: { attempt: retry.attempt, maxAttempts: retry.maxAttempts } } : {}) });
       if (line !== state) push(`state ${line}`);
       state = line;

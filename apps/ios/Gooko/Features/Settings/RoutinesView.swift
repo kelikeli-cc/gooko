@@ -42,9 +42,8 @@ struct RoutinesView: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        let now = Date()
         let all = routines ?? []
-        let ended = all.filter { $0.hasEnded(now: now) }
+        let ended = all.filter { $0.hasEnded }
         List {
             if let errorMessage {
                 Text(errorMessage)
@@ -57,7 +56,7 @@ struct RoutinesView: View {
                 },
                 footer: allPaused ? L10n.t("routines.allPaused") : nil)
             section(
-                all.filter { !$0.enabled && !$0.isRunning && !$0.hasEnded(now: now) }, header: L10n.t("routines.paused")
+                all.filter { !$0.enabled && !$0.isRunning && !$0.hasEnded }, header: L10n.t("routines.paused")
             )
             section(ended, header: L10n.t("routines.ended"))
         }
@@ -153,7 +152,7 @@ private struct RoutineDetailView: View {
     var body: some View {
         List {
             Section {
-                if !routine.hasEnded(now: Date()) && routine.kind != "manual" {
+                if !routine.hasEnded && routine.kind != "manual" {
                     Toggle(
                         L10n.t("routines.enabled"),
                         isOn: Binding(get: { routine.enabled }, set: { on in Task { await set(on) } })

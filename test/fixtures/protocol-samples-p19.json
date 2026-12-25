@@ -1,0 +1,2630 @@
+[
+  {
+    "name": "welcome, everything set",
+    "message": {
+      "t": "welcome",
+      "conversations": [
+        {
+          "id": "s-1",
+          "kind": "session",
+          "title": "Fix login",
+          "cwd": "/Users/me/worktrees/s-1/app",
+          "project": "app",
+          "branch": "me/fix-login",
+          "origin": "gooko",
+          "setup": "preparing",
+          "setupStage": "worktree",
+          "error": "setup failed",
+          "running": true,
+          "runStartedAt": 1765000090000,
+          "createdAt": 1765000000000,
+          "extraDirs": ["/Users/me/Code/docs"],
+          "workspaces": [
+            {
+              "repo": "/Users/me/Code/app",
+              "name": "app",
+              "folder": "APP",
+              "path": "/Users/me/worktrees/s-1/app",
+              "git": true,
+              "worktree": true,
+              "branch": "me/fix-login",
+              "base": "origin/main",
+              "primary": true
+            }
+          ],
+          "model": "anthropic/claude-example",
+          "unread": true,
+          "unsentMessage": "please fix the login page",
+          "unsentFiles": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "shot.png",
+              "mediaType": "image/png",
+              "size": 1024,
+              "width": 640,
+              "height": 480
+            }
+          ],
+          "updatedAt": 1765000100000,
+          "preview": "Working on it",
+          "userId": "u1",
+          "avatar": {
+            "kind": "art",
+            "art": {
+              "v": 1,
+              "bg": "#192532",
+              "mirror": false,
+              "shapes": [
+                {
+                  "kind": "circle",
+                  "cx": 160,
+                  "cy": 160,
+                  "r": 40,
+                  "fill": "#FFFFFF"
+                }
+              ]
+            }
+          },
+          "lastClientDeviceId": "dev-1",
+          "pr": {
+            "number": 12,
+            "url": "https://github.com/acme/app/pull/12",
+            "state": "open",
+            "draft": false,
+            "checks": "pending",
+            "tone": "pending"
+          },
+          "runningJobs": 1,
+          "pendingJobs": 2
+        },
+        {
+          "id": "main_u1",
+          "kind": "main",
+          "title": "Gooko",
+          "cwd": "/Users/me/.gooko/users/u1/gooko",
+          "origin": "owner",
+          "setup": "ready",
+          "running": false,
+          "createdAt": 1765000000000,
+          "extraDirs": [],
+          "unread": false,
+          "updatedAt": 1765000000000,
+          "userId": "u1"
+        }
+      ],
+      "projects": [
+        {
+          "userId": "u1",
+          "id": "app",
+          "title": "App",
+          "path": "/Users/me/Code/app",
+          "folders": [
+            {
+              "path": "/Users/me/Code/app",
+              "name": "app",
+              "key": "APP",
+              "git": true,
+              "primary": true,
+              "base": "origin/main",
+              "defaultWorktree": true,
+              "copyFiles": [".env"],
+              "setupFile": "setup.sh",
+              "archiveFile": "archive.sh"
+            },
+            {
+              "path": "/Users/me/Code/docs",
+              "name": "docs",
+              "key": "DOCS",
+              "git": false,
+              "primary": false,
+              "defaultWorktree": false,
+              "copyFiles": []
+            }
+          ],
+          "git": true,
+          "hasGit": true,
+          "worktree": true,
+          "base": "origin/main",
+          "branchPrefix": "me/",
+          "startFile": "start.sh",
+          "warmPool": true,
+          "warmReady": false,
+          "env": {
+            "NODE_ENV": "development"
+          },
+          "instructions": "Run the tests before you finish."
+        },
+        {
+          "userId": "u1",
+          "id": "notes",
+          "title": "Notes",
+          "path": "/Users/me/notes",
+          "folders": [
+            {
+              "path": "/Users/me/notes",
+              "name": "notes",
+              "key": "NOTES",
+              "git": false,
+              "primary": true,
+              "defaultWorktree": false,
+              "copyFiles": []
+            }
+          ],
+          "git": false,
+          "hasGit": false,
+          "worktree": false,
+          "branchPrefix": "",
+          "env": {}
+        }
+      ],
+      "assistants": [
+        {
+          "userId": "u1",
+          "id": "a1",
+          "conversationId": "assistant_u1_a1",
+          "name": "Alice",
+          "description": "Keeps the release notes",
+          "soul": "Short and exact.",
+          "avatar": {
+            "kind": "preset",
+            "id": "starlight"
+          },
+          "color": "green",
+          "tint": {
+            "light": {
+              "bubble": "#1c5b35",
+              "bubbleHover": "#286a40",
+              "send": "#1c5b35",
+              "onSend": "#ffffff"
+            },
+            "dark": {
+              "bubble": "#1a3d26",
+              "bubbleHover": "#254e32",
+              "send": "#89da9b",
+              "onSend": "#081d0f"
+            }
+          },
+          "model": "anthropic/claude-example",
+          "thinking": "medium",
+          "createdAt": 1765000000000,
+          "updatedAt": 1765000000000
+        },
+        {
+          "userId": "u1",
+          "id": "a2",
+          "conversationId": "assistant_u1_a2",
+          "name": "Bob",
+          "description": "",
+          "soul": "",
+          "createdAt": 1765000000000,
+          "updatedAt": 1765000000000
+        }
+      ],
+      "tasks": [
+        {
+          "id": "s-1",
+          "userId": "u1",
+          "list": "assistant_u1_a1",
+          "title": "Quarterly report",
+          "summary": "Draft is written; the numbers in section 3 are not checked yet.",
+          "attention": "parked",
+          "reason": "parked",
+          "word": "parked",
+          "row": {
+            "line": "Dana: the numbers in section 3",
+            "until": 1765800000000
+          },
+          "line": "Look at the draft",
+          "activity": "checks",
+          "project": "app",
+          "parkedAt": 1765200000000,
+          "parkUntil": 1765800000000,
+          "parkNote": "Dana: the numbers in section 3",
+          "resources": [
+            {
+              "kind": "pr",
+              "name": "#12 Report generator",
+              "link": "https://example.com/acme/app/pull/12"
+            },
+            {
+              "kind": "file",
+              "name": "report.md"
+            }
+          ],
+          "doneAt": 1765400000000,
+          "doneNote": "PR #12 merged",
+          "auto": true,
+          "createdAt": 1765000000000,
+          "updatedAt": 1765300000000
+        },
+        {
+          "id": "s-2",
+          "userId": "u1",
+          "list": "main_u1",
+          "title": "Renew the domain",
+          "attention": "quiet",
+          "reason": "idle",
+          "word": "idle",
+          "row": {},
+          "createdAt": 1765000000000,
+          "updatedAt": 1765000000000
+        }
+      ],
+      "suggestions": [
+        {
+          "id": "sug_1",
+          "userId": "u1",
+          "list": "assistant_u1_a1",
+          "title": "Review the retry change",
+          "why": "Waiting since Monday",
+          "noticed": "Sam asked for a review twice in #dev.",
+          "plan": "1. Read the diff\n2. Run the tests\n3. Leave a review",
+          "project": "app",
+          "sourceApp": "github",
+          "sourceLink": "https://example.com/acme/app/pull/12",
+          "fromRoutine": true,
+          "createdAt": 1765000000000,
+          "expiresAt": 1765432000000
+        },
+        {
+          "id": "sug_2",
+          "userId": "u1",
+          "list": "main_u1",
+          "title": "Tidy the release notes",
+          "asked": true,
+          "createdAt": 1765000000000
+        }
+      ],
+      "taskCounts": {
+        "waiting": 2,
+        "news": 1
+      },
+      "badge": 3,
+      "drafts": {
+        "main_u1": {
+          "text": "half a thought",
+          "updatedAt": 1765000000000,
+          "files": [
+            {
+              "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "name": "a.txt",
+              "mediaType": "text/plain",
+              "size": 3
+            }
+          ],
+          "quote": {
+            "text": "All green\nShip it?",
+            "seq": 1
+          }
+        }
+      },
+      "host": {
+        "historyGeneration": "g1",
+        "protocol": 19,
+        "name": "host.local",
+        "platform": "darwin",
+        "lanAddresses": ["192.168.1.2"],
+        "port": 4801,
+        "publicUrls": ["wss://host.example.com:4801"],
+        "push": {
+          "modes": ["direct"],
+          "directTopics": ["com.example.gooko"]
+        },
+        "uploads": {
+          "maxFileBytes": 524288000,
+          "maxFiles": 12
+        }
+      },
+      "self": {
+        "deviceId": "dev-2",
+        "user": {
+          "id": "u1",
+          "name": "Alice",
+          "role": "owner"
+        },
+        "deviceName": "iPhone",
+        "isLocal": false,
+        "platform": "ios",
+        "push": {
+          "status": "active",
+          "mode": "direct",
+          "keyVersion": 1,
+          "tokenHash": "0123456789abcdef0123456789abcdef",
+          "expiresAt": 1775000000000,
+          "lastError": "none"
+        }
+      },
+      "onlineDevices": [
+        {
+          "deviceId": "dev-1",
+          "deviceName": "Mac",
+          "isLocal": true,
+          "platform": "macos",
+          "state": "focused",
+          "connectedAt": 1765000000000,
+          "lastActiveAt": 1765000050000
+        }
+      ]
+    }
+  },
+  {
+    "name": "welcome, nothing optional",
+    "message": {
+      "t": "welcome",
+      "conversations": [],
+      "projects": []
+    }
+  },
+  {
+    "name": "conversations",
+    "message": {
+      "t": "conversations",
+      "conversations": [
+        {
+          "id": "s-1",
+          "kind": "session",
+          "title": "Fix login",
+          "cwd": "/Users/me/worktrees/s-1/app",
+          "project": "app",
+          "branch": "me/fix-login",
+          "origin": "gooko",
+          "setup": "preparing",
+          "setupStage": "worktree",
+          "error": "setup failed",
+          "running": true,
+          "runStartedAt": 1765000090000,
+          "createdAt": 1765000000000,
+          "extraDirs": ["/Users/me/Code/docs"],
+          "workspaces": [
+            {
+              "repo": "/Users/me/Code/app",
+              "name": "app",
+              "folder": "APP",
+              "path": "/Users/me/worktrees/s-1/app",
+              "git": true,
+              "worktree": true,
+              "branch": "me/fix-login",
+              "base": "origin/main",
+              "primary": true
+            }
+          ],
+          "model": "anthropic/claude-example",
+          "unread": true,
+          "unsentMessage": "please fix the login page",
+          "unsentFiles": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "shot.png",
+              "mediaType": "image/png",
+              "size": 1024,
+              "width": 640,
+              "height": 480
+            }
+          ],
+          "updatedAt": 1765000100000,
+          "preview": "Working on it",
+          "userId": "u1",
+          "avatar": {
+            "kind": "art",
+            "art": {
+              "v": 1,
+              "bg": "#192532",
+              "mirror": false,
+              "shapes": [
+                {
+                  "kind": "circle",
+                  "cx": 160,
+                  "cy": 160,
+                  "r": 40,
+                  "fill": "#FFFFFF"
+                }
+              ]
+            }
+          },
+          "lastClientDeviceId": "dev-1",
+          "pr": {
+            "number": 12,
+            "url": "https://github.com/acme/app/pull/12",
+            "state": "open",
+            "draft": false,
+            "checks": "pending",
+            "tone": "pending"
+          },
+          "runningJobs": 1,
+          "pendingJobs": 2
+        },
+        {
+          "id": "main_u1",
+          "kind": "main",
+          "title": "Gooko",
+          "cwd": "/Users/me/.gooko/users/u1/gooko",
+          "origin": "owner",
+          "setup": "ready",
+          "running": false,
+          "createdAt": 1765000000000,
+          "extraDirs": [],
+          "unread": false,
+          "updatedAt": 1765000000000,
+          "userId": "u1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "conversations_changed",
+    "message": {
+      "t": "conversations_changed",
+      "conversations": [
+        {
+          "id": "main_u1",
+          "kind": "main",
+          "title": "Gooko",
+          "cwd": "/Users/me/.gooko/users/u1/gooko",
+          "origin": "owner",
+          "setup": "ready",
+          "running": false,
+          "createdAt": 1765000000000,
+          "extraDirs": [],
+          "unread": false,
+          "updatedAt": 1765000000000,
+          "userId": "u1"
+        }
+      ]
+    }
+  },
+  {
+    "name": "projects",
+    "message": {
+      "t": "projects",
+      "projects": [
+        {
+          "userId": "u1",
+          "id": "app",
+          "title": "App",
+          "path": "/Users/me/Code/app",
+          "folders": [
+            {
+              "path": "/Users/me/Code/app",
+              "name": "app",
+              "key": "APP",
+              "git": true,
+              "primary": true,
+              "base": "origin/main",
+              "defaultWorktree": true,
+              "copyFiles": [".env"],
+              "setupFile": "setup.sh",
+              "archiveFile": "archive.sh"
+            },
+            {
+              "path": "/Users/me/Code/docs",
+              "name": "docs",
+              "key": "DOCS",
+              "git": false,
+              "primary": false,
+              "defaultWorktree": false,
+              "copyFiles": []
+            }
+          ],
+          "git": true,
+          "hasGit": true,
+          "worktree": true,
+          "base": "origin/main",
+          "branchPrefix": "me/",
+          "startFile": "start.sh",
+          "warmPool": true,
+          "warmReady": false,
+          "env": {
+            "NODE_ENV": "development"
+          },
+          "instructions": "Run the tests before you finish."
+        },
+        {
+          "userId": "u1",
+          "id": "notes",
+          "title": "Notes",
+          "path": "/Users/me/notes",
+          "folders": [
+            {
+              "path": "/Users/me/notes",
+              "name": "notes",
+              "key": "NOTES",
+              "git": false,
+              "primary": true,
+              "defaultWorktree": false,
+              "copyFiles": []
+            }
+          ],
+          "git": false,
+          "hasGit": false,
+          "worktree": false,
+          "branchPrefix": "",
+          "env": {}
+        }
+      ]
+    }
+  },
+  {
+    "name": "assistants",
+    "message": {
+      "t": "assistants",
+      "assistants": [
+        {
+          "userId": "u1",
+          "id": "a1",
+          "conversationId": "assistant_u1_a1",
+          "name": "Alice",
+          "description": "Keeps the release notes",
+          "soul": "Short and exact.",
+          "avatar": {
+            "kind": "preset",
+            "id": "starlight"
+          },
+          "color": "green",
+          "tint": {
+            "light": {
+              "bubble": "#1c5b35",
+              "bubbleHover": "#286a40",
+              "send": "#1c5b35",
+              "onSend": "#ffffff"
+            },
+            "dark": {
+              "bubble": "#1a3d26",
+              "bubbleHover": "#254e32",
+              "send": "#89da9b",
+              "onSend": "#081d0f"
+            }
+          },
+          "model": "anthropic/claude-example",
+          "thinking": "medium",
+          "createdAt": 1765000000000,
+          "updatedAt": 1765000000000
+        },
+        {
+          "userId": "u1",
+          "id": "a2",
+          "conversationId": "assistant_u1_a2",
+          "name": "Bob",
+          "description": "",
+          "soul": "",
+          "createdAt": 1765000000000,
+          "updatedAt": 1765000000000
+        }
+      ]
+    }
+  },
+  {
+    "name": "tasks",
+    "message": {
+      "t": "tasks",
+      "tasks": [
+        {
+          "id": "s-1",
+          "userId": "u1",
+          "list": "assistant_u1_a1",
+          "title": "Quarterly report",
+          "summary": "Draft is written; the numbers in section 3 are not checked yet.",
+          "attention": "parked",
+          "reason": "parked",
+          "word": "parked",
+          "row": {
+            "line": "Dana: the numbers in section 3",
+            "until": 1765800000000
+          },
+          "line": "Look at the draft",
+          "activity": "checks",
+          "project": "app",
+          "parkedAt": 1765200000000,
+          "parkUntil": 1765800000000,
+          "parkNote": "Dana: the numbers in section 3",
+          "resources": [
+            {
+              "kind": "pr",
+              "name": "#12 Report generator",
+              "link": "https://example.com/acme/app/pull/12"
+            },
+            {
+              "kind": "file",
+              "name": "report.md"
+            }
+          ],
+          "doneAt": 1765400000000,
+          "doneNote": "PR #12 merged",
+          "auto": true,
+          "createdAt": 1765000000000,
+          "updatedAt": 1765300000000
+        },
+        {
+          "id": "s-3",
+          "userId": "u1",
+          "list": "main_u1",
+          "title": "Renew the domain",
+          "attention": "yours",
+          "reason": "woke",
+          "word": "woke",
+          "row": {
+            "word": "woke",
+            "line": "Waiting on the invoice"
+          },
+          "createdAt": 1765000000000,
+          "updatedAt": 1765000000000,
+          "line": "Waiting on the invoice"
+        },
+        {
+          "id": "s-2",
+          "userId": "u1",
+          "list": "main_u1",
+          "title": "Renew the domain",
+          "attention": "quiet",
+          "reason": "idle",
+          "word": "idle",
+          "row": {},
+          "createdAt": 1765000000000,
+          "updatedAt": 1765000000000
+        }
+      ],
+      "suggestions": [
+        {
+          "id": "sug_1",
+          "userId": "u1",
+          "list": "assistant_u1_a1",
+          "title": "Review the retry change",
+          "why": "Waiting since Monday",
+          "noticed": "Sam asked for a review twice in #dev.",
+          "plan": "1. Read the diff\n2. Run the tests\n3. Leave a review",
+          "project": "app",
+          "sourceApp": "github",
+          "sourceLink": "https://example.com/acme/app/pull/12",
+          "fromRoutine": true,
+          "createdAt": 1765000000000,
+          "expiresAt": 1765432000000
+        },
+        {
+          "id": "sug_2",
+          "userId": "u1",
+          "list": "main_u1",
+          "title": "Tidy the release notes",
+          "asked": true,
+          "createdAt": 1765000000000
+        }
+      ],
+      "taskCounts": {
+        "waiting": 1,
+        "news": 0
+      }
+    }
+  },
+  {
+    "name": "badge",
+    "message": {
+      "t": "badge",
+      "badge": 3
+    }
+  },
+  {
+    "name": "tasks, none",
+    "message": {
+      "t": "tasks",
+      "tasks": []
+    }
+  },
+  {
+    "name": "presence",
+    "message": {
+      "t": "presence",
+      "onlineDevices": [
+        {
+          "deviceId": "dev-1",
+          "deviceName": "Mac",
+          "isLocal": true,
+          "platform": "macos",
+          "state": "focused",
+          "connectedAt": 1765000000000,
+          "lastActiveAt": 1765000050000
+        },
+        {
+          "deviceId": "dev-3",
+          "deviceName": "Old Mac",
+          "isLocal": false,
+          "platform": "macos",
+          "connectedAt": 1,
+          "lastActiveAt": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "draft, with files",
+    "message": {
+      "t": "draft",
+      "conversation": "main_u1",
+      "text": "hello",
+      "updatedAt": 1765000000000,
+      "files": [
+        {
+          "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "name": "a.txt",
+          "mediaType": "text/plain",
+          "size": 3
+        }
+      ],
+      "quote": {
+        "text": "All green\nShip it?",
+        "seq": 1
+      },
+      "sourceDeviceId": "dev-1"
+    }
+  },
+  {
+    "name": "draft, text only",
+    "message": {
+      "t": "draft",
+      "conversation": "main_u1",
+      "text": "",
+      "updatedAt": 1765000000000
+    }
+  },
+  {
+    "name": "snapshot, running",
+    "message": {
+      "t": "snapshot",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 2,
+      "entries": [
+        {
+          "seq": 1,
+          "id": "h1",
+          "kind": "hidden"
+        },
+        {
+          "seq": 2,
+          "id": "e1",
+          "timestamp": 1765440000000,
+          "kind": "user",
+          "key": "k-1",
+          "text": "hi",
+          "quote": {
+            "text": "All green\nShip it?",
+            "seq": 1
+          }
+        },
+        {
+          "seq": 3,
+          "id": "e2",
+          "timestamp": 1765440005000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "thinking",
+              "text": "checking screenshots"
+            },
+            {
+              "type": "text",
+              "text": "![shot](gooko://files/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) [report](gooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#L3)"
+            },
+            {
+              "type": "tool_call",
+              "callId": "ask-1",
+              "name": "ask_user",
+              "args": {
+                "questions": [
+                  {
+                    "question": "Ship now?"
+                  }
+                ]
+              },
+              "step": {
+                "verb": "ask",
+                "target": "Ship now?",
+                "quote": true,
+                "activity": "ask"
+              },
+              "questions": [
+                {
+                  "id": "ask-1:0",
+                  "callId": "ask-1",
+                  "index": 0,
+                  "header": "Scope",
+                  "question": "Ship now?",
+                  "kind": "decision",
+                  "multiSelect": false,
+                  "options": [
+                    {
+                      "id": "opt-0",
+                      "title": "Ship",
+                      "recommended": true
+                    },
+                    {
+                      "id": "opt-1",
+                      "title": "Hold"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "files": {
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "shot.png",
+              "mediaType": "image/png",
+              "size": 1024,
+              "width": 640,
+              "height": 480
+            },
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": {
+              "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "report.md",
+              "mediaType": "text/markdown",
+              "size": 2048,
+              "sourcePath": "/tmp/report.md",
+              "line": 3
+            }
+          },
+          "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+          "todo": "Verify screenshot",
+          "thinkingMs": 1800,
+          "turnMs": 5000,
+          "stop": {
+            "kind": "error",
+            "errorKind": "rate_limit",
+            "message": "Rate limited",
+            "raw": "429 Too Many Requests"
+          },
+          "expectingTools": true
+        },
+        {
+          "seq": 4,
+          "id": "e2b",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "partial"
+            }
+          ],
+          "stop": {
+            "kind": "aborted",
+            "leakedToolCall": "ask_user",
+            "brokenOff": ["call-1"]
+          },
+          "tooLarge": true
+        },
+        {
+          "seq": 5,
+          "id": "tr1",
+          "timestamp": 1765440008000,
+          "kind": "tool_result",
+          "callId": "ask-1",
+          "toolName": "subagent",
+          "isError": false,
+          "aborted": true,
+          "durationMs": 1250,
+          "output": "All checks green",
+          "nestedCalls": {
+            "complete": true,
+            "calls": [
+              {
+                "id": "ask-1/sub-1",
+                "name": "grep",
+                "summary": "auth",
+                "argumentsBytes": 42,
+                "status": "ok",
+                "durationMs": 12
+              }
+            ]
+          },
+          "files": [
+            {
+              "file": {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "name": "shot.png",
+                "mediaType": "image/png",
+                "size": 1024,
+                "width": 640,
+                "height": 480
+              },
+              "source": "inline"
+            }
+          ]
+        },
+        {
+          "seq": 6,
+          "id": "e3",
+          "timestamp": 1765440010000,
+          "kind": "user",
+          "text": "Replied: Scope (Ship now?): Ship\n\nLooks good",
+          "files": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "shot.png",
+              "mediaType": "image/png",
+              "size": 1024,
+              "width": 640,
+              "height": 480
+            }
+          ],
+          "answers": [
+            {
+              "header": "Scope",
+              "question": "Ship now?",
+              "answer": "Ship",
+              "skipped": false
+            }
+          ]
+        },
+        {
+          "seq": 7,
+          "id": "e4",
+          "timestamp": 1765440015000,
+          "kind": "trigger",
+          "key": "k-2",
+          "intent": "job",
+          "name": "Background command",
+          "absorb": true,
+          "details": {
+            "kind": "job",
+            "failed": false,
+            "jobs": [
+              {
+                "id": "job_1234abcd",
+                "description": "Run tests",
+                "command": "pnpm test",
+                "outcome": "exited with code 0 after 12s",
+                "duration": "12s",
+                "exitCode": 0,
+                "failed": false,
+                "logPath": "/Users/me/.gooko/users/u1/jobs/s-1/job_1234abcd.log",
+                "tail": "all green"
+              }
+            ]
+          },
+          "line": {
+            "label": "job",
+            "name": "Run tests"
+          },
+          "body": ""
+        },
+        {
+          "seq": 8,
+          "id": "e5",
+          "timestamp": 1765440020000,
+          "kind": "user",
+          "text": "Please check the diff",
+          "peer": {
+            "id": "a1",
+            "conversationId": "assistant_u1_a1",
+            "name": "Alice"
+          }
+        },
+        {
+          "seq": 9,
+          "id": "e6",
+          "timestamp": 1765440025000,
+          "kind": "trigger",
+          "intent": "pr_follow",
+          "name": "PR follow-up",
+          "absorb": true,
+          "details": {
+            "kind": "pr_follow",
+            "prNumbers": [42],
+            "failedChecks": 1,
+            "hasConflict": false,
+            "commentCount": 2,
+            "summaryBody": "PR #42 failing lint"
+          },
+          "line": {
+            "label": "pr",
+            "number": 42
+          },
+          "body": "PR #42 failing lint",
+          "lines": [
+            {
+              "label": "jobs",
+              "count": 2,
+              "failed": true
+            },
+            {
+              "label": "pr",
+              "number": 42
+            }
+          ]
+        },
+        {
+          "seq": 10,
+          "id": "e7",
+          "timestamp": 1765440030000,
+          "kind": "trigger",
+          "intent": "handover",
+          "name": "Task handed over",
+          "absorb": false,
+          "details": {
+            "kind": "handover",
+            "taskId": "task_1",
+            "title": "Ship v11",
+            "project": "App"
+          },
+          "line": {
+            "label": "handover",
+            "name": "Ship v11",
+            "project": "App"
+          },
+          "body": ""
+        },
+        {
+          "seq": 11,
+          "id": "e8",
+          "timestamp": 1765440035000,
+          "kind": "trigger",
+          "intent": "secret_resume",
+          "name": "Secret",
+          "absorb": true,
+          "details": {
+            "kind": "secret_resume",
+            "items": [
+              {
+                "name": "API_KEY",
+                "action": "authorized"
+              }
+            ]
+          },
+          "line": {
+            "label": "secret",
+            "name": "API_KEY"
+          },
+          "body": "Authorized secret API_KEY"
+        },
+        {
+          "seq": 12,
+          "id": "n1",
+          "timestamp": 1765440040000,
+          "kind": "notice",
+          "notice": {
+            "kind": "notes",
+            "count": 1,
+            "time": "08:00",
+            "preview": "",
+            "body": "",
+            "suggestionIds": ["sug_1"],
+            "cards": [
+              {
+                "kind": "session",
+                "conversationId": "s-1",
+                "title": "Fix login",
+                "state": "done",
+                "at": 1765440040000,
+                "reply": "All green ![shot](gooko://files/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)",
+                "files": {
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+                    "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "name": "shot.png",
+                    "mediaType": "image/png",
+                    "size": 1024,
+                    "width": 640,
+                    "height": 480
+                  }
+                },
+                "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+                "galleryIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+                "expanded": true
+              },
+              {
+                "kind": "session",
+                "conversationId": "s-2",
+                "title": "Tidy docs",
+                "state": "error",
+                "at": 1765440041000,
+                "reply": "**Stopped** at the second page, see [the shot](gooko://files/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)",
+                "files": {
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+                    "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "name": "shot.png",
+                    "mediaType": "image/png",
+                    "size": 1024,
+                    "width": 640,
+                    "height": 480
+                  }
+                },
+                "embeddedFileIds": [],
+                "galleryIds": [],
+                "preview": "Stopped at the second page, see the shot"
+              }
+            ],
+            "rest": {
+              "finding": {
+                "title": "Nightly",
+                "text": "1 check failed"
+              },
+              "body": "[Routine: Nightly] 1 check failed",
+              "preview": "1 check failed",
+              "count": 1,
+              "time": "08:00"
+            }
+          }
+        },
+        {
+          "seq": 13,
+          "id": "n2",
+          "kind": "notice",
+          "notice": {
+            "kind": "routine_result",
+            "name": "Daily digest",
+            "conversationId": "run-1",
+            "body": "Summary ready"
+          }
+        },
+        {
+          "seq": 14,
+          "id": "n3",
+          "kind": "notice",
+          "notice": {
+            "kind": "extension_error",
+            "extensionPath": "/ext/a.ts",
+            "event": "turn_end",
+            "body": "Hook crashed"
+          }
+        },
+        {
+          "seq": 15,
+          "id": "n4",
+          "kind": "notice",
+          "notice": {
+            "kind": "dream",
+            "body": "Organized 3 notes",
+            "preview": "Organized 3 notes"
+          }
+        },
+        {
+          "seq": 16,
+          "id": "c1",
+          "timestamp": 1765440050000,
+          "kind": "compaction",
+          "summary": "Earlier discussion summarized."
+        }
+      ],
+      "total": 16,
+      "state": {
+        "running": true,
+        "streaming": true,
+        "compacting": true,
+        "compactionReason": "threshold",
+        "retry": {
+          "attempt": 1,
+          "maxAttempts": 3,
+          "delayMs": 2000,
+          "errorMessage": "overloaded"
+        },
+        "model": "anthropic/claude-example",
+        "thinkingLevel": "high"
+      },
+      "draft": {
+        "parts": [
+          {
+            "type": "thinking",
+            "text": "…",
+            "done": true
+          },
+          {
+            "type": "text",
+            "text": "On it"
+          },
+          {
+            "type": "tool_call",
+            "callId": "t1",
+            "name": "bash",
+            "args": {
+              "command": "pnpm test"
+            },
+            "step": {
+              "verb": "run",
+              "target": "pnpm test",
+              "activity": "test"
+            },
+            "startedAt": 1765000000000,
+            "tail": "ok"
+          }
+        ],
+        "dock": {
+          "queue": [
+            {
+              "id": "q-ans",
+              "mode": "follow_up",
+              "text": "Replied: Scope (Ship now?): Ship",
+              "quote": {
+                "text": "All green\nShip it?",
+                "seq": 1
+              },
+              "intent": "answer",
+              "details": {
+                "kind": "answer",
+                "request": "ask-1",
+                "answers": [
+                  {
+                    "header": "Scope",
+                    "question": "Ship now?",
+                    "answer": "Ship",
+                    "skipped": false
+                  }
+                ],
+                "note": "Looks good"
+              },
+              "answers": [
+                {
+                  "header": "Scope",
+                  "question": "Ship now?",
+                  "answer": "Ship",
+                  "skipped": false
+                }
+              ],
+              "createdAt": 1765000000000
+            }
+          ],
+          "handoff": [
+            {
+              "id": "h-ho",
+              "key": "k-ho",
+              "mode": "prompt",
+              "afterSeq": 8,
+              "text": "From the task page: “Ship v10” is yours to do",
+              "quote": {
+                "text": "All green\nShip it?",
+                "seq": 1
+              },
+              "sender": {
+                "kind": "system",
+                "id": "task-handover",
+                "conversationId": "s-1",
+                "name": "Task handed over"
+              },
+              "intent": "handover",
+              "details": {
+                "kind": "handover",
+                "taskId": "task_1",
+                "title": "Ship v11",
+                "project": "App"
+              },
+              "trigger": {
+                "line": {
+                  "label": "handover",
+                  "name": "Ship v11",
+                  "project": "App"
+                },
+                "body": ""
+              },
+              "createdAt": 1765000000000
+            }
+          ],
+          "notes": [],
+          "attention": [],
+          "notices": []
+        }
+      },
+      "unsent": [
+        {
+          "id": "k9",
+          "mode": "follow_up",
+          "text": "and then deploy it",
+          "files": [
+            {
+              "id": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "name": "plan.pdf",
+              "mediaType": "application/pdf",
+              "size": 2048
+            }
+          ],
+          "quote": {
+            "text": "All green.",
+            "seq": 3
+          },
+          "createdAt": 1765000000000
+        }
+      ],
+      "interrupted": [],
+      "mediaRev": 2,
+      "delta": true,
+      "baseSeq": 0
+    }
+  },
+  {
+    "name": "snapshot, idle with pending decision",
+    "message": {
+      "t": "snapshot",
+      "conversation": "main_u1",
+      "epoch": 1,
+      "seq": 2,
+      "entries": [],
+      "total": 0,
+      "state": {
+        "running": false,
+        "streaming": false
+      },
+      "draft": {
+        "parts": [],
+        "dock": {
+          "queue": [],
+          "handoff": [],
+          "notes": [],
+          "attention": [
+            {
+              "id": "ask-1",
+              "kind": "question",
+              "createdAt": 1765000000000,
+              "payload": {
+                "callId": "ask-1",
+                "questions": [
+                  {
+                    "id": "ask-1:0",
+                    "callId": "ask-1",
+                    "index": 0,
+                    "header": "Scope",
+                    "question": "Ship now?",
+                    "context": "All checks passed.",
+                    "kind": "decision",
+                    "multiSelect": false,
+                    "options": [
+                      {
+                        "id": "opt-0",
+                        "title": "Ship",
+                        "summary": "Publish now",
+                        "recommended": true
+                      },
+                      {
+                        "id": "opt-1",
+                        "title": "Hold"
+                      }
+                    ],
+                    "facts": [
+                      {
+                        "label": "Version",
+                        "value": "v10"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "notices": [
+            {
+              "kind": "routine_secret",
+              "routine": "nightly-check",
+              "name": "Nightly check",
+              "secrets": ["API_TOKEN"]
+            },
+            {
+              "kind": "mcp_signin",
+              "server": "github",
+              "at": 1765000000000,
+              "resumes": true
+            }
+          ]
+        }
+      },
+      "unsent": [],
+      "interrupted": []
+    }
+  },
+  {
+    "name": "snapshot, a finished task whose folder was put away",
+    "message": {
+      "t": "snapshot",
+      "conversation": "s-old",
+      "epoch": 0,
+      "seq": 0,
+      "entries": [],
+      "total": 0,
+      "state": {
+        "running": false,
+        "streaming": false
+      },
+      "draft": {
+        "parts": []
+      },
+      "info": {
+        "id": "s-old",
+        "kind": "session",
+        "title": "Fix the export",
+        "cwd": "/Users/me/gooko/worktrees/s-old",
+        "project": "app",
+        "branch": "task/fix-export",
+        "origin": "owner",
+        "setup": "archived",
+        "doneAt": 1765000000000,
+        "running": false,
+        "createdAt": 1764000000000,
+        "extraDirs": [],
+        "unread": false,
+        "updatedAt": 1765000000000,
+        "userId": "u1"
+      },
+      "unsent": [],
+      "interrupted": []
+    }
+  },
+  {
+    "name": "snapshot, idle with update decision",
+    "message": {
+      "t": "snapshot",
+      "conversation": "main_u1",
+      "epoch": 1,
+      "seq": 3,
+      "entries": [],
+      "total": 0,
+      "state": {
+        "running": false,
+        "streaming": false
+      },
+      "draft": {
+        "parts": [],
+        "dock": {
+          "queue": [],
+          "handoff": [],
+          "notes": [],
+          "attention": [
+            {
+              "id": "req-1",
+              "kind": "update",
+              "createdAt": 1765000000000,
+              "expiresAt": 1765001800000,
+              "payload": {
+                "request": "req-1",
+                "from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "to": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "source": "origin/main",
+                "behind": 2,
+                "subject": "feat: protocol v10"
+              }
+            },
+            {
+              "id": "sec-1",
+              "kind": "secret",
+              "createdAt": 1765000000000,
+              "expiresAt": 1765000600000,
+              "payload": {
+                "id": "sec-1",
+                "callId": "call-sec-1",
+                "conversationId": "main_u1",
+                "name": "API_TOKEN",
+                "label": "API Token",
+                "reason": "Needed for deploy check",
+                "suggestedScope": "session",
+                "existsInKeychain": true,
+                "more": 1,
+                "routine": {
+                  "id": "r-1",
+                  "name": "Nightly check"
+                },
+                "project": {
+                  "id": "p-1",
+                  "title": "App"
+                },
+                "createdAt": 1765000000000
+              }
+            }
+          ],
+          "notices": []
+        }
+      },
+      "unsent": [],
+      "interrupted": []
+    }
+  },
+  {
+    "name": "snapshot, idle",
+    "message": {
+      "t": "snapshot",
+      "conversation": "main_u1",
+      "epoch": 1,
+      "seq": 0,
+      "entries": [],
+      "total": 0,
+      "state": {
+        "running": false,
+        "streaming": false
+      },
+      "draft": {
+        "parts": []
+      },
+      "unsent": [],
+      "interrupted": []
+    }
+  },
+  {
+    "name": "live, dock attention set",
+    "message": {
+      "t": "live",
+      "conversation": "main_u1",
+      "epoch": 1,
+      "seq": 4,
+      "event": {
+        "type": "gooko_dock",
+        "dock": {
+          "queue": [],
+          "handoff": [],
+          "notes": [],
+          "attention": [
+            {
+              "id": "ask-2",
+              "kind": "question",
+              "createdAt": 1765000000000,
+              "submitting": true,
+              "payload": {
+                "callId": "ask-2",
+                "questions": [
+                  {
+                    "id": "ask-2:0",
+                    "callId": "ask-2",
+                    "index": 0,
+                    "question": "Approve?",
+                    "kind": "approval",
+                    "multiSelect": false,
+                    "options": []
+                  }
+                ]
+              }
+            }
+          ],
+          "notices": []
+        }
+      }
+    }
+  },
+  {
+    "name": "live, dock shows the card its running turn waits on",
+    "message": {
+      "t": "live",
+      "conversation": "main_u1",
+      "epoch": 1,
+      "seq": 5,
+      "event": {
+        "type": "gooko_dock",
+        "dock": {
+          "queue": [],
+          "handoff": [],
+          "notes": [],
+          "attention": [
+            {
+              "id": "ask-3",
+              "kind": "question",
+              "createdAt": 1765000000000,
+              "inTurn": true,
+              "payload": {
+                "callId": "ask-3",
+                "questions": [
+                  {
+                    "id": "ask-3:0",
+                    "callId": "ask-3",
+                    "index": 0,
+                    "question": "Which branch?",
+                    "kind": "decision",
+                    "multiSelect": false,
+                    "options": [
+                      {
+                        "id": "ask-3:0:0",
+                        "title": "main"
+                      },
+                      {
+                        "id": "ask-3:0:1",
+                        "title": "dev"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "id": "ask-4",
+              "kind": "question",
+              "createdAt": 1765000000001,
+              "inTurn": true,
+              "payload": {
+                "callId": "ask-4",
+                "questions": [
+                  {
+                    "id": "ask-4:0",
+                    "callId": "ask-4",
+                    "index": 0,
+                    "question": "Release today?",
+                    "kind": "approval",
+                    "multiSelect": false,
+                    "options": []
+                  }
+                ],
+                "keepsWorking": true
+              }
+            }
+          ],
+          "notices": []
+        }
+      }
+    }
+  },
+  {
+    "name": "live, dock offers the last reply's quick replies",
+    "message": {
+      "t": "live",
+      "conversation": "main_u1",
+      "epoch": 1,
+      "seq": 5,
+      "event": {
+        "type": "gooko_dock",
+        "dock": {
+          "queue": [],
+          "handoff": [],
+          "notes": [],
+          "attention": [],
+          "notices": [],
+          "next": {
+            "callId": "call-9",
+            "replies": ["继续 P1", "先停一下"]
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "live, dock cleared",
+    "message": {
+      "t": "live",
+      "conversation": "main_u1",
+      "epoch": 1,
+      "seq": 5,
+      "event": {
+        "type": "gooko_dock",
+        "dock": {
+          "queue": [],
+          "handoff": [],
+          "notes": [],
+          "attention": [],
+          "notices": []
+        }
+      }
+    }
+  },
+  {
+    "name": "live, 1 agent_start",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 10,
+      "event": {
+        "type": "agent_start"
+      }
+    }
+  },
+  {
+    "name": "live, 2 message_start",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 11,
+      "event": {
+        "type": "message_start",
+        "message": {
+          "role": "assistant"
+        }
+      }
+    }
+  },
+  {
+    "name": "live, 3 message_update thinking_start",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 12,
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "thinking_start",
+          "contentIndex": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "live, 4 message_update thinking_delta",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 13,
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "thinking_delta",
+          "contentIndex": 0,
+          "delta": "The tests "
+        }
+      }
+    }
+  },
+  {
+    "name": "live, 5 message_update thinking_end",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 14,
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "thinking_end",
+          "contentIndex": 0,
+          "content": "The tests come first."
+        }
+      }
+    }
+  },
+  {
+    "name": "live, 6 tool_execution_start",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 15,
+      "event": {
+        "type": "tool_execution_start",
+        "toolCallId": "call-1",
+        "toolName": "bash",
+        "args": {
+          "command": "pnpm test",
+          "description": "Run the tests"
+        },
+        "step": {
+          "verb": "say",
+          "target": "Run the tests",
+          "activity": "test"
+        }
+      }
+    }
+  },
+  {
+    "name": "live, 7 tool_execution_start",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 16,
+      "event": {
+        "type": "tool_execution_start",
+        "toolCallId": "call-2",
+        "toolName": "read",
+        "step": {
+          "verb": "read",
+          "group": "read",
+          "activity": "read"
+        }
+      }
+    }
+  },
+  {
+    "name": "live, 8 tool_execution_update",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 17,
+      "event": {
+        "type": "tool_execution_update",
+        "toolCallId": "call-1",
+        "tail": "ok 12 - login"
+      }
+    }
+  },
+  {
+    "name": "live, 9 tool_execution_end",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 18,
+      "event": {
+        "type": "tool_execution_end",
+        "toolCallId": "call-1",
+        "durationMs": 4200
+      }
+    }
+  },
+  {
+    "name": "live, 10 tool_execution_end",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 19,
+      "event": {
+        "type": "tool_execution_end",
+        "toolCallId": "call-2"
+      }
+    }
+  },
+  {
+    "name": "live, 11 message_start",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 20,
+      "event": {
+        "type": "message_start",
+        "message": {
+          "role": "assistant"
+        }
+      }
+    }
+  },
+  {
+    "name": "live, 12 message_update text_start",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 21,
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "text_start",
+          "contentIndex": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "live, 13 message_update text_delta",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 22,
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "text_delta",
+          "contentIndex": 0,
+          "delta": "All "
+        }
+      }
+    }
+  },
+  {
+    "name": "live, 14 message_update text_end",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 23,
+      "event": {
+        "type": "message_update",
+        "assistantMessageEvent": {
+          "type": "text_end",
+          "contentIndex": 0,
+          "content": "All green."
+        }
+      }
+    }
+  },
+  {
+    "name": "live, 15 compaction_start",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 24,
+      "event": {
+        "type": "compaction_start",
+        "reason": "threshold"
+      }
+    }
+  },
+  {
+    "name": "live, 16 compaction_end",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 25,
+      "event": {
+        "type": "compaction_end",
+        "reason": "threshold",
+        "aborted": false
+      }
+    }
+  },
+  {
+    "name": "live, 17 compaction_end",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 26,
+      "event": {
+        "type": "compaction_end",
+        "reason": "manual",
+        "aborted": false,
+        "errorMessage": "The summary could not be written"
+      }
+    }
+  },
+  {
+    "name": "live, 18 compaction_end",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 27,
+      "event": {
+        "type": "compaction_end",
+        "reason": "threshold",
+        "aborted": true
+      }
+    }
+  },
+  {
+    "name": "live, 19 agent_settled",
+    "message": {
+      "t": "live",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 28,
+      "event": {
+        "type": "agent_settled"
+      }
+    }
+  },
+  {
+    "name": "entry",
+    "message": {
+      "t": "entry",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 2,
+      "entry": {
+        "seq": 3,
+        "id": "e2",
+        "timestamp": 1765440005000,
+        "kind": "assistant",
+        "parts": [
+          {
+            "type": "thinking",
+            "text": "checking screenshots"
+          },
+          {
+            "type": "text",
+            "text": "![shot](gooko://files/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) [report](gooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#L3)"
+          },
+          {
+            "type": "tool_call",
+            "callId": "ask-1",
+            "name": "ask_user",
+            "args": {
+              "questions": [
+                {
+                  "question": "Ship now?"
+                }
+              ]
+            },
+            "step": {
+              "verb": "ask",
+              "target": "Ship now?",
+              "quote": true,
+              "activity": "ask"
+            },
+            "questions": [
+              {
+                "id": "ask-1:0",
+                "callId": "ask-1",
+                "index": 0,
+                "header": "Scope",
+                "question": "Ship now?",
+                "kind": "decision",
+                "multiSelect": false,
+                "options": [
+                  {
+                    "id": "opt-0",
+                    "title": "Ship",
+                    "recommended": true
+                  },
+                  {
+                    "id": "opt-1",
+                    "title": "Hold"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "files": {
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+            "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "name": "shot.png",
+            "mediaType": "image/png",
+            "size": 1024,
+            "width": 640,
+            "height": 480
+          },
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": {
+            "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "name": "report.md",
+            "mediaType": "text/markdown",
+            "size": 2048,
+            "sourcePath": "/tmp/report.md",
+            "line": 3
+          }
+        },
+        "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+        "todo": "Verify screenshot",
+        "thinkingMs": 1800,
+        "turnMs": 5000,
+        "stop": {
+          "kind": "error",
+          "errorKind": "rate_limit",
+          "message": "Rate limited",
+          "raw": "429 Too Many Requests"
+        },
+        "expectingTools": true
+      }
+    }
+  },
+  {
+    "name": "entry, tool calls with their step labels",
+    "message": {
+      "t": "entry",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 17,
+      "entry": {
+        "seq": 17,
+        "id": "e-steps",
+        "timestamp": 1765440020000,
+        "kind": "assistant",
+        "parts": [
+          {
+            "type": "tool_call",
+            "callId": "step-0",
+            "name": "bash",
+            "args": {
+              "description": "Clear the build output",
+              "command": "rm -rf dist && git reset --hard HEAD~1"
+            },
+            "step": {
+              "verb": "say",
+              "target": "Clear the build output",
+              "risks": ["discard"],
+              "activity": "command"
+            }
+          },
+          {
+            "type": "tool_call",
+            "callId": "step-1",
+            "name": "read",
+            "args": {
+              "path": "/Users/me/app/src/index.ts"
+            },
+            "step": {
+              "verb": "read",
+              "target": "src/index.ts",
+              "group": "read",
+              "activity": "read"
+            }
+          },
+          {
+            "type": "tool_call",
+            "callId": "step-2",
+            "name": "note_project",
+            "args": {
+              "project": "acme-app",
+              "note": "Postgres listens on 5433."
+            },
+            "step": {
+              "verb": "write",
+              "target": "acme-app",
+              "ref": "project",
+              "activity": "config"
+            }
+          },
+          {
+            "type": "tool_call",
+            "callId": "step-3",
+            "name": "tool_search",
+            "args": {
+              "query": "issue tracker"
+            },
+            "step": {
+              "verb": "findTool",
+              "target": "issue tracker",
+              "minor": true,
+              "activity": "search"
+            }
+          },
+          {
+            "type": "tool_call",
+            "callId": "step-4",
+            "name": "mcp__acme__search_issues",
+            "args": {
+              "query": "login"
+            },
+            "step": {
+              "verb": "mcp",
+              "target": "login",
+              "quote": true,
+              "subject": "Acme · search issues",
+              "activity": "search"
+            }
+          }
+        ],
+        "expectingTools": true
+      }
+    }
+  },
+  {
+    "name": "entry, a result with its receipt (memory)",
+    "message": {
+      "t": "entry",
+      "conversation": "main_u1",
+      "epoch": 3,
+      "seq": 18,
+      "entry": {
+        "seq": 18,
+        "id": "e-receipt-0",
+        "timestamp": 1765440030000,
+        "kind": "tool_result",
+        "callId": "keep-0",
+        "toolName": "edit",
+        "isError": false,
+        "durationMs": 20,
+        "turnMs": 30000,
+        "receipt": {
+          "key": "memory:memory/preferences.md",
+          "kind": "memory",
+          "target": "memory/preferences.md",
+          "preview": {
+            "mode": "edit",
+            "changes": [
+              {
+                "removed": "- Tabs",
+                "added": "- Spaces"
+              },
+              {
+                "added": "- Helix"
+              },
+              {
+                "removed": "- Vim"
+              }
+            ]
+          }
+        },
+        "output": "ok"
+      }
+    }
+  },
+  {
+    "name": "entry, a result with its receipt (profile)",
+    "message": {
+      "t": "entry",
+      "conversation": "main_u1",
+      "epoch": 3,
+      "seq": 19,
+      "entry": {
+        "seq": 19,
+        "id": "e-receipt-1",
+        "timestamp": 1765440030001,
+        "kind": "tool_result",
+        "callId": "keep-1",
+        "toolName": "save_user_context",
+        "isError": false,
+        "durationMs": 20,
+        "turnMs": 30001,
+        "receipt": {
+          "key": "profile:USER.md",
+          "kind": "profile",
+          "target": "USER.md",
+          "detail": "31 chars",
+          "preview": {
+            "mode": "write",
+            "content": "# Owner\n- Prefers short answers"
+          }
+        },
+        "output": "{\"chars\":31}"
+      }
+    }
+  },
+  {
+    "name": "entry, a result with its receipt (project)",
+    "message": {
+      "t": "entry",
+      "conversation": "main_u1",
+      "epoch": 3,
+      "seq": 20,
+      "entry": {
+        "seq": 20,
+        "id": "e-receipt-2",
+        "timestamp": 1765440030002,
+        "kind": "tool_result",
+        "callId": "keep-2",
+        "toolName": "save_project",
+        "isError": false,
+        "durationMs": 20,
+        "turnMs": 30002,
+        "receipt": {
+          "key": "project:acme-app",
+          "kind": "project",
+          "target": "acme-app",
+          "project": "acme-app",
+          "detail": "env: +API_URL"
+        },
+        "output": "{\"changed\":[\"env\"],\"summary\":\"env: +API_URL\"}"
+      }
+    }
+  },
+  {
+    "name": "entry, a result with its receipt (action-delete)",
+    "message": {
+      "t": "entry",
+      "conversation": "main_u1",
+      "epoch": 3,
+      "seq": 21,
+      "entry": {
+        "seq": 21,
+        "id": "e-receipt-3",
+        "timestamp": 1765440030003,
+        "kind": "tool_result",
+        "callId": "keep-3",
+        "toolName": "delete_action",
+        "isError": false,
+        "durationMs": 20,
+        "turnMs": 30003,
+        "receipt": {
+          "key": "action-delete:acme-app:review",
+          "kind": "action-delete",
+          "target": "/review",
+          "project": "acme-app"
+        },
+        "output": "{\"deleted\":true}"
+      }
+    }
+  },
+  {
+    "name": "entry, an ask_user result answered in its turn",
+    "message": {
+      "t": "entry",
+      "conversation": "main_u1",
+      "epoch": 3,
+      "seq": 30,
+      "entry": {
+        "seq": 30,
+        "id": "e-ask-answered",
+        "timestamp": 1765440040000,
+        "kind": "tool_result",
+        "callId": "ask-3",
+        "toolName": "ask_user",
+        "isError": false,
+        "durationMs": 41000,
+        "answers": [
+          {
+            "question": "Which branch?",
+            "answer": "dev"
+          }
+        ],
+        "output": "{\"ok\":true,\"status\":\"answered\",\"answers\":[{\"question\":\"Which branch?\",\"answer\":\"dev\"}]}"
+      }
+    }
+  },
+  {
+    "name": "entry_updated",
+    "message": {
+      "t": "entry_updated",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 3,
+      "mediaRev": 2,
+      "entry": {
+        "seq": 3,
+        "id": "e2",
+        "timestamp": 1765440005000,
+        "kind": "assistant",
+        "parts": [
+          {
+            "type": "thinking",
+            "text": "checking screenshots"
+          },
+          {
+            "type": "text",
+            "text": "![shot](gooko://files/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) [report](gooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#L3)"
+          },
+          {
+            "type": "tool_call",
+            "callId": "ask-1",
+            "name": "ask_user",
+            "args": {
+              "questions": [
+                {
+                  "question": "Ship now?"
+                }
+              ]
+            },
+            "step": {
+              "verb": "ask",
+              "target": "Ship now?",
+              "quote": true,
+              "activity": "ask"
+            },
+            "questions": [
+              {
+                "id": "ask-1:0",
+                "callId": "ask-1",
+                "index": 0,
+                "header": "Scope",
+                "question": "Ship now?",
+                "kind": "decision",
+                "multiSelect": false,
+                "options": [
+                  {
+                    "id": "opt-0",
+                    "title": "Ship",
+                    "recommended": true
+                  },
+                  {
+                    "id": "opt-1",
+                    "title": "Hold"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "files": {
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+            "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "name": "shot.png",
+            "mediaType": "image/png",
+            "size": 1024,
+            "width": 640,
+            "height": 480
+          },
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": {
+            "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "name": "report.md",
+            "mediaType": "text/markdown",
+            "size": 2048,
+            "sourcePath": "/tmp/report.md",
+            "line": 3
+          }
+        },
+        "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+        "todo": "Verify screenshot",
+        "thinkingMs": 1800,
+        "turnMs": 5000,
+        "stop": {
+          "kind": "error",
+          "errorKind": "rate_limit",
+          "message": "Rate limited",
+          "raw": "429 Too Many Requests"
+        },
+        "expectingTools": true
+      }
+    }
+  },
+  {
+    "name": "state",
+    "message": {
+      "t": "state",
+      "conversation": "s-1",
+      "epoch": 3,
+      "seq": 2,
+      "state": {
+        "running": true,
+        "streaming": true,
+        "turnStartedAt": 1765000090400
+      }
+    }
+  },
+  {
+    "name": "history",
+    "message": {
+      "t": "history",
+      "conversation": "s-1",
+      "entries": [
+        {
+          "seq": 2,
+          "id": "e1",
+          "timestamp": 1765440000000,
+          "kind": "user",
+          "key": "k-1",
+          "text": "hi",
+          "quote": {
+            "text": "All green\nShip it?",
+            "seq": 1
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "ack, accepted",
+    "message": {
+      "t": "ack",
+      "key": "k1",
+      "status": "accepted",
+      "disposition": "started"
+    }
+  },
+  {
+    "name": "ack, refused while busy",
+    "message": {
+      "t": "ack",
+      "key": "k2",
+      "status": "failed",
+      "error": "Too many sessions are running",
+      "busy": true
+    }
+  },
+  {
+    "name": "ack, a stop that took waiting messages with it",
+    "message": {
+      "t": "ack",
+      "key": "k3",
+      "status": "accepted",
+      "dropped": [
+        {
+          "id": "q-1",
+          "mode": "steer",
+          "text": "look at this",
+          "files": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "shot.png",
+              "mediaType": "image/png",
+              "size": 1024,
+              "width": 640,
+              "height": 480
+            }
+          ],
+          "createdAt": 1765432100000
+        },
+        {
+          "id": "q-2",
+          "mode": "follow_up",
+          "text": "then that",
+          "createdAt": 1765432200000
+        }
+      ]
+    }
+  },
+  {
+    "name": "response",
+    "message": {
+      "t": "response",
+      "key": "r1",
+      "result": {
+        "ok": true
+      }
+    }
+  },
+  {
+    "name": "response, conversation records",
+    "message": {
+      "t": "response",
+      "key": "r3",
+      "result": {
+        "records": [
+          {
+            "kind": "message",
+            "seq": 42,
+            "entryId": "e-42",
+            "timestampMs": 1765000000000,
+            "role": "user",
+            "senderName": "Release notes",
+            "snippet": "Ship it on Friday",
+            "highlights": [[0, 4]]
+          },
+          {
+            "kind": "message",
+            "seq": 41,
+            "entryId": "e-41",
+            "timestampMs": 1765000000000,
+            "role": "assistant",
+            "snippet": "Done.",
+            "highlights": []
+          },
+          {
+            "kind": "media",
+            "seq": 40,
+            "entryId": "e-40",
+            "timestampMs": 1765000000000,
+            "file": {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "shot.png",
+              "mediaType": "image/png",
+              "size": 1024,
+              "width": 640,
+              "height": 480
+            }
+          },
+          {
+            "kind": "file",
+            "seq": 39,
+            "entryId": "e-39",
+            "timestampMs": 1765000000000,
+            "file": {
+              "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "report.md",
+              "mediaType": "text/markdown",
+              "size": 2048,
+              "sourcePath": "/tmp/report.md",
+              "line": 3
+            }
+          },
+          {
+            "kind": "link",
+            "seq": 38,
+            "entryId": "e-38",
+            "timestampMs": 1765000000000,
+            "url": "https://github.com/acme/app/pull/12",
+            "title": "acme/app#12",
+            "host": "github.com",
+            "iconKind": "github"
+          },
+          {
+            "kind": "link",
+            "seq": 37,
+            "entryId": "e-37",
+            "timestampMs": 1765000000000,
+            "url": "https://example.com/a",
+            "title": "Guide",
+            "host": "example.com"
+          }
+        ],
+        "cursor": "37:5",
+        "indexing": {
+          "done": 3,
+          "total": 10
+        }
+      }
+    }
+  },
+  {
+    "name": "response, failed",
+    "message": {
+      "t": "response",
+      "key": "r2",
+      "error": "Not found"
+    }
+  },
+  {
+    "name": "error",
+    "message": {
+      "t": "error",
+      "message": "bad request"
+    }
+  },
+  {
+    "name": "paired",
+    "message": {
+      "t": "paired",
+      "deviceId": "dev-9",
+      "token": "tttttttttttttttttttttttttttttttttttttttt"
+    }
+  },
+  {
+    "name": "pair_failed",
+    "message": {
+      "t": "pair_failed",
+      "reason": "expired"
+    }
+  },
+  {
+    "name": "pair_share",
+    "message": {
+      "t": "pair_share",
+      "offers": [
+        {
+          "share": "sssssssssssssssssssssssssssssssssssssssssss",
+          "proof": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+        }
+      ]
+    }
+  }
+]

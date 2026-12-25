@@ -5,7 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { QueuedPlace } from "./agent/channel.ts";
 import type { AgentProcess } from "./agent/process.ts";
 import { RoomFull } from "./command-refusals.ts";
-import { arrangeAs, isUnmarkedOwnerChat, recordAsWaits, type TrackedQueuedItem } from "./conversation-queue.ts";
+import { arrangeAs, recordAsWaits, type TrackedQueuedItem } from "./conversation-queue.ts";
 import { isRunActive, onRunAgentStart, type Run, resumingRunOf } from "./conversation-runs.ts";
 import type { Runtime } from "./conversation-runtime.ts";
 import type { OpenTurn } from "./open-turns.ts";
@@ -56,7 +56,6 @@ export async function adoptWaiting(runtime: Runtime, store: Store, agent: AgentP
         details?.kind !== "answer" || store.attention.claimForAnswer(runtime.id, details.request, commandKey, { silentChanged: true }).ok,
     );
   runtime.queuedItems = arrangeAs(waiting, items);
-  runtime.queuedUnmarkedOwnerChats = items.filter(isUnmarkedOwnerChat).length;
   for (const item of runtime.queuedItems) {
     const { commandKey } = item;
     store.setCommandState(commandKey, "sent", undefined, "queued");

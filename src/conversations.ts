@@ -36,7 +36,7 @@ import { Handoff } from "./conversation-handoff.ts";
 import type { HostHooks, HostOptions, Launch } from "./conversation-hooks.ts";
 import type { CommandInputMeta, MessageCommand, PreparedCommand } from "./conversation-input.ts";
 import * as convInput from "./conversation-input.ts";
-import { agentMode, changeQueue, isUnmarkedOwnerChat, type QueueMutation, toPublicQueue } from "./conversation-queue.ts";
+import { agentMode, changeQueue, type QueueMutation, toPublicQueue } from "./conversation-queue.ts";
 import { adoptWaiting, fateOf, mayResume, resumeTurn, turnBegan } from "./conversation-resume.ts";
 import * as runState from "./conversation-runs.ts";
 import type { Listener, Runtime } from "./conversation-runtime.ts";
@@ -55,7 +55,6 @@ import type {
   ClientContext,
   Command,
   ConversationInfo,
-  ConversationState,
   Dock,
   FileObject,
   HistoryAroundResponse,
@@ -66,6 +65,7 @@ import type {
 import { SessionTurns } from "./sessions/turns.ts";
 import { runningParts } from "./shared/draft-parts.ts";
 import type { ThinkingLevel } from "./shared/thinking.ts";
+import { opensTurn } from "./shared/turn-start.ts";
 import type { ConversationRow, EntryRow, Kind, Store } from "./store.ts";
 
 export type { CommandActor, SettledRun } from "./conversation-fit.ts";
@@ -232,7 +232,7 @@ export class ConversationHost {
           runtime.model = state.model ? `${state.model.provider}/${state.model.id}` : model;
           runtime.thinkingLevel = state.thinkingLevel;
           this.#store.setModel(id, runtime.model, chosen ?? null);
-          this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
+          this.#sayState(runtime);
         } else {
           // Asking for the list may start a Pi: not to change only how much it thinks.
           const known = model === row.model ? undefined : await this.availableModels();
@@ -246,7 +246,7 @@ export class ConversationHost {
           } else {
             runtime.model = model;
             runtime.thinkingLevel = chosen ?? runtime.thinkingLevel;
-            this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
+            this.#sayState(runtime);
           }
         }
         if (!notified && row.kind !== "run") this.listChanged();
@@ -293,7 +293,7 @@ export class ConversationHost {
     if (!model && thinkingLevel === runtime.thinkingLevel) return;
     if (model) runtime.model = model;
     runtime.thinkingLevel = thinkingLevel;
-    this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
+    this.#sayState(runtime);
     if (row?.kind !== "run") this.listChanged();
   }
 
@@ -327,13 +327,13 @@ export class ConversationHost {
     if (row.kind === "session" && !this.#turns.free(id, row.userId)) return undefined;
     const run = runState.beginStartingRun(r.runs, "background", this.#store.lastSeq(id));
     if (!run) return undefined;
-    this.#hooks.runningChanged?.(id);
+    this.#turnChanged(r);
     return run.id;
   }
   cancelBackgroundRunIfStarting(id: string): void {
     const r = this.#runtimes.get(id);
     if (!r || rt.cancelOrClaimBackgroundRun(r, this.#store) !== "cancelled") return;
-    this.#hooks.runningChanged?.(id);
+    this.#turnChanged(r);
     this.#notifySlotFreed(id, true);
   }
   #notifySlotFreed(id: string, excludeSelf = false): void {
@@ -408,7 +408,7 @@ export class ConversationHost {
     const runtime = this.#runtime(id);
     const draft = composeLiveDraft(runtime.draft, this.#buildDock(id));
     const say: rt.SnapshotWords = { entries: (rows) => this.#project(id, rows), info: (row) => this.#toConversationInfo(row) };
-    return rt.buildSnapshotMessage(id, runtime, this.#store, this.#state(runtime), draft, fitUnsent(this.#store.unsentMessages(id)), say, since);
+    return rt.buildSnapshotMessage(id, runtime, this.#store, draft, fitUnsent(this.#store.unsentMessages(id)), say, since);
   }
 
   dismissInterrupted(id: string, keys: readonly string[]): void {
@@ -656,7 +656,7 @@ export class ConversationHost {
     const active = runState.takeActiveRunForExit(runtime.runs);
     if (active) this.#store.openTurns.close(id, active.id);
     rt.clearRuntimeForExit(runtime);
-    if (active) this.#hooks.runningChanged?.(id);
+    if (active) this.#turnChanged(runtime);
     if (runtime.listeners.size === 0) this.#runtimes.delete(id);
     this.#notifySlotFreed(id);
     return true;
@@ -794,7 +794,7 @@ export class ConversationHost {
     let promptRunId: string | undefined;
     const cancelPromptRun = () => {
       const owned = promptRunId ?? runtime.inFlight?.runId;
-      if (owned && runState.cancelStartingRun(runtime.runs, { id: owned })) this.#hooks.runningChanged?.(id);
+      if (owned && runState.cancelStartingRun(runtime.runs, { id: owned })) this.#turnChanged(runtime);
       promptRunId = undefined;
     };
     try {
@@ -809,7 +809,7 @@ export class ConversationHost {
         if (opened) {
           promptRunId = opened.id;
           this.#store.setCommandRunId(key, opened.id);
-          this.#hooks.runningChanged?.(id);
+          this.#turnChanged(runtime);
         }
       }
       this.#touch(id);
@@ -836,7 +836,7 @@ export class ConversationHost {
         inFlight.taken = true;
       }
       if (disposition === "started" || disposition === "resumed") {
-        rt.resolveStartedPromptRun(runtime, this.#store, id, key, promptRunId, disposition === "resumed", () => this.#hooks.runningChanged?.(id));
+        rt.resolveStartedPromptRun(runtime, this.#store, id, key, promptRunId, disposition === "resumed", () => this.#turnChanged(runtime));
         // The card is answered now: if the agent dies before it says that it began, the next one goes on with the answer.
         if (disposition === "resumed") turnBegan(runtime, this.#store);
         // Effective moment #1: Pi accepted this starting input -> apply input-vs-attention rules once.
@@ -869,7 +869,6 @@ export class ConversationHost {
       const writesPast = disposition === "queued" && this.#asks.waiting(id) && personWrites(prepared);
       if (writesPast && markAttentionKeyApplied(runtime.appliedAttentionKeys, key))
         applyInputToAttention(this.#store.attention, { conversationId: id, commandKey: key, origin: "owner", intent: prepared.intent, joinsTurn: true });
-      if (disposition === "queued" && isUnmarkedOwnerChat(tracked)) runtime.queuedUnmarkedOwnerChats += 1;
       // No message of its own is stored for an answer its turn went on with: "handled", as when the turn waited for it.
       this.#store.setCommandState(key, "sent", undefined, disposition === "resumed" ? "handled" : disposition);
       // A message the owner (or the first-message sender) handed over replaces a first message left unsent.
@@ -948,9 +947,19 @@ export class ConversationHost {
     return runtime;
   }
 
-  #state(runtime: Runtime): ConversationState {
-    const row = runtime.model && runtime.thinkingLevel ? undefined : this.#store.conversation(runtime.id);
-    return rt.buildConversationState(runtime, row);
+  #sayState(runtime: Runtime): void {
+    this.#broadcast(runtime.id, (epoch, seq) => ({ t: "state", conversation: runtime.id, epoch, seq, state: rt.buildConversationState(runtime, this.#store) }));
+  }
+
+  /** A turn is going now, or none is: the lists hear it, and who has the conversation open. */
+  #turnChanged(runtime: Runtime): void {
+    this.#hooks.runningChanged?.(runtime.id);
+    this.#sayTurn(runtime);
+  }
+
+  /** Not while an answer is still to be stored: its settle says the state after it, and the app would drop the draft too early. */
+  #sayTurn(runtime: Runtime): void {
+    if (!runtime.runs.some((run) => run.phase === "settling" && !run.synced)) this.#sayState(runtime);
   }
 
   #broadcast(id: string, build: (epoch: number, seq: number) => ServerMessage): void {
@@ -1015,7 +1024,7 @@ export class ConversationHost {
   #resume(id: string, run: runState.Run): void {
     const runtime = this.#runtime(id);
     runState.holdForNextAgent(runtime.runs, run);
-    this.#hooks.runningChanged?.(id);
+    this.#turnChanged(runtime);
     runtime.pending += 1;
     runtime.dispatch = runtime.dispatch
       .then(() =>
@@ -1029,7 +1038,7 @@ export class ConversationHost {
             this.#hooks.runningChanged?.(id);
             this.#runLost(id, run, finished);
             this.broadcastDock(id);
-            this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
+            this.#sayState(runtime);
             this.listChanged();
           },
         }),
@@ -1038,7 +1047,7 @@ export class ConversationHost {
       .then(() => {
         if (runState.resumingRunOf(runtime.runs) !== run) return; // else a drain came first: it waits on disk
         runState.takeActiveRunForExit(runtime.runs);
-        this.#hooks.runningChanged?.(id);
+        this.#turnChanged(runtime);
       })
       .finally(() => (runtime.pending -= 1));
   }
@@ -1149,7 +1158,7 @@ export class ConversationHost {
         }
         // Clients keep the dock across a state frame: broadcast cleared queue and revealed attention items before idle state.
         if (hadQueue || hadMore || releasedClaims > 0 || this.#store.attention.hasOpen(id)) this.broadcastDock(id);
-        this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
+        this.#sayState(runtime);
         if (row.kind !== "run") this.listChanged();
       },
       // What Gooko's extensions report on their own (a compaction or summary that failed) goes to the server log.
@@ -1201,7 +1210,7 @@ export class ConversationHost {
       if (!agent.running || !current()) throw refusalError(REFUSALS.startExited(id));
       runtime.process = (startCompacting ?? Boolean(state.isCompacting)) ? "compacting" : "ready";
       this.#touch(id);
-      this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
+      this.#sayState(runtime);
       return agent;
     } catch (error) {
       this.#admitted.delete(id);
@@ -1211,7 +1220,7 @@ export class ConversationHost {
         if (!previous?.running && !runState.resumingRunOf(runtime.runs) && runState.takeActiveRunForExit(runtime.runs)) this.#hooks.runningChanged?.(id);
       }
       agent.kill("SIGKILL");
-      this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
+      this.#sayState(runtime);
       throw error;
     }
   }
@@ -1236,7 +1245,7 @@ export class ConversationHost {
     const retry = reduceRetryStatus(runtime.retry, event);
     if (retry !== runtime.retry) {
       runtime.retry = retry;
-      if (event.type !== "agent_settled") this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
+      if (event.type !== "agent_settled") this.#sayState(runtime);
     }
     let synced = false;
     if (event.type === "agent_start" || event.type === "agent_settled") {
@@ -1245,7 +1254,7 @@ export class ConversationHost {
         this.#hooks.runningChanged?.(id);
         const conv = this.#store.conversation(id);
         if (this.#store.attention.hasOpen(id) || runtime.sentNext) this.broadcastDock(id);
-        this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
+        this.#sayState(runtime);
         if (conv?.kind !== "run") this.listChanged();
       } else {
         // Transition active run `streaming/starting -> settling` BEFORE clearing attention/dock so isBusy() stays true
@@ -1258,9 +1267,7 @@ export class ConversationHost {
             this.#store.attention.resolveConversation(id, "cancelled", "stop", (r) => r.kind === "question" || r.kind === "update");
           }
           synced = true;
-          void this.#queueSync(id).then(() => {
-            this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
-          });
+          void this.#queueSync(id).then(() => this.#sayState(runtime));
         } else {
           if (rt.promoteInFlightOnSettle(runtime, this.#store, id, settledRun.id)) this.#hooks.runningChanged?.(id);
           this.#turns.wake();
@@ -1290,7 +1297,7 @@ export class ConversationHost {
               const handoffCleared = clearHandoffKeys.length > 0 && runtime.handoff.clearStarted(clearHandoffKeys);
               const dockDue = handoffCleared || releasedClaims > 0 || (!streamingNow && this.#store.attention.hasOpen(id));
               if (dockDue || rt.dockNextChanged(runtime, this.#store)) this.broadcastDock(id);
-              this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
+              this.#sayState(runtime);
               this.#fileScanner.rescanPending(id);
               const fromSeq = await fromSeqReady;
               this.#hooks.backgroundRelease?.(id, "settled");
@@ -1311,7 +1318,7 @@ export class ConversationHost {
             .catch((error) => {
               this.#hooks.backgroundRelease?.(id, "settled");
               releaseSettledRun();
-              this.#hooks.runningChanged?.(id);
+              this.#turnChanged(runtime);
               this.#notifySlotFreed(id);
               console.error(`agent_settled continuation failed for ${id}:`, error);
             });
@@ -1322,18 +1329,16 @@ export class ConversationHost {
       if (runState.isProcessReady(runtime.process)) runtime.process = "compacting";
       runtime.handoff.holdAll();
       runtime.compactionReason = event.reason;
-      this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
+      this.#sayState(runtime);
     } else if (event.type === "compaction_end") {
       if (runtime.process === "compacting") runtime.process = "ready";
       runtime.compactionReason = undefined;
       synced = true;
       // Sync the persisted compaction entry before clearing compacting=false so clients never flash blank.
-      void this.#queueSync(id).then(() => {
-        this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
-      });
+      void this.#queueSync(id).then(() => this.#sayState(runtime));
     }
     if (event.type === "queue_update") {
-      rt.adoptQueueUpdate(runtime, this.#store, event.waiting, () => this.#hooks.runningChanged?.(id));
+      rt.adoptQueueUpdate(runtime, this.#store, event.waiting, () => this.#turnChanged(runtime));
       this.broadcastDock(id);
       return;
     }
@@ -1368,17 +1373,9 @@ export class ConversationHost {
         const added = this.#store.appendEntries(id, fresh, inlineFiles, runtime.pendingToolDurations);
         rt.trackPersistedToolResults(runtime, added);
         // Effective moment #2: queued inputs that bypassed idle handoff take effect once when their entry lands.
-        const consumeUnmarked = () => {
-          if (runtime.queuedUnmarkedOwnerChats <= 0) return false;
-          runtime.queuedUnmarkedOwnerChats -= 1;
-          return true;
-        };
-        applyPersistedEntriesToAttention(this.#store.attention, id, added, runtime.appliedAttentionKeys, (keys) => this.#store.commandMetaBatch(keys), {
-          consumeQueuedUnmarkedOwnerChat: consumeUnmarked,
-        });
+        applyPersistedEntriesToAttention(this.#store.attention, id, added, runtime.appliedAttentionKeys, (keys) => this.#store.commandMetaBatch(keys));
         // Stored now, so broadcast whatever happens next (a new Pi syncs from after these and would never send them).
         await this.#fileScanner.prescan(id, added);
-        let users = 0;
         const projected = this.#project(id, added, (entries) => entries.map(fitProjectedEntry));
         for (let i = 0; i < projected.length; i += 1) {
           const entry = projected[i]!;
@@ -1387,10 +1384,12 @@ export class ConversationHost {
           if (rawRole === "assistant" && runtime.agent === agent && !(runState.hasSettlingRun(runtime.runs) && runState.hasStreamingRun(runtime.runs))) {
             runtime.draft = { parts: runningParts(runtime.draft.parts) };
           }
-          if (rawRole === "user") users += 1;
           this.#broadcast(id, (epoch, seq) => ({ t: "entry", conversation: id, epoch, seq, entry }));
         }
-        if (users > 0 && runtime.agent === agent && runtime.handoff.landed(users)) this.broadcastDock(id);
+        // The turn that is going on counts from the message that began it.
+        if (projected.some(opensTurn)) this.#sayTurn(runtime);
+        const landed = added.flatMap(({ commandKey }) => commandKey ?? []);
+        if (runtime.agent === agent && runtime.handoff.landed(landed)) this.broadcastDock(id);
         const conversation = added.length && this.#hooks.stored ? this.#store.conversation(id) : undefined;
         if (conversation)
           this.#hooks.stored!(

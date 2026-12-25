@@ -7,27 +7,16 @@ struct Routine: Decodable, Equatable, Identifiable {
     var enabled: Bool
     /// `cron`, `once`, `manual` or `watch` (a follow-up).
     let kind: String
-    let runAt: Double?
-    let untilAt: Double?
     let nextRunAt: Double?
     /// Its next few runs; for a paused one, when it would run once turned on.
     let upcoming: [Double]?
     let lastStatus: String?
+    /// It will not run again by itself: a one-time task whose time has passed, a follow-up that told its person.
+    let ended: Bool?
 
     var isRunning: Bool { lastStatus == "running" }
     var lastFailed: Bool { lastStatus == "error" }
-
-    /// It will not run again by itself: a one-time task whose time has passed, a follow-up that told its person or
-    /// reached its last day.
-    func hasEnded(now: Date) -> Bool {
-        guard !enabled, !isRunning else { return false }
-        let ms = now.timeIntervalSince1970 * 1000
-        switch kind {
-        case "once": return runAt.map { $0 <= ms } ?? true
-        case "watch": return lastStatus == "notified" || (untilAt.map { $0 <= ms } ?? false)
-        default: return false
-        }
-    }
+    var hasEnded: Bool { ended == true }
 }
 
 struct RoutineList: Decodable {

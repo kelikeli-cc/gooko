@@ -121,8 +121,6 @@ export interface Runtime {
   lastTurnActor?: CommandActor;
   /** Command keys whose input-vs-attention effect already ran (prevents double application across handoff + entry sync). */
   readonly appliedAttentionKeys: Set<string>;
-  /** Number of queued plain owner `chat` prompts (no command-key marker) awaiting entry persistence. */
-  queuedUnmarkedOwnerChats: number;
   /** Server-measured durations from non-nested `tool_execution_end` events awaiting `toolResult` persistence. */
   readonly pendingToolDurations: Map<string, number>;
   /** Recently persisted `toolCallId -> entryId` pairs for bounded fallback updates if `tool_execution_end` lands late. */
@@ -152,7 +150,6 @@ export function createRuntime(id: string, retired: boolean): Runtime {
     handoff: new Handoff(),
     listeners: new Set(),
     appliedAttentionKeys: new Set(),
-    queuedUnmarkedOwnerChats: 0,
     pendingToolDurations: new Map(),
     recentToolResults: new Map(),
     sync: Promise.resolve(),
@@ -197,16 +194,28 @@ export function clearRuntimeForExit(runtime: Runtime, goesOn = false): boolean {
   if (goesOn) return started;
   const hadQueue = started || runtime.queuedItems.length > 0;
   runtime.queuedItems = [];
-  runtime.queuedUnmarkedOwnerChats = 0;
   return hadQueue;
 }
 
-export function buildConversationState(runtime: Runtime, row?: { readonly model?: string | null; readonly thinking?: string | null }): ConversationState {
+/**
+ * When the turn going on began, as every app counts it; undefined when none is (`ConversationState.turnStartedAt`). From
+ * the run's opening until the message that began the turn is stored, then from that message: the newest one stored
+ * before it is of an earlier turn, hours old after a pause.
+ */
+function turnStartedAt(runtime: Runtime, store: Pick<Store, "turnOpenedAt">): number | undefined {
+  const run = activeRunOf(runtime.runs);
+  return run && Math.max(run.startedAt, store.turnOpenedAt(runtime.id) ?? 0);
+}
+
+export function buildConversationState(runtime: Runtime, store: Pick<Store, "turnOpenedAt" | "conversation">): ConversationState {
+  const row = runtime.model && runtime.thinkingLevel ? undefined : store.conversation(runtime.id);
   const compacting = runtime.process === "compacting";
+  const since = turnStartedAt(runtime, store);
   return {
     running: Boolean(runtime.agent?.running),
     // One that waits for its next agent is still the same turn to a reader.
     streaming: hasStreamingRun(runtime.runs) || resumingRunOf(runtime.runs) !== undefined,
+    ...(since === undefined ? {} : { turnStartedAt: since }),
     ...(compacting ? { compacting: true, ...(runtime.compactionReason ? { compactionReason: runtime.compactionReason } : {}) } : {}),
     ...(runtime.retry ? { retry: runtime.retry } : {}),
     model: runtime.model ?? row?.model ?? undefined,
@@ -266,7 +275,6 @@ export function buildSnapshotMessage(
   id: string,
   runtime: Runtime,
   store: Store,
-  state: ConversationState,
   draft: LiveDraft,
   unsent: readonly QueuedMessage[],
   say: SnapshotWords,
@@ -277,6 +285,7 @@ export function buildSnapshotMessage(
   const row = store.conversation(id);
   const listed = !row || (row.kind !== "run" && row.status !== "archived");
   const info = listed ? {} : { info: say.info(row) };
+  const state = buildConversationState(runtime, store);
   const base = { t: "snapshot" as const, conversation: id, epoch: runtime.epoch, seq: runtime.seq, total, state, draft, unsent, interrupted: [], ...info };
   const mediaRevMatches = (since?.mediaRev ?? 0) === initialMediaRev;
   if (since && mediaRevMatches && Number.isSafeInteger(since.seq) && since.seq > 0 && since.entryId && store.entryIdAt(id, since.seq) === since.entryId) {

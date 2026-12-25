@@ -57,7 +57,8 @@ enum LabFixture {
             return (s, "lab-\(s)", start + Double(s) * 4000)
         }
         let (us, uid, ut) = next()
-        let user = ProjectedUserEntry(seq: us, id: uid, timestamp: ut, text: "第 \(n) 个问题：帮我看看这个页面为什么会跳一下？")
+        let user = ProjectedUserEntry(
+            seq: us, id: uid, key: "k-\(uid)", timestamp: ut, text: "第 \(n) 个问题：帮我看看这个页面为什么会跳一下？")
         let (a1s, a1id, a1t) = next()
         let c1 = "call-\(n)-1"
         let c2 = "call-\(n)-2"

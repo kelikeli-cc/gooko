@@ -8,6 +8,21 @@ export interface Accepted {
 
 export const accepted: readonly Accepted[] = [
   {
+    scenario: /^(queue\/a-skill-command|files\/prompt-templates)$/,
+    difference: /entries\[\d+\]\.text: .* → "\/(skill:lab-repo-skill|review) /s,
+    why: "A plain message is bound to its command by its key, so the person reads what they typed and not the skill or template it became.",
+  },
+  {
+    scenario: /^queue\/(a-skill-command|after-stop|waiting-for-a-free-slot)$/,
+    difference: /^notes\.stopped.*\.dropped\[\d+\]\.id: "<id \d+>" → "<id \d+>"$/,
+    why: "A queued message has its command's key as its id, so what Stop hands back has the id it had above the composer.",
+  },
+  {
+    scenario: /^delegation\/result-comes-back$/,
+    difference: /live\.events\[\+0\]: \(nothing\) → "state \{\\"running\\":true,\\"streaming\\":false\}"$/,
+    why: "The app hears that a turn is opening, before the agent has begun it.",
+  },
+  {
     scenario: /^(compaction\/|old-session\/goes-on-to-compact|retry\/context-still-too-long)/,
     difference: /They are all in <root>.*\/history\.jsonl/s,
     why: "A session is a database now, so its messages are written out for bash to search and the note names that file.",

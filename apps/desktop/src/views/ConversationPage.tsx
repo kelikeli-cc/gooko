@@ -101,7 +101,7 @@ export function ConversationPage({
   const stepNames = useMemo(() => stepNamesOf(conversations, assistants, projects), [conversations, assistants, projects]);
   // Subscribe only to coarse view fields so 60fps token deltas never re-render header, split layout, or SessionDetails.
   const subscribeView = useCallback((listener: () => void) => client.onViewChange(id, listener), [client, id]);
-  const streaming = useSyncExternalStore(subscribeView, () => client.view(id).state.streaming);
+  const turnGoing = useSyncExternalStore(subscribeView, () => client.view(id).state.turnStartedAt !== undefined);
   const unlistedInfo = useSyncExternalStore(subscribeView, () => client.view(id).info);
 
   const effectiveInfo = info ?? unlistedInfo;
@@ -310,7 +310,7 @@ export function ConversationPage({
 
   const project = effectiveInfo?.project ? projects.find((p) => p.id === effectiveInfo.project) : undefined;
   const projectTitle = effectiveInfo?.kind === "run" ? t("routines.resultFrom") : (project?.title ?? effectiveInfo?.project ?? t("nav.noProject"));
-  const running = !readOnly && (streaming || Boolean(effectiveInfo?.running));
+  const running = !readOnly && turnGoing;
   const pr = sessionInfo?.git?.pr;
   const assistantName = specialist?.name ?? (isMainId(id) ? own.name : undefined);
   const chatColumn = (

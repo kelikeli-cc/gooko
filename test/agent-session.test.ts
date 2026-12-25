@@ -7,8 +7,9 @@ import { StatementSync } from "node:sqlite";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { crc32, deflateSync } from "node:zlib";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { readRetryAfter } from "../src/agent/requests.ts";
+import type { SentEntry } from "../src/agent/transcript.ts";
 import { agentLab, until } from "./fixtures/agent-lab.ts";
 
 const COMPACTS = { compaction: { enabled: true, reserveTokens: 16_000, keepRecentTokens: 60 } };
@@ -46,6 +47,21 @@ test("a message stopped while it is prepared stays in the conversation", async (
   await sent.over;
   assert.equal(await sent.became, "started");
   assert.deepEqual(lab.said(), ["user: hello", "assistant: Request was aborted"]);
+});
+
+test("each message is stored with the id it was sent under, so two with the same words are told apart", async () => {
+  const lab = await agentLab({ replies: [{ calls: [bash("sleep 0.2")] }] });
+  const ids = (one: typeof lab) =>
+    one.session.transcript
+      .getEntries()
+      .flatMap((entry: SentEntry | SessionEntry) => (entry.type === "message" && entry.message.role === "user" ? [(entry as SentEntry).sentAs] : []));
+  const { over } = lab.send("go", { queue: { id: "k1", mode: "followUp" } });
+  await until(() => lab.said().includes("assistant: [toolCall]"));
+  await lab.send("ok", { queue: { id: "k2", mode: "steer" } }).became;
+  await lab.send("ok", { queue: { id: "k3", mode: "followUp" } }).became;
+  await over;
+  assert.deepEqual(ids(lab), ["k1", "k2", "k3"]);
+  assert.deepEqual(ids(await agentLab({ replies: [], after: lab })), ["k1", "k2", "k3"], "the next agent of the conversation says the same");
 });
 
 test("a queued message the model was about to get stays in the conversation when the run is stopped", async () => {

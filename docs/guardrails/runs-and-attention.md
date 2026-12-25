@@ -154,9 +154,9 @@ and teardown code in `src/gooko.ts`.
 
 ## Pitfalls
 
-- **Plain owner chat carries no marker.** `applyPersistedEntriesToAttention` relies on the count in
-  `queuedUnmarkedOwnerChats` (passed as `consumeQueuedUnmarkedOwnerChat`) to tell a queued chat from one sent before
-  the card opened. Without it an old message closes a card that opened later.
+- **A stored message is not a new one.** `applyPersistedEntriesToAttention` looks its command up by the key the entry
+  carries: one that began the turn took effect at its hand-off. Applied again as it is stored, it closes a card that
+  opened later.
 - **A prompt arriving while a background run fails.** When `send_message` fails and the background run is cancelled,
   `cancelOrClaimBackgroundRun` must hand the run to a waiting `inFlightPrompt` (its kind becomes `prompt`) instead of
   dropping it.

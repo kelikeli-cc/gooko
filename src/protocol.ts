@@ -198,6 +198,8 @@ export type ProjectedEntry =
     })
   | (ProjectedEntryBase & {
       readonly kind: "user";
+      /** The key of the command that sent it, by which an app knows its own message is stored (protocol 19). */
+      readonly key?: string;
       /** Clean user text projected from `commands.message` (when command-linked) with hidden markers and peer prefixes stripped. */
       readonly text: string;
       /** Unified uploaded images, videos, documents, and inline images. */
@@ -259,6 +261,8 @@ export type ProjectedEntry =
     })
   | (ProjectedEntryBase & {
       readonly kind: "trigger";
+      /** As on a user's message. */
+      readonly key?: string;
       readonly intent: "job" | "pr_follow" | "handover" | "secret_resume";
       readonly name: string;
       /** True when folded into the following assistant turn's process header (`turn-trigger`); false for standalone `quiet-line`. */
@@ -453,8 +457,8 @@ export interface ConversationInfo {
   /** Running a turn now. */
   readonly running: boolean;
   /**
-   * When that run opened (ms, the server's clock). A live turn counts from it until the message that began the turn is
-   * stored, then from that message: the later of the two. Missing while nothing runs.
+   * When that run opened (ms, the server's clock). For an app before protocol 19, which counts a live turn from it;
+   * later ones have `ConversationState.turnStartedAt`. Goes when MIN_CLIENT_PROTOCOL reaches 19.
    */
   readonly runStartedAt?: number;
   /** Background shell commands running in this conversation now (`src/jobs/jobs.ts`). */
@@ -530,7 +534,7 @@ export type AvatarSpec =
  * change needs the other side to know it. The apps and the server are updated separately: an app that meets a server of
  * another version says so (apps/desktop/src/protocolCompat.ts) instead of working around it.
  */
-export const PROTOCOL_VERSION = 18;
+export const PROTOCOL_VERSION = 19;
 
 /**
  * The oldest app protocol the server still sends conversations to (docs/guardrails/protocol-and-projection.md, I8). An
@@ -998,6 +1002,8 @@ export interface ScheduleInfo {
   readonly timeoutMinutes: number;
   readonly builtin?: string;
   readonly nextRunAt: number | null;
+  /** It will not run again by itself: its one time has passed, or it is a follow-up that told its person or reached its last day (listed only). */
+  readonly ended?: boolean;
   /** The next few run times (listed only); for a paused routine, when it would run once turned on. */
   readonly upcoming?: readonly number[];
   readonly lastRunAt: number | null;
@@ -1478,6 +1484,7 @@ export interface QueuedSender {
 export type QueueMode = "steer" | "follow_up";
 
 export interface QueuedMessage {
+  /** The key of the command that sent it. */
   readonly id: string;
   readonly mode: QueueMode;
   readonly text: string;
@@ -1496,7 +1503,8 @@ export interface QueuedMessage {
  * A message Gooko took for a conversation that its agent does not have yet (waiting out a compaction, Pi starting, an
  * earlier message): every device shows it waiting until it is stored, queued, or dropped. `mode`: where it will be,
  * "prompt" when it starts a turn. `key` is the sending command's, so the device that sent it draws it only once.
- * `afterSeq`: the newest stored entry when it was taken, so a client can tell it is stored before the host says so.
+ * Its entry carries the same key (`ProjectedEntry.key`), so a client can tell it is stored before the host says so.
+ * `afterSeq`: the newest stored entry when it was taken, for an app before protocol 19 to tell it by.
  */
 export interface HandoffMessage {
   readonly id: string;
@@ -1704,8 +1712,15 @@ export interface RetryStatus {
 }
 
 export interface ConversationState {
+  /** Its agent process is there. */
   readonly running: boolean;
+  /** The agent is at work. */
   readonly streaming: boolean;
+  /**
+   * A turn is going on, from the moment the server takes a message that starts one until all of it is stored, and has
+   * been since then (ms, the server's clock): the one word on whether the conversation is at work (protocol 19).
+   */
+  readonly turnStartedAt?: number;
   readonly compacting?: boolean;
   readonly compactionReason?: CompactionReason;
   readonly retry?: RetryStatus;
@@ -1847,7 +1862,10 @@ export type ServerMessage =
       readonly quote?: MessageQuote;
       readonly sourceDeviceId?: string;
     }
+  /** The list, whole: a conversation came, went or moved. */
   | { readonly t: "conversations"; readonly conversations: readonly ConversationInfo[] }
+  /** The rows of that list that are not as this app was told them, each in the place it has (protocol 19, `src/server-conversations.ts`). */
+  | { readonly t: "conversations_changed"; readonly conversations: readonly ConversationInfo[] }
   | { readonly t: "projects"; readonly projects: readonly ProjectInfo[] }
   | { readonly t: "assistants"; readonly assistants: readonly AssistantInfo[] }
   /**

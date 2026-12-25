@@ -170,13 +170,8 @@ export function RoutinesSettingsView({
   // The timeline only when there is something on it: a routine that runs on its own, or a run in its window.
   const showTimeline = !allPaused && items.some(({ raw }) => (raw.enabled && raw.upcoming?.length) || (raw.lastRunAt && now - raw.lastRunAt < 6 * HOUR));
   const selected = items.find((item) => item.raw.id === selectedId);
-  // A one-time routine whose time has passed will not run again, nor a follow-up that told its person or reached its
-  // last day: folded away below the others so they do not pile up.
-  const isEnded = ({ raw, running }: (typeof items)[number]) =>
-    !raw.enabled &&
-    !running &&
-    ((raw.kind === "once" && (!raw.runAt || raw.runAt <= now)) ||
-      (raw.kind === "watch" && (raw.lastStatus === "notified" || (raw.untilAt !== undefined && raw.untilAt <= now))));
+  // Those that will not run again are folded away below the others, so they do not pile up.
+  const isEnded = ({ raw, running }: (typeof items)[number]) => raw.ended === true && !running;
   const active = items.filter((item) => !isEnded(item));
   const ended = items.filter(isEnded);
   const row = ({ raw, ui }: (typeof items)[number], canPause: boolean) => (

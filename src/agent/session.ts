@@ -32,7 +32,7 @@ import { Instructions } from "./instructions.ts";
 import type { ToolChoice } from "./loadout.ts";
 import { MessageQueue, type Queued, triggerOf, WaitingDoc } from "./message-queue.ts";
 import { ModelChoice } from "./model-choice.ts";
-import { customEntry, customInput, type Input, inputDraft, noteOf } from "./notes.ts";
+import { customEntry, customInput, type Input, inputDraft, noteOf, saidInput } from "./notes.ts";
 import { type OpenedStore, observe, openStore } from "./opened-store.ts";
 import { Turn } from "./phase.ts";
 import { withStream } from "./requests.ts";
@@ -42,7 +42,7 @@ import { newRun, type Run } from "./run.ts";
 import { Toolbox } from "./toolbox.ts";
 import { entryDraft, messageDraft, type Transcript } from "./transcript.ts";
 
-type Trigger = Parameters<ExtensionRunner["emitBeforeAgentStart"]>[0];
+type Trigger = Parameters<ExtensionRunner["emitBeforeAgentStart"]>[0] & { readonly id?: string | undefined };
 /** What the next requests of a run answer; "continue": what is there already. */
 type Start = (Input & { readonly after?: readonly EntryDraft[] }) | "continue";
 
@@ -280,7 +280,7 @@ export class Session {
       if (stops !== this.#stops) return options.taken?.("stopped");
       if (this.#isHeldBack(options)) return;
       if (this.#run) return this.#wait({ text: prompt, ...(images?.length ? { images } : {}) }, options);
-      await this.#start({ messageType: "user", prompt, ...(images ? { images: [...images] } : {}) }, () => options.taken?.("started"));
+      await this.#start({ messageType: "user", prompt, ...(images ? { images: [...images] } : {}), id: options.queue?.id }, () => options.taken?.("started"));
     };
     await admit();
   }
@@ -443,7 +443,7 @@ export class Session {
     if (!item) return undefined;
     this.#queue.take(item);
     if ("custom" in item) return customInput(item.custom);
-    return { content: await fitPrompt(item.text, item.images ?? [], this.#core) };
+    return saidInput(await fitPrompt(item.text, item.images ?? [], this.#core), item.id);
   }
 
   /** `takesUp`: goes on with that run where its agent left it, instead of saying `trigger` to the model. */
@@ -529,8 +529,8 @@ export class Session {
     const last = this.#core.lastMessage("assistant");
     if (last) await this.#compactor.check(last, false);
     const said = await this.#beforeStart(trigger);
-    const input =
-      trigger.messageType === "custom" ? customInput(trigger.message) : { content: await fitPrompt(trigger.prompt, trigger.images ?? [], this.#core) };
+    const fitted = async (prompt: string, images: readonly ImageContent[] = []) => saidInput(await fitPrompt(prompt, images, this.#core), trigger.id);
+    const input = trigger.messageType === "custom" ? customInput(trigger.message) : await fitted(trigger.prompt, trigger.images);
     const notes = [...this.#forNextTurn.splice(0), ...said];
     return { ...input, after: notes.map((note) => entryDraft(customEntry(note), this.transcript)) };
   }

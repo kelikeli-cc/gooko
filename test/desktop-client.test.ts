@@ -168,6 +168,39 @@ test("a wake-up from a server one protocol behind has its line, however it comes
   stop();
 });
 
+test("a changed conversation takes the place of its row, and the others stay as they are", async (ctx) => {
+  const { client, bridge } = await fakeClient(ctx, () => undefined);
+  const row = (id: string, title: string) => ({ id, kind: "session", title }) as never;
+  bridge.onStatus("connected");
+  bridge.onMessage({ t: "welcome", conversations: [row("s1", "One"), row("s2", "Two"), row("s3", "Three")], projects: [] });
+  const [first] = client.conversations;
+  bridge.onMessage({ t: "conversations_changed", conversations: [row("s2", "Second")] });
+  assert.deepEqual(
+    client.conversations.map((c) => c.title),
+    ["One", "Second", "Three"],
+  );
+  assert.equal(client.conversations[0], first);
+});
+
+test("a turn that goes on shows as going with a server that does not say when it began", async (ctx) => {
+  const { client, bridge } = await fakeClient(ctx, () => undefined);
+  const stop = client.subscribe("s1");
+  bridge.onStatus("connected");
+  const state = { running: true, streaming: true };
+  bridge.onMessage({ t: "snapshot", conversation: "s1", epoch: 1, seq: 0, entries: [], total: 0, state, draft: { parts: [] }, unsent: [], interrupted: [] });
+  const since = client.view("s1").state.turnStartedAt;
+  assert.equal(typeof since, "number");
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  bridge.onMessage({ t: "state", conversation: "s1", epoch: 1, seq: 1, state: { ...state, model: "acme/m" } });
+  assert.equal(client.view("s1").state.turnStartedAt, since, "its clock does not start again");
+  bridge.onMessage({ t: "conversations", conversations: [{ id: "s1", kind: "session", runStartedAt: 1_000 } as never] });
+  bridge.onMessage({ t: "state", conversation: "s1", epoch: 1, seq: 2, state });
+  assert.equal(client.view("s1").state.turnStartedAt, 1_000, "the list says when it began");
+  bridge.onMessage({ t: "state", conversation: "s1", epoch: 1, seq: 3, state: { ...state, streaming: false } });
+  assert.equal(client.view("s1").state.turnStartedAt, undefined);
+  stop();
+});
+
 test("a page read around a search hit keeps its messages when the conversation list changes", async (ctx) => {
   const { client, bridge } = await fakeClient(ctx, (message, reply) => {
     if (message.t === "request" && message.method === "history_around") {

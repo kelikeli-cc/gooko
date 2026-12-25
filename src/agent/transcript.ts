@@ -56,6 +56,9 @@ function unpackDetails(details: unknown): { details: unknown; extras: ToolExtras
   return { details: packed.details, extras: packed[EXTRAS] };
 }
 
+/** A message's entry; one the server handed over says which (`QueuedId.id`). */
+export type SentEntry = SessionMessageEntry & { readonly sentAs?: string };
+
 const iso = (ms: number) => new Date(ms).toISOString();
 
 /** When a message was written down: an answer carries the time its request started. */
@@ -105,7 +108,7 @@ export class Transcript {
     }
     const [stored] = record.model ?? [];
     if (stored?.role === "system") this.#systems.push(record.id);
-    const data = record.data as { hidden?: true; pi?: { id: string; timestamp: string } } | undefined;
+    const data = record.data as { hidden?: true; pi?: { id: string; timestamp: string }; sentAs?: string } | undefined;
     if (!stored || data?.hidden) return [];
     const { message, hidden } = shownMessage(stored);
     const entry = {
@@ -114,7 +117,8 @@ export class Transcript {
       parentId: null,
       timestamp: data?.pi?.timestamp ?? writtenAt(message),
       message,
-    } as SessionMessageEntry;
+      ...(data?.sentAs === undefined ? {} : { sentAs: data.sentAs }),
+    } as SentEntry;
     this.#numbers.set(entry.id, record.id);
     if (message.role === "toolResult" && this.#round.includes(message.toolCallId)) {
       this.#early.set(message.toolCallId, { entry, hidden });

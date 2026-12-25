@@ -770,6 +770,11 @@ public final class AppState {
             setConversations(list)
             scheduleHomeCacheSave()
 
+        case .conversationsChanged(let changed):
+            let news = Dictionary(changed.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+            setConversations(conversations.map { news[$0.id] ?? $0 })
+            scheduleHomeCacheSave()
+
         case .projects(let list):
             projects = list
             scheduleHomeCacheSave()

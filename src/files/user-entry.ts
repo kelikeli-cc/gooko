@@ -51,8 +51,9 @@ export interface ProjectUserTextOptions {
  */
 export function projectUserText(rawJoined: string, commandMessage: string | undefined, opts?: ProjectUserTextOptions): string {
   let text = commandMessage !== undefined ? commandMessage : rawJoined;
-  if (commandMessage === undefined) text = text.replace(ROUTINE_RUN_RE, "");
-  if (opts?.stripCommandKey) text = stripCommandKeyMarker(text);
+  text = text.replace(ROUTINE_RUN_RE, "");
+  // A command is kept without the marker: one in it is what the person wrote.
+  if (opts?.stripCommandKey && commandMessage === undefined) text = stripCommandKeyMarker(text);
   if (opts?.stripPeerPrefix) text = stripAssistantPrefix(text);
   if (opts?.hasFiles) text = text.replace(IMAGE_NOTE_RE, "");
   const trimmed = text.trim();

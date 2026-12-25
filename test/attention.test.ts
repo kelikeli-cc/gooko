@@ -429,16 +429,23 @@ test("plain owner chat & crash-recovery entry sync never supersede newer questio
   let now = 2_000;
   const store = new AttentionStore(new MemoryAttentionBackend(), { now: () => now, scheduleTimer: false });
   const conv = "s-chat";
-  // 1) Plain owner `chat` (no commandKey) that already `started` (consumeQueuedUnmarkedOwnerChat returns false):
+  // 1) Plain owner `chat` that began the turn: it took effect when the agent accepted it.
   now = 2_100;
   store.open({ id: "ask-fresh", conversationId: conv, kind: "question", payload: { ...SAMPLE_QUESTION_PAYLOAD, callId: "ask-fresh" } });
   applyPersistedEntriesToAttention(
     store,
     conv,
-    [{ entryId: "e-user-1", entry: { type: "message", message: { role: "user", timestamp: 2_000, content: "deploy?" } }, origin: "owner", intent: "chat" }],
+    [
+      {
+        entryId: "e-user-1",
+        entry: { type: "message", message: { role: "user", timestamp: 2_000, content: "deploy?" } },
+        commandKey: "k-started",
+        origin: "owner",
+        intent: "chat",
+      },
+    ],
     new Set(),
-    () => new Map(),
-    { consumeQueuedUnmarkedOwnerChat: () => false },
+    () => new Map([["k-started", { disposition: "started" }]]),
   );
   assert.equal(store.get("ask-fresh")?.resolvedAt, null, "started plain owner chat must not wipe ask-fresh during #queueSync");
 
@@ -465,23 +472,22 @@ test("plain owner chat & crash-recovery entry sync never supersede newer questio
   assert.equal(store.get("ask-fresh")?.resolvedAt, null, "same-batch user entry before ask_user must not supersede ask-fresh");
 
   // 3) Queued plain owner chat that lands AFTER ask-fresh (timestamp >= createdAt) DOES supersede ask-fresh.
-  let queuedCount = 1;
   applyPersistedEntriesToAttention(
     store,
     conv,
-    [{ entryId: "e-queued", entry: { type: "message", message: { role: "user", timestamp: 2_500, content: "never mind" } }, origin: "owner", intent: "chat" }],
-    new Set(),
-    () => new Map(),
-    {
-      consumeQueuedUnmarkedOwnerChat: () => {
-        if (queuedCount <= 0) return false;
-        queuedCount -= 1;
-        return true;
+    [
+      {
+        entryId: "e-queued",
+        entry: { type: "message", message: { role: "user", timestamp: 2_500, content: "never mind" } },
+        commandKey: "k-queued",
+        origin: "owner",
+        intent: "chat",
       },
-    },
+    ],
+    new Set(),
+    () => new Map([["k-queued", { disposition: "queued" }]]),
   );
   assert.equal(store.get("ask-fresh")?.resolution, "superseded");
-  assert.equal(queuedCount, 0);
 });
 
 test("orphaned claim cleanup, zero-side-effect expiry reads, running peer hold, and update claim guard", async () => {

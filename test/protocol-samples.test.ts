@@ -205,6 +205,7 @@ const userEntry = {
   id: "e1",
   timestamp: 1_765_440_000_000,
   kind: "user",
+  key: "k-1",
   text: "hi",
   quote: sampleQuote,
 } satisfies ProjectedEntry;
@@ -374,6 +375,7 @@ const jobEntry = {
   id: "e4",
   timestamp: 1_765_440_015_000,
   kind: "trigger",
+  key: "k-2",
   intent: "job",
   name: "Background command",
   absorb: true,
@@ -703,6 +705,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
   },
   { name: "welcome, nothing optional", message: { t: "welcome", conversations: [], projects: [] } },
   { name: "conversations", message: { t: "conversations", conversations: [conversationFull, conversationMinimal] } },
+  { name: "conversations_changed", message: { t: "conversations_changed", conversations: [conversationMinimal] } },
   { name: "projects", message: { t: "projects", projects: [projectFull, projectMinimal] } },
   { name: "assistants", message: { t: "assistants", assistants: [assistantFull, assistantMinimal] } },
   {
@@ -1131,7 +1134,10 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
     },
   },
   { name: "entry_updated", message: { t: "entry_updated", conversation: "s-1", epoch: 3, seq: 3, mediaRev: 2, entry: mediaEntry } },
-  { name: "state", message: { t: "state", conversation: "s-1", epoch: 3, seq: 2, state: { running: false, streaming: false } } },
+  {
+    name: "state",
+    message: { t: "state", conversation: "s-1", epoch: 3, seq: 2, state: { running: true, streaming: true, turnStartedAt: 1_765_000_090_400 } },
+  },
   { name: "history", message: { t: "history", conversation: "s-1", entries: [userEntry] } },
   { name: "ack, accepted", message: { t: "ack", key: "k1", status: "accepted", disposition: "started" } },
   { name: "ack, refused while busy", message: { t: "ack", key: "k2", status: "failed", error: "Too many sessions are running", busy: true } },

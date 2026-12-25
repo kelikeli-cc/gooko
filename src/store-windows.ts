@@ -13,7 +13,7 @@ const quoted = (values: readonly string[]) => values.map((value) => `'${value}'`
 const TRIGGER_INTENTS = Object.keys(INTENT_POLICIES).filter((intent) => isTriggerIntent(intent as InputIntent));
 // The host's side of `opensTurn`: an owner's message (not a reply to questions, not a greeting), or a trigger, stored
 // as a user message (a prompt with a trigger intent) or as a shown custom message (a job or a PR follow-up waking it).
-const TURN_START_SQL = `SELECT seq FROM entries WHERE conversation_id = ? AND seq BETWEEN ? AND ? AND (
+const TURN_START_SQL = `SELECT seq, timestamp_ms FROM entries WHERE conversation_id = ? AND seq BETWEEN ? AND ? AND (
   (entry_type = 'message' AND role = 'user' AND COALESCE(intent, 'chat') NOT IN (${quoted(NOT_TURN_START_INTENTS)}))
   OR (entry_type = 'custom_message' AND intent IN (${quoted(TRIGGER_INTENTS)}) AND json_extract(entry, '$.display') = 1)
 ) ORDER BY seq DESC LIMIT 1`;
@@ -21,6 +21,12 @@ const TURN_START_SQL = `SELECT seq FROM entries WHERE conversation_id = ? AND se
 /** The newest seq from `fromSeq` to `toSeq` (both included) whose message begins a turn. */
 export function turnStartBetween(prepare: Prepare, conversationId: string, fromSeq: number, toSeq: number): number | undefined {
   return (prepare(TURN_START_SQL).get(conversationId, fromSeq, toSeq) as { seq: number } | undefined)?.seq;
+}
+
+/** When the newest message that begins a turn was stored (ms). */
+export function turnOpenedAt(prepare: Prepare, conversationId: string): number | undefined {
+  const row = prepare(TURN_START_SQL).get(conversationId, 1, Number.MAX_SAFE_INTEGER) as { timestamp_ms: number | null } | undefined;
+  return row?.timestamp_ms ?? undefined;
 }
 
 /** Context window centered around `anchorSeq` (`0` = latest tail), oldest first, with flags for whether older/newer entries exist. */

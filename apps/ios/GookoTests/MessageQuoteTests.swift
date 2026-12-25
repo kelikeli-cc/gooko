@@ -288,7 +288,10 @@ struct MessageQuoteTests {
                 "type": .string("gooko_dock"),
                 "dock": .object([
                     "queue": .array([
-                        .object(["id": .string("q1"), "mode": .string("follow_up"), "text": .string("first")])
+                        .object([
+                            "id": .string("q1"), "mode": .string("follow_up"), "text": .string("first"),
+                            "createdAt": .number(1),
+                        ])
                     ]),
                     "handoff": .array([]), "notes": .array([]), "attention": .array([]), "notices": .array([]),
                 ]),

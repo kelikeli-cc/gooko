@@ -28,7 +28,6 @@ import { sharedStyles } from "@/theme/shared.styles";
 import type { DockNext, ProjectedEntry, RetryStatus } from "../../../../src/protocol.ts";
 import { isLongTermId } from "../../../../src/shared/conversation-ids.ts";
 import { humanizeGookoUris } from "../../../../src/shared/gooko-uri.ts";
-import { liveTurnStartedAt } from "../../../../src/shared/turn-start.ts";
 import type { ConversationView, GookoClient, QueuedMessage } from "../client.ts";
 import { ImageGalleryProvider } from "../components/imageGallery.tsx";
 import { Markdown } from "../components/Markdown.tsx";
@@ -131,7 +130,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   answeredItems?: readonly AnsweredItem[];
   absorbedAnswerItems?: readonly AnsweredItem[];
   triggers?: readonly TriggerTimelineItem[];
-  /** When the live turn began (`liveTurnStartedAt`): its head and a thought with nothing to quote yet count from it. */
+  /** When the live turn began (`ConversationState.turnStartedAt`): its head and a thought with nothing to quote yet count from it. */
   liveStartedAt?: number;
   /** The quick replies offered under the latest turn (`Dock.next`). */
   next?: DockNext;
@@ -481,7 +480,6 @@ export function Conversation({
   pendingSteers,
   waitingIds,
   sending,
-  runStartedAt,
   jumpSeq,
   jumpNonce,
   onQuickReply,
@@ -506,8 +504,6 @@ export function Conversation({
   waitingIds?: ReadonlySet<string>;
   /** Messages sent from here, or held by the host to start a turn, that the conversation does not show yet (`sendingEcho.ts`). */
   sending?: readonly SendingMessage[];
-  /** When the conversation's active run opened (`ConversationInfo.runStartedAt`), while it runs. */
-  runStartedAt?: number;
   jumpSeq?: number;
   jumpNonce?: number;
   /** Sends a quick reply of the latest turn (`Dock.next`) as the owner's message naming its call. */
@@ -654,7 +650,7 @@ export function Conversation({
     const el = box.current;
     if (!el || !view.loaded) return;
     if (pinned.current && !scrollingDown.current) el.scrollTop = el.scrollHeight;
-  }, [draftToolsCount, unsentCount, view.state.streaming, view.state.compacting, view.loaded, view.anchorHasNewer, lastSeq]);
+  }, [draftToolsCount, unsentCount, view.state.turnStartedAt, view.state.compacting, view.loaded, view.anchorHasNewer, lastSeq]);
 
   // Show older history before the reader reaches the top: within 1.5 viewports of it, again after each step until
   // they are not (skip while an anchor jump is still pending so prepending doesn't interrupt jump scrolling).
@@ -792,14 +788,14 @@ export function Conversation({
   const isCompacting = !view.anchorHasNewer && Boolean(view.state.compacting);
   const heldNote = isCompacting ? t("queue.afterCompaction") : undefined;
   const retry = view.anchorHasNewer ? undefined : view.state.retry;
+  const liveStartedAt = view.state.turnStartedAt;
+  const turnGoing = liveStartedAt !== undefined;
   // Shown in a long-term conversation only while something waits on it: a running turn, or a message sent meanwhile.
-  const waiting = view.state.streaming || Boolean(view.draft.dock?.queue.length || view.draft.dock?.handoff.length || sending?.length || pendingSteers?.length);
+  const waiting = turnGoing || Boolean(view.draft.dock?.queue.length || view.draft.dock?.handoff.length || sending?.length || pendingSteers?.length);
   const showCompacting = isCompacting && !retry && (!longTerm || waiting);
   const hasLiveDraft =
-    !view.anchorHasNewer && (view.state.streaming || view.draft.parts.some((part) => part.type !== "tool_call" && part.text.trim() !== "") || Boolean(retry));
+    !view.anchorHasNewer && (turnGoing || view.draft.parts.some((part) => part.type !== "tool_call" && part.text.trim() !== "") || Boolean(retry));
   const attachLiveToLastTurn = hasLiveDraft && !sending?.length && items.at(-1)?.kind === "assistant";
-  // From the run, until the message that began this turn is stored: the newest one before it may be hours old.
-  const liveStartedAt = useMemo(() => liveTurnStartedAt(runStartedAt, view.entries), [runStartedAt, view.entries]);
   // A message drawn at the tail starts a turn (one sent while a turn runs queues instead): its live line shows with it,
   // so the run starting a moment later changes nothing on screen.
   const startsTurn = !view.anchorHasNewer && !hasLiveDraft && !isCompacting && Boolean(sending?.some((item) => !item.trigger));
@@ -1241,7 +1237,7 @@ export function Conversation({
         chromeRef={chromeRef}
         loadingHistory={view.loadingHistory}
         anchorHasNewer={view.anchorHasNewer}
-        streaming={view.state.streaming}
+        streaming={turnGoing}
         onScrollToBottom={scrollToBottom}
       />
       <QuoteToolbar scrollEl={scrollEl} items={items} />

@@ -42,7 +42,7 @@ import { QueueDock } from "./QueueDock.tsx";
 import { type QuoteActions, QuoteActionsContext } from "./quoting.ts";
 import { ReplyAnnouncer } from "./ReplyAnnouncer.tsx";
 import { SecretRequestCard } from "./SecretRequestCard.tsx";
-import { lastSeq, type SendingMessage, stillSending, withHandoff } from "./sendingEcho.ts";
+import { outgoingMessages, type SendingMessage } from "./sendingEcho.ts";
 import { useDecisionDock } from "./useDecisionDock.ts";
 import { FileDropOverlay, useFileDrop } from "./useFileDrop.tsx";
 
@@ -137,7 +137,7 @@ export function ConversationChatColumn({
 
   const uploadFile = useCallback((file: File, options: UploadOptions) => client.uploadFile(id, file, options), [client, id]);
   const canAttach = !readOnly && info?.setup !== "preparing" && info?.setup !== "failed";
-  const running = !readOnly && (view.state.streaming || Boolean(info?.running));
+  const running = !readOnly && view.state.turnStartedAt !== undefined;
   const dock = view.draft.dock;
   const queuedItems = dock?.queue ?? EMPTY_QUEUE;
   // Taken by the host, not by the agent yet (`HandoffMessage`): each shows where it will be, waiting.
@@ -257,8 +257,7 @@ export function ConversationChatColumn({
         // No confirmation before clearing: the toast puts the messages back in their old order instead.
         const restore = async () => {
           const liveView = client.view(id);
-          const liveInfo = client.conversations.find((c) => c.id === id);
-          const stillRunning = liveView.state.streaming || Boolean(liveInfo?.running);
+          const stillRunning = liveView.state.turnStartedAt !== undefined;
           // If the turn already settled (or stands still on a decision card), restore to composer draft instead of starting an unintended turn.
           const decision = dockDecisionOf(liveView.draft.dock);
           if (!stillRunning || (decision && !decision.keepsWorking)) {
@@ -360,36 +359,8 @@ export function ConversationChatColumn({
     [client, id],
   );
 
-  // The ones still on their way in this conversation; the rest are forgotten once a render has seen them land.
-  const sending = useMemo(
-    () =>
-      stillSending(
-        sendingAll.filter((item) => item.conversation === id),
-        view.entries,
-        queuedItems,
-      ),
-    [sendingAll, id, view.entries, queuedItems],
-  );
-  const sendingCount = sendingAll.filter((item) => item.conversation === id).length;
-  useEffect(() => {
-    if (sendingCount === sending.length) return;
-    const keep = new Set(sending.map((item) => item.key));
-    setSendingAll((prev) => prev.filter((item) => item.conversation !== id || keep.has(item.key)));
-  }, [id, sending, sendingCount]);
-  // One the host listed and then let go (queued, stopped, refused, stored) is not drawn from here any longer.
-  const listedBefore = useRef<{ readonly id: string; readonly keys: readonly string[] }>({ id, keys: [] });
-  useEffect(() => {
-    const before = listedBefore.current;
-    const keys = handoff.map((item) => item.key);
-    listedBefore.current = { id, keys };
-    const gone = before.id === id ? before.keys.filter((key) => !keys.includes(key)) : [];
-    if (gone.length > 0) setSendingAll((prev) => prev.filter((item) => item.conversation !== id || !gone.includes(item.key)));
-  }, [id, handoff]);
-  // At the tail: these, and what the host holds that starts a turn (sent from any device), each until it is stored.
-  const outgoing = useMemo(
-    () => stillSending(withHandoff(sending, handoff, id, queuedItems), view.entries, queuedItems),
-    [sending, handoff, id, queuedItems, view.entries],
-  );
+  // At the tail: what was sent from here a moment ago, and what the host holds that starts a turn (from any device).
+  const outgoing = useMemo(() => outgoingMessages(sendingAll, handoff, id, view.entries, queuedItems), [sendingAll, handoff, id, view.entries, queuedItems]);
 
   // An empty conversation says it in the middle of the page, with the button; once there is anything, above the composer.
   const blank = outgoing.length === 0 && view.unsent.length === 0 && !view.entries.some((e) => e.kind !== "hidden");
@@ -400,8 +371,6 @@ export function ConversationChatColumn({
     outgoingLen: outgoing.length,
     handoffLen: handoff.length,
     anchorHasNewer: view.anchorHasNewer,
-    entries: view.entries,
-    queuedItems,
   });
   useLayoutEffect(() => {
     sendStateRef.current = {
@@ -409,10 +378,8 @@ export function ConversationChatColumn({
       outgoingLen: outgoing.length,
       handoffLen: handoff.length,
       anchorHasNewer: view.anchorHasNewer,
-      entries: view.entries,
-      queuedItems,
     };
-  }, [running, outgoing.length, handoff.length, view.anchorHasNewer, view.entries, queuedItems]);
+  }, [running, outgoing.length, handoff.length, view.anchorHasNewer]);
 
   const sendOnce = useCallback(
     async (message: string, sig: string, how: SendHow, files?: FileObject[], { quote, next }: SendExtra = {}) => {
@@ -431,8 +398,6 @@ export function ConversationChatColumn({
               text: message,
               files,
               quote,
-              afterSeq: lastSeq(snap.entries),
-              queuedIds: snap.queuedItems.map((item) => item.id),
             }
           : undefined;
       if (echo) setSendingAll((prev) => [...prev, echo]);
@@ -449,16 +414,15 @@ export function ConversationChatColumn({
         ...(next && how === "prompt" ? { next } : {}),
       };
       const result = await client.command(targetId, command, retry ?? echo?.key);
+      // Answered: from here on it is the host's, in what it holds, its queue or the conversation, or it was not taken.
+      dropEcho();
       if (result.status === "accepted" || result.status === "duplicate") {
         lostSends.delete(targetId);
         if (activeIdRef.current === targetId) {
           setNotice("");
         }
-        // Accepted without becoming a message (an extension handled it): don't leave it drawn.
-        if (echo) window.setTimeout(dropEcho, 8000);
         return true;
       }
-      dropEcho();
       if (result.status === "unknown" || (retry && result.status === "failed" && result.unsent)) {
         lostSends.set(targetId, { text: sig, key: retry ?? result.key });
         if (activeIdRef.current === targetId) setNotice(t("composer.unknown"));
@@ -508,7 +472,6 @@ export function ConversationChatColumn({
     if (editingQueueItem) composerRef.current?.cancelQueueEdit();
     void stopConversation(client, id).then((back) => {
       if (back.length === 0) return;
-      setSendingAll((prev) => prev.filter((item) => !back.some((message) => message.id === item.key)));
       if (activeIdRef.current === id) composerRef.current?.focus();
     });
   }, [client, editingQueueItem, id]);
@@ -536,22 +499,18 @@ export function ConversationChatColumn({
               key: crypto.randomUUID(),
               conversation: targetId,
               text: "",
-              intent: "answer",
               answers,
-              afterSeq: lastSeq(snap.entries),
-              queuedIds: snap.queuedItems.map((item) => item.id),
             }
           : undefined;
       if (echo) setSendingAll((prev) => [...prev, echo]);
       const dropEcho = () => echo && setSendingAll((prev) => prev.filter((item) => item.key !== echo.key));
       conversationRef.current?.scrollToBottom();
       const result = await client.command(targetId, { type: "answer", request, answers }, echo?.key);
+      dropEcho();
       if (result.status === "accepted" || result.status === "duplicate") {
         if (activeIdRef.current === targetId) setNotice("");
-        if (echo) window.setTimeout(dropEcho, 8000);
         return true;
       }
-      dropEcho();
       if (activeIdRef.current === targetId) {
         setNotice(result.error ? t("composer.notSentWhy", { error: result.error }) : t("composer.notSent"));
       }
@@ -641,7 +600,6 @@ export function ConversationChatColumn({
               pendingSteers={pendingSteers}
               waitingIds={waitingIds}
               sending={outgoing}
-              runStartedAt={info?.running ? info.runStartedAt : undefined}
               jumpSeq={jumpSeq}
               jumpNonce={jumpNonce}
               onQuickReply={onQuickReply}

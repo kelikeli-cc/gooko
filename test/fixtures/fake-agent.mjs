@@ -40,13 +40,14 @@ const write = (record) => {
   if (held) held.push(line);
   else process.stdout.write(line);
 };
-const entry = (role, text) => {
+const entry = (role, text, sentAs) => {
   const id = `e${++next}`;
   entries.push({
     type: "message",
     id,
     parentId: entries.at(-1)?.id ?? null,
     timestamp: new Date().toISOString(),
+    ...(sentAs ? { sentAs } : {}),
     message: { role, content: [{ type: "text", text }] },
   });
   write({ type: "message_end", message: { role } });
@@ -58,10 +59,10 @@ const settle = (aborted = false) => {
   write({ type: "agent_end", messages: [] });
   write({ type: "agent_settled", aborted });
 };
-const run = (message, role = "user") => {
+const run = (message, role = "user", sentAs) => {
   streaming = true;
   write({ type: "agent_start" });
-  entry(role, message);
+  entry(role, message, sentAs);
   if (message.includes("crash")) return setTimeout(() => process.exit(1), 20);
   if (message.includes("hang")) {
     hung = true;
@@ -114,7 +115,7 @@ function handle(command) {
       if (!streaming) {
         if (command.message.includes("at once")) held = [];
         reply({ disposition: "started" });
-        run(command.message);
+        run(command.message, "user", command.queue?.id);
         if (held) {
           const lines = held.join("");
           held = undefined;

@@ -6,7 +6,6 @@ public struct HandoffMessage: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let key: String
     public let mode: String
-    public let afterSeq: Int
     public let text: String
     public let files: [FileObject]?
     public let sender: QueuedSender?
