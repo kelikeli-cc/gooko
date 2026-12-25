@@ -212,6 +212,61 @@ test("a compaction an extension asks for in vain harms nothing", async () => {
   await sleep(10);
 });
 
+test("of two compactions asked for at once the later one is done, and a Stop reaches it", async () => {
+  const told: string[] = [];
+  const lab = await agentLab({
+    settings: COMPACTS,
+    replies: [{ text: "one ".repeat(300) }, { text: "two ".repeat(300) }, { hangs: true }, { hangs: true }],
+    extension: (pi) =>
+      pi.on("agent_settled", (_event, ctx) => {
+        if (lab.requests.length !== 2) return;
+        for (const name of ["first", "second"]) ctx.compact({ onComplete: () => told.push(`${name} done`), onError: () => told.push(`${name} ended`) });
+      }),
+  });
+  const compactions = () => lab.events.flatMap(({ type }) => (type.startsWith("compaction_") ? [type] : []));
+  await lab.send("first ".repeat(100)).over;
+  await lab.send("second ".repeat(100)).over;
+  await until(() => compactions().length === 3);
+  assert.deepEqual(compactions(), ["compaction_start", "compaction_end", "compaction_start"]);
+  assert.ok(lab.session.isCompacting);
+  await lab.session.stop();
+  await until(() => told.length === 2);
+  assert.deepEqual(told, ["first ended", "second ended"]);
+  assert.equal(compactions().at(-1), "compaction_end");
+  assert.ok(!lab.session.isCompacting);
+});
+
+test("a run that is due a compaction waits for the one its person asked for, and makes no second one", async () => {
+  let api: ExtensionAPI | undefined;
+  const written = Promise.withResolvers<void>();
+  const lab = await agentLab({
+    settings: COMPACTS,
+    replies: [
+      { text: "one ".repeat(300) },
+      { text: "two ".repeat(300), tokens: FULL },
+      BUSY,
+      { text: "summary", until: written.promise },
+      { text: "and of the cut turn" },
+      { text: "third" },
+    ],
+    extension: (pi) => {
+      api = pi;
+    },
+  });
+  await lab.send("first ".repeat(100)).over;
+  await lab.send("second ".repeat(100)).over;
+  // The one that was due after that answer failed, so the next run is due one.
+  const before = lab.events.length;
+  const asked = lab.session.compact("only the numbers");
+  await until(() => lab.session.isCompacting);
+  api!.sendMessage({ customType: "news", content: "news", display: true }, { triggerTurn: true });
+  await sleep(20);
+  written.resolve();
+  assert.match((await asked).summary, /summary/);
+  await until(() => lab.said().includes("assistant: third"));
+  assert.equal(lab.events.slice(before).filter(({ type }) => type === "compaction_start").length, 1);
+});
+
 test("a cut-off answer whose recovery was stopped leaves no result without its call", async () => {
   const lab = await agentLab({
     settings: COMPACTS,
