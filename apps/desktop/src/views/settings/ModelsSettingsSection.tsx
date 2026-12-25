@@ -401,8 +401,8 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
                         if (m.reasoning) metaParts.push(t("settings.modelReasoning"));
                         return (
                           <div key={ref} {...stylex.props(settingsStyles.row, settingsStyles.modelRow)} data-off={!on || undefined}>
-                            <span {...stylex.props(settingsStyles.label, !on && settingsStyles.labelOff)}>
-                              <b {...stylex.props(settingsStyles.labelTitle)}>
+                            <span {...stylex.props(settingsStyles.label)}>
+                              <b {...stylex.props(settingsStyles.labelTitle, !on && settingsStyles.labelTitleOff)}>
                                 {m.name ?? m.id}
                                 {(isDefault || isAssistantDefault) && (
                                   <StatusText dot={false}>

@@ -194,8 +194,8 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
               <div key={member.id} {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
                 <span {...stylex.props(settingsStyles.rowMain)}>
                   <Avatar name={member.name} seed={member.id} size={24} />
-                  <span {...stylex.props(settingsStyles.label, member.status === "disabled" && settingsStyles.labelOff)}>
-                    <b {...stylex.props(settingsStyles.labelTitle)}>
+                  <span {...stylex.props(settingsStyles.label)}>
+                    <b {...stylex.props(settingsStyles.labelTitle, member.status === "disabled" && settingsStyles.labelTitleOff)}>
                       {member.name}
                       {status(member)}
                     </b>

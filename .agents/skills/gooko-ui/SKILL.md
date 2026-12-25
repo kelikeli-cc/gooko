@@ -50,7 +50,7 @@ The look and the rules are in `docs/design-system.md`; this is how to write the 
 - Something that changes away from the focus is said in a `role="status"` that is there before its text
   (`ReplyAnnouncer`). Never put a streaming reply in one: it would be read over and over.
 - A mark drawn as colour or motion only (a dot, a spinner) has words too. No `opacity` on text a person
-  reads, except on what is switched off or not sent yet.
+  reads, except on what is not sent yet: the name of something switched off is `colors.muted`.
 
 ## StyleX
 

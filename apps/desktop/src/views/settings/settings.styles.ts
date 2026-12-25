@@ -110,12 +110,6 @@ export const settingsStyles = stylex.create({
     gap: 1,
     minWidth: 0,
   },
-  labelOff: {
-    opacity: 0.48,
-    transitionProperty: "opacity",
-    transitionDuration: "180ms",
-    transitionTimingFunction: "ease",
-  },
   labelTitle: {
     display: "inline-flex",
     alignItems: "center",
@@ -126,7 +120,12 @@ export const settingsStyles = stylex.create({
     fontWeight: 500,
     color: colors.strong,
     overflowWrap: "anywhere",
+    transitionProperty: "color",
+    transitionDuration: "180ms",
+    transitionTimingFunction: "ease",
   },
+  /** Something switched off: its name as quiet as what stands under it, and still readable. */
+  labelTitleOff: { color: colors.muted },
   labelVersion: {
     fontWeight: 400,
     color: colors.muted,
