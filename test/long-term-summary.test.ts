@@ -286,7 +286,7 @@ test("every compaction of a long-term conversation gets the checkpoint, asked fo
   assert.equal(pi.requests[0]?.options.signal, event.signal);
   assert.equal(pi.requests[0]?.options.cacheRetention, "none");
   assert.match(String(pi.requests[0]?.options.sessionId), /^[0-9a-f-]{36}$/);
-  assert.match(pi.requests[0]?.context.systemPrompt ?? "", /Output only the checkpoint/);
+  assert.match(pi.requests[0]?.context.systemPrompt ?? "", /Output only what is asked for/);
   const prompt = pi.requests[0]?.context.messages[0]?.content[0]?.text ?? "";
   assert.match(prompt, /Write in Korean/);
   assert.match(prompt, /keep in view: the dentist$/);

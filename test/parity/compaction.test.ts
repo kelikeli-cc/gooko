@@ -253,7 +253,7 @@ scenario("compaction/a-second-one", TIME, async (lab) => {
   await compacted(lab, id);
   await lab.restart(id);
   await long(lab, id);
-  lab.plan(id, [undefined, slow("## Open\n- LAB-SECOND\n\n## To remember\n- (none)")]);
+  lab.plan(id, [undefined, slow("DEL 1\nADD Open LAB-SECOND")]);
   await grown(lab, id);
   await compacted(lab, id, 2);
   const second = said(checkpoints(lab, id)[1]);

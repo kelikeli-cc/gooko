@@ -101,10 +101,21 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
    - `## Reference`: exact values unfinished work needs (ids, addresses, paths, error text as written).
    - `## Current turn`: only when the cut falls inside a turn: what this turn asked and how far it has got.
 
+   **A checkpoint after the first is brought up to date, not written anew** (since 2026-12-25,
+   `extensions/checkpoint-changes.ts`). The model gets the previous one with its lines numbered and answers with the
+   changes only (`ADD`, `SET`, `MOVE`, `DEL`); a line it does not mention stays word for word. A reply that is anything
+   else is not guessed at: the whole checkpoint is asked for, as it is after a summary of Pi's own. Written anew, a
+   checkpoint lost lines without a word. The last three compactions of two busy conversations were replayed both ways:
+   in the first one alone, the whole one dropped several open items, one with a date ahead, none of which any
+   message had finished. The changes took 53 to 78 seconds instead of 99 to 128.
+   Its lines stay until something is said about them, so a checkpoint more than half over the budget comes with one more
+   request: to join the lines about one matter, by name. Over four compactions in a row one conversation's open items
+   went from about 100 to 73 and the other's from 60 to 43, while each checkpoint grew by about 2,000 characters a time,
+   to 28,000 and 31,000: watch `details.size`. No reply had to be asked for again in full. A checkpoint from before there was the heading Unanswered is sorted line by line the first time.
+
    The budget is about 16,000 characters (a Chinese, Japanese or Korean character counts as two, so about 8,000
    Chinese characters; `SUMMARY_BUDGET`). When it does not fit, the oldest Settled lines go first, then the oldest under
-   Unanswered. A summary whose
-   other sections (without Open and Current turn, which are never cut) are more than half over the budget by
+   Unanswered. A summary whose other sections (without Open and Current turn, which are never cut) are more than half over the budget by
    themselves is sent back to the model once to shorten; if it is still over, it is used anyway: a compaction never
    fails over size (the size is recorded in the compaction's `details.size`, and
    `scripts/usage-report.mjs` lists the median, maximum and latest summary size per conversation kind). Before the

@@ -433,7 +433,7 @@
         },
         {
           "params": "same",
-          "system": "74ced2f3c19d",
+          "system": "50ae0fd39315",
           "tools": [],
           "cache": [],
           "continues": false,
@@ -731,7 +731,7 @@
         },
         {
           "params": "same",
-          "system": "74ced2f3c19d",
+          "system": "50ae0fd39315",
           "tools": [],
           "cache": [],
           "continues": false,
@@ -739,7 +739,7 @@
             {
               "role": "user",
               "content": [
-                "<conversation>\n[User]: BRAVO lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsu… [129509 characters, a98b116924a6]"
+                "<conversation>\n[User]: BRAVO lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsu… [129880 characters, d80a60a5e076]"
               ]
             },
             {
@@ -814,7 +814,7 @@
             {
               "role": "user",
               "content": [
-                "The conversation history before this point was compacted into the following summary:\n\n<summary>\n## Open\n- LAB-SECOND\n\nEarlier messages are kept word for word; recall_history finds them.\n</summary>"
+                "The conversation history before this point was compacted into the following summary:\n\n<summary>\n## Open\n- LAB-SECOND\n\n## Unanswered\n(none)\n\n## Settled\n(none)\n\n## Standing\n- short answers\n\n## Reference\n(none)\n\nEarlier messages are kept word for word; recall_history finds them.\n</summary>"
               ]
             },
             {
