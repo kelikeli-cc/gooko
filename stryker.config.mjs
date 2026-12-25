@@ -17,7 +17,8 @@ export default {
     "src/shared/local-target.ts",
     "src/files/markdown-rewrite.ts",
   ],
-  ignorePatterns: ["apps/ios/**", "apps/desktop/out/**", "apps/desktop/dist/**", "docs/**", ".tear-failures/**", "reports/**"],
+  // .agents and .claude: Stryker cannot copy a link to a folder into its sandbox, and the skills there are such links.
+  ignorePatterns: [".agents/**", ".claude/**", "apps/ios/**", "apps/desktop/out/**", "apps/desktop/dist/**", "docs/**", ".tear-failures/**", "reports/**"],
   reporters: ["clear-text", "json"],
   jsonReporter: {
     fileName: "reports/mutation/mutation.json",
