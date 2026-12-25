@@ -149,8 +149,19 @@ public final class ChatQueueEditor {
         } catch {
             // As above: what is open now is not this edit.
             guard editingItem?.id == item.id else { return nil }
-            // It may have left the queue while the answer was awaited.
             savingItemId = nil
+            guard appState.subscribed.contains(conversationId) else {
+                // The chat was left meanwhile, and with it what is open here: the draft is the only place to keep it.
+                editingItem = nil
+                let key = ComposerDraftStore.queueEditKey(conversationId)
+                if wasEdited(item, text: rawDraft, attachments: appState.draftStore.attachments(for: key)) {
+                    keepEdited(
+                        appState: appState, conversationId: conversationId, draftText: draftText,
+                        stagedAttachments: stagedAttachments)
+                }
+                return error.localizedDescription
+            }
+            // It may have left the queue while the answer was awaited.
             reconcile(
                 queue: appState.viewModel(for: conversationId).queuedMessages, appState: appState,
                 conversationId: conversationId, draftText: draftText, stagedAttachments: stagedAttachments)

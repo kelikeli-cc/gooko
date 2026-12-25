@@ -276,6 +276,33 @@ struct MessageQuoteTests {
     }
 
     @MainActor
+    @Test("An edit that could not be stored once its chat was left goes to the draft, though its message still waits")
+    func editNotStoredAfterLeaving() async throws {
+        let suite = "gooko.edit.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let edit = OpenEdit(defaults)
+        edit.app.subscribe(conversation: "s-1")
+        edit.app.viewModel(for: "s-1").applyLiveEvent(
+            .object([
+                "type": .string("gooko_dock"),
+                "dock": .object([
+                    "queue": .array([
+                        .object(["id": .string("q1"), "mode": .string("follow_up"), "text": .string("first")])
+                    ]),
+                    "handoff": .array([]), "notes": .array([]), "attention": .array([]), "notices": .array([]),
+                ]),
+            ]))
+        #expect(edit.app.viewModel(for: "s-1").queuedMessages.map(\.id) == ["q1"])
+        #expect(await edit.save() != nil)
+        #expect(edit.editor.isEditing, "still open here, to try again")
+
+        edit.app.unsubscribe(conversation: "s-1")
+        #expect(await edit.save() != nil)
+        #expect(edit.app.draftStore.text(for: "s-1") == "my draft\n\nfirst edited")
+    }
+
+    @MainActor
     @Test("Files upload on, in the draft and in a queued message, while that message is open for editing")
     func editKeepsUploads() throws {
         let suite = "gooko.edit.\(UUID().uuidString)"
