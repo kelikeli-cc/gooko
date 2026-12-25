@@ -5,6 +5,12 @@ allowBuilds:
   protobufjs: false
   electron: true
   lefthook: true
+# Patched versions a package above them does not allow yet (GitHub's advisories). Drop a line once that package does.
+overrides:
+  'mermaid>katex': ^0.19.1
+  '@stryker-mutator/core>minimatch': ^11.0.13
+  'typed-rest-client>qs': ^6.17.2
+  semver@7.8.5: ^7.8.6
 minimumReleaseAgeExclude:
   - '@earendil-works/pi-agent-core@1.11.0'
   - '@earendil-works/pi-ai@1.11.0'
