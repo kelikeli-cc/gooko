@@ -200,6 +200,8 @@ export interface MessageParams {
   "media.downloading": { readonly name: string | number };
   "media.fileDownloaded": { readonly name: string | number };
   "media.playVideoNamed": { readonly name: string | number };
+  "media.positionOf": { readonly length: string | number; readonly time: string | number };
+  "media.imageOf": { readonly count: string | number; readonly index: string | number; readonly name: string | number };
   "media.dirItemCount": { readonly count: number };
   "new.customBranchPlaceholder": { readonly prefix: string | number };
   "new.worktreeSummary": { readonly count: number };

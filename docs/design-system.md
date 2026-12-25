@@ -199,6 +199,9 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   behavior (focus, keys, floating, dismissal) and on plain elements otherwise. They take `xstyle` for StyleX overrides;
   Base UI's state is styled through a `className` function (`sx()`), not `[data-…]` selectors. A component for one
   feature lives beside the screen that uses it, not here. How to write one: `.agents/skills/gooko-ui/SKILL.md`.
+- A picture and a video open in one kind of dark viewer (`ImageLightbox`, `VideoViewer`): name on the left, close on the right,
+  one bar at the bottom, all gone while the pointer rests (`useIdleChrome.ts`). The bar stands below a video, not on it, as
+  most are screen recordings with something to see at the bottom; only in full screen does it lie over the picture.
 - A day is picked with `DateField` (a field) or `DatePicker` (any button), a time of day with `ClockField`; in a menu the
   `Calendar` stands in the menu itself. Biome refuses the browser's own date and time fields: their popup cannot be styled.
 - Controls side by side are one height. A field and a button of the same size are not: a `Button` is 24 · 28 · 32

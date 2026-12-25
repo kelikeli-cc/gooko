@@ -1,21 +1,15 @@
 // Bottom dock for ImageLightbox: optional gallery thumbnail filmstrip and action toolbar.
 import * as stylex from "@stylexjs/stylex";
 import type { RefObject } from "react";
-import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
+import type { MenuItem } from "@/components/ui/Menu";
 import { Tooltip } from "@/components/ui/Tooltip";
-import {
-  IconArrowDownWall,
-  IconCheckmark1,
-  IconChevronLeftMedium,
-  IconChevronRightMedium,
-  IconDotGrid1x3Horizontal,
-  IconSquareBehindSquare1,
-} from "@/icons/central";
+import { IconArrowDownWall, IconCheckmark1, IconChevronLeftMedium, IconChevronRightMedium, IconSquareBehindSquare1 } from "@/icons/central";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { lightboxStyles as styles } from "./ImageLightbox.styles.ts";
 import type { LightboxImage } from "./ImageLightbox.tsx";
 import { stripMask } from "./imageLightboxMotion.ts";
+import { BarButton, BarMore } from "./ViewerBar.tsx";
 
 export interface ImageLightboxDockProps {
   readonly items: readonly LightboxImage[];
@@ -63,7 +57,6 @@ export function ImageLightboxDock({
   onMenuOpenChange,
 }: ImageLightboxDockProps) {
   const t = useT();
-  const more = moreItems();
   return (
     <div {...stylex.props(styles.dock)}>
       {hasGallery && (
@@ -85,6 +78,8 @@ export function ImageLightboxDock({
                 type="button"
                 role="option"
                 aria-selected={selected}
+                // One stop for Tab; the arrow keys go through the pictures wherever the focus is.
+                tabIndex={selected ? 0 : -1}
                 aria-label={item.alt || item.name}
                 {...stylex.props(styles.thumb, selected && styles.thumbActive)}
                 onClick={() => onSelectIndex(idx)}
@@ -115,30 +110,9 @@ export function ImageLightboxDock({
 
         <span {...stylex.props(styles.sep)} aria-hidden="true" />
 
-        <Tooltip content={t("media.copyImage")} shortcut="⌘C" side="top">
-          <button type="button" {...stylex.props(styles.btn)} disabled={copying} onClick={onCopy} aria-label={t("media.copyImage")}>
-            <Icon icon={copied ? IconCheckmark1 : IconSquareBehindSquare1} />
-          </button>
-        </Tooltip>
-        <Tooltip content={t("media.download")} side="top">
-          <button type="button" {...stylex.props(styles.btn)} onClick={onDownload} aria-label={t("media.download")}>
-            <Icon icon={IconArrowDownWall} />
-          </button>
-        </Tooltip>
-        {more.length > 0 && (
-          <DropdownMenu
-            align="end"
-            side="top"
-            aria-label={t("session.more")}
-            items={more}
-            onOpenChange={onMenuOpenChange}
-            trigger={({ triggerProps }) => (
-              <button {...triggerProps} type="button" {...stylex.props(styles.btn)} title={t("session.more")} aria-label={t("session.more")}>
-                <Icon icon={IconDotGrid1x3Horizontal} />
-              </button>
-            )}
-          />
-        )}
+        <BarButton icon={copied ? IconCheckmark1 : IconSquareBehindSquare1} label={t("media.copyImage")} shortcut="⌘C" disabled={copying} onClick={onCopy} />
+        <BarButton icon={IconArrowDownWall} label={t("media.download")} onClick={onDownload} />
+        <BarMore items={moreItems()} onOpenChange={onMenuOpenChange} />
       </div>
     </div>
   );

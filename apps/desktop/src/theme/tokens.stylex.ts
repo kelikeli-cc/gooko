@@ -122,8 +122,11 @@ export const overlay = stylex.defineConsts({
   /** A small button on a thumbnail. */
   button: "rgba(0, 0, 0, 0.62)",
   buttonHover: "rgba(0, 0, 0, 0.84)",
-  /** Behind a video while it loads. */
+  /** Behind a video that fills the screen. */
   stage: "#000000",
+  /** A player's time line, and the part of it that has been loaded. */
+  track: "rgba(255, 255, 255, 0.2)",
+  trackLoaded: "rgba(255, 255, 255, 0.24)",
 });
 
 /** Fixed light/dark miniature-window colors for the appearance theme cards (same palette as tokens.css). */

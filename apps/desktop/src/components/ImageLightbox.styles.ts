@@ -1,8 +1,10 @@
 import * as stylex from "@stylexjs/stylex";
-import { radii, zIndex } from "../theme/tokens.stylex.ts";
+import { overlay, radii, zIndex } from "../theme/tokens.stylex.ts";
 
 export const lightboxStyles = stylex.create({
   backdrop: {
+    // The app's focus ring is ink, which in the light theme does not show on these dark controls.
+    "--focus": overlay.ink,
     position: "fixed",
     inset: 0,
     width: "100%",
@@ -59,13 +61,14 @@ export const lightboxStyles = stylex.create({
     position: "fixed",
     top: 14,
     left: 16,
+    // As high as the close button across from it.
+    minHeight: 34,
     zIndex: 3,
     display: "inline-flex",
     alignItems: "center",
     gap: 8,
     maxWidth: "calc(100vw - 84px)",
-    paddingBlock: 5,
-    paddingInline: 11,
+    paddingInline: 13,
     borderRadius: radii.pill,
     backgroundColor: "rgba(24, 24, 27, 0.72)",
     boxShadow: "inset 0 0 0 0.5px rgba(255, 255, 255, 0.14)",
