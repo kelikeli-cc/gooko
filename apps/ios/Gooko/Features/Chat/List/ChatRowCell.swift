@@ -394,11 +394,6 @@ final class ChatRowView: UIView {
         return UITargetedPreview(view: self, parameters: parameters)
     }
 
-    /// The bubble that holds `rect`, if it is in one.
-    func bubbleFrame(around rect: CGRect) -> CGRect? {
-        fills.first { !$0.isHidden && $0.layer.cornerRadius >= 14 && $0.frame.contains(rect) }?.frame
-    }
-
     /// The whole row as a card on the conversation's background.
     private func card(_ parameters: UIPreviewParameters) {
         parameters.backgroundColor = ChatPalette.canvasBackground

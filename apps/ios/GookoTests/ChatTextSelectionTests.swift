@@ -188,46 +188,31 @@ struct ChatTextSelectionTests {
         #expect(view.range.length == view.text?.length)
     }
 
-    /// The actions of a row's menu pressed on `words`, group by group.
-    private func menu(on words: String, of rowId: String, _ lab: ChatLab) throws -> [[UIAction]] {
-        let row = try #require(lab.controller.rows.first { $0.id == rowId })
-        let pressed = try target(words, in: rowId, lab)
-        let point = pressed.text.caret(at: pressed.range.location)
-        let range = try #require(pressed.text.block(at: CGPoint(x: point.midX + 4, y: point.midY)))
-        var press = ChatPress(point: CGPoint(x: point.midX, y: point.midY))
-        press.inMessage = .init(rowId: rowId, text: pressed.text, range: range)
-        return lab.controller.rowMenu(row, link: nil, press: press).children.compactMap {
-            ($0 as? UIMenu)?.children.compactMap { $0 as? UIAction }
-        }
-    }
-
-    @Test("Copy in a message's menu takes the paragraph pressed; a message of one paragraph offers no second copy")
-    func menuOfAPassage() async throws {
-        let table = "| a |\n| --- |\n| x<br>y |"
+    @Test("Copy in a message's menu takes the whole message as it reads; pressed on a thought, that thought alone")
+    func menuCopies() async throws {
+        let markdown = "First\n\n**Second**\n\n| a |\n| --- |\n| x<br>y |"
         let lab = try ChatLab(
             "select-menu",
             history: fixture.history + [
-                .user(ProjectedUserEntry(seq: 9000, id: "ask1", text: "Go")),
-                reply("First\n\n**Second**\n\n" + table, seq: 9001),
-                .user(ProjectedUserEntry(seq: 9002, id: "ask2", text: "Go")),
-                reply("Alone", seq: 9003),
+                .user(ProjectedUserEntry(seq: 9000, id: "ask", text: "Go")), reply(markdown, seq: 9001),
             ])
         defer { lab.close() }
         await lab.pass(800)
-        let rows = ["reply9001", "reply9003"]
-        let saved = UIPasteboard.general.string
-        defer { UIPasteboard.general.string = saved }
+        let row = try #require(lab.controller.rows.last)
+        func copied(_ action: UIMenuElement?) throws -> String? {
+            let action = try #require(action as? UIAction)
+            action.performWithSender(nil, target: nil)
+            return UIPasteboard.general.string
+        }
 
-        let long = try menu(on: "Second", of: rows[0], lab)
-        long[0][0].performWithSender(nil, target: nil)
-        #expect(UIPasteboard.general.string == "Second")
-        long[1][0].performWithSender(nil, target: nil)
-        #expect(UIPasteboard.general.string == "First\n\nSecond\n\na\nx\ny")
-        long[1][1].performWithSender(nil, target: nil)
-        #expect(UIPasteboard.general.string?.hasSuffix(table) == true, "the Markdown exactly as written")
+        var press = ChatPress(point: .zero, target: try target("Second", in: row.id, lab))
+        let whole = lab.controller.rowMenu(row, link: nil, press: press).children
+        #expect(try copied((whole.first as? UIMenu)?.children.first) == "First\n\nSecond\n\na\nx\ny")
+        #expect(try copied(whole.dropFirst().first) == markdown, "as Markdown: exactly as written")
 
-        let alone = try menu(on: "Alone", of: rows[1], lab)
-        #expect(alone[1].map(\.title) == [L10n.t("tasks.new")])
+        press = ChatPress(point: .zero, region: .init(rect: .zero, title: "Thinking", text: "A thought"))
+        let part = lab.controller.rowMenu(row, link: nil, press: press).children
+        #expect(try copied((part.first as? UIMenu)?.children.first) == "A thought")
     }
 
     @Test("A selection never takes a touch meant for the list, only those on its handles")

@@ -37,7 +37,6 @@ public struct ChatView: View {
     @State private var safeFrame: CGRect = .zero
     @State private var listFrame: CGRect = .zero
     @State private var selectionText: ChatPresentedText?
-    @State private var newTaskSeed: NewTaskSeed?
     @State private var isSendingContinue = false
     @State private var showSessionDetail = false
     @State private var showDecisionSheet = false
@@ -185,12 +184,6 @@ public struct ChatView: View {
                     onSelectText: { selectionText = $0 },
                     onQuote: replyToQuote,
                     onOpenQuote: { seq in Task { await jumpToSeq(seq) } },
-                    onSaveAsTask: { text in
-                        newTaskSeed = NewTaskSeed(
-                            project: conversationInfo?.project,
-                            who: conversationInfo?.kind == "assistant" ? conversationInfo?.id : nil,
-                            text: text.trimmingCharacters(in: .whitespacesAndNewlines))
-                    },
                     onDone: { message in
                         doneToastNonce += 1
                         withAnimation(.snappy(duration: 0.2)) { doneToast = message }
@@ -699,11 +692,6 @@ public struct ChatView: View {
             }
             .sheet(item: $selectionText) { item in
                 ChatTextSelectionSheet(item: item, onQuote: replyToQuote)
-            }
-            .sheet(item: $newTaskSeed) { seed in
-                NewTaskSheet(appState: appState, seed: seed) { startedId, _ in
-                    appState.pendingMentionConversationId = startedId
-                }
             }
             .onChange(of: viewModel.queuedMessages) { _, newQueue in
                 queueEditor.reconcile(

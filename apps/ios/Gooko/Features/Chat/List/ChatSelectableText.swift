@@ -216,14 +216,6 @@ final class ChatSelectableText {
         }
     }
 
-    /// Around everything of a range that shows; null when nothing does.
-    func frame(of range: NSRange) -> CGRect { rects(range).reduce(.null) { $0.union($1) } }
-
-    /// The code block, with its header, that a range lies in.
-    func codeBlock(of range: NSRange) -> CGRect? {
-        pieces.first { $0.scroller?.kind == .code && $0.start <= range.location && NSMaxRange(range) <= $0.end }?.box
-    }
-
     /// The caret at an index; `upstream`: closing a range rather than opening one. Held at the edge of a code block or a
     /// table it has scrolled out of.
     func caret(at index: Int, upstream: Bool = false) -> CGRect {

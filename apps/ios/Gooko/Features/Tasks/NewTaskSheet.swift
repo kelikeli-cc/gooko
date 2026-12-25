@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// Optional starting values when opening `NewTaskSheet` (from a project's page, or a chat message).
+/// Optional starting values when opening `NewTaskSheet` (from a project's page, or a conversation).
 struct NewTaskSeed: Identifiable, Equatable {
     let id = UUID()
     var project: String?
     /// The assistant (its conversation id) it came from: the one that follows it up.
     var who: String?
-    var text: String?
 }
 
 /// The one way a task starts: a spacious composer, one flat inline property pill bar (project, worktree), and the
@@ -33,11 +32,7 @@ struct NewTaskSheet: View {
         self.appState = appState
         self.seed = seed
         self.onStarted = onStarted
-        let initial =
-            seed.text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-            ? (seed.text ?? "")
-            : appState.draftStore.text(for: ComposerDraftStore.newSessionMessageKey)
-        _text = State(initialValue: initial)
+        _text = State(initialValue: appState.draftStore.text(for: ComposerDraftStore.newSessionMessageKey))
     }
 
     private var lists: [String] {
@@ -184,9 +179,7 @@ struct NewTaskSheet: View {
                 typing = true
             }
             .onChange(of: text) { _, value in
-                if seed.text == nil {
-                    appState.draftStore.setText(value, for: ComposerDraftStore.newSessionMessageKey)
-                }
+                appState.draftStore.setText(value, for: ComposerDraftStore.newSessionMessageKey)
             }
         }
         .presentationDetents([.medium, .large])
@@ -224,9 +217,7 @@ struct NewTaskSheet: View {
                 errorText = L10n.t("error.newTaskNoId")
                 return
             }
-            if seed.text == nil {
-                appState.draftStore.clear(for: ComposerDraftStore.newSessionMessageKey)
-            }
+            appState.draftStore.clear(for: ComposerDraftStore.newSessionMessageKey)
             dismiss()
             onStarted(id, project?.id)
         } catch {

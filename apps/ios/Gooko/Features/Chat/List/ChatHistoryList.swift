@@ -24,7 +24,6 @@ struct ChatHistoryList: UIViewControllerRepresentable {
     var onSelectText: (ChatPresentedText) -> Void
     var onQuote: ((MessageQuote) -> Void)?
     var onOpenQuote: (Int) -> Void
-    var onSaveAsTask: (String) -> Void = { _ in }
     var onDone: (String) -> Void = { _ in }
 
     final class Coordinator {
@@ -119,7 +118,6 @@ struct ChatHistoryList: UIViewControllerRepresentable {
         controller.onSelectText = onSelectText
         controller.onQuote = onQuote
         controller.onOpenQuote = onOpenQuote
-        controller.onSaveAsTask = onSaveAsTask
         controller.onDone = onDone
     }
 

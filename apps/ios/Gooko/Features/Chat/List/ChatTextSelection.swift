@@ -10,8 +10,6 @@ final class ChatTextSelection: NSObject {
         let rowId: String
         let text: ChatSelectableText
         let range: NSRange
-
-        var isWhole: Bool { range.length == text.length }
     }
 
     private unowned let list: ChatHistoryController
@@ -322,7 +320,7 @@ final class ChatTextSelection: NSObject {
         let caret = view.caret(of: handle)
         let loupe = UITextLoupeSession.begin(
             at: CGPoint(x: caret.midX, y: caret.midY), fromSelectionWidgetView: view.widget(of: handle), in: view)
-        // Held near the top or the bottom of the list, it scrolls on.
+        // Held past the top or the bottom of the list, it scrolls on.
         var last = list.clock.now
         let stop = list.clock.frames { [weak self, weak gesture] now in
             guard let self, let gesture else { return }
@@ -352,13 +350,13 @@ final class ChatTextSelection: NSObject {
             to: point, withCaretRect: view.caret(of: moved < dragging.fixed ? .start : .end), trackingCaret: true)
     }
 
+    /// Under the bars or over the composer, not before: any text that shows can be reached without the page moving.
     /// - Parameter frames: how many 60ths of a second since the last time.
     private func scrollOn(_ gesture: UIGestureRecognizer, frames: CGFloat) {
         let bars = collection.contentInset
         let y = gesture.location(in: collection).y - collection.bounds.minY
-        let edge: CGFloat = 44
-        let above = bars.top + edge - y
-        let below = y - (collection.bounds.height - bars.bottom - edge)
+        let above = bars.top - y
+        let below = y - (collection.bounds.height - bars.bottom)
         guard max(above, below) > 0 else { return }
         let step = frames * min(max(above, below) / 4, 14) * (above > below ? -1 : 1)
         let from = collection.contentOffset.y

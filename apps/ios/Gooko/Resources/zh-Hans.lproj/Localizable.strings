@@ -419,7 +419,6 @@
 "media.playVideoA11y" = "播放视频 %@";
 
 /* Chat List Rows, Menus & Process */
-"chat.context.copyAll" = "复制全文";
 "chat.context.showSteps" = "查看步骤";
 "chat.context.copyMarkdown" = "复制为 Markdown";
 "chat.a11y.toggleProcess" = "思考与工具，展开或收起";

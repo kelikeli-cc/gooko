@@ -37,7 +37,6 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     /// Nil while there is nothing to reply with (a read-only conversation, a queued message being edited).
     var onQuote: ((MessageQuote) -> Void)?
     var onOpenQuote: (Int) -> Void = { _ in }
-    var onSaveAsTask: (String) -> Void = { _ in }
     /// Says in a word that something was done (copied, saved).
     var onDone: (String) -> Void = { _ in }
 
