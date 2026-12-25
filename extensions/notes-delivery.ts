@@ -21,7 +21,7 @@ export interface HandedNotes {
 }
 
 const CARDS_SHOWN =
-  "Your person sees each session or assistant result above as one line, the start of its reply, with the pictures the reply shows; a click opens all of it. Do not repeat it. " +
+  "Your person sees each session or assistant result above as one line, the start of its reply, with the pictures the reply shows; a click opens all of it. Do not repeat it or show its pictures again. " +
   "Write what they need without opening it: whether it did what was asked, what is not done or not pushed, problems you notice, what several results mean together, the next step. " +
   "With nothing to add, one short line is enough.";
 
