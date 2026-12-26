@@ -42,6 +42,7 @@ test("without the driver the page asks for the driver, not for a browser that is
 
 /** A driver as far as the status asks: its permissions, and an MCP server that has them too (and answers `window`). */
 function driver(bin: string, granted: boolean | "unknown", window = ""): void {
+  writeFileSync(`${bin}.window`, window);
   writeFileSync(
     bin,
     `#!${process.execPath}
@@ -55,7 +56,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   const { id, method, params } = JSON.parse(line);
   if (id === undefined) return;
   const result = method === "tools/list" ? { tools: [{ name: "check_permissions", inputSchema: { type: "object" } }] }
-    : method === "tools/call" ? { content: [{ type: "text", text: params.name === "get_window_state" ? ${JSON.stringify(window)} : permissions }] }
+    : method === "tools/call" ? { content: [{ type: "text", text: params.name === "get_window_state" ? require("node:fs").readFileSync(${JSON.stringify(`${bin}.window`)}, "utf8") : permissions }] }
     : { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "cua", version: "0.78.0" } };
   console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));
 });
@@ -316,17 +317,28 @@ test("a daemon that is not Gooko's and does not know of the permissions is said 
   assert.deepEqual([await use(), state.restarts], ["ok", 1]);
 });
 
-test("from macOS 27.3 on the person adds the driver by hand, and an unreadable window comes with why it may be so", async (t) => {
+test("from macOS 27.3 on the person adds the driver by hand", async (t) => {
   assert.deepEqual(["26.5", "27.2.1", "27.3", "27.10", "28.0"].map(hasProtectionOverride), [false, false, true, true, true]);
-  const reads = async (name: string, addedByHand: boolean, elements: number) => {
-    const { bin, state, computer, evidence, install } = setUp(t, name, () => true, addedByHand);
-    await install();
-    state.macos = ALLOWED;
-    driver(bin, true, `window_id=1 pid=2 elements=${elements}`);
-    const { ok, note } = await computer.callTool("c1", "get_window_state", { pid: 2, window_id: 1 }, evidence);
-    return [ok, note !== undefined, (await computer.status()).setup?.addByHand === true];
+  const { computer, install } = setUp(t, "control-by-hand", () => true, true);
+  await install();
+  assert.equal((await computer.status()).setup?.addByHand, true);
+});
+
+test("an app macOS does not let the driver use: no other way in is tried until a window can be read again", async (t) => {
+  const { bin, state, leases, computer, evidence, install } = setUp(t, "control-chosen-apps", () => true);
+  await install();
+  state.macos = ALLOWED;
+  driver(bin, true, "degraded_reason: ax_window_unresolved: reading AXWindows failed with AXError -25211 (kAXErrorAPIDisabled)");
+  const call = async (tool: string, conversation = "c1") => {
+    const { ok, code } = await computer.callTool(conversation, tool, { pid: 2, window_id: 1 }, evidence);
+    return ok ? "ok" : code;
   };
-  assert.deepEqual(await reads("control-chosen-apps", true, 0), [true, true, true]);
-  assert.deepEqual(await reads("control-all-apps", true, 12), [true, false, true]);
-  assert.deepEqual(await reads("control-older-macos", false, 0), [true, false, false]);
+  assert.equal(await call("get_window_state"), "APP_NOT_ALLOWED");
+  assert.deepEqual([await call("get_desktop_state"), await call("bring_to_front"), await call("list_windows")], ["APP_NOT_ALLOWED", "APP_NOT_ALLOWED", "ok"]);
+  // Another conversation may be at an app that is allowed.
+  leases.release("computer", "c1");
+  assert.equal(await call("get_desktop_state", "c2"), "ok");
+  leases.release("computer", "c2");
+  driver(bin, true, "window_id=1 pid=2 elements=12");
+  assert.deepEqual([await call("get_window_state"), await call("get_desktop_state")], ["ok", "ok"]);
 });

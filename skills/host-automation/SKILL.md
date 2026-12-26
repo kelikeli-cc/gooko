@@ -37,5 +37,6 @@ do not install anything yourself.
   - `USER_INPUT_ACTIVE`: someone is using the Mac's keyboard or mouse: prefer background `set_value` / CLI, or retry later.
   - `SECURE_FIELD_BLOCKED`: never type into password fields; ask your person.
   - `HOTKEY_BLOCKED`: lock, log-out, sleep and shut-down chords are always refused.
+  - `APP_NOT_ALLOWED`: your person allowed CuaDriver for some apps only, and not for this one. End the turn and tell them where to allow it: nothing else gets through, a shell command neither.
   - `CUA_UNAVAILABLE` (`app_control_not_allowed` / `screen_locked`): report the exact reason and ask your person to check permissions or unlock the Mac; `display_asleep`: retry once.
   - `REFUSED`: `security_prompt` (the input would answer a macOS password or privacy prompt: your person answers it) or `policy` (this Mac's driver never allows it, inside a script too). Do not work around it.

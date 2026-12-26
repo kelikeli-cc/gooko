@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { DriverResult } from "./browser-control.ts";
+import { AppAccess } from "./computer-app-access.ts";
 import {
   extractBatchObservation,
   extractHotkeyKeys,
@@ -173,8 +174,6 @@ export interface ComputerCallResult {
   /** The driver's own code for a failure (`stale_element_token`, `tool_invocation_failed`, …). */
   readonly driver_code?: string;
   readonly error?: string;
-  /** What else may be behind this, for the agent. */
-  readonly note?: string;
   readonly data?: unknown;
   readonly observation?: {
     readonly ok: boolean;
@@ -246,9 +245,6 @@ const NOT_ALLOWED =
 const NOT_RESTARTED =
   "macOS allows CuaDriver to control apps now, but its background process started before that and has to start again. Gooko does that once nobody is using the browser: try again in a minute. If it stays like this, your person restarts the Mac.";
 
-const CHOSEN_APPS =
-  "On this macOS a person can allow CuaDriver for chosen apps only: it then reads nothing of any other app, and macOS may be asking them on the Mac's screen. No other way in works then: not clicks, keys, pictures or opening the app again. If this app showed you nothing so far, stop now and tell your person to allow it (or all apps) for CuaDriver in System Settings → Privacy & Security → System & App Protection Override.";
-
 const SETTING_UP =
   "CuaDriver was just installed and is still being set up. Your person finishes its guide, or grants the permissions in Gooko's Settings → Browser & computer use; then try again.";
 /** How long a driver that just appeared may be in its own guide. */
@@ -283,6 +279,7 @@ export class ComputerController {
   readonly #host: HostActivity;
 
   readonly #setup: DriverSetup;
+  readonly #appAccess = new AppAccess();
   /** No driver when last looked. */
   #absent = !this.installed();
   #appearedAt = Number.NEGATIVE_INFINITY;
@@ -385,11 +382,6 @@ export class ComputerController {
     if (!this.#setup.daemon || this.#setup.daemon.has(bin)) return undefined;
     const permissions = await driverPermissions(bin);
     return permissions?.accessibility && permissions.screenRecording ? undefined : (permissions ?? {});
-  }
-
-  /** macOS says the driver is allowed although it is so for some apps only: an unreadable window is all there is to see. */
-  async #chosenApps(): Promise<{ note?: string }> {
-    return (await this.#setup.app?.addedByHand()) ? { note: CHOSEN_APPS } : {};
   }
 
   /** Why there is no client. */
@@ -722,6 +714,9 @@ export class ComputerController {
       };
     }
 
+    const closed = this.#appAccess.before(conversationId, name);
+    if (closed) return closed;
+
     // 1. Block dangerous session-level hotkeys (lock screen, log out, sleep, shutdown).
     if (name === "hotkey" || name === "press_key") {
       const keys = extractHotkeyKeys(rawArgs);
@@ -833,6 +828,8 @@ export class ComputerController {
       } finally {
         inputDone?.();
       }
+      const refused = this.#appAccess.after(conversationId, name, resp);
+      if (refused) return refused;
       const parsed = parseMcpContent(resp, evidenceDir, `cua-${name}`);
       const scriptLog = name === "run_script" ? keepScriptLog(evidenceDir, forwardArgs, resp) : undefined;
 
@@ -850,7 +847,6 @@ export class ComputerController {
           next_step: classified.nextStep,
           ...(outcome.code ? { driver_code: outcome.code } : {}),
           error: `${classified.message}${outcome.code && !message.includes(outcome.code) ? `\n(driver code: ${outcome.code})` : ""}${hint}`,
-          ...(outcome.code === "off_space_or_ax_unresolved" ? await this.#chosenApps() : {}),
           ...(scriptLog ? { data: { log_path: scriptLog } } : {}),
         };
       }
@@ -958,7 +954,6 @@ export class ComputerController {
       return {
         ok: true,
         data: boundComputerData(resultData),
-        ...(name === "get_window_state" && !forwardArgs.query && /\belements=0\b/.test(parsed.text ?? "") ? await this.#chosenApps() : {}),
         ...(observation ? { observation } : {}),
         ...(finalImage ? { imagePath: finalImage, mimeType: finalMime ?? "image/png" } : {}),
       };
