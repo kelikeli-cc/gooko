@@ -11,13 +11,13 @@ import { Tick } from "@/components/ui/floating";
 import { IconButton } from "@/components/ui/IconButton";
 import { Progress } from "@/components/ui/Progress";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconCheckCircle2, IconChevronRightMedium, IconCrossMedium } from "@/icons/central";
+import { IconCheckCircle2, IconChevronRightMedium, IconCrossMedium, IconGlobe2, IconImac } from "@/icons/central";
 import { rowHoverMarker } from "@/theme/markers.stylex";
 import { colors, focusRing, fontSize, layout, lineHeight, motion, radii } from "@/theme/tokens.stylex";
 import { type GookoClient, useClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
-import { Icon } from "../../icon.tsx";
+import { Icon, type IconComponent } from "../../icon.tsx";
 import type { Page } from "../../navigation.ts";
 import { settingsKeys, setupQuery } from "../settings/queries.ts";
 import { type GuideStepId, guideSteps, modelReady } from "./guideSteps.ts";
@@ -147,8 +147,8 @@ const styles = stylex.create({
   },
   markNext: { borderColor: colors.strong },
   markDone: { borderColor: colors.button, backgroundColor: colors.button, color: colors.onButton },
-  // Optional: the same circle, dashed, so it reads as a step one may take or leave.
-  markOptional: { borderStyle: "dashed" },
+  // Optional: where it leads, as in the settings' sidebar; no circle, since nothing there is ticked off.
+  optionalIcon: { flexShrink: 0, color: colors.muted },
   // The tick's 14 px box laid over the whole circle, border included, so it sits in its middle; drawn a little smaller.
   tick: { position: "absolute", inset: -1, display: "grid", placeItems: "center", transform: "scale(0.78)" },
   label: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
@@ -167,7 +167,7 @@ const styles = stylex.create({
 interface Props {
   client: GookoClient;
   onPage: (page: Page) => void;
-  onNewTask: () => void;
+  onNewTask: (project?: string) => void;
   onAddProject: () => void;
 }
 
@@ -178,6 +178,8 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
   const dismiss = useDismissOnboarding(client);
   const owner = useClient(client, () => client.selfInfo?.user?.role === "owner");
   const hasProjects = useClient(client, () => client.projects.length > 0);
+  // The project just added: with one there is nothing to choose.
+  const onlyProject = useClient(client, () => (client.projects.length === 1 ? client.projects[0]?.id : undefined));
   const hasTask = useClient(client, () => client.tasks.length > 0 || client.conversations.some((c) => c.kind === "session"));
   const mainId = useClient(client, () => client.conversations.find((c) => c.kind === "main")?.id);
   const { data: setup } = useQuery({ ...setupQuery(client), enabled: owner && Boolean(onboarding?.eligible && !onboarding.dismissed), retry: false });
@@ -217,13 +219,12 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
     },
     profile: () => mainId && onPage({ kind: "conversation", id: mainId }),
     project: () => (canAskAssistant ? setPickingProject(true) : onAddProject()),
-    task: () => onNewTask(),
+    task: () => onNewTask(onlyProject),
   };
 
-  const optional: { section: "routines" | "automation" | "devices"; label: PlainMessageKey }[] = [
-    { section: "routines", label: "settings.routines" },
-    ...(owner ? [{ section: "automation" as const, label: "settings.automation" as const }] : []),
-    { section: "devices", label: "guide.opt.devices" },
+  const optional: { section: "automation" | "devices"; label: PlainMessageKey; icon: IconComponent }[] = [
+    ...(owner ? [{ section: "automation" as const, label: "settings.automation" as const, icon: IconGlobe2 }] : []),
+    { section: "devices", label: "guide.opt.devices", icon: IconImac },
   ];
   const optionalLinks = (
     <div {...stylex.props(styles.optional)}>
@@ -236,7 +237,7 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
               {...stylex.props(styles.row, rowHoverMarker, styles.rowOptional)}
               onClick={() => onPage({ kind: "settings", section: item.section })}
             >
-              <span {...stylex.props(styles.mark, styles.markOptional)} aria-hidden="true" />
+              <Icon icon={item.icon} size={14} className={stylex.props(styles.optionalIcon).className} />
               <span {...stylex.props(styles.label)}>{t(item.label)}</span>
               <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.rowChevron).className} />
             </button>
@@ -251,20 +252,12 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
       <CardHeader
         titleAs="p"
         title={
-          allDone ? (
-            // Nothing left to open: the title says so, and closing is all there is to do.
-            <span {...stylex.props(styles.toggle)}>
-              <Icon icon={IconCheckCircle2} className={stylex.props(styles.doneIcon).className} />
-              <span>{t("guide.done")}</span>
-              <span {...stylex.props(styles.count)}>{t("guide.progress", { done, total: steps.length })}</span>
-            </span>
-          ) : (
-            <button type="button" aria-expanded={open} {...stylex.props(styles.toggle)} onClick={toggle}>
-              <FoldChevron open={open} xstyle={styles.chevron} />
-              <span>{t("guide.title")}</span>
-              <span {...stylex.props(styles.count)}>{t("guide.progress", { done, total: steps.length })}</span>
-            </button>
-          )
+          <button type="button" aria-expanded={open} {...stylex.props(styles.toggle)} onClick={toggle}>
+            <FoldChevron open={open} xstyle={styles.chevron} />
+            {allDone && <Icon icon={IconCheckCircle2} className={stylex.props(styles.doneIcon).className} />}
+            <span>{t(allDone ? "guide.done" : "guide.title")}</span>
+            <span {...stylex.props(styles.count)}>{t("guide.progress", { done, total: steps.length })}</span>
+          </button>
         }
         action={
           <Tooltip content={t("guide.dismiss")}>
@@ -283,8 +276,8 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
           <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.rowChevron, styles.chevronShown, styles.nextChevron).className} />
         </button>
       )}
-      {!allDone && (
-        <Fold open={open} xstyle={!open && styles.foldClosed} clip={styles.foldInner}>
+      <Fold open={open} xstyle={!open && styles.foldClosed} clip={styles.foldInner}>
+        {!allDone && (
           <ul {...stylex.props(styles.list)}>
             {steps.map((step) => (
               <li key={step.id}>
@@ -313,10 +306,9 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
               </li>
             ))}
           </ul>
-          {optionalLinks}
-        </Fold>
-      )}
-      {allDone && optionalLinks}
+        )}
+        {optionalLinks}
+      </Fold>
       {pickingProject && mainId && (
         <ProjectFolderDialog
           client={client}

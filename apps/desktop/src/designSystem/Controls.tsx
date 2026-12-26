@@ -17,6 +17,7 @@ import { Kbd } from "@/components/ui/Kbd";
 import { DropdownMenu } from "@/components/ui/Menu";
 import { NumberInput } from "@/components/ui/NumberInput";
 import { Progress } from "@/components/ui/Progress";
+import { SearchSelect } from "@/components/ui/SearchSelect";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -107,11 +108,19 @@ function Buttons() {
   );
 }
 
+const MODELS = Array.from({ length: 60 }, (_, i) => ({
+  value: `model-${i}`,
+  label: `Model ${i}`,
+  group: i < 4 ? "Recommended" : "Others",
+  description: i % 2 ? "Acme" : "Example",
+}));
+
 function Fields() {
   const [name, setName] = useState("Ada");
   const [day, setDay] = useState("2026-12-27");
   const [note, setNote] = useState("");
   const [place, setPlace] = useState("here");
+  const [model, setModel] = useState("model-3");
   return (
     <div {...stylex.props(styles.columns)}>
       <TextField label="Name" hint="Shown to everyone here" value={name} onChange={(event) => setName(event.target.value)} clearable />
@@ -119,6 +128,11 @@ function Fields() {
       <TextField label="Token" optional placeholder="Paste it here" />
       <Field label="Computer" hint="Where its tasks run">
         {(control) => <Select {...control} options={PLACES} value={place} onChange={setPlace} />}
+      </Field>
+      <Field label="Model" hint="More than one can read through">
+        {(control) => (
+          <SearchSelect {...control} options={MODELS} value={model} onChange={setModel} searchPlaceholder="Search models" emptyText="Nothing found" />
+        )}
       </Field>
       <DateField value={day} onChange={setDay} aria-label="Day" />
       <TextArea label="Note" value={note} onChange={(event) => setNote(event.target.value)} placeholder="What should it do?" />

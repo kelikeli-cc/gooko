@@ -7,7 +7,7 @@ const EVERYDAY: readonly RegExp[] = [
   /^gpt-(\d+)(?:\.(\d+))?-sol$/,
   /^claude-sonnet-(\d+)(?:[.-](\d{1,2}))?$/,
   /^gemini-(\d+)(?:\.(\d+))?-flash$/,
-  /^deepseek-flash$/,
+  /^deepseek(?:-v(\d+)(?:\.(\d+))?)?-flash$/,
 ];
 
 /** The newest of the first provider's everyday line; undefined for a provider whose line is not known here. */
@@ -15,7 +15,8 @@ export function everydayModel<M extends { readonly provider: string; readonly id
   const own = models.filter((m) => m.provider === models[0]?.provider);
   for (const family of EVERYDAY) {
     const versions = own.flatMap((model) => {
-      const found = family.exec(model.id);
+      // A gateway names the maker first: `anthropic/claude-sonnet-5.5`.
+      const found = family.exec(model.id.replace(/^.*\//, ""));
       return found ? [{ model, major: Number(found[1] ?? 0), minor: Number(found[2] ?? 0) }] : [];
     });
     if (versions.length > 0) return versions.sort((a, b) => b.major - a.major || b.minor - a.minor)[0]!.model;
@@ -25,7 +26,7 @@ export function everydayModel<M extends { readonly provider: string; readonly id
 
 /** To fill in for a person to confirm: lists are alphabetical, so their first model is an old or a small one. */
 export const recommendedModel = <M extends { readonly provider: string; readonly id: string }>(models: readonly M[]): M | undefined =>
-  everydayModel(models) ?? models[0];
+  everydayModel(models) ?? recommendedModels(models)[0] ?? models[0];
 
 /** More than this is no choice any more: a gateway's hundreds come down to these families. */
 const MOST = 12;

@@ -45,6 +45,8 @@ export const floatingStyles = stylex.create({
     position: "relative",
     display: "grid",
     gridTemplateColumns: "minmax(0, 1fr)",
+    // A list longer than its popup scrolls: `auto` rows would shrink to their least height instead, over each other.
+    gridAutoRows: "max-content",
     alignContent: "start",
     gap: 2,
     flex: "1 1 auto",

@@ -89,7 +89,21 @@ function buildEmbeddedServerHelper(appPath, icnsPath, assetsCarPath) {
 </plist>
 `;
   writeFileSync(join(helperApp, "Contents", "Info.plist"), plist, "utf8");
+  // The language macOS takes them in is the system's; `en` has to be there for it to look at the other.
+  mkdirSync(join(helperRes, "en.lproj"));
+  writeChineseWords(join(helperRes, "zh-Hans.lproj"), {
+    NSAppleEventsUsageDescription: "需要时，Gooko 的助手会操作这台 Mac 上的其他应用。",
+    NSCalendarsFullAccessUsageDescription: "在你要求时，Gooko 的助手会查看你的日历并添加日程。",
+    NSRemindersFullAccessUsageDescription: "在你要求时，Gooko 的助手会查看、添加和完成你的提醒事项。",
+  });
   return helperApp;
+}
+
+/** What macOS says when it asks for a permission, for a Mac in Chinese; Info.plist has the English. */
+function writeChineseWords(lproj, words) {
+  mkdirSync(lproj, { recursive: true });
+  const lines = Object.entries(words).map(([key, text]) => `"${key}" = "${text}";\n`);
+  writeFileSync(join(lproj, "InfoPlist.strings"), lines.join(""), "utf8");
 }
 
 execFileSync("pnpm", ["exec", "vite", "build"], { cwd: root, stdio: "inherit" });
@@ -198,6 +212,7 @@ function pruneUnusedLocales(appBundle) {
 
 const appBundle = join(app, "Gooko.app");
 pruneUnusedLocales(appBundle);
+writeChineseWords(join(appBundle, "Contents", "Resources", "zh_CN.lproj"), { NSLocalNetworkUsageDescription: "Gooko 需要连接同一网络中运行 Gooko 的电脑。" });
 const helperApp = buildEmbeddedServerHelper(appBundle, iconFile, assetsCarFile);
 const serverCode = [
   join(helperApp, "Contents", "MacOS", "gooko-mac-apps"),

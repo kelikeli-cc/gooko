@@ -1271,7 +1271,7 @@
   "skills.search": "搜索技能",
   "skills.noMatch": "没有匹配「{query}」的技能",
   "skills.empty": "还没有这类技能",
-  "skills.emptyHint": "新建技能，或在对话里让 {name} 记下常用流程",
+  "skills.emptyHint": "新建技能，把技能链接发给 {name}，或让它把常用流程存成技能",
   "skills.manualOnly": "仅手动",
   "skills.manualOnlyLabel": "仅通过 /skill:名称 手动触发",
   "skills.manualOnlyHint": "不会自动触发，只在输入斜杠命令时加载",
@@ -2031,5 +2031,18 @@
   "assistants.defaultsSection": "默认设置",
   "routines.lastFailed": "上次失败",
   "routines.lastBlocked": "上次受阻",
-  "assistants.memoryDay": "查看当天对话"
+  "assistants.memoryDay": "查看当天对话",
+  "automation.setup.overrideWhy": "先在「系统设置」的「系统与 App 保护覆盖」中添加 CuaDriver，再允许「屏幕录制」",
+  "automation.setup.overrideWhyRemote": "在 {host}「系统设置」的「系统与 App 保护覆盖」中添加 CuaDriver，再允许「屏幕录制」",
+  "automation.setup.overrideAdd": "点「+」，从最近请求或「应用程序」中选取 CuaDriver",
+  "automation.setup.overrideAllow": "开放全部应用：选「覆盖系统保护」，逐项确认后输入密码",
+  "automation.setup.overrideSome": "只开放部分应用：选「选取 App」，默认每天会再问一次",
+  "mcp.problemAppMissing": "需要先安装 {app}",
+  "mcp.problemGhLogin": "安装 GitHub CLI 后，在「终端」运行 gh auth login",
+  "mcp.getApp": "下载 {app}",
+  "automation.setup.screenLeft": "还差「屏幕录制」，在那里打开 CuaDriver",
+  "automation.setup.screenLeftRemote": "还差 {host} 的「屏幕录制」，在那里打开 CuaDriver",
+  "mcp.problemAppMissingRemote": "需要先在 {host} 上安装 {app}",
+  "mcp.problemGhLoginRemote": "在 {host} 上安装 GitHub CLI，再运行 gh auth login",
+  "setup.modelsOther": "其他模型"
 }

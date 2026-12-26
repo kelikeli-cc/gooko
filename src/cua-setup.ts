@@ -111,6 +111,19 @@ async function askableApp(bin: string): Promise<string | undefined> {
 /** Whether Gooko can have macOS ask for this driver's permissions. */
 export const canAskDriverApp = async (bin: string): Promise<boolean> => (await askableApp(bin)) !== undefined;
 
+/** From macOS 27.3 on, Accessibility is System & App Protection Override: macOS asks nothing, the person adds the app. */
+export const hasProtectionOverride = (version: string): boolean => {
+  const [major = 0, minor = 0] = version.split(".").map(Number);
+  return major > 27 || (major === 27 && minor >= 3);
+};
+
+let addedByHand: Promise<boolean> | undefined;
+export const driverAddedByHand = (): Promise<boolean> =>
+  (addedByHand ??= execFileAsync("/usr/bin/sw_vers", ["-productVersion"]).then(
+    ({ stdout }) => hasProtectionOverride(stdout.trim()),
+    () => false,
+  ));
+
 /**
  * The permissions as macOS has them now, asked by a new process of the app: a daemon started without them keeps saying
  * no, since macOS answers a process what it found at its start. With `prompt` macOS shows its dialog for the next one
@@ -141,6 +154,7 @@ export interface CuaSetupDeps {
   readonly install: (options: InstallOptions) => Promise<void>;
   readonly ask: (bin: string, prompt?: boolean) => Promise<DriverPermissions | undefined>;
   readonly canAsk?: (bin: string) => Promise<boolean>;
+  readonly addedByHand?: () => Promise<boolean>;
   readonly proxy: () => string | undefined;
   /** How long the person has for the permissions, and how often macOS is asked meanwhile. */
   readonly grantMs?: number;
@@ -204,6 +218,11 @@ export class CuaSetup {
   /** Whether `grant` can do anything for this driver. */
   canAsk(bin: string): Promise<boolean> {
     return this.#deps.canAsk?.(bin) ?? Promise.resolve(true);
+  }
+
+  /** Whether the person adds the driver to Accessibility themselves, for all apps or for some. */
+  addedByHand(): Promise<boolean> {
+    return this.#deps.addedByHand?.() ?? Promise.resolve(false);
   }
 
   /** Has macOS ask for the first one missing, then for the second as soon as the first is allowed. */

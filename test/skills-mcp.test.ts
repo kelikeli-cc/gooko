@@ -348,6 +348,7 @@ test("a server that does not connect says why, for the errors Pi gives", () => {
     [`Failed to resolve MCP server "docs" header "Authorization" ${secret}`, "secret-missing", "MCP_DOCS_KEY"],
     ['Failed to resolve MCP server "docs" header "Authorization" from environment variable: NOPE_VAR', "env-missing", "NOPE_VAR"],
     ['Failed to resolve MCP server "docs" env "K" from shell command: exit 3', "value-failed", "K"],
+    ['Failed to resolve MCP server "github" header "Authorization" from shell command: t=$(gh auth token) && printf %s "$t"', "gh-login", undefined],
   ];
   const probed = parseProbeMcpJson(JSON.stringify({ servers: cases.map(([error], i) => ({ name: `s${i}`, state: "failed", transport: "http", error })) }));
   assert.deepEqual(

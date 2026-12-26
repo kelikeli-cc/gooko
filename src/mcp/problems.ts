@@ -6,6 +6,7 @@ import { secretReference } from "../shared/secret-reference.ts";
 
 const KINDS: readonly (readonly [RegExp, McpProblem["kind"]])[] = [
   [/from environment variables?: ([A-Za-z0-9_]+)/, "env-missing"],
+  [/ from shell command: .*\bgh auth token\b/, "gh-login"],
   [/ (?:header|env) "([^"]+)" from shell command: /, "value-failed"],
   [/ (oauth\.clientSecret) from shell command: /, "value-failed"],
   [/\bspawn (.+) ENOENT\b/, "command-missing"],
@@ -40,6 +41,8 @@ export function unreadValueText(error: string): LocalText | undefined {
       return { en: `Saved secret ${name} not found. Enter it again.`, zh: `找不到已保存的密钥 ${name}，需要重新填写` };
     case "env-missing":
       return { en: `Environment variable ${name} isn’t set`, zh: `未设置环境变量 ${name}` };
+    case "gh-login":
+      return { en: "Install the GitHub CLI and sign in with gh auth login", zh: "需要安装 GitHub CLI，并用 gh auth login 登录" };
     case "value-failed":
       return { en: `The command that reads ${name} failed`, zh: `读取 ${name} 的命令执行失败` };
     default:

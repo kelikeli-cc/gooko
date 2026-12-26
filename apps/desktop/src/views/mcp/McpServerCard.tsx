@@ -12,7 +12,7 @@ import { ScrollArea } from "@/components/ui/ScrollArea";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowBoxLeft, IconDotGrid1x3Horizontal, IconKey1, IconMagnifyingGlass, IconPencil, IconTrashCan } from "@/icons/central";
+import { IconArrowBoxLeft, IconDotGrid1x3Horizontal, IconKey1, IconMagnifyingGlass, IconPencil, IconSquareArrowTopRight, IconTrashCan } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors, fontSize, lineHeight, radii, shadows, typography } from "@/theme/tokens.stylex";
 import type { McpProbeServer, McpProblem, McpRoleScope, McpServerConfig } from "../../client.ts";
@@ -22,7 +22,7 @@ import { Icon } from "../../icon.tsx";
 import { DrawerRow, DrawerSetting } from "../settings/DrawerRow.tsx";
 import { settingsStyles } from "../settings/settings.styles.ts";
 import { IntegrationLogo } from "./IntegrationLogo.tsx";
-import { type McpFix, mcpFix, mcpState } from "./presets.ts";
+import { commandApp, type McpFix, mcpFix, mcpState, missingApp } from "./presets.ts";
 import { toolExposureOf } from "./toolSwitches.ts";
 
 export interface McpServerCardProps {
@@ -32,6 +32,8 @@ export interface McpServerCardProps {
   divided?: boolean;
   /** A shared server for a member: they turn it on or off for themselves, sign in, pick its scopes; the rest is the owner's. */
   readOnly?: boolean;
+  /** The name of the computer Gooko runs on, when it is not this one. */
+  elsewhere?: string;
   onEdit: (item: McpServerConfig, fix?: McpFix) => void;
   onRetry: () => void;
   onDelete: (item: McpServerConfig) => void;
@@ -43,11 +45,16 @@ export interface McpServerCardProps {
 }
 
 /** What went wrong, for the person; an error there are no words for shows as it came. */
-function problemText(t: Translate, problem: McpProblem | undefined, error: string | undefined): string | undefined {
+function problemText(t: Translate, problem: McpProblem | undefined, error: string | undefined, host: string | undefined): string | undefined {
   const name = problem?.name ?? "";
   switch (problem?.kind) {
-    case "command-missing":
-      return t("mcp.problemCommandMissing", { name });
+    case "command-missing": {
+      const app = commandApp(name);
+      if (!app) return t("mcp.problemCommandMissing", { name });
+      return host ? t("mcp.problemAppMissingRemote", { app: app.name, host }) : t("mcp.problemAppMissing", { app: app.name });
+    }
+    case "gh-login":
+      return host ? t("mcp.problemGhLoginRemote", { host }) : t("mcp.problemGhLogin");
     case "secret-missing":
       return t("mcp.problemSecretMissing", { name });
     case "env-missing":
@@ -77,6 +84,7 @@ export const McpServerCard = memo(function McpServerCard({
   probing,
   divided,
   readOnly,
+  elsewhere,
   onEdit,
   onRetry,
   onDelete,
@@ -91,8 +99,10 @@ export const McpServerCard = memo(function McpServerCard({
 
   const state = mcpState(item, probe, probing);
   const summary = item.summary ?? "";
-  const problem = state === "failed" ? (problemText(t, probe?.problem, probe?.error) ?? t("mcp.stateError")) : undefined;
+  const problem = state === "failed" ? (problemText(t, probe?.problem, probe?.error, elsewhere) ?? t("mcp.stateError")) : undefined;
 
+  // Downloaded here it would be on the wrong computer.
+  const get = state === "failed" && !readOnly && !elsewhere ? missingApp(probe?.problem) : undefined;
   const fix = state === "failed" ? mcpFix(probe?.problem, Boolean(readOnly)) : undefined;
 
   const hiddenToolCount = useMemo(() => (probe?.tools ?? []).filter((tool) => toolExposureOf(item, tool.name) === "hidden").length, [probe, item]);
@@ -186,8 +196,18 @@ export const McpServerCard = memo(function McpServerCard({
               {t("mcp.login")}
             </Button>
           )}
+          {get && (
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<Icon icon={IconSquareArrowTopRight} />}
+              onClick={() => window.open(get.url, "_blank", "noopener,noreferrer")}
+            >
+              {t("mcp.getApp", { app: get.name })}
+            </Button>
+          )}
           {fix === "retry" ? (
-            <Button size="sm" variant="secondary" loading={probing} onClick={onRetry}>
+            <Button size="sm" variant={get ? "ghost" : "secondary"} loading={probing} onClick={onRetry}>
               {t("settings.retry")}
             </Button>
           ) : (

@@ -42,7 +42,7 @@ export const setupStyles = stylex.create({
   detail: {
     fontSize: fontSize.small,
     lineHeight: lineHeight.small,
-    opacity: 0.85,
+    color: colors.muted,
     overflowWrap: "anywhere",
   },
   /** A step's title and its controls, moving as one. */

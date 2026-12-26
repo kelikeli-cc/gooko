@@ -4,16 +4,16 @@
 // is asked only when that did not work or the provider's models are not known.
 
 import * as stylex from "@stylexjs/stylex";
-import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Select } from "@/components/ui/Select";
+import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Spinner } from "@/components/ui/Spinner";
 import { TextButton } from "@/components/ui/TextButton";
 import { toast } from "@/components/ui/Toaster";
 import { IconExclamationTriangle } from "@/icons/central";
 import type { NetworkReason, SetupStatus, SetupStep } from "../../../../../src/setup/types.ts";
-import { recommendedModel } from "../../../../../src/shared/recommended-model.ts";
+import { recommendedModel, recommendedModels } from "../../../../../src/shared/recommended-model.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 import { gookoIdentityOf } from "../../components/GookoIdentity.tsx";
 import { ProviderMark, providerLabel } from "../../components/ProviderMark.tsx";
@@ -25,9 +25,9 @@ import { OnboardingHead, OnboardingShell } from "../onboarding/OnboardingShell.t
 import { accountName } from "../settings/loginFlow.ts";
 import { ModelSignIns } from "../settings/ModelSignIns.tsx";
 import { refOf } from "../settings/modelGroups.ts";
-import { errorText, settingsKeys } from "../settings/queries.ts";
+import { errorText, modelAuthQuery, settingsKeys } from "../settings/queries.ts";
 import { setupStyles as local } from "./FirstRunSetup.styles.ts";
-import { type ModelStage, modelStage, toVisibleStep, type VisibleSetupStep, visibleSetupSteps } from "./modelStage.ts";
+import { failureWith, type ModelStage, modelStage, toVisibleStep, type VisibleSetupStep, visibleSetupSteps } from "./modelStage.ts";
 import { NetworkStep } from "./NetworkStep.tsx";
 import { type PickedSignIn, SignInChoices, type SignInHead, SignInPane } from "./SignInChoices.tsx";
 import { STEP_TITLES } from "./setupSteps.ts";
@@ -119,6 +119,8 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
   }, []);
   // None: a model answers already, and this is about git.
   const stage = modelStage(status) ?? { at: "signIn" };
+  const [chosen, setChosen] = useState<string>();
+  const failed = failureWith(stage, chosen);
   const stageProvider = stage.model?.split("/")[0];
   const gooko = gookoIdentityOf(useClient(client, () => client.conversations.find((c) => c.kind === "main")));
   const { isLocal, host } = useHostPlace(client);
@@ -126,7 +128,8 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
   const networkReason = status.network.reason ?? (back === "network" ? "test" : undefined);
   const why = networkReason ?? "none";
   const networkWhy = remote && why !== "env" ? t(NETWORK_WHY_REMOTE[why], { host }) : t(NETWORK_WHY[why]);
-  const signingIn = visibleStep === "model" && stage.at === "signIn" && picked !== undefined;
+  // From the list, or again after a key was refused.
+  const signingIn = visibleStep === "model" && stage.at !== "testing" && picked !== undefined;
   const of = hostStep || shown.includes("git") ? 3 : 2;
   const goBack =
     back === "network"
@@ -165,7 +168,7 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
         {visibleStep === "model" && (
           <>
             <OnboardingHead
-              title={signingIn ? (signInHead?.title ?? "") : t(stage.failed ? "setup.modelFailedTitle" : MODEL_HEADS[stage.at].title)}
+              title={signingIn ? (signInHead?.title ?? "") : t(failed ? "setup.modelFailedTitle" : MODEL_HEADS[stage.at].title)}
               subtitle={
                 signingIn
                   ? signInHead?.intro
@@ -180,6 +183,8 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
               client={client}
               status={status}
               stage={stage}
+              chosen={chosen}
+              onChoose={setChosen}
               picked={picked}
               onPick={pick}
               onSignInHead={setSignInHead}
@@ -272,6 +277,8 @@ function ModelStep({
   client,
   status,
   stage,
+  chosen,
+  onChoose,
   picked,
   onPick,
   onSignInHead,
@@ -283,6 +290,9 @@ function ModelStep({
   client: GookoClient;
   status: SetupStatus;
   stage: ModelStage;
+  /** The model the person picked instead of the one it is about. */
+  chosen: string | undefined;
+  onChoose: (model: string | undefined) => void;
   picked: PickedSignIn | undefined;
   onPick: (next: PickedSignIn | undefined) => void;
   onSignInHead: (head: SignInHead) => void;
@@ -296,19 +306,18 @@ function ModelStep({
   // Sign-ins are managed in Settings; here they are for who used the wrong account.
   const [showSignIns, setShowSignIns] = useState(false);
   const [models, setModels] = useState<readonly Model[]>();
-  const [chosen, setChosen] = useState<string>();
   const [busy, setBusy] = useState<"skip" | "try">();
   const [error, setError] = useState("");
 
   const handleAuthChanged = useCallback(() => {
     setError("");
-    setChosen(undefined);
+    onChoose(undefined);
     void queryClient.invalidateQueries({ queryKey: settingsKeys.modelAuth });
     void client
       .request<SetupStatus>("setup_status")
       .then(onModel, (reason) => toast.error(errorText(reason)))
       .finally(() => onPick(undefined));
-  }, [client, onModel, onPick, queryClient]);
+  }, [client, onChoose, onModel, onPick, queryClient]);
 
   // The server is at it: asked how far it is. A lost connection is asked again.
   const testing = stage.at === "testing";
@@ -350,6 +359,8 @@ function ModelStep({
     };
   }, [client, accounts, stage.at]);
 
+  const choosing = stage.at === "choosing" && !picked;
+
   const act = async (what: "skip" | "try", run: () => Promise<unknown>) => {
     setBusy(what);
     setError("");
@@ -373,28 +384,44 @@ function ModelStep({
 
   const refs = new Set(models?.map(refOf));
   const suggested = models && recommendedModel(models);
+  // The recommended ones first; a gateway has hundreds.
+  const options = useMemo(() => {
+    const best = new Set(recommendedModels(models ?? []));
+    const several = new Set(models?.map((m) => m.provider)).size > 1;
+    return [...best, ...(models ?? []).filter((m) => !best.has(m))].map((m) => ({
+      value: refOf(m),
+      label: m.name ?? m.id,
+      ...(best.size < (models?.length ?? 0) ? { group: t(best.has(m) ? "decision.recommended" : "setup.modelsOther") } : {}),
+      ...(several ? { description: providerLabel(m.provider) } : {}),
+    }));
+  }, [models, t]);
   const model = [chosen, stage.model].find((ref) => ref && refs.has(ref)) ?? (suggested && refOf(suggested)) ?? "";
   const shown = stage.model && (models?.find((m) => refOf(m) === stage.model)?.name ?? stage.model.split("/").slice(1).join("/"));
   const provider = stage.model?.split("/")[0] ?? status.models.providers[0];
-  const failed = stage.failed ?? (models?.length === 0 ? { kind: "list" as const, error: undefined } : undefined);
+  const failed = failureWith(stage, chosen) ?? (models?.length === 0 ? { kind: "list" as const, error: undefined } : undefined);
+  // The refused account, to sign in to again without looking for it.
+  const refused = failed?.kind === "auth";
+  const { data: auth } = useQuery({ ...modelAuthQuery(client), enabled: refused });
+  const account = refused ? auth?.providers.find((p) => p.id === provider && (p.oauth || p.apiKey)) : undefined;
+  const again: PickedSignIn | undefined = account && { provider: account, method: account.stored ?? (account.apiKey ? "api_key" : "oauth") };
 
   return (
     <div {...stylex.props(styles.pane)}>
-      {stage.at === "signIn" &&
-        (picked ? (
-          <SignInPane client={client} picked={picked} onHead={onSignInHead} onSignedIn={handleAuthChanged} />
-        ) : (
-          <SignInChoices client={client} onPick={onPick} onChanged={handleAuthChanged} onLater={() => void skip()} leaving={busy === "skip"} />
-        ))}
-      {stage.at === "choosing" && (
+      {picked && !testing && <SignInPane client={client} picked={picked} onHead={onSignInHead} onSignedIn={handleAuthChanged} />}
+      {stage.at === "signIn" && !picked && (
+        <SignInChoices client={client} onPick={onPick} onChanged={handleAuthChanged} onLater={() => void skip()} leaving={busy === "skip"} />
+      )}
+      {choosing && (
         <>
-          <Select
+          <SearchSelect
             size="lg"
             aria-label={t("setup.modelDefault")}
             value={model || null}
             placeholder={models ? t("picker.choose") : t("chat.loading")}
-            options={(models ?? []).map((m) => ({ value: refOf(m), label: m.name ?? m.id, description: m.provider }))}
-            onChange={setChosen}
+            searchPlaceholder={t("settings.modelsSearch")}
+            emptyText={t("search.emptyTitle")}
+            options={options}
+            onChange={onChoose}
             disabled={!models?.length}
           />
           {showSignIns ? (
@@ -420,11 +447,11 @@ function ModelStep({
         </div>
       )}
 
-      {stage.at === "choosing" && failed && (
+      {choosing && failed && (
         <div {...stylex.props(styles.alert)} role="alert">
           <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
           <span {...stylex.props(local.alertBody)}>
-            {t(FAILED[failed.kind])}
+            {t(again?.method === "api_key" ? "mcp.problemKeyRefused" : FAILED[failed.kind])}
             {failed.error && <small {...stylex.props(local.detail)}>{providerMessage(failed.error)}</small>}
           </span>
         </div>
@@ -437,10 +464,21 @@ function ModelStep({
         </div>
       )}
 
-      {stage.at === "choosing" && (
+      {choosing && (
         <div {...stylex.props(styles.actions)}>
-          <Button xstyle={styles.cta} loading={busy === "try"} disabled={!models} onClick={() => void act("try", tryModel)}>
-            {failed ? t("setup.testRetry") : t("setup.continue")}
+          {again && (
+            <Button xstyle={styles.cta} onClick={() => onPick(again)}>
+              {t(again.method === "api_key" ? "mcp.fixKey" : "modelAuth.again")}
+            </Button>
+          )}
+          <Button
+            variant={again || (refused && !auth) ? "secondary" : "primary"}
+            xstyle={styles.cta}
+            loading={busy === "try"}
+            disabled={!models}
+            onClick={() => void act("try", tryModel)}
+          >
+            {failed && !(chosen && chosen !== stage.model) ? t("setup.testRetry") : t("setup.continue")}
           </Button>
           {failed?.kind === "network" && (
             <Button variant="secondary" xstyle={styles.cta} onClick={() => onBack("network")}>

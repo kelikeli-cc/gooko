@@ -16,7 +16,7 @@ import { clearCompileCache } from "./agent/compile-cache.ts";
 import { findCuaDriverBinary } from "./computer-control.ts";
 import { ConversationHost } from "./conversations.ts";
 import { CuaDaemonKeeper, ensureCuaDaemon } from "./cua-daemon.ts";
-import { askDriverApp, CuaSetup, canAskDriverApp, installCuaDriver } from "./cua-setup.ts";
+import { askDriverApp, CuaSetup, canAskDriverApp, driverAddedByHand, installCuaDriver } from "./cua-setup.ts";
 import { ensurePersonGooko } from "./gooko/person.ts";
 import { Gooko } from "./gooko.ts";
 import { gookoHome, hostProxy, isDefaultHome, prepareHome, withoutPassword } from "./home.ts";
@@ -76,7 +76,9 @@ const live = !smoke && process.platform === "darwin" && isDefaultHome(home);
 const cuaDaemon = live ? new CuaDaemonKeeper((bin) => ensureCuaDaemon(serverDir, bin)) : undefined;
 // The driver's own processes send its maker usage counts unless told not to.
 process.env.CUA_DRIVER_RS_TELEMETRY_ENABLED ??= "0";
-const cuaApp = live ? new CuaSetup({ install: installCuaDriver, ask: askDriverApp, canAsk: canAskDriverApp, proxy: () => hostProxy(home) }) : undefined;
+const cuaApp = live
+  ? new CuaSetup({ install: installCuaDriver, ask: askDriverApp, canAsk: canAskDriverApp, addedByHand: driverAddedByHand, proxy: () => hostProxy(home) })
+  : undefined;
 const driver = { daemon: cuaDaemon, app: cuaApp };
 const gooko = new Gooko(home, store, host, { maxRunningSessions, secrets, driver, ...(smoke ? { scheduler: false, autoGreet: false } : {}) });
 const setHold = (on: boolean) => {

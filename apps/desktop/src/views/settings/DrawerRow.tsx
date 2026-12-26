@@ -37,7 +37,7 @@ export function DrawerRow({ icon, label, meta, controls, divided, children }: Dr
           >
             {icon}
             {text}
-            <span {...stylex.props(styles.meta)}>{meta}</span>
+            {meta && <span {...stylex.props(styles.meta)}>{meta}</span>}
             <FoldChevron open={open} down xstyle={styles.chevron} />
           </button>
         ) : (

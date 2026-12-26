@@ -1196,6 +1196,8 @@ export interface AutomationStatusResponse {
     readonly setup?: {
       readonly granting: boolean;
       readonly install?: CuaInstallState;
+      /** macOS 27.3 and later: Accessibility is System & App Protection Override, where the person adds the driver themselves. */
+      readonly addByHand?: boolean;
       /** This driver (an old one, or not the app) cannot be asked for: its person switches the permissions on. */
       readonly manual?: boolean;
     };
@@ -1281,7 +1283,9 @@ export interface McpProblem {
     | "server-error"
     | "secret-missing"
     | "env-missing"
-    | "value-failed";
+    | "value-failed"
+    /** The GitHub CLI is not installed or not signed in: its login is the header's value. */
+    | "gh-login";
   /** The command, the secret or the variable it is about. */
   readonly name?: string;
 }

@@ -482,7 +482,9 @@ export async function saveProject(home: GookoHome, input: ProjectInput, env?: No
   };
 
   if (!id) {
-    const slug = slugify(input.title || basename(folders[0]!.path));
+    // A name in Chinese has no letters for it: the folder's, then.
+    const named = [input.title, basename(folders[0]!.path)].find((name) => /[a-z0-9]/i.test(name ?? ""));
+    const slug = slugify(named ?? "project");
     mkdirSync(root, { recursive: true });
     for (let n = 1; ; n += 1) {
       id = n === 1 ? slug : `${slug}-${n}`;

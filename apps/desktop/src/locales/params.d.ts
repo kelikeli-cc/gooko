@@ -408,4 +408,10 @@ export interface MessageParams {
   "machines.usable": { readonly device: string | number };
   "serverUpdate.behindVersions": { readonly count: number; readonly from: string | number; readonly to: string | number };
   "assistants.memoryEmpty": { readonly name: string | number };
+  "automation.setup.overrideWhyRemote": { readonly host: string | number };
+  "mcp.problemAppMissing": { readonly app: string | number };
+  "mcp.getApp": { readonly app: string | number };
+  "automation.setup.screenLeftRemote": { readonly host: string | number };
+  "mcp.problemAppMissingRemote": { readonly app: string | number; readonly host: string | number };
+  "mcp.problemGhLoginRemote": { readonly host: string | number };
 }

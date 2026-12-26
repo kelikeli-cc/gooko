@@ -6,7 +6,7 @@ import { loginIntro, loginStep, mayBeBlank, ownWay } from "../apps/desktop/src/v
 import type { ModelLoginView, ModelProvider } from "../apps/desktop/src/views/settings/modelAuthTypes.ts";
 import { findNewlyPairedDeviceId } from "../apps/desktop/src/views/settings/pairDeviceDiff.ts";
 import { featuredSignIns } from "../apps/desktop/src/views/setup/featuredSignIns.ts";
-import { modelStage, toVisibleStep, visibleSetupSteps } from "../apps/desktop/src/views/setup/modelStage.ts";
+import { failureWith, modelStage, toVisibleStep, visibleSetupSteps } from "../apps/desktop/src/views/setup/modelStage.ts";
 import { everydayModel, recommendedModel, recommendedModels } from "../src/shared/recommended-model.ts";
 
 test("visibleSetupSteps collapses server model + test into one Model stepper item in canonical order", () => {
@@ -15,6 +15,14 @@ test("visibleSetupSteps collapses server model + test into one Model stepper ite
   assert.deepEqual(visibleSetupSteps(["git", "test"]), ["git", "model"]);
   assert.equal(toVisibleStep("test"), "model");
   assert.equal(toVisibleStep("network"), "network");
+});
+
+test("another model leaves a failure behind, except a refused key, which refuses that provider's others too", () => {
+  const stage = (kind: "auth" | "network") => ({ at: "choosing", model: "gateway/a", failed: { kind, error: "no" } }) as const;
+  assert.equal(failureWith(stage("network"), undefined)?.kind, "network");
+  assert.equal(failureWith(stage("network"), "gateway/b"), undefined);
+  assert.equal(failureWith(stage("auth"), "gateway/b")?.kind, "auth");
+  assert.equal(failureWith(stage("auth"), "other/b"), undefined);
 });
 
 test("the model step shows what the server says: signing in, its test, why it asks, and nothing once a model answers", () => {
@@ -61,6 +69,13 @@ test("the model filled in after a sign-in is the provider's newest everyday one,
     "gemini-3.8-flash",
   );
   assert.equal(everydayModel(of("groq", "llama", "qwen")), undefined);
+  // A gateway names the maker before the model: its first of hundreds may be one the account cannot use.
+  const gateway = of("vercel-ai-gateway", "alibaba/qwen3-14b", "anthropic/claude-sonnet-5.5", "anthropic/claude-sonnet-5.6", "deepseek/deepseek-v4.1-flash");
+  assert.equal(everydayModel(gateway)?.id, "anthropic/claude-sonnet-5.6");
+  assert.equal(
+    everydayModel(of("gateway", "alibaba/qwen3-14b", "deepseek/deepseek-v4-flash", "deepseek/deepseek-v4.1-flash"))?.id,
+    "deepseek/deepseek-v4.1-flash",
+  );
   // A provider with none of those lines keeps its first model; no models, nothing to fill in.
   assert.equal(recommendedModel(of("groq", "llama", "qwen"))?.id, "llama");
   assert.equal(recommendedModel([]), undefined);

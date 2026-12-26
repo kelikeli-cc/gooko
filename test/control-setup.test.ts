@@ -7,7 +7,7 @@ import { type TestContext, test } from "node:test";
 import { controlSteps } from "../apps/desktop/src/views/settings/controlSetup.ts";
 import { ComputerController } from "../src/computer-control.ts";
 import { CuaDaemonKeeper } from "../src/cua-daemon.ts";
-import { CuaSetup, type DriverPermissions, installCuaDriver } from "../src/cua-setup.ts";
+import { CuaSetup, type DriverPermissions, hasProtectionOverride, installCuaDriver } from "../src/cua-setup.ts";
 import { LeaseManager } from "../src/lease.ts";
 import type { AutomationStatusResponse } from "../src/protocol.ts";
 import { CUA_DRIVER_INSTALL } from "../src/shared/cua-driver.ts";
@@ -40,8 +40,8 @@ test("without the driver the page asks for the driver, not for a browser that is
   assert.deepEqual(controlSteps(status(off, off)), []);
 });
 
-/** A driver as far as the status asks: its permissions, and an MCP server that has them too. */
-function driver(bin: string, granted: boolean | "unknown"): void {
+/** A driver as far as the status asks: its permissions, and an MCP server that has them too (and answers `window`). */
+function driver(bin: string, granted: boolean | "unknown", window = ""): void {
   writeFileSync(
     bin,
     `#!${process.execPath}
@@ -52,10 +52,10 @@ if (process.argv[2] === "manifest") { console.log(JSON.stringify({ mcp_invocatio
 require("node:fs").writeFileSync(${JSON.stringify(`${bin}.connected`)}, "");
 require("node:fs").appendFileSync(${JSON.stringify(`${bin}.pids`)}, process.pid + "\\n");
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
-  const { id, method } = JSON.parse(line);
+  const { id, method, params } = JSON.parse(line);
   if (id === undefined) return;
   const result = method === "tools/list" ? { tools: [{ name: "check_permissions", inputSchema: { type: "object" } }] }
-    : method === "tools/call" ? { content: [{ type: "text", text: permissions }] }
+    : method === "tools/call" ? { content: [{ type: "text", text: params.name === "get_window_state" ? ${JSON.stringify(window)} : permissions }] }
     : { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "cua", version: "0.78.0" } };
   console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));
 });
@@ -215,14 +215,19 @@ test("macOS is asked for the second permission once the first is allowed, and ne
 });
 
 /** A driver Gooko installs, on a Mac that has allowed it nothing yet: `restart` is what starting its daemon again does. */
-function setUp(t: TestContext, name: string, restart: (bin: string) => boolean) {
+function setUp(t: TestContext, name: string, restart: (bin: string) => boolean, addedByHand = false) {
   const bin = join(scratch(name), "cua-driver");
   const before = process.env.GOOKO_CUA_DRIVER_BIN;
   process.env.GOOKO_CUA_DRIVER_BIN = bin;
   const state = { macos: { accessibility: false, screenRecording: false } as DriverPermissions | undefined, restarts: 0 };
   let looked = false;
   const leases = new LeaseManager();
-  const app = new CuaSetup({ install: async () => driver(bin, false), ask: async () => state.macos, proxy: () => undefined });
+  const app = new CuaSetup({
+    install: async () => driver(bin, false),
+    ask: async () => state.macos,
+    addedByHand: async () => addedByHand,
+    proxy: () => undefined,
+  });
   const computer = new ComputerController(leases, undefined, undefined, {
     app,
     daemon: {
@@ -309,4 +314,19 @@ test("a daemon that is not Gooko's and does not know of the permissions is said 
   state.macos = undefined;
   driver(bin, true);
   assert.deepEqual([await use(), state.restarts], ["ok", 1]);
+});
+
+test("from macOS 27.3 on the person adds the driver by hand, and an unreadable window comes with why it may be so", async (t) => {
+  assert.deepEqual(["26.5", "27.2.1", "27.3", "27.10", "28.0"].map(hasProtectionOverride), [false, false, true, true, true]);
+  const reads = async (name: string, addedByHand: boolean, elements: number) => {
+    const { bin, state, computer, evidence, install } = setUp(t, name, () => true, addedByHand);
+    await install();
+    state.macos = ALLOWED;
+    driver(bin, true, `window_id=1 pid=2 elements=${elements}`);
+    const { ok, note } = await computer.callTool("c1", "get_window_state", { pid: 2, window_id: 1 }, evidence);
+    return [ok, note !== undefined, (await computer.status()).setup?.addByHand === true];
+  };
+  assert.deepEqual(await reads("control-chosen-apps", true, 0), [true, true, true]);
+  assert.deepEqual(await reads("control-all-apps", true, 12), [true, false, true]);
+  assert.deepEqual(await reads("control-older-macos", false, 0), [true, false, false]);
 });

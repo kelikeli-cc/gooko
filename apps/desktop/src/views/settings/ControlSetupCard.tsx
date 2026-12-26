@@ -24,6 +24,10 @@ const styles = stylex.create({
   mark: { display: "grid", placeItems: "center", flexShrink: 0, width: 18, height: 18, color: colors.ok },
   todo: { width: 15, height: 15, borderRadius: "50%", borderWidth: 1, borderStyle: "solid", borderColor: colors.faint },
   now: { borderColor: colors.strong },
+  // Beside the title where the text under it is a list.
+  top: { alignItems: "flex-start" },
+  steps: { display: "grid", gap: 4, marginBlock: 4, marginInline: 0, paddingInlineStart: 16 },
+  way: { display: "block" },
 });
 
 export function ControlSetupCard({
@@ -86,8 +90,13 @@ export function ControlSetupCard({
     if (state?.phase === "installing") return t("automation.setup.installing");
     return isLocal ? t("automation.setup.driverWhy") : t("automation.setup.driverWhyRemote", { host: hostName });
   };
+  // macOS asks for nothing there: the way in is shown before anything was clicked, and gone once Accessibility is on.
+  const byHand = computer.installed && setup?.addByHand === true && computer.accessibility !== true;
   const permissionsText = (): string => {
     const host = { host: hostName };
+    if (byHand) return isLocal ? t("automation.setup.overrideWhy") : t("automation.setup.overrideWhyRemote", host);
+    if (computer.installed && computer.accessibility === true && !manual)
+      return isLocal ? t("automation.setup.screenLeft") : t("automation.setup.screenLeftRemote", host);
     if (computer.installed && manual) return isLocal ? t("automation.setup.permissionsManual") : t("automation.setup.permissionsManualRemote", host);
     if (computer.installed && (granting || asked)) return isLocal ? t("automation.setup.permissionsAsked") : t("automation.setup.permissionsAskedRemote", host);
     return isLocal ? t("automation.setup.permissionsWhy") : t("automation.setup.permissionsRemote", host);
@@ -121,12 +130,27 @@ export function ControlSetupCard({
           {!isLocal && screenSharing}
           {isLocal && (granting || asked || manual) && (
             <>
-              {pane("accessibility", t("automation.permAccessibility"))}
-              {pane("screenRecording", t("automation.permScreen"))}
+              {pane("accessibility", t(byHand ? "macApps.openSettings" : "automation.permAccessibility"))}
+              {!byHand && pane("screenRecording", t("automation.permScreen"))}
             </>
           )}
-          {!manual && !granting && (
-            <Button size="sm" variant="primary" onClick={() => grant.mutate({}, { onError, onSuccess: () => setAsked(true) })}>
+          {!manual && !granting && !(byHand && asked) && (
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() =>
+                grant.mutate(
+                  {},
+                  {
+                    onError,
+                    onSuccess: () => {
+                      setAsked(true);
+                      if (byHand && isLocal) void client.openSystemSettings("accessibility");
+                    },
+                  },
+                )
+              }
+            >
               {t("automation.setup.permissionsAsk")}
             </Button>
           )}
@@ -163,7 +187,7 @@ export function ControlSetupCard({
           const open = !done && (id !== "permissions" || computer.installed);
           return (
             <div key={id} {...stylex.props(settingsStyles.row, index > 0 && settingsStyles.rowDivider)}>
-              <span {...stylex.props(settingsStyles.rowMain)}>
+              <span {...stylex.props(settingsStyles.rowMain, id === "permissions" && byHand && !done && styles.top)}>
                 <span {...stylex.props(styles.mark)} role="img" aria-label={t(done ? "automation.setup.done" : "automation.setup.todo")}>
                   {done ? (
                     <Icon icon={IconCheckCircle2} />
@@ -176,6 +200,15 @@ export function ControlSetupCard({
                 <span {...stylex.props(settingsStyles.label)}>
                   <b {...stylex.props(settingsStyles.labelTitle)}>{title}</b>
                   {!done && <small {...stylex.props(settingsStyles.labelDesc)}>{text}</small>}
+                  {id === "permissions" && byHand && (
+                    <ol {...stylex.props(settingsStyles.labelDesc, styles.steps)}>
+                      <li>{t("automation.setup.overrideAdd")}</li>
+                      <li>
+                        <span {...stylex.props(styles.way)}>{t("automation.setup.overrideAllow")}</span>
+                        <span {...stylex.props(styles.way)}>{t("automation.setup.overrideSome")}</span>
+                      </li>
+                    </ol>
+                  )}
                 </span>
               </span>
               {open && action && <span {...stylex.props(settingsStyles.control, settingsStyles.controlWrap)}>{action}</span>}

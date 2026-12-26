@@ -49,6 +49,17 @@ test("a session set up again keeps the branch words it was made with, whatever i
   assert.equal(sessionSlug({ id: "chat-task-0725-0a1b2c", project: null }), "task-0725");
 });
 
+test("a project named in Chinese takes its id from its folder, and never reads as a session", async () => {
+  const root = scratch("projects-named");
+  const home = testHome(root);
+  const folder = (name: string) => {
+    mkdirSync(join(root, name));
+    return join(root, name);
+  };
+  assert.equal(await saveProject(home, { userId: TEST_USER, path: folder("todo-app"), title: "待办事项应用" }), "todo-app");
+  assert.equal(await saveProject(home, { userId: TEST_USER, path: folder("待办"), title: "待办事项" }), "project");
+});
+
 test("multi-folder projects deduplicate within a project, allow sharing across projects, and refuse reserved env vars", async () => {
   const root = scratch("projects");
   const home = testHome(root);

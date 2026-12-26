@@ -1271,7 +1271,7 @@
   "skills.search": "Search skills",
   "skills.noMatch": "No skills matching “{query}”",
   "skills.empty": "No skills of this kind yet",
-  "skills.emptyHint": "Create a skill, or ask {name} to remember a workflow",
+  "skills.emptyHint": "Create a skill, send {name} a link to one, or have a workflow saved as one",
   "skills.manualOnly": "Manual only",
   "skills.manualOnlyLabel": "Trigger only via /skill:name",
   "skills.manualOnlyHint": "Won’t trigger automatically; loads only when triggered with a slash command",
@@ -2031,5 +2031,18 @@
   "assistants.defaultsSection": "Defaults",
   "routines.lastFailed": "Last run failed",
   "routines.lastBlocked": "Last run blocked",
-  "assistants.memoryDay": "View that day’s messages"
+  "assistants.memoryDay": "View that day’s messages",
+  "automation.setup.overrideWhy": "Add CuaDriver under “System & App Protection Override” in System Settings, then allow Screen Recording",
+  "automation.setup.overrideWhyRemote": "On {host}, add CuaDriver under “System & App Protection Override” in System Settings, then allow Screen Recording",
+  "automation.setup.overrideAdd": "Click “+” and choose CuaDriver, from recent requests or Applications",
+  "automation.setup.overrideAllow": "For all apps, choose “Override System Protections”, review each item and enter your password",
+  "automation.setup.overrideSome": "For certain apps only, choose “Choose Apps” (macOS asks again each day by default)",
+  "mcp.problemAppMissing": "Install {app} first",
+  "mcp.problemGhLogin": "Install GitHub CLI, then run gh auth login in Terminal",
+  "mcp.getApp": "Get {app}",
+  "automation.setup.screenLeft": "Screen Recording is left: turn on CuaDriver there",
+  "automation.setup.screenLeftRemote": "Screen Recording is left: turn on CuaDriver there on {host}",
+  "mcp.problemAppMissingRemote": "Install {app} on {host}",
+  "mcp.problemGhLoginRemote": "On {host}, install GitHub CLI, then run gh auth login",
+  "setup.modelsOther": "Other models"
 }

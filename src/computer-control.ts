@@ -159,7 +159,7 @@ export interface ComputerStatus {
   readonly accessibility?: boolean;
   readonly screenRecording?: boolean;
   readonly permissionsDetail?: string;
-  readonly setup?: { readonly granting: boolean; readonly install?: CuaInstallState; readonly manual?: boolean };
+  readonly setup?: { readonly granting: boolean; readonly install?: CuaInstallState; readonly addByHand?: boolean; readonly manual?: boolean };
   readonly toolCount: number;
   readonly lease?: LeaseInfo;
   readonly error?: string;
@@ -173,6 +173,8 @@ export interface ComputerCallResult {
   /** The driver's own code for a failure (`stale_element_token`, `tool_invocation_failed`, …). */
   readonly driver_code?: string;
   readonly error?: string;
+  /** What else may be behind this, for the agent. */
+  readonly note?: string;
   readonly data?: unknown;
   readonly observation?: {
     readonly ok: boolean;
@@ -244,6 +246,9 @@ const NOT_ALLOWED =
 const NOT_RESTARTED =
   "macOS allows CuaDriver to control apps now, but its background process started before that and has to start again. Gooko does that once nobody is using the browser: try again in a minute. If it stays like this, your person restarts the Mac.";
 
+const CHOSEN_APPS =
+  "On this macOS a person can allow CuaDriver for chosen apps only: it then reads nothing of any other app, and macOS may be asking them on the Mac's screen. No other way in works then: not clicks, keys, pictures or opening the app again. If this app showed you nothing so far, stop now and tell your person to allow it (or all apps) for CuaDriver in System Settings → Privacy & Security → System & App Protection Override.";
+
 const SETTING_UP =
   "CuaDriver was just installed and is still being set up. Your person finishes its guide, or grants the permissions in Gooko's Settings → Browser & computer use; then try again.";
 /** How long a driver that just appeared may be in its own guide. */
@@ -258,7 +263,7 @@ export interface DriverSetup {
   /** Keeps the driver's daemon Gooko's own (the live install only). */
   readonly daemon?: (Pick<CuaDaemonKeeper, "has" | "ready" | "forget"> & Partial<Pick<CuaDaemonKeeper, "restart">>) | undefined;
   /** Installs the driver and has macOS ask for its permissions, when the owner says so in Settings. */
-  readonly app?: Pick<CuaSetup, "install" | "state" | "canAsk" | "grant" | "granting" | "permissions" | "stop"> | undefined;
+  readonly app?: Pick<CuaSetup, "install" | "state" | "canAsk" | "addedByHand" | "grant" | "granting" | "permissions" | "stop"> | undefined;
   /** The driver was not there before and is now. */
   readonly installed?: () => void;
 }
@@ -382,6 +387,11 @@ export class ComputerController {
     return permissions?.accessibility && permissions.screenRecording ? undefined : (permissions ?? {});
   }
 
+  /** macOS says the driver is allowed although it is so for some apps only: an unreadable window is all there is to see. */
+  async #chosenApps(): Promise<{ note?: string }> {
+    return (await this.#setup.app?.addedByHand()) ? { note: CHOSEN_APPS } : {};
+  }
+
   /** Why there is no client. */
   #unavailable(): { code: string; error: string } {
     return this.installed() ? { code: "CUA_SETTING_UP", error: SETTING_UP } : { code: "CUA_NOT_INSTALLED", error: NOT_INSTALLED };
@@ -483,7 +493,16 @@ export class ComputerController {
     const { app } = this.#setup;
     if (!app) return status;
     const manual = status.binaryPath !== undefined && !(await app.canAsk(status.binaryPath));
-    return { ...status, setup: { granting: app.granting, ...(app.state ? { install: app.state } : {}), ...(manual ? { manual: true } : {}) } };
+    const addByHand = await app.addedByHand();
+    return {
+      ...status,
+      setup: {
+        granting: app.granting,
+        ...(app.state ? { install: app.state } : {}),
+        ...(addByHand ? { addByHand: true } : {}),
+        ...(manual ? { manual: true } : {}),
+      },
+    };
   }
 
   async #status(options: { connect?: boolean }): Promise<ComputerStatus> {
@@ -831,6 +850,7 @@ export class ComputerController {
           next_step: classified.nextStep,
           ...(outcome.code ? { driver_code: outcome.code } : {}),
           error: `${classified.message}${outcome.code && !message.includes(outcome.code) ? `\n(driver code: ${outcome.code})` : ""}${hint}`,
+          ...(outcome.code === "off_space_or_ax_unresolved" ? await this.#chosenApps() : {}),
           ...(scriptLog ? { data: { log_path: scriptLog } } : {}),
         };
       }
@@ -938,6 +958,7 @@ export class ComputerController {
       return {
         ok: true,
         data: boundComputerData(resultData),
+        ...(name === "get_window_state" && !forwardArgs.query && /\belements=0\b/.test(parsed.text ?? "") ? await this.#chosenApps() : {}),
         ...(observation ? { observation } : {}),
         ...(finalImage ? { imagePath: finalImage, mimeType: finalMime ?? "image/png" } : {}),
       };

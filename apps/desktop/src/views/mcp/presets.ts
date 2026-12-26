@@ -82,6 +82,23 @@ export function mcpGroups<T extends Pick<McpServerConfig, "layer">>(
 }
 
 /** What the form opens on, to put right what is wrong: the key, one saved secret, the address or the command. */
+interface CommandApp {
+  readonly name: string;
+  readonly url: string;
+}
+const NODE: CommandApp = { name: "Node.js", url: "https://nodejs.org/en/download" };
+const UV: CommandApp = { name: "uv", url: "https://docs.astral.sh/uv/getting-started/installation/" };
+const DOCKER: CommandApp = { name: "Docker", url: "https://www.docker.com/products/docker-desktop/" };
+const GH: CommandApp = { name: "GitHub CLI", url: "https://cli.github.com" };
+const COMMAND_APPS: Readonly<Record<string, CommandApp>> = { node: NODE, npm: NODE, npx: NODE, uv: UV, uvx: UV, docker: DOCKER, gh: GH };
+
+/** What to install for a command most local servers start with: a new computer has none of them. */
+export const commandApp = (command: string): CommandApp | undefined => COMMAND_APPS[command.split("/").at(-1) ?? ""];
+
+/** The program a server is waiting for, with where to get it. */
+export const missingApp = (problem: McpProblem | undefined): CommandApp | undefined =>
+  problem?.kind === "gh-login" ? GH : problem?.kind === "command-missing" ? commandApp(problem.name ?? "") : undefined;
+
 export type McpFix = { readonly field: "key" | "address" | "command" | "form" } | { readonly field: "secret"; readonly name: string };
 
 /**

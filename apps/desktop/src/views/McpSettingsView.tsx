@@ -10,6 +10,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { useHostPlace } from "@/hostPlace.ts";
 import { IconArrowDownWall, IconArrowRotateClockwise, IconMagnifyingGlass, IconPlugin1, IconPlusLarge } from "@/icons/central";
 import { type GookoClient, type McpProbeServer, type McpRoleScope, type McpServerConfig, useClient } from "../client.ts";
 import { type Translate, useT } from "../i18n.ts";
@@ -37,6 +38,7 @@ function deleteText(t: Translate, server: McpServerConfig, hasOthers: boolean): 
 
 export function McpSettingsView({ client }: { client: GookoClient }) {
   const t = useT();
+  const { isLocal, host } = useHostPlace(client);
   // Shared servers are the owner's to change; a member turns one off for themselves, signs in, picks its scopes.
   const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
   const hasOthers = useHasOtherPeople(client);
@@ -382,6 +384,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
                   probing={probing}
                   divided={index > 0}
                   readOnly={item.layer === "shared" && !owner}
+                  elsewhere={isLocal ? undefined : host}
                   onEdit={handleEdit}
                   onRetry={handleRetry}
                   onDelete={handleDelete}
