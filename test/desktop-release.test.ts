@@ -99,7 +99,7 @@ const EXAMPLE = `## English
 Added memory controls and reply language in Settings, and fixed PR follow-up across sessions.
 
 ### New
-- **Memory & reply language:** Turn memory on or off and choose your assistant’s reply language in Settings → General.
+- **Memory & reply language:** Turn memory on or off and choose your assistant’s reply language in Settings → Profile & memory.
 
 ### Fixed
 - **PR follow-up:** Unfollowing one PR no longer stops following the others in the same session.
@@ -109,10 +109,10 @@ Added memory controls and reply language in Settings, and fixed PR follow-up acr
 
 ## 简体中文
 
-在「设置 → 通用」新增了记忆开关与回复语言设置，并修复了跨会话跟进 PR 的问题。
+在「设置 → 个人资料与记忆」新增了记忆开关与回复语言设置，并修复了跨会话跟进 PR 的问题。
 
 ### 新增
-- **记忆与回复语言**：可在「设置 → 通用」中开关记忆，并指定助手的回复语言。
+- **记忆与回复语言**：可在「设置 → 个人资料与记忆」中开关记忆，并指定助手的回复语言。
 
 ### 修复
 - **PR 跟进**：取消跟进单个 PR 时不再停止跟进同一会话里的其他 PR。
@@ -132,7 +132,7 @@ test("docs/releases/README.md's example is notes the check takes", () => {
 test("notes are a Markdown subset: paragraphs, ### groups of both languages, flat - lists, **bold** and `code`", () => {
   const parsed = notesModule.parseNotesFile(EXAMPLE);
   assert.match(parsed.en, /^Added memory controls[\s\S]*background server\.$/);
-  assert.match(parsed.zh, /^在「设置 → 通用」[\s\S]*随之更新。$/);
+  assert.match(parsed.zh, /^在「设置 → 个人资料与记忆」[\s\S]*随之更新。$/);
   // Commands and tools in code; a straight apostrophe inside code is the command's own.
   assert.doesNotThrow(() =>
     notesModule.parseNotesFile("## English\n\n- Works with `cua-driver 0.78` and `echo 'hi'`.\n\n## 简体中文\n\n- 适配 `cua-driver 0.78`。\n"),
