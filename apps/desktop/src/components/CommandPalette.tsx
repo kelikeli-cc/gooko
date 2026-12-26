@@ -334,7 +334,11 @@ export function CommandPalette({ client, conversations, projects, assistants, on
         t("settings.title"),
         SETTINGS_GROUPS.flatMap((group) =>
           group.items
-            .filter((item) => (item.id !== "members" || isOwner) && [t(item.labelKey), en[item.labelKey]].some((label) => label.toLowerCase().includes(qLower)))
+            .filter(
+              (item) =>
+                (item.id !== "members" || isOwner) &&
+                [t(item.labelKey), en[item.labelKey], ...(item.keywords ?? [])].some((label) => label.toLowerCase().includes(qLower)),
+            )
             .map(
               (item): PaletteRow => ({
                 key: `set:${item.id}`,

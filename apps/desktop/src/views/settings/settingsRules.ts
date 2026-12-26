@@ -165,17 +165,16 @@ export function modelErrorSettingsSection(kind: ModelErrorKind): "devices" | "mo
   return undefined;
 }
 
-/** Settings sections that read from the shared `get_settings` snapshot query (non-owners landing on "members" fall back to General). */
-export function needsSettingsSnapshot(section: SettingsSection, isOwner = true): boolean {
-  const effective = section === "members" && !isOwner ? "general" : section;
+/** Settings sections that read from the shared `get_settings` snapshot query. */
+export function needsSettingsSnapshot(section: SettingsSection): boolean {
   return (
-    effective === "assistants" ||
-    effective === "general" ||
-    effective === "notifications" ||
-    effective === "models" ||
-    effective === "projects" ||
-    effective === "usage" ||
-    effective === "devices"
+    section === "personalization" ||
+    section === "notifications" ||
+    section === "models" ||
+    section === "projects" ||
+    section === "routines" ||
+    section === "usage" ||
+    section === "devices"
   );
 }
 

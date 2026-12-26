@@ -79,8 +79,8 @@ function resolveValue(field: string, key: string, raw: unknown, userId: string, 
   // Pi runs a `!command` value when it connects: from an assistant, only the ones made here from an allowed secret.
   if (raw.trimStart().startsWith("!")) {
     throw clientError(
-      `${field}.${key}: commands are not allowed. For a secret use { "secret": "name of a saved secret" }; ask the person to enter other commands in Settings → Integrations (MCP)`,
-      `${field}.${key}：不能写命令。密钥用 { "secret": "已保存密钥的名字" }；别的命令请对方在「设置 → 应用集成（MCP）」里填`,
+      `${field}.${key}: commands are not allowed. For a secret use { "secret": "name of a saved secret" }; ask the person to enter other commands in Settings → Integrations.`,
+      `${field}.${key}：不能写命令。密钥用 { "secret": "已保存密钥的名字" }；别的命令请对方在「设置 → 应用集成」里填。`,
     );
   }
   if (SENSITIVE_KEY.test(key) && raw.trim()) {

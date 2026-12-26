@@ -39,6 +39,7 @@ public struct ConnectionSettingsView: View {
     public var body: some View {
         List {
             generalSection
+            workspaceSection
             connectionSection
             securityAndDiagnosticsSection
             repairSection
@@ -92,12 +93,18 @@ public struct ConnectionSettingsView: View {
             } label: {
                 SettingsRowLabel(title: L10n.t("notify.title"), systemImage: "bell")
             }
+        }
+    }
 
+    private var workspaceSection: some View {
+        Section {
             NavigationLink {
                 RoutinesView(appState: appState)
             } label: {
                 SettingsRowLabel(title: L10n.t("routines.title"), systemImage: "clock")
             }
+        } header: {
+            settingsSectionHeader(L10n.t("settings.section.workspace"))
         }
     }
 
@@ -152,37 +159,7 @@ public struct ConnectionSettingsView: View {
                     SettingsRowLabel(title: L10n.t("settings.signedInAs"), systemImage: "person")
                 }
             }
-        } header: {
-            settingsSectionHeader(L10n.t("settings.section.connection"))
-        }
-    }
 
-    private var connectionMetaStrip: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(statusColor)
-                .frame(width: 6, height: 6)
-            Text(appState.connectionStatus.displayLabel)
-                .foregroundStyle(appState.connectionStatus.alert?.ink ?? .secondary)
-            if let kind = appState.activeRouteKind, appState.connectionStatus == .connected {
-                Text("·")
-                    .foregroundStyle(.quaternary)
-                Text(kind.displayName)
-                    .foregroundStyle(.secondary)
-            }
-            if let rttMs = appState.rttMs, appState.connectionStatus == .connected {
-                Text("·")
-                    .foregroundStyle(.quaternary)
-                Text("\(rttMs) ms")
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .font(GookoFont.metaDigits)
-        .lineLimit(1)
-    }
-
-    private var securityAndDiagnosticsSection: some View {
-        Section {
             NavigationLink {
                 DevicesSettingsView(appState: appState)
             } label: {
@@ -196,7 +173,40 @@ public struct ConnectionSettingsView: View {
                     SettingsRowLabel(title: L10n.t("devices.title"), systemImage: "laptopcomputer.and.iphone")
                 }
             }
+        } header: {
+            settingsSectionHeader(L10n.t("settings.section.connection"))
+        }
+    }
 
+    private var connectionMetaStrip: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(statusColor)
+                .frame(width: 6, height: 6)
+                .accessibilityHidden(true)
+            Text(appState.connectionStatus.displayLabel)
+                .foregroundStyle(appState.connectionStatus.alert?.ink ?? .secondary)
+            if let kind = appState.activeRouteKind, appState.connectionStatus == .connected {
+                Text("·")
+                    .foregroundStyle(.quaternary)
+                    .accessibilityHidden(true)
+                Text(kind.displayName)
+                    .foregroundStyle(.secondary)
+            }
+            if let rttMs = appState.rttMs, appState.connectionStatus == .connected {
+                Text("·")
+                    .foregroundStyle(.quaternary)
+                    .accessibilityHidden(true)
+                Text("\(rttMs) ms")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .font(GookoFont.metaDigits)
+        .lineLimit(1)
+    }
+
+    private var securityAndDiagnosticsSection: some View {
+        Section {
             NavigationLink {
                 SecretsSettingsView(appState: appState)
             } label: {
@@ -214,6 +224,8 @@ public struct ConnectionSettingsView: View {
             } label: {
                 SettingsRowLabel(title: L10n.t("settings.section.diagnostics"), systemImage: "stethoscope")
             }
+        } header: {
+            settingsSectionHeader(L10n.t("settings.section.security"))
         }
     }
 

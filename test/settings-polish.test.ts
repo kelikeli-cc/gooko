@@ -87,14 +87,11 @@ test("modelErrorSettingsSection routes network/timeout errors to Computer & devi
   assert.equal(modelErrorSettingsSection("rejected"), undefined);
 });
 
-test("needsSettingsSnapshot enables snapshot loading for notifications, non-owner members fallback, and all snapshot-backed sections", () => {
-  for (const s of ["assistants", "general", "notifications", "models", "projects", "usage", "devices"] as const) {
-    assert.equal(needsSettingsSnapshot(s, true), true, `expected snapshot enabled for ${s}`);
+test("needsSettingsSnapshot enables snapshot loading only for snapshot-backed sections", () => {
+  for (const s of ["personalization", "notifications", "models", "projects", "routines", "usage", "devices"] as const) {
+    assert.equal(needsSettingsSnapshot(s), true, `expected snapshot enabled for ${s}`);
   }
-  for (const s of ["routines", "skills", "mcp", "automation", "secrets", "members", "about", "project:abc"] as const) {
-    assert.equal(needsSettingsSnapshot(s, true), false, `expected snapshot not required for ${s}`);
+  for (const s of ["general", "assistants", "skills", "mcp", "automation", "secrets", "members", "about", "project:abc"] as const) {
+    assert.equal(needsSettingsSnapshot(s), false, `expected snapshot not required for ${s}`);
   }
-  // Non-owners landing on "members" render GeneralSettingsSection, so snapshot must stay enabled.
-  assert.equal(needsSettingsSnapshot("members", false), true);
-  assert.equal(needsSettingsSnapshot("project:abc", false), false);
 });

@@ -52,7 +52,7 @@ The full specification is in `docs/i18n.md` and the canonical machine-readable g
    - The machine Gooko runs on is `this computer` / `这台电脑` when the person sits at it and `{host}` (its name) from
      another computer (`useHostPlace`); never `host` / `主机`. `设备` / `device` covers phones and computers together;
      `Mac` only where the sentence is about macOS itself (docs/i18n.md).
-   - Use canonical terms from `apps/desktop/src/locales/glossary.json`: `应用集成（MCP）` / `集成` (not `外部工具` or
+   - Use canonical terms from `apps/desktop/src/locales/glossary.json`: `应用集成` / `集成` (not `外部工具` or
      `MCP 连接`), `基础分支` (not `基线分支`), `安全校验码` (not `证书指纹`), `已移除` (not `已撤销` / `吊销`),
      `跟进` / `检查` (not `待跟进线索` / `巡检`), `快捷指令` (not `动作`), `废纸篓`
      (not `回收站`), `Pair again` (not `Re-pair`), `Token` capitalized in Chinese, `worktree` lowercase in Chinese.

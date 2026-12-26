@@ -1,4 +1,4 @@
-// Settings → General → Memory: the memory work that runs on the model in the background (remembering from
+// Settings → Profile & memory → Memory: the memory work that runs on the model in the background (remembering from
 // conversations, bringing up related memories, the daily tidy-up). Host-wide: the owner's to change, everyone's to see.
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef, useState } from "react";
@@ -7,8 +7,10 @@ import { type GookoClient, useClient } from "../../client.ts";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { MemoryFlowStrip } from "./MemoryFlowStrip.tsx";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
+import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 import { type MemorySwitchKey, memorySwitchRows } from "./settingsRules.ts";
+import { useHasOtherPeople } from "./useHasOtherPeople.ts";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
 const TEXT: Record<MemorySwitchKey, { readonly title: PlainMessageKey; readonly hint: PlainMessageKey }> = {
@@ -19,8 +21,9 @@ const TEXT: Record<MemorySwitchKey, { readonly title: PlainMessageKey; readonly 
 
 export function MemorySettingsSection({ client, controller }: { client: GookoClient; controller: SettingsSnapshotController }) {
   const t = useT();
-  const { snapshot, enqueuePatch, patchServer } = controller;
+  const { snapshot, loading, enqueuePatch, patchServer } = controller;
   const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
+  const hasOthers = useHasOtherPeople(client);
   // What was just switched, while it is being saved.
   const [picked, setPicked] = useState<Partial<Record<MemorySwitchKey, boolean>>>({});
   const mountedRef = useRef(true);
@@ -31,7 +34,17 @@ export function MemorySettingsSection({ client, controller }: { client: GookoCli
     };
   }, []);
 
-  if (!snapshot) return null;
+  const description = !owner ? t("settings.ownerManaged") : hasOthers ? t("settings.sharedByEveryone") : undefined;
+
+  if (!snapshot) {
+    if (!loading) return null;
+    return (
+      <>
+        <SettingsSectionHeader title={t("settings.memorySection")} description={description} />
+        <CardSkeleton rows={3} variant="toggle" label={t("chat.loading")} />
+      </>
+    );
+  }
   const rows = memorySwitchRows(owner, snapshot.settings);
 
   const save = async (key: MemorySwitchKey, enabled: boolean) => {
@@ -47,7 +60,7 @@ export function MemorySettingsSection({ client, controller }: { client: GookoCli
 
   return (
     <>
-      <SettingsSectionHeader title={t("settings.memorySection")} description={!owner ? t("settings.ownerManaged") : undefined} />
+      <SettingsSectionHeader title={t("settings.memorySection")} description={description} />
       <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.memorySection")}>
         <MemoryFlowStrip states={effectiveStates} />
         {rows.map((row, index) => (

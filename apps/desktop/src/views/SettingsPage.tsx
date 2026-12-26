@@ -15,6 +15,7 @@ import { MembersSettingsSection } from "./settings/MembersSettingsSection.tsx";
 import { ModelsSettingsSection } from "./settings/ModelsSettingsSection.tsx";
 import { NotificationsSettingsSection } from "./settings/NotificationsSettingsSection.tsx";
 import { AssistantsSkeleton, ProjectDetailSkeleton, RoutinesSkeleton, SkillsSkeleton } from "./settings/PageSkeletons.tsx";
+import { PersonalizationSettingsSection } from "./settings/PersonalizationSettingsSection.tsx";
 import { ProjectsSettingsSection } from "./settings/ProjectsSettingsSection.tsx";
 import { prefetchSettings } from "./settings/queries.ts";
 import { PageSkeleton } from "./settings/SettingsSkeletons.tsx";
@@ -60,7 +61,7 @@ export function SettingsPage({
   const t = useT();
   const isOwner = useClient(client, () => client.selfInfo?.user.role === "owner");
   const bodyRef = useRef<HTMLDivElement>(null);
-  const controller = useSettingsSnapshot(client, section, onSaved, isOwner);
+  const controller = useSettingsSnapshot(client, section, onSaved);
   const { snapshot, loading, error, retry } = controller;
   const settings = snapshot?.settings;
   const activeProjectId = projectSectionId(section);
@@ -144,9 +145,9 @@ export function SettingsPage({
           )}
 
           {/* The members page is the owner's: anyone else landing there gets the preferences. */}
-          {(section === "general" || (section === "members" && !isOwner)) && (
-            <GeneralSettingsSection client={client} controller={controller} loadError={loadError} />
-          )}
+          {(section === "general" || (section === "members" && !isOwner)) && <GeneralSettingsSection client={client} />}
+
+          {section === "personalization" && <PersonalizationSettingsSection client={client} controller={controller} loadError={loadError} />}
 
           {section === "notifications" && <NotificationsSettingsSection client={client} controller={controller} loadError={loadError} />}
 

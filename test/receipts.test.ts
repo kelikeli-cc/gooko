@@ -82,7 +82,7 @@ test("receipts project completed maintenance & memory writes and skips errors or
       kind: "profile",
       target: "USER.md",
       detail: "42 chars",
-      section: "general",
+      section: "personalization",
       preview: { mode: "write", content: "# Owner" },
     },
     { key: "project:demo", kind: "project", target: "Demo App", detail: "env: +FOO", section: "project:demo" },

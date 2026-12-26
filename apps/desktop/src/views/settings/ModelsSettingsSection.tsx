@@ -266,6 +266,31 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
           <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.defaultsSection")}>
             <div {...stylex.props(settingsStyles.row)}>
               <span {...stylex.props(settingsStyles.label)}>
+                <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.assistantDefault")}</b>
+                <small {...stylex.props(settingsStyles.labelDesc, modelGone(assistantModelRef) && settingsStyles.errorText)}>
+                  {modelGone(assistantModelRef) ? t("settings.modelUnavailable") : t("settings.assistantDefaultHint")}
+                </small>
+              </span>
+              <span {...stylex.props(settingsStyles.modelControls)}>
+                <Select
+                  xstyle={[settingsStyles.field, settingsStyles.selectModelBeside]}
+                  aria-label={t("settings.assistantDefault")}
+                  value={assistantModelRef ?? ""}
+                  placeholder={t("picker.choose")}
+                  disabled={defaultModelOptions.length === 0}
+                  options={defaultModelOptions}
+                  onChange={(value) => saveModel("assistantModel", value, "assistantThinkingLevel")}
+                />
+                {thinkingSelect(
+                  assistantThinkingOptions,
+                  assistantThinking,
+                  (next) => ({ assistantThinkingLevel: next }),
+                  `${t("settings.assistantDefault")} · ${t("settings.defaultThinking")}`,
+                )}
+              </span>
+            </div>
+            <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
+              <span {...stylex.props(settingsStyles.label)}>
                 <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.sessionDefault")}</b>
                 <small {...stylex.props(settingsStyles.labelDesc, modelGone(settings.model) && settingsStyles.errorText)}>
                   {modelGone(settings.model) ? t("settings.modelUnavailable") : t("settings.sessionDefaultHint")}
@@ -286,30 +311,6 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
                   settings.thinkingLevel ?? "",
                   (next) => ({ thinkingLevel: next }),
                   `${t("settings.sessionDefault")} · ${t("settings.defaultThinking")}`,
-                )}
-              </span>
-            </div>
-            <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-              <span {...stylex.props(settingsStyles.label)}>
-                <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.assistantDefault")}</b>
-                <small {...stylex.props(settingsStyles.labelDesc, modelGone(assistantModelRef) && settingsStyles.errorText)}>
-                  {modelGone(assistantModelRef) ? t("settings.modelUnavailable") : t("settings.assistantDefaultHint")}
-                </small>
-              </span>
-              <span {...stylex.props(settingsStyles.modelControls)}>
-                <Select
-                  xstyle={[settingsStyles.field, settingsStyles.selectModelBeside]}
-                  aria-label={t("settings.assistantDefault")}
-                  value={assistantModelRef ?? ""}
-                  disabled={defaultModelOptions.length === 0}
-                  options={defaultModelOptions}
-                  onChange={(value) => saveModel("assistantModel", value, "assistantThinkingLevel")}
-                />
-                {thinkingSelect(
-                  assistantThinkingOptions,
-                  assistantThinking,
-                  (next) => ({ assistantThinkingLevel: next }),
-                  `${t("settings.assistantDefault")} · ${t("settings.defaultThinking")}`,
                 )}
               </span>
             </div>

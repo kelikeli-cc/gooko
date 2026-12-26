@@ -17,7 +17,7 @@ export interface MaintenanceReceipt {
 function sectionOf(receipt: ToolReceipt): SettingsSection | undefined {
   switch (receipt.kind) {
     case "profile":
-      return "general";
+      return "personalization";
     case "memory":
       return undefined;
     case "project":

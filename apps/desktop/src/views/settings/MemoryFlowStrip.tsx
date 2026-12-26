@@ -1,4 +1,4 @@
-// Quiet 3-stage monochrome flow bar (Settings → General → Memory): mirrors the exact order of the three switches
+// Quiet 3-stage monochrome flow bar (Settings → Profile & memory → Memory): mirrors the exact order of the three switches
 // below it (Remember → Recall → Tidy nightly), lighting up each dot as its switch is toggled.
 
 import * as stylex from "@stylexjs/stylex";

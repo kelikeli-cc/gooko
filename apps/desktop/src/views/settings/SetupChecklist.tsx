@@ -29,17 +29,22 @@ const local = stylex.create({
   item: { display: "inline-flex", alignItems: "center", gap: 6 },
 });
 
-export function SetupChecklist({ client }: { client: GookoClient }) {
-  const t = useT();
+export function useRemainingSetupSteps(client: GookoClient) {
   const owner = useClient(client, () => client.selfInfo?.user?.role === "owner");
   const isLocal = useClient(client, () => client.isLocal);
   const { data: status } = useQuery({ ...setupQuery(client), enabled: owner });
-  const [busy, setBusy] = useState(false);
-
-  if (!owner || !status) return null;
+  if (!owner || !status) return { status: undefined, left: [] as (typeof STEP_ORDER)[number][] };
   // Git is installed on the host itself.
   const left = STEP_ORDER.filter((step) => (status.steps.includes(step) || status.skipped.includes(step)) && (step !== "git" || isLocal));
-  if (left.length === 0) return null;
+  return { status, left };
+}
+
+export function SetupChecklist({ client }: { client: GookoClient }) {
+  const t = useT();
+  const { status, left } = useRemainingSetupSteps(client);
+  const [busy, setBusy] = useState(false);
+
+  if (!status || left.length === 0) return null;
 
   const resume = async () => {
     setBusy(true);

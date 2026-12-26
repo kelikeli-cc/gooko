@@ -1,4 +1,4 @@
-// Settings → General → About you: the language this person's assistants and sessions answer in. Their own; automatic
+// Settings → Profile & memory → About you: the language this person's assistants and sessions answer in. Their own; automatic
 // (nothing stored) follows the language they write in.
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef, useState } from "react";

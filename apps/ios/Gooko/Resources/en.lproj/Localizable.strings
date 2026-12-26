@@ -57,7 +57,9 @@
 "settings.appearance.system" = "System";
 "settings.appearance.light" = "Light";
 "settings.appearance.dark" = "Dark";
+"settings.section.workspace" = "Workspace";
 "settings.section.connection" = "Connection";
+"settings.section.security" = "Data & security";
 "settings.hostFallback" = "Your computer";
 "settings.reconnect" = "Reconnect";
 "settings.signedInAs" = "Signed in as";

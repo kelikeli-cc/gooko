@@ -121,9 +121,9 @@
     "error": "Generic network/request error toasts",
     "guide": "Sidebar getting-started card: first steps for a new person (model, profile, first project, first task) and optional extras",
     "history": "Panel beside a conversation: search its messages, browse its media, files and links, filter by day",
-    "macApps": "Settings → Integrations (MCP): switches for the Reminders, Calendar and Shortcuts apps of the Mac Gooko runs on; app and permission names as macOS has them",
+    "macApps": "Settings → Integrations: switches for the Reminders, Calendar and Shortcuts apps of the Mac Gooko runs on; app and permission names as macOS has them",
     "machines": "Settings → Computer & devices: which computers besides the one Gooko runs on a person's assistants may use: a paired device, let in by its own switch; machines.usable follows the line that says when the device was paired",
-    "mcp": "Settings → Integrations (MCP): adding, scanning, signing into, and configuring MCP integrations",
+    "mcp": "Settings → Integrations: adding, scanning, signing into, and configuring MCP integrations",
     "media": "Image lightbox, video player, file preview chips, and host folder browser",
     "members": "Settings → Members: inviting and managing people sharing the same host",
     "modelAuth": "Model provider sign-in list and login flow dialog",
@@ -428,7 +428,7 @@
           "MCP 连接"
         ]
       },
-      "note": "Settings page is 'Integrations (MCP)' / '应用集成（MCP）'; individual entries are '集成' / 'integration' (or 'MCP 服务' for protocol servers), keeping '工具' (Tools) strictly for tools inside an integration."
+      "note": "Settings page is 'Integrations' / '应用集成'; individual entries are '集成' / 'integration' (or 'MCP 服务' for protocol servers), keeping '工具' (Tools) strictly for tools inside an integration."
     },
     "Browser & computer use": {
       "pos": "noun",
@@ -640,6 +640,9 @@
     "new.warmReadyShort": "Very short tooltip/badge on a lightning icon indicating a pre-warmed worktree is ready",
     "session.prOpen": "Pull request state (Open / 进行中), displayed beside Draft / Merged / Closed",
     "search.emptyHintAllProjects": "Empty search results while one project is picked; ⌘1 picks All projects",
+    "settings.groupCapabilities": "Settings sidebar group heading for Skills, Integrations, Browser & computer use, and Secrets",
+    "settings.personalization": "Sidebar nav item for About you (USER.md), reply language, and memory switches",
+    "settings.mcp": "Sidebar nav item for Mac apps and MCP integrations",
     "settings.projects": "Sidebar nav item",
     "settings.devices": "Sidebar nav item",
     "settings.automation": "Sidebar nav item; must stay consistent with the Computer use section title inside",
@@ -693,7 +696,7 @@
     "pair.localUnavailable",
     "pair.localUnreachable",
     "session.openAppFailed",
-    "settings.appearanceSectionSub",
+    "settings.generalSub",
     "setup.networkFoundDesc"
   ]
 }

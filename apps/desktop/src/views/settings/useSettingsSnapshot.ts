@@ -27,8 +27,8 @@ export interface SettingsSnapshotController {
   modelsChanged: () => void;
 }
 
-export function useSettingsSnapshot(client: GookoClient, section: SettingsSection, onSaved: () => void, isOwner = true): SettingsSnapshotController {
-  const needsSnapshot = needsSettingsSnapshot(section, isOwner);
+export function useSettingsSnapshot(client: GookoClient, section: SettingsSection, onSaved: () => void): SettingsSnapshotController {
+  const needsSnapshot = needsSettingsSnapshot(section);
 
   const queryClient = useQueryClient();
   const query = useQuery({ ...snapshotQuery(client), enabled: needsSnapshot });

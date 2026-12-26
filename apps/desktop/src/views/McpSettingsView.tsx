@@ -1,4 +1,4 @@
-// Settings -> Integrations (MCP): the person's own servers and the shared ones (src/mcp/layers.ts), with the dialogs to
+// Settings → Integrations: the person's own servers and the shared ones (src/mcp/layers.ts), with the dialogs to
 // add, import, change, sign in to and delete one.
 
 import * as stylex from "@stylexjs/stylex";

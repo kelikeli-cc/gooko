@@ -38,7 +38,7 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
    session (a conversation resumed after its idle process was stopped, a reload) or moves to another branch of it,
    the record is read back from the recall messages after the branch's last compaction (`recalledKeysOf`; recall
    messages from before 2026-12-21 carry no keys and do not count). `memoryRecall.enabled: false` in settings turns it off (on by default; the owner's switch in Settings →
-   General → Memory).
+   Profile & memory).
 2. **What to remember is captured once the conversation is quiet** (`src/memory/capture.ts`). After the person has
    sent a new message, once the conversation has been idle for 3 minutes, or once 10 new messages from the person
    have piled up and it is between turns, a tool-less background run starts (by default with the assistant's own
@@ -77,7 +77,7 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
    Two captures of one conversation are at least 10 minutes apart. It does not run when usage is near its limit, when
    the account is disabled, or during an update hold. It is silent throughout; after 3 failures in a row it leaves a
    note. `memoryCapture.enabled` / `model` / `thinking` in settings control it (`enabled` is also the owner's switch in
-   Settings → General → Memory).
+   Settings → Profile & memory).
 3. **Memory is written before compaction**: when the context reaches 90% of the compaction point, the next user turn
    carries a hidden reminder to write what is worth keeping into `memory/`.
 4. **A compaction writes the current state, not a log** (`extensions/long-term-summary.ts`,
@@ -262,7 +262,7 @@ them into topic files, and prunes those files. What the rules below were tried o
 - **Settings**: the model is the assistant's own, with `low` thinking, or `high` with a file to prune (`medium` deleted
   whole lines that carried a conclusion); the data terms and the sign-in follow the assistant. `memoryDream.model` /
   `memoryDream.thinking` change them; `memoryDream.enabled: false` turns the tidy-up off (also the owner's switch in
-  Settings → General → Memory).
+  Settings → Profile & memory).
 - **Before changing the prompt or the budget, replay it**: `node spikes/dream-replay.ts <home> [passes]` runs the
   tidy-up with a real model on a copy of a home's `memory/` and prints which lines were deleted or changed, leaving the
   original alone. Read those lines, not only their number.
