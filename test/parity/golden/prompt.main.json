@@ -2010,7 +2010,7 @@
       },
       {
         "name": "save_user_context",
-        "description": "Update your person's global profile (USER.md, shown in Settings -> About you and injected into both assistants and coding sessions). Preserve existing lines from <gooko-person> unless updating or removing them. Keep it concise and durable (<= 60 lines: role, tech stack, coding style, reply style); store topic/project/date-specific notes in memory/ instead. Never store secrets.",
+        "description": "Update your person's global profile (USER.md, shown in Settings → Profile & memory and injected into both assistants and coding sessions). Preserve existing lines from <gooko-person> unless updating or removing them. Keep it concise and durable (<= 60 lines: role, tech stack, coding style, reply style); store topic/project/date-specific notes in memory/ instead. Never store secrets.",
         "eager_input_streaming": true,
         "input_schema": {
           "type": "object",

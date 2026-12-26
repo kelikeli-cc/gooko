@@ -46,7 +46,7 @@ import { Icon } from "../icon.tsx";
 import en from "../locales/en.json" with { type: "json" };
 import { ago } from "../time.ts";
 import type { Page } from "../views/Sidebar.tsx";
-import { SETTINGS_GROUPS } from "../views/settings/settingsPages.ts";
+import { settingsPagesFor } from "../views/settings/settingsPages.ts";
 import type { NewTaskSeed } from "../views/tasks/NewTaskDialog.tsx";
 import { markOf } from "../views/tasks/sidebarTasks.ts";
 import { ALERT_TONE } from "../views/tasks/TaskRow.tsx";
@@ -332,28 +332,22 @@ export function CommandPalette({ client, conversations, projects, assistants, on
       push(
         "settings",
         t("settings.title"),
-        SETTINGS_GROUPS.flatMap((group) =>
-          group.items
-            .filter(
-              (item) =>
-                (item.id !== "members" || isOwner) &&
-                [t(item.labelKey), en[item.labelKey], ...(item.keywords ?? [])].some((label) => label.toLowerCase().includes(qLower)),
-            )
-            .map(
-              (item): PaletteRow => ({
-                key: `set:${item.id}`,
-                group: "settings",
-                kind: "setting",
-                title: t(item.labelKey),
-                subtitle: t(group.labelKey),
-                icon: <Icon icon={item.icon} />,
-                onSelect: () => {
-                  onClose();
-                  onPage({ kind: "settings", section: item.id });
-                },
-              }),
-            ),
-        ).slice(0, 4),
+        settingsPagesFor(qLower, (key) => [t(key), en[key]], isOwner)
+          .slice(0, 4)
+          .map(
+            ({ group, item }): PaletteRow => ({
+              key: `set:${item.id}`,
+              group: "settings",
+              kind: "setting",
+              title: t(item.labelKey),
+              subtitle: t(group.labelKey),
+              icon: <Icon icon={item.icon} />,
+              onSelect: () => {
+                onClose();
+                onPage({ kind: "settings", section: item.id });
+              },
+            }),
+          ),
       );
     }
     if (tab === "all" || tab === "sessions") {

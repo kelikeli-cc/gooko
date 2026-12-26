@@ -50,7 +50,7 @@ function problemText(t: Translate, problem: McpProblem | undefined, error: strin
   switch (problem?.kind) {
     case "command-missing": {
       const app = commandApp(name);
-      if (!app) return t("mcp.problemCommandMissing", { name });
+      if (!app) return host ? t("mcp.problemCommandMissingRemote", { name, host }) : t("mcp.problemCommandMissing", { name });
       return host ? t("mcp.problemAppMissingRemote", { app: app.name, host }) : t("mcp.problemAppMissing", { app: app.name });
     }
     case "gh-login":
@@ -285,7 +285,7 @@ export const McpServerCard = memo(function McpServerCard({
             />
           )}
           {visibleTools.length === 0 ? (
-            <div {...stylex.props(styles.drawerEmpty)}>{t("mcp.noMatch", { query: toolSearch.trim() })}</div>
+            <div {...stylex.props(styles.drawerEmpty)}>{t("mcp.toolsNoMatch", { query: toolSearch.trim() })}</div>
           ) : (
             <ScrollArea maxHeight={280} fade xstyle={styles.tools}>
               {visibleTools.map((tool) => {

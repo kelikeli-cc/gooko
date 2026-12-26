@@ -68,8 +68,8 @@ function resolveValue(field: string, key: string, raw: unknown, userId: string, 
     if (!SECRET_NAME.test(ref.secret)) throw clientError(`${field}.${key}: invalid secret name`, `${field}.${key}：密钥名无效`);
     if (!hasSecret(ref.secret)) {
       throw clientError(
-        `${field}.${key}: ${ref.secret} is not a saved secret, or this conversation may not use it yet. Ask for it with request_secret (saved) or have an existing one allowed, then save the integration again`,
-        `${field}.${key}：没有已保存的密钥 ${ref.secret}，或者这个对话还没获准使用它。先用 request_secret 请对方提供（长期保存）或授权已有的，再保存这个集成`,
+        `${field}.${key}: ${ref.secret} is not a saved secret, or this conversation may not use it yet. Ask for it with request_secret (saved) or have an existing one allowed, then save the integration again.`,
+        `${field}.${key}：没有已保存的密钥 ${ref.secret}，或者这个对话还没获准使用它。先用 request_secret 请对方提供（长期保存）或授权已有的，再保存这个集成。`,
       );
     }
     return secretCommand(userId, ref);

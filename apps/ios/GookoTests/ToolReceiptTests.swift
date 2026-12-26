@@ -35,7 +35,7 @@ struct ToolReceiptTests {
         L10n.withLanguage(.zhHans) {
             #expect(
                 Self.all.map { $0.words(names) } == [
-                    "已更新个人说明", "已记住 memory/notes.md", "已更新项目 Acme App", "已保存快捷指令 /review", "已删除快捷指令 /review",
+                    "已更新个人资料", "已记住 memory/notes.md", "已更新项目 Acme App", "已保存快捷指令 /review", "已删除快捷指令 /review",
                     "已保存技能 weekly-digest", "已删除技能 weekly-digest", "已保存定时任务 Daily PR check", "已删除定时任务 daily",
                 ])
         }

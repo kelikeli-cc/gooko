@@ -414,4 +414,7 @@ export interface MessageParams {
   "automation.setup.screenLeftRemote": { readonly host: string | number };
   "mcp.problemAppMissingRemote": { readonly app: string | number; readonly host: string | number };
   "mcp.problemGhLoginRemote": { readonly host: string | number };
+  "automation.permsReadyVersion": { readonly version: string | number };
+  "mcp.problemCommandMissingRemote": { readonly host: string | number; readonly name: string | number };
+  "mcp.toolsNoMatch": { readonly query: string | number };
 }

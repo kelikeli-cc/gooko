@@ -220,7 +220,6 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
       {/* A failed load shows with its retry, not inside the closed fold. */}
       {!loading && !settings && loadError}
       <SettingsFold title={t("settings.projectsAdvanced")} desc={owner ? t("settings.projectsAdvancedSub") : t("settings.ownerManaged")}>
-        {!owner && <p {...stylex.props(settingsStyles.headDesc)}>{t("settings.ownerManaged")}</p>}
         {loading ? (
           <CardSkeleton rows={2} label={t("chat.loading")} />
         ) : settings ? (

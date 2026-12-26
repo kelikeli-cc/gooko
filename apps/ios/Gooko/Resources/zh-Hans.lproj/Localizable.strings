@@ -484,7 +484,7 @@
 "process.usedTools.other" = "使用了 %lld 个工具";
 "process.thought" = "思考";
 "process.thoughtFor" = "思考 %@";
-"receipt.profile" = "已更新个人说明";
+"receipt.profile" = "已更新个人资料";
 "receipt.memory" = "已记住 %@";
 "receipt.project" = "已更新项目 %@";
 "receipt.action" = "已保存快捷指令 %@";

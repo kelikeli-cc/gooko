@@ -81,7 +81,6 @@ export function mcpGroups<T extends Pick<McpServerConfig, "layer">>(
   ].filter((g) => g.items.length > 0);
 }
 
-/** What the form opens on, to put right what is wrong: the key, one saved secret, the address or the command. */
 interface CommandApp {
   readonly name: string;
   readonly url: string;
@@ -99,6 +98,7 @@ export const commandApp = (command: string): CommandApp | undefined => COMMAND_A
 export const missingApp = (problem: McpProblem | undefined): CommandApp | undefined =>
   problem?.kind === "gh-login" ? GH : problem?.kind === "command-missing" ? commandApp(problem.name ?? "") : undefined;
 
+/** What the form opens on, to put right what is wrong: the key, one saved secret, the address or the command. */
 export type McpFix = { readonly field: "key" | "address" | "command" | "form" } | { readonly field: "secret"; readonly name: string };
 
 /**

@@ -250,7 +250,7 @@ export function userContextSoftWarning(content: string): string | undefined {
 
 export function saveUserContext(home: GookoHome, userId: string, content: string): string {
   if (content.length > MAX_USER_CONTEXT_CHARS)
-    throw clientError(`The personal note can be at most ${MAX_USER_CONTEXT_CHARS} characters`, `个人说明最多 ${MAX_USER_CONTEXT_CHARS} 字`);
+    throw clientError(`The personal note can be at most ${MAX_USER_CONTEXT_CHARS} characters`, `个人资料最多 ${MAX_USER_CONTEXT_CHARS} 字`);
   const file = userFile(home, userId);
   writeFileAtomic(file, content);
   return content;

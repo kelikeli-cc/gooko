@@ -83,8 +83,8 @@ function buildEmbeddedServerHelper(appPath, icnsPath, assetsCarPath) {
   <key>LSMinimumSystemVersion</key><string>${MIN_MACOS}</string>
   <key>LSUIElement</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>Gooko’s assistants use this to work with other apps on your Mac when a task calls for it.</string>
-  <key>NSCalendarsFullAccessUsageDescription</key><string>Gooko’s assistants use this to see your calendar and add events when you ask.</string>
-  <key>NSRemindersFullAccessUsageDescription</key><string>Gooko’s assistants use this to see, add and complete your reminders when you ask.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Gooko’s assistants use this to see, add, change and delete your events.</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>Gooko’s assistants use this to see, add, complete and delete your reminders.</string>
 </dict>
 </plist>
 `;
@@ -93,8 +93,8 @@ function buildEmbeddedServerHelper(appPath, icnsPath, assetsCarPath) {
   mkdirSync(join(helperRes, "en.lproj"));
   writeChineseWords(join(helperRes, "zh-Hans.lproj"), {
     NSAppleEventsUsageDescription: "需要时，Gooko 的助手会操作这台 Mac 上的其他应用。",
-    NSCalendarsFullAccessUsageDescription: "在你要求时，Gooko 的助手会查看你的日历并添加日程。",
-    NSRemindersFullAccessUsageDescription: "在你要求时，Gooko 的助手会查看、添加和完成你的提醒事项。",
+    NSCalendarsFullAccessUsageDescription: "需要时，Gooko 的助手会查看、添加、修改和删除你的日程。",
+    NSRemindersFullAccessUsageDescription: "需要时，Gooko 的助手会查看、添加、完成和删除你的提醒事项。",
   });
   return helperApp;
 }
@@ -179,7 +179,7 @@ const [app] = await packager({
   // The window talks to the server on the local network (macOS asks once) and handles gooko:// pairing links.
   extendInfo: {
     ...(extraResource.length ? { CFBundleIconName: "Gooko" } : {}),
-    NSLocalNetworkUsageDescription: "Gooko connects to the Gooko server on your network.",
+    NSLocalNetworkUsageDescription: "Gooko needs this to find and connect to the computer running Gooko on your network.",
     LSApplicationCategoryType: "public.app-category.developer-tools",
     LSMinimumSystemVersion: MIN_MACOS,
     CFBundleURLTypes: [
@@ -212,7 +212,9 @@ function pruneUnusedLocales(appBundle) {
 
 const appBundle = join(app, "Gooko.app");
 pruneUnusedLocales(appBundle);
-writeChineseWords(join(appBundle, "Contents", "Resources", "zh_CN.lproj"), { NSLocalNetworkUsageDescription: "Gooko 需要连接同一网络中运行 Gooko 的电脑。" });
+writeChineseWords(join(appBundle, "Contents", "Resources", "zh_CN.lproj"), {
+  NSLocalNetworkUsageDescription: "Gooko 需要查找并连接同一网络中运行 Gooko 的电脑。",
+});
 const helperApp = buildEmbeddedServerHelper(appBundle, iconFile, assetsCarFile);
 const serverCode = [
   join(helperApp, "Contents", "MacOS", "gooko-mac-apps"),

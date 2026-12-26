@@ -28,6 +28,7 @@ import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx"
 import { CardSkeleton, ModelDefaultsSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 import type { RawPiModel } from "./types.ts";
+import { useHasOtherPeople } from "./useHasOtherPeople.ts";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
 export interface ModelsSettingsSectionProps {
@@ -43,6 +44,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
   const settings = snapshot?.settings;
   // A member's defaults are their own; the model list is the owner's (docs/multi-user.md §0).
   const member = useClient(client, () => client.selfInfo?.user.role === "member");
+  const hasOthers = useHasOtherPeople(client);
   const ownDefaults = Object.keys(snapshot?.ownDefaults ?? {}).length > 0;
 
   // The full provider model catalog, asked for when this page opens; a list from the last visit stays on screen meanwhile.
@@ -237,7 +239,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
 
       <SettingsSectionHeader
         title={t("settings.defaultsSection")}
-        description={member ? t("settings.defaultsOwnHint") : undefined}
+        description={member ? t("settings.defaultsOwnHint") : hasOthers ? t("settings.defaultsFollowedHint") : undefined}
         first={member}
         action={
           member && ownDefaults ? (

@@ -27,7 +27,7 @@ import { ModelSignIns } from "../settings/ModelSignIns.tsx";
 import { refOf } from "../settings/modelGroups.ts";
 import { errorText, modelAuthQuery, settingsKeys } from "../settings/queries.ts";
 import { setupStyles as local } from "./FirstRunSetup.styles.ts";
-import { failureWith, type ModelStage, modelStage, toVisibleStep, type VisibleSetupStep, visibleSetupSteps } from "./modelStage.ts";
+import { failureWith, type ModelStage, modelStage, signInRefused, toVisibleStep, type VisibleSetupStep, visibleSetupSteps } from "./modelStage.ts";
 import { NetworkStep } from "./NetworkStep.tsx";
 import { type PickedSignIn, SignInChoices, type SignInHead, SignInPane } from "./SignInChoices.tsx";
 import { STEP_TITLES } from "./setupSteps.ts";
@@ -174,7 +174,7 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
                   ? signInHead?.intro
                   : remote && stage.at === "signIn"
                     ? t("setup.modelDescRemote", { host })
-                    : stage.failed
+                    : failed
                       ? undefined
                       : t(MODEL_HEADS[stage.at].subtitle)
               }
@@ -451,7 +451,7 @@ function ModelStep({
         <div {...stylex.props(styles.alert)} role="alert">
           <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
           <span {...stylex.props(local.alertBody)}>
-            {t(again?.method === "api_key" ? "mcp.problemKeyRefused" : FAILED[failed.kind])}
+            {t(again?.method === "api_key" && signInRefused(stage.failed) ? "mcp.problemKeyRefused" : FAILED[failed.kind])}
             {failed.error && <small {...stylex.props(local.detail)}>{providerMessage(failed.error)}</small>}
           </span>
         </div>

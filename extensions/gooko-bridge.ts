@@ -426,7 +426,7 @@ const saveUserContextTool = defineTool({
   name: "save_user_context",
   label: "Update USER.md",
   description:
-    "Update your person's global profile (USER.md, shown in Settings -> About you and injected into both assistants and coding sessions). Preserve existing lines from <gooko-person> unless updating or removing them. Keep it concise and durable (<= 60 lines: role, tech stack, coding style, reply style); store topic/project/date-specific notes in memory/ instead. Never store secrets.",
+    "Update your person's global profile (USER.md, shown in Settings → Profile & memory and injected into both assistants and coding sessions). Preserve existing lines from <gooko-person> unless updating or removing them. Keep it concise and durable (<= 60 lines: role, tech stack, coding style, reply style); store topic/project/date-specific notes in memory/ instead. Never store secrets.",
   parameters: Type.Object({
     content: Type.String({ description: "Full Markdown content of USER.md (max 20,000 chars)" }),
     reply_language: Type.Optional(

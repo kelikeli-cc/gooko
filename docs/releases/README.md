@@ -155,7 +155,7 @@ its first line on the sidebar’s update card. Each language is a small subset o
 Added memory controls and reply language in Settings, and fixed PR follow-up across sessions.
 
 ### New
-- **Memory & reply language:** Turn memory on or off and choose your assistant’s reply language in Settings → General.
+- **Memory & reply language:** Turn memory on or off and choose your assistant’s reply language in Settings → Profile & memory.
 
 ### Fixed
 - **PR follow-up:** Unfollowing one PR no longer stops following the others in the same session.
@@ -165,10 +165,10 @@ Added memory controls and reply language in Settings, and fixed PR follow-up acr
 
 ## 简体中文
 
-在「设置 → 通用」新增了记忆开关与回复语言设置，并修复了跨会话跟进 PR 的问题。
+在「设置 → 个人资料与记忆」新增了记忆开关与回复语言设置，并修复了跨会话跟进 PR 的问题。
 
 ### 新增
-- **记忆与回复语言**：可在「设置 → 通用」中开关记忆，并指定助手的回复语言。
+- **记忆与回复语言**：可在「设置 → 个人资料与记忆」中开关记忆，并指定助手的回复语言。
 
 ### 修复
 - **PR 跟进**：取消跟进单个 PR 时不再停止跟进同一会话里的其他 PR。

@@ -83,7 +83,10 @@ export function SearchSelect({
       </Base.Trigger>
       <Base.Portal className={sx(floatingStyles.layer)}>
         <Base.Positioner side="bottom" align="start" sideOffset={4} collisionPadding={8} className={sx(floatingStyles.positioner)}>
-          <Base.Popup className={(s) => sx(floatingStyles.surface, styles.popup, away(s) && floatingStyles.away)}>
+          <Base.Popup
+            aria-label={rest["aria-label"] ?? searchPlaceholder}
+            className={(s) => sx(floatingStyles.surface, styles.popup, away(s) && floatingStyles.away)}
+          >
             <div {...stylex.props(styles.search)}>
               <span {...stylex.props(floatingStyles.icon, styles.searchIcon)}>
                 <Icon icon={IconMagnifyingGlass} />

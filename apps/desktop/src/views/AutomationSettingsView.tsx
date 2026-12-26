@@ -137,7 +137,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
       ? pending
       : undefined
     : computer?.version
-      ? `${t("automation.permsReadySummary")} (CuaDriver v${computer.version})`
+      ? t("automation.permsReadyVersion", { version: computer.version })
       : t("automation.permsReadySummary");
 
   return (

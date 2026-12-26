@@ -110,3 +110,17 @@ export const SETTINGS_GROUPS: readonly { readonly labelKey: PlainMessageKey; rea
     ],
   },
 ];
+
+type SettingsGroup = (typeof SETTINGS_GROUPS)[number];
+
+/** The pages for a lowercase search: the ones with it in a name first, then the ones that hold such a setting. */
+export function settingsPagesFor(
+  query: string,
+  names: (key: PlainMessageKey) => readonly string[],
+  isOwner: boolean,
+): { readonly group: SettingsGroup; readonly item: SettingsPageEntry }[] {
+  const pages = SETTINGS_GROUPS.flatMap((group) => group.items.map((item) => ({ group, item }))).filter(({ item }) => item.id !== "members" || isOwner);
+  const has = (texts: readonly string[] = []) => texts.some((text) => text.toLowerCase().includes(query));
+  const named = pages.filter(({ item }) => has(names(item.labelKey)));
+  return [...named, ...pages.filter((page) => !named.includes(page) && has(page.item.keywords))];
+}

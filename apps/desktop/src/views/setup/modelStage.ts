@@ -28,11 +28,14 @@ export interface ModelStage {
   readonly failed?: { readonly kind: NonNullable<ModelTest["kind"]> | "list"; readonly error?: string };
 }
 
+/** The key or sign-in itself is refused; a 403 may be about the one model only. */
+export const signInRefused = (failed: ModelStage["failed"]): boolean => failed?.kind === "auth" && !/\b403\b|forbidden/i.test(failed.error ?? "");
+
 /** What still stands of the failure once the person chose another model: a refused key refuses that provider's others too. */
 export function failureWith(stage: ModelStage, chosen: string | undefined): ModelStage["failed"] {
   const provider = (ref: string | undefined) => ref?.split("/")[0];
   if (!chosen || chosen === stage.model) return stage.failed;
-  return stage.failed?.kind === "auth" && provider(chosen) === provider(stage.model) ? stage.failed : undefined;
+  return signInRefused(stage.failed) && provider(chosen) === provider(stage.model) ? stage.failed : undefined;
 }
 
 /** Nothing once a model answers: setup is over then. */

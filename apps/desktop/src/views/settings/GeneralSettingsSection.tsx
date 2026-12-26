@@ -31,7 +31,7 @@ export function GeneralSettingsSection({ client }: GeneralSettingsSectionProps) 
       <SettingsPageHeader title={t("settings.general")} description={hasChecklist ? undefined : t("settings.generalSub")} />
       <SetupChecklist client={client} />
 
-      <SettingsSectionHeader title={t("settings.appearanceSection")} first={!hasChecklist} />
+      <SettingsSectionHeader title={t("settings.appearanceSection")} description={hasChecklist ? t("settings.generalSub") : undefined} first={!hasChecklist} />
       <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.appearanceSection")}>
         <div {...stylex.props(settingsStyles.row, styles.themeRow)}>
           <span {...stylex.props(settingsStyles.label)}>

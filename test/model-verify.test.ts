@@ -23,6 +23,9 @@ test("another model leaves a failure behind, except a refused key, which refuses
   assert.equal(failureWith(stage("network"), "gateway/b"), undefined);
   assert.equal(failureWith(stage("auth"), "gateway/b")?.kind, "auth");
   assert.equal(failureWith(stage("auth"), "other/b"), undefined);
+  // A 403 is about the model as likely as about the key.
+  const forbidden = { at: "choosing", model: "gateway/a", failed: { kind: "auth", error: "403: no access to this model" } } as const;
+  assert.equal(failureWith(forbidden, "gateway/b"), undefined);
 });
 
 test("the model step shows what the server says: signing in, its test, why it asks, and nothing once a model answers", () => {
