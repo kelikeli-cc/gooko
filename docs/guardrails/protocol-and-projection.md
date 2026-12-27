@@ -10,7 +10,7 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
 `src/shared/draft-parts.ts`, `src/shared/system-trigger.ts`, `src/shared/plain-preview.ts`, `src/shared/media-type.ts`,
 `src/run-card-view.ts`, `src/shared/task-view.ts`, `src/shared/pr-tone.ts`, `src/sessions/next-steps.ts`,
 `src/conversation-records.ts`),
-`src/server-conversations.ts`, `src/shared/turn-start.ts`, `apps/desktop/src/views/conversation/sendingEcho.ts`, `apps/desktop/src/historyMerge.ts`, `apps/desktop/src/olderServer.ts`,
+`src/server-conversations.ts`, `src/shared/turn-start.ts`, `apps/desktop/src/views/conversation/sendingEcho.ts`, `apps/desktop/src/historyMerge.ts`,
 `apps/desktop/src/clientEarlier.ts`, `apps/desktop/electron/history-cache.ts`,
 `apps/ios/Gooko/Store/EarlierHistory.swift`, `apps/ios/Gooko/Network/ProtocolModels.swift`,
 `apps/ios/Gooko/Store/HistoryCacheStore.swift` or `apps/ios/Gooko/Store/ConversationReducer.swift`.
@@ -75,24 +75,15 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   snapshot whose `mediaRev` differs from the stored one, drops that conversation's cached rows in the same
   transaction. A delta snapshot of a new epoch keeps them: the host already matched `entryId`, so `adoptEpoch` moves
   the rows to the new epoch.
-- **I8 Two versions meet while one side updates.** Nothing translates between them, and neither side may break. An app
-  from `MIN_CLIENT_PROTOCOL` on (`src/protocol.ts`, said in its `hello`; one that names none is taken as it is) is sent
-  everything. One below the window gets its `welcome` and its requests answered, but no snapshot, no updates and empty history
-  pages, `history` and `history_around` alike (`clientReadsConversations` in `src/server.ts`; a new request that
-  answers with entries is gated there too): it cannot read them, and the desktop app from before protocol 13 broke its
-  whole window on the first one. `MIN_CLIENT_PROTOCOL` stays below `PROTOCOL_VERSION` only while what
-  the server sends still reads as each version of the window: a field the apps of that version always got is still
-  sent, with the same JSON type, and a closed set of values (a `kind`, a `type`, `ModelErrorKind`, `SecretScope`,
-  `DevicePlatform`…) has no value they do not know. Each version is frozen as it ships
-  (`test/fixtures/protocol-samples-p<N>.json` and `protocol-values-p<N>.json`); `test/protocol-window.test.ts` holds
-  what the server sends to every version in the window, and the iOS tests decode their samples too. A change an older
-  app cannot read raises `MIN_CLIENT_PROTOCOL` with `PROTOCOL_VERSION`. The desktop app following a server
-  of the window fills in what it cannot draw without (`apps/desktop/src/olderServer.ts`: a wake-up without its `line`,
-  tasks without their `row`, a pull request without its `tone`, a running turn without its start) and translates nothing else, and nothing at all for a
-  server below the window; it offers no quote to one before protocol 17, which would drop it (`takesQuotes`, on iOS
-  `hostTakesQuotes`). iOS fills in nothing: until the server is updated it shows no number beside "For you", tasks in the
-  order they come and a pull request without its color. It shows a tool call whose `step` it cannot read by its name, and
-  drops a frame it cannot decode.
+- **I8 Only one version talks.** Nothing translates between two versions. An app whose `hello` says another
+  `PROTOCOL_VERSION`, or none, gets a `welcome` with the host and itself and empty lists, and may call only what
+  `ANY_VERSION` (`src/protocol.ts`) names: `server.update.*` and `devices.revoke`. Every other request is refused with
+  `conflict`, a command fails, and no list, update or badge goes to its socket (`src/server.ts` keeps it out of
+  `live`); revoking its device still closes it (`signedIn`). So those methods, the frames that carry them, and `host` and `self` of
+  `welcome` keep their names and shapes in every later version: they are how a newer app updates a server that is behind.
+  The app shows only which side to update (`apps/desktop/src/views/VersionGate.tsx`,
+  `apps/ios/Gooko/Features/Home/OtherVersionView.swift`), keeps what it had cached, and takes nothing but answers from
+  that server.
 - **I9 A string cut for the wire is still text.** Cut what goes to the apps with `safeSlice`
   (`src/shared/message-format.ts`) or `cutUriSafe`, never a plain `slice`: they keep UTF-16 pairs whole. JSON carries
   a lone half as an escape that iOS's decoder refuses, and the app drops the whole frame.
@@ -128,28 +119,22 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
   written answer is over, and `ConversationInfo.running` is for lists.
 - **I15 The list of conversations is sent as its changes.** `src/server-conversations.ts` keeps what each app was last
   told: `conversations_changed` brings only the rows that differ, nothing is sent when none does, and the whole list goes
-  when a conversation came, went or moved, or to an app from before protocol 19. So an app never drops a row of such a
+  when a conversation came, went or moved. So an app never drops a row of such a
   message, and never changes one for good by itself: the server would not say it again.
 
 ## Before you change it
 
 - [ ] Changed the wire format in `src/protocol.ts`? Update `apps/ios/Gooko/Network/ProtocolModels.swift` and
       regenerate the samples: `GOOKO_UPDATE_FIXTURES=1 node --test test/protocol-samples.test.ts`.
-- [ ] Raised `PROTOCOL_VERSION`? Raise `protocolVersion` in `apps/ios/Gooko/App/AppIdentity.swift` too, freeze the
-      new version (`GOOKO_FREEZE_PROTOCOL=1 node --test test/protocol-window.test.ts`, again until a release has it),
-      and decide `MIN_CLIENT_PROTOCOL`: kept, if every version in the window still reads what is sent (I8); raised
-      otherwise, removing the frozen files of the versions it leaves out and what `apps/desktop/src/olderServer.ts`
-      fills in for them.
-- [ ] Added a value to a closed set (a `kind`, a `type`, an enum iOS decodes)? It is in `CLOSED_VALUES`
-      (`test/protocol-window.ts`), and an app of the window that does not know it is reason to raise
-      `MIN_CLIENT_PROTOCOL` (I8).
+- [ ] Changed what the other side has to know (a field gone, required or of another shape, a new value of a closed set
+      such as a `kind`, a renamed request)? Raise `PROTOCOL_VERSION`, and `protocolVersion` in
+      `apps/ios/Gooko/App/AppIdentity.swift` with it. Until everyone has updated, an app of the old version shows no
+      conversation (I8): an added optional field is not worth that, and keeps the number.
+- [ ] Added or changed a request? `docs/api.md`.
 - [ ] Added an entry or `customType` that clients must not see? Project it as `{ seq, id, kind: "hidden" }`. Never
       drop its `seq`.
 - [ ] Changed the cache tables, what is extracted into their columns, or a field of a cached entry the app cannot
       draw without? Raise both `CACHE_SCHEMA_VERSION` (desktop) and `cacheSchemaVersion` (iOS).
-- [ ] Made a field required, or changed the shape of one? An app below the window is sent no conversation (I8), and
-      one in it must still read it (`test/protocol-window.test.ts`); the desktop app must still read the server that
-      is behind: fill it in `apps/desktop/src/olderServer.ts`.
 - [ ] Changed command acknowledgement? `previousCommandAck` (`src/conversation-input.ts`) must still answer
       `duplicate` for `sent`, `delivered`, and `pending` while the key is in flight.
 
@@ -163,10 +148,10 @@ The server sends facts, not a layout. A field costs next to nothing; sending a w
 
 ## Tests
 
-- `pnpm verify`: `test/protocol.test.ts`, `test/protocol-samples.test.ts`, `test/protocol-window.test.ts` (the window),
+- `pnpm verify`: `test/protocol.test.ts` (I8), `test/protocol-samples.test.ts`,
   `test/entry-projection.test.ts`,
   `test/input-origin.test.ts`, `test/desktop-history-cache.test.ts`, `test/pbt-desktop-state.test.ts`,
-  `test/desktop-client.test.ts` (an older server), `test/draft-parts.test.ts`, `test/tool-summary.test.ts`,
+  `test/desktop-client.test.ts` (another version), `test/draft-parts.test.ts`, `test/tool-summary.test.ts`,
   `test/receipts.test.ts`, `test/system-trigger.test.ts`, `test/trigger-words.test.ts`, `test/run-card-view.test.ts`,
   `test/task-view.test.ts` and `test/next-steps.test.ts` (I13), `test/live-turn-start.test.ts` (I14),
   `test/server-conversations.test.ts` (I15), `test/sending-echo.test.ts` (I2), `test/entry-facts.test.ts` (I12), `test/turn-assembly.test.ts` (the cases both apps run:

@@ -87,9 +87,9 @@ export function SkillEditorDialog({
     setError("");
     setSaving(true);
     try {
-      await client.request("save_skill", {
+      await client.request("skills.save", {
         scope,
-        ...(scope === "project" ? { project } : {}),
+        ...(scope === "project" ? { projectId: project } : {}),
         name: name.trim(),
         description: description.trim(),
         body,

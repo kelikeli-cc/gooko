@@ -2,7 +2,7 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UIKit
 
-/// One of the person's paired devices, from the settings snapshot (`get_settings` → devices, the caller's own).
+/// One of the person's paired devices, from the settings snapshot (`settings.get` → devices, the caller's own).
 struct PairedDevice: Identifiable, Equatable {
     let id: String
     let name: String
@@ -85,7 +85,7 @@ struct DevicesSettingsView: View {
             Button(L10n.t("common.save")) {
                 let name = renameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
                 if let target = renaming, !name.isEmpty {
-                    Task { await act("rename_device", ["id": .string(target.id), "name": .string(name)]) }
+                    Task { await act(.devicesRename, ["id": .string(target.id), "name": .string(name)]) }
                 }
                 renaming = nil
             }
@@ -98,7 +98,7 @@ struct DevicesSettingsView: View {
         ) {
             Button(L10n.t("devices.remove"), role: .destructive) {
                 if let target = removing {
-                    Task { await act("revoke_device", ["id": .string(target.id)]) }
+                    Task { await act(.devicesRevoke, ["id": .string(target.id)]) }
                 }
                 removing = nil
             }
@@ -189,14 +189,14 @@ struct DevicesSettingsView: View {
         defer { loading = false }
         guard appState.connectionStatus == .connected else { return }
         do {
-            apply(try await appState.request(method: "get_settings"))
+            apply(try await appState.request(method: .settingsGet))
             errorText = nil
         } catch {
             if let text = error.textUnlessCancelled { errorText = text }
         }
     }
 
-    private func act(_ method: String, _ params: [String: JSONValue]) async {
+    private func act(_ method: RpcMethod, _ params: [String: JSONValue]) async {
         busy = true
         defer { busy = false }
         do {
@@ -318,7 +318,7 @@ private struct PairNewDeviceSheet: View {
         loading = true
         defer { loading = false }
         do {
-            let res = try await appState.request(method: "create_pairing")
+            let res = try await appState.request(method: .devicesCreatePairing)
             guard let next = res?["link"]?.stringValue else {
                 throw TransportError.requestFailed(L10n.t("devices.pairFailed"))
             }

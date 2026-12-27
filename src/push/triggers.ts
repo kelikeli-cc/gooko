@@ -30,7 +30,7 @@ export function resolveInitialPresence(message?: { readonly state?: ClientPresen
   return { state, activeConversationId };
 }
 
-/** Applies a `set_client_state` RPC payload. */
+/** Applies a `client.setState` RPC payload. */
 export function applyClientStateParams(
   target: { state: ClientPresenceState; activeConversationId: string | null; canNotify: boolean },
   params: Readonly<Record<string, unknown>>,

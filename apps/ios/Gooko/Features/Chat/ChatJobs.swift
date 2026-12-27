@@ -109,7 +109,7 @@ private struct ChatJobsSheet: View {
     private func load() async {
         let before = stops
         do {
-            let fresh = try await request("list_jobs", [:])
+            let fresh = try await request(.jobsList, [:])
             guard before == stops else { return }
             jobs = fresh
             errorMessage = nil
@@ -125,7 +125,7 @@ private struct ChatJobsSheet: View {
         stopError = nil
         Task {
             do {
-                let fresh = try await request("stop_job", ["jobId": .string(id)])
+                let fresh = try await request(.jobsStop, ["id": .string(id)])
                 stops += 1
                 jobs = fresh
             } catch {
@@ -135,10 +135,10 @@ private struct ChatJobsSheet: View {
         }
     }
 
-    private func request(_ method: String, _ params: [String: JSONValue]) async throws -> [BackgroundJob] {
+    private func request(_ method: RpcMethod, _ params: [String: JSONValue]) async throws -> [BackgroundJob] {
         try await appState.fetch(
             BackgroundJobList.self, method: method,
-            params: params.merging(["conversation": .string(conversationId)]) { $1 }
+            params: params.merging(["conversationId": .string(conversationId)]) { $1 }
         ).jobs
     }
 }

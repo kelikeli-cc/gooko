@@ -24,7 +24,7 @@ export function McpSignInDock({ client, conversationId, notices }: { client: Goo
     if (starting) return;
     setStarting(server);
     try {
-      const res = await client.request("mcp_login_start", { name: server });
+      const res = await client.request("mcp.login.start", { name: server });
       setSession({ server, ...res });
       if (res.authUrl) window.open(res.authUrl, "_blank", "noopener,noreferrer");
     } catch (reason) {
@@ -36,7 +36,7 @@ export function McpSignInDock({ client, conversationId, notices }: { client: Goo
 
   const dismiss = async (server: string) => {
     try {
-      await client.request("dismiss_mcp_signin", { conversation: conversationId, server });
+      await client.request("mcp.login.dismiss", { conversationId: conversationId, server });
     } catch (reason) {
       toast.error(reason instanceof Error ? reason.message : String(reason));
     }

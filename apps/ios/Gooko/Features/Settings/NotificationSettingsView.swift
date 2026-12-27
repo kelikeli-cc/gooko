@@ -354,7 +354,7 @@ struct NotificationSettingsView: View {
         timeSensitiveSaveGeneration += 1
         let gen = timeSensitiveSaveGeneration
         do {
-            _ = try await appState.request(method: "save_settings", params: ["aiTimeSensitive": .bool(next)])
+            _ = try await appState.request(method: .settingsUpdate, params: ["aiTimeSensitive": .bool(next)])
             if gen == timeSensitiveSaveGeneration { errorText = nil }
         } catch {
             if gen == timeSensitiveSaveGeneration {
@@ -387,7 +387,7 @@ struct NotificationSettingsView: View {
         let gen = quietSaveGeneration
         do {
             _ = try await appState.request(
-                method: "save_settings",
+                method: .settingsUpdate,
                 params: [
                     "quietHours": .object([
                         "enabled": .bool(nextEnabled), "start": .string(nextStart), "end": .string(nextEnd),
@@ -416,7 +416,7 @@ struct NotificationSettingsView: View {
         let gen = pushSaveGeneration
         do {
             _ = try await appState.request(
-                method: "save_settings",
+                method: .settingsUpdate,
                 params: [
                     "push": .object([
                         "enabled": .bool(nextEnabled),
@@ -445,7 +445,7 @@ struct NotificationSettingsView: View {
             if let deviceId = appState.pairing?.deviceId {
                 params["deviceId"] = .string(deviceId)
             }
-            let res = try await appState.request(method: "test_push", params: params)
+            let res = try await appState.request(method: .pushTest, params: params)
             let sent = res?["sent"]?.intValue ?? 0
             let errors = (res?["errors"]?.arrayValue ?? []).compactMap(\.stringValue)
             if sent > 0 && errors.isEmpty {
@@ -471,7 +471,7 @@ struct NotificationSettingsView: View {
         defer { loading = false }
         await appState.pushManager.refreshAuthorizationStatus()
         do {
-            if let settingsRes = try await appState.request(method: "get_settings", params: [:]) {
+            if let settingsRes = try await appState.request(method: .settingsGet, params: [:]) {
                 loaded = true
                 errorText = nil
                 if let qh = settingsRes["quietHours"] {

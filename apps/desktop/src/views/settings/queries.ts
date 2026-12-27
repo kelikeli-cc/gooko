@@ -2,10 +2,8 @@
 // places share (the settings snapshot, the host's automation status) are defined here whole.
 import { noop, type QueryClient, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import type { RequestMethod } from "../../../../../src/protocol.ts";
-import type { SetupStatus } from "../../../../../src/setup/types.ts";
-import type { ModelSignIns, SettingsSnapshot } from "../../../../../src/shared/rpc-results.ts";
-import type { AutomationStatusResponse, GookoClient } from "../../client.ts";
+import type { AutomationStatusResponse } from "../../../../../src/protocol.ts";
+import type { GookoClient } from "../../client.ts";
 
 export const settingsKeys = {
   snapshot: ["settings", "snapshot"],
@@ -36,19 +34,19 @@ export const settingsKeys = {
 export const snapshotQuery = (client: GookoClient) =>
   queryOptions({
     queryKey: settingsKeys.snapshot,
-    queryFn: () => client.request("get_settings"),
+    queryFn: () => client.request("settings.get"),
   });
 
 export const modelAuthQuery = (client: GookoClient) =>
   queryOptions({
     queryKey: settingsKeys.modelAuth,
-    queryFn: () => client.request("model_auth", { action: "list" }),
+    queryFn: () => client.request("models.auth.list"),
   });
 
 export const setupQuery = (client: GookoClient) =>
   queryOptions({
     queryKey: settingsKeys.setup,
-    queryFn: () => client.request("setup_status"),
+    queryFn: () => client.request("setup.get"),
   });
 
 /**
@@ -63,17 +61,14 @@ export function prefetchSettings(queryClient: QueryClient, client: GookoClient):
 export const automationQuery = (client: GookoClient) =>
   queryOptions({
     queryKey: settingsKeys.automation,
-    queryFn: () => client.request("get_automation_status"),
+    queryFn: () => client.request("automation.get"),
   });
 
-/** An automation request that answers with the whole status (saving a switch, opening or stopping the browser). */
-export function useAutomationAction<P extends Record<string, unknown>>(
-  client: GookoClient,
-  method: Extract<RequestMethod, "save_automation_settings" | "browser_open_login" | "browser_stop" | "computer_install" | "computer_grant">,
-) {
+/** An automation request (`ask`) that answers with the whole status: saving a switch, opening the browser, setting up the driver. */
+export function useAutomationAction<P = void>(ask: (params: P) => Promise<AutomationStatusResponse>) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (params: P) => client.request(method, params),
+    mutationFn: ask,
     scope: { id: "automation" },
     onSuccess: (status) => {
       queryClient.setQueryData(settingsKeys.automation, status);

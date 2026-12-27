@@ -104,7 +104,7 @@ test("a live file that is gone is taken from its kept copy, and only the server'
   const asked: string[] = [];
   const run = copies((request) => {
     asked.push(request.url);
-    return request.url.startsWith("gooko-file://fs") ? new Response('{"error":"gone"}', { status: 404 }) : new Response("kept");
+    return request.url.startsWith("gooko-file://fs") ? new Response('{"error":{"code":"not_found","message":"gone"}}', { status: 404 }) : new Response("kept");
   });
   const urls = ["blob:null/1", "https://example.com/x", "gooko-file://fs/?path=%2Fx", "gooko-file://files/kept"];
   const copy = await run.copy({ ...file, urls }, () => true, ignore);

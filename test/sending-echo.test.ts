@@ -6,7 +6,7 @@ import type { HandoffMessage, ProjectedEntry, QueuedMessage } from "../src/proto
 
 const user = (seq: number, key?: string, text = "hi"): ProjectedEntry => ({ seq, id: `u${seq}`, kind: "user", text, ...(key ? { key } : {}) });
 const echo = (key: string, text: string, conversation = "c"): SendingMessage => ({ key, conversation, text });
-const held = (key: string, mode: HandoffMessage["mode"], text: string): HandoffMessage => ({ id: key, key, mode, text, afterSeq: 6, createdAt: 0 });
+const held = (key: string, mode: HandoffMessage["mode"], text: string): HandoffMessage => ({ id: key, key, mode, text, createdAt: 0 });
 const queued = (id: string, text: string): QueuedMessage => ({ id, mode: "follow_up", text, createdAt: 0 });
 
 interface Seen {

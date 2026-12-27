@@ -45,7 +45,7 @@ export function SignInChoices({
   const [all, setAll] = useState(false);
   const [more, setMore] = useState(false);
   const linkPi = useMutation({
-    mutationFn: () => client.request("model_auth", { action: "link_pi" }),
+    mutationFn: () => client.request("models.auth.linkPi"),
     onSuccess: (next) => {
       queryClient.setQueryData<ModelSignIns>(settingsKeys.modelAuth, (prev) => (prev ? { ...prev, ...next } : prev));
       onChanged();

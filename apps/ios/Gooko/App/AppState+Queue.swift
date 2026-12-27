@@ -1,17 +1,16 @@
 import Foundation
 
 public extension AppState {
-    /// Mutates a conversation's queued messages (`delete`, `steer_now`, `edit`, or `clear_all`).
+    /// Changes a conversation's queued messages, by one of the `conversations.queue` methods.
     func updateQueue(
         conversation id: String,
-        action: String,
+        _ method: RpcMethod,
         itemId: String? = nil,
         text: String? = nil,
         files: [FileObject]? = nil
     ) async throws -> UpdateQueueResponse {
         var params: [String: JSONValue] = [
-            "conversation": .string(id),
-            "action": .string(action),
+            "id": .string(id)
         ]
         if let itemId {
             params["itemId"] = .string(itemId)
@@ -27,7 +26,7 @@ public extension AppState {
                     return .object(obj)
                 })
         }
-        return try await request(method: "update_queue", params: params)?.read(UpdateQueueResponse.self)
+        return try await request(method: method, params: params)?.read(UpdateQueueResponse.self)
             ?? UpdateQueueResponse(ok: true, alreadySent: false, queue: [])
     }
 }

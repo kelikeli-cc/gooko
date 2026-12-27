@@ -84,7 +84,7 @@ public final class AppState {
     @ObservationIgnored private var presentStatusTask: Task<Void, Never>?
     /// Bumped on every transition to `.connected`, so a waiter can tell a new connection from the one it doubted.
     @ObservationIgnored private var connectedGeneration: UInt64 = 0
-    /// Set while this device unpairs itself: the server answers its own `revoke_device` by closing with "revoked",
+    /// Set while this device unpairs itself: the server answers its own `devices.revoke` by closing with "revoked",
     /// which is not an error to show. A new pairing clears it.
     @ObservationIgnored private var unpairing = false
     @ObservationIgnored var backgroundedAt: Date?
@@ -107,7 +107,7 @@ public final class AppState {
     var recentAssistantIds = UserDefaults.standard.stringArray(forKey: RecentAssistants.defaultsKey) ?? []
     /// What the chat a bar just switched to shows until it has its messages (`ChatSwitchFade`).
     @ObservationIgnored var switchCover: ChatSwitchCover?
-    /// Per-conversation in-flight `mark_read` watermarks so intermediate broadcasts don't flicker or swallow newer replies.
+    /// Per-conversation in-flight `conversations.markRead` watermarks so intermediate broadcasts don't flicker or swallow newer replies.
     @ObservationIgnored var pendingMarkReads: [String: PendingMarkRead] = [:]
     @ObservationIgnored var markReadGeneration: UInt64 = 0
     @ObservationIgnored let handoff = HandoffActivity()
@@ -138,13 +138,14 @@ public final class AppState {
                 return .object(obj)
             }
             var params: [String: JSONValue] = [
-                "conversation": .string(conversation),
+                "id": .string(conversation),
                 "text": .string(draft.text),
                 "updatedAt": .number(draft.updatedAt),
                 "fileIds": .array(fileIds),
             ]
             if let quote = draft.quote { params["quote"] = quote.json }
-            return (try? await self.request(method: "save_draft", params: params, timeout: .seconds(8))) != nil
+            return (try? await self.request(method: .conversationsDraftSave, params: params, timeout: .seconds(8)))
+                != nil
         }
     }
 
@@ -313,7 +314,7 @@ public final class AppState {
             _ = await connection.send(
                 .request(
                     key: UUID().uuidString,
-                    method: "revoke_device",
+                    method: .devicesRevoke,
                     params: ["id": .string(deviceId)]
                 )
             )
@@ -416,10 +417,10 @@ public final class AppState {
                 params["kinds"] = .array(kinds.map { .string($0) })
             }
             if let project {
-                params["project"] = .string(project)
+                params["projectId"] = .string(project)
             }
             do {
-                let result = try await request(method: "search", params: params, timeout: .seconds(10))
+                let result = try await request(method: .conversationsSearch, params: params, timeout: .seconds(10))
                 if Task.isCancelled { return (.empty, false) }
                 let decoded = try? await result?.read(SearchResponse.self)
                 if Task.isCancelled { return (.empty, false) }
@@ -512,14 +513,15 @@ public final class AppState {
     ) async -> HistoryAroundResponse? {
         guard connectionStatus == .connected else { return nil }
         let params: [String: JSONValue] = [
-            "conversation": .string(id),
+            "id": .string(id),
             "seq": .number(Double(max(0, seq))),
             "before": .number(Double(before)),
             "after": .number(Double(after)),
         ]
         guard
             let decoded = try? await fetch(
-                HistoryAroundResponse.self, method: "history_around", params: params, timeout: .seconds(15)),
+                HistoryAroundResponse.self, method: .conversationsHistoryGetAround, params: params,
+                timeout: .seconds(15)),
             !Task.isCancelled
         else { return nil }
         await showWindow(decoded, conversation: id)
@@ -600,7 +602,7 @@ public final class AppState {
     }
 
     public func request(
-        method: String,
+        method: RpcMethod,
         params: [String: JSONValue] = [:],
         timeout: Duration = .seconds(30)
     ) async throws -> JSONValue? {
@@ -647,8 +649,8 @@ public final class AppState {
         guard connectionStatus == .connected else { return }
         Task {
             _ = try? await request(
-                method: "dismiss_interrupted",
-                params: ["conversation": .string(id), "keys": .array(keys.map(JSONValue.string))])
+                method: .conversationsUnsentDismiss,
+                params: ["id": .string(id), "keys": .array(keys.map(JSONValue.string))])
         }
     }
 
@@ -718,7 +720,19 @@ public final class AppState {
     }
 
     private func handleServerMessage(_ message: ServerMessage) async {
+        if serverCompat != .ok {
+            // A server of another version: only its next hello and the answers to what was asked.
+            switch message {
+            case .welcome, .response, .ack, .error: break
+            default: return
+            }
+        }
         switch message {
+        case .welcome(let payload) where ServerCompat.of(serverProtocol: payload.host?.protocol) != .ok:
+            // Of another version: who it is, for the page that says what to update. What this phone kept stays as it was.
+            hostInfo = payload.host
+            selfInfo = payload.selfInfo
+
         case .welcome(let payload):
             setConversations(payload.conversations)
             projects = payload.projects
@@ -729,9 +743,8 @@ public final class AppState {
             syncPushBadgeCount()
             hostInfo = payload.host
             selfInfo = payload.selfInfo
-            let protoOk = payload.host?.protocol == AppIdentity.protocolVersion
             let cacheGen = "\(payload.host?.historyGeneration ?? "")/p\(payload.host?.protocol ?? 0)"
-            let historyRewritten = protoOk && dropHistoryCacheIfRewritten(cacheGen)
+            let historyRewritten = dropHistoryCacheIfRewritten(cacheGen)
             onlineDevices = payload.onlineDevices ?? []
             draftStore.applyRemoteSnapshot(payload.drafts ?? [:])
             scheduleHomeCacheSave()
@@ -794,7 +807,7 @@ public final class AppState {
             guard let pending = pendingRequests.removeValue(forKey: key) else { return }
             pending.timeoutTask.cancel()
             if let error {
-                pending.continuation.resume(throwing: TransportError.requestFailed(error))
+                pending.continuation.resume(throwing: TransportError.requestFailed(error.message))
             } else {
                 pending.continuation.resume(returning: result)
             }
@@ -820,9 +833,7 @@ public final class AppState {
             awaitingSnapshot.remove(payload.conversation)
             cursors[payload.conversation] = ConversationCursor(epoch: payload.epoch, seq: payload.seq)
             let vm = viewModel(for: payload.conversation)
-            if hostInfo?.protocol == AppIdentity.protocolVersion,
-                payload.delta == true || !payload.entries.isEmpty || payload.mediaRev != nil
-            {
+            if payload.delta == true || !payload.entries.isEmpty || payload.mediaRev != nil {
                 let cache = historyCache
                 enqueueHistoryCacheIO {
                     if payload.delta == true {
@@ -844,7 +855,7 @@ public final class AppState {
         case .history(let conversation, let entries):
             guard let vm = viewModels[conversation] else { return }
             if ConversationReducer.historyJoins(entries, earliestSeq: vm.earliestSeq),
-                hostInfo?.protocol == AppIdentity.protocolVersion, !vm.isFromCache,
+                !vm.isFromCache,
                 let epoch = vm.epoch ?? cursors[conversation]?.epoch
             {
                 let cache = historyCache
@@ -857,7 +868,6 @@ public final class AppState {
             guard advanceCursorOrResubscribe(conversation: conversation, epoch: epoch, seq: seq) else { return }
             let vm = viewModel(for: conversation)
             vm.applyEntry(entry)
-            guard hostInfo?.protocol == AppIdentity.protocolVersion else { return }
             let total = vm.total
             let cache = historyCache
             enqueueHistoryCacheIO {
@@ -868,7 +878,6 @@ public final class AppState {
             guard advanceCursorOrResubscribe(conversation: conversation, epoch: epoch, seq: seq) else { return }
             let vm = viewModel(for: conversation)
             vm.applyEntryUpdate(entry, mediaRev: mediaRev)
-            guard hostInfo?.protocol == AppIdentity.protocolVersion else { return }
             let cache = historyCache
             enqueueHistoryCacheIO {
                 await cache.replaceEntries(

@@ -28,7 +28,7 @@ function runtimeSpecifiers(file: string): string[] {
     .split("\n")
     .filter((line) => !/^\s*(\/\/|\/?\*)/.test(line))
     .join("\n");
-  const found = [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'`]([^"'`\n]+)["'`]/g)].map((match) => match[1] ?? "");
+  const found = [...code.matchAll(/(?:\bfrom\s*|(?<!\.)\bimport\s*\(?\s*|\brequire\s*\(\s*)["'`]([^"'`\n]+)["'`]/g)].map((match) => match[1] ?? "");
   return found.filter((spec) => !spec.startsWith("node:") && !spec.startsWith(".") && !spec.startsWith("/"));
 }
 

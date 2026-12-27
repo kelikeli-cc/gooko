@@ -28,7 +28,7 @@ struct ReplySenderTests {
         #expect(sent.prefix(3).map { $0["t"] as? String } == ["hello", "request", "command"])
         // The server takes a read only from a device someone is at.
         #expect(sent.first?["state"] as? String == "focused")
-        #expect(sent.dropFirst().first?["method"] as? String == "mark_read")
+        #expect(sent.dropFirst().first?["method"] as? String == "conversations.markRead")
         #expect(sent.dropFirst(2).first?["conversation"] as? String == "main_a")
     }
 

@@ -120,7 +120,7 @@ export interface SearchRequestParams {
   readonly conversationId?: string;
   readonly kinds?: readonly SearchResultKind[];
   readonly includeArchived?: boolean;
-  readonly project?: string;
+  readonly projectId?: string;
   readonly site?: string;
   readonly role?: "user" | "assistant";
   readonly sinceMs?: number;

@@ -70,9 +70,9 @@ public struct TaskInfo: Codable, Sendable, Equatable, Identifiable {
     public var summary: String? = nil
     public var attention: TaskAttention
     public var reason: TaskReason
-    /// Where it stands, in a few words. None from a server from before protocol 17.
+    /// Where it stands, in a few words.
     public var word: TaskWord? = nil
-    /// What its row says under its title. None from a server from before protocol 17.
+    /// What its row says under its title.
     public var row: TaskRowText? = nil
     /// What was said for its reason, which `row` words: the question, what went wrong, the to-do, the result.
     public var line: String? = nil
@@ -277,7 +277,7 @@ public struct TaskParkTimes: Equatable, Sendable {
         )
     }
 
-    /// A time as `task_park` takes it (ms since 1970).
+    /// A time as `tasks.park` takes it (ms since 1970).
     public static func millis(_ date: Date) -> Double {
         (date.timeIntervalSince1970 * 1000).rounded()
     }
@@ -305,7 +305,7 @@ public enum TaskDone {
         public var id: Span { span }
     }
 
-    /// A page of `task_history`.
+    /// A page of `tasks.history.list`.
     struct Page: Decodable, Sendable {
         let tasks: [TaskInfo]
         let more: Bool

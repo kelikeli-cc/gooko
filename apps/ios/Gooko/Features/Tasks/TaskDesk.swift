@@ -28,10 +28,10 @@ final class TaskDesk {
 
     /// The list itself comes back from the server (`tasks`); only a refusal is said here. `then`: with the answer.
     func request(
-        _ appState: AppState, _ method: String, _ params: [String: JSONValue], then: ((JSONValue?) -> Void)? = nil
+        _ appState: AppState, _ method: RpcMethod, _ params: [String: JSONValue], then: ((JSONValue?) -> Void)? = nil
     ) {
-        var what = method
-        if case .string(let id)? = params["id"] ?? params["conversation"] { what += ":" + id }
+        var what = method.rawValue
+        if case .string(let id)? = params["id"] { what += ":" + id }
         guard inFlight.insert(what).inserted else { return }
         Task {
             defer { inFlight.remove(what) }
@@ -45,7 +45,7 @@ final class TaskDesk {
         }
     }
 
-    func act(_ appState: AppState, _ method: String, _ id: String, _ extra: [String: JSONValue] = [:]) {
+    func act(_ appState: AppState, _ method: RpcMethod, _ id: String, _ extra: [String: JSONValue] = [:]) {
         request(appState, method, extra.merging(["id": .string(id)]) { _, id in id })
     }
 
@@ -56,7 +56,7 @@ final class TaskDesk {
             errorText = L10n.t("tasks.stopFirst")
             return
         }
-        act(appState, "task_done", id)
+        act(appState, .tasksComplete, id)
     }
 
     /// Set aside until `until` with the person's one line on why.
@@ -64,22 +64,22 @@ final class TaskDesk {
         var extra: [String: JSONValue] = ["until": .number(TaskParkTimes.millis(until))]
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { extra["note"] = .string(trimmed) }
-        act(appState, "task_park", task.id, extra)
+        act(appState, .tasksPark, task.id, extra)
     }
 
     func rename(_ appState: AppState) {
         let naming = naming
         let title = naming.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
-        request(appState, "rename_session", ["conversation": .string(naming.id), "title": .string(title)]) { _ in
+        request(appState, .sessionsRename, ["id": .string(naming.id), "title": .string(title)]) { _ in
             appState.renamed(conversation: naming.id, to: title)
         }
     }
 
     /// Starts what waits to be started: on to the conversation it became.
     func start(_ appState: AppState, _ suggestion: SuggestionInfo, onOpen: @escaping (HomeRoute) -> Void) {
-        request(appState, "suggestion_accept", ["id": .string(suggestion.id)]) { answer in
-            if let id = answer?["conversation"]?.stringValue { onOpen(.conversation(id, title: suggestion.title)) }
+        request(appState, .suggestionsAccept, ["id": .string(suggestion.id)]) { answer in
+            if let id = answer?["conversationId"]?.stringValue { onOpen(.conversation(id, title: suggestion.title)) }
         }
     }
 }
@@ -168,7 +168,7 @@ struct TaskRows: View {
     private func finishButton(_ task: TaskInfo, felt: Bool = false) -> some View {
         Button {
             if felt { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-            if task.isDone { desk.act(appState, "task_reopen", task.id) } else { desk.done(appState, task.id) }
+            if task.isDone { desk.act(appState, .tasksReopen, task.id) } else { desk.done(appState, task.id) }
         } label: {
             task.isDone
                 ? Label(L10n.t("tasks.reopen"), systemImage: "arrow.uturn.backward")
@@ -183,7 +183,7 @@ struct TaskRows: View {
         if task.attention == .parked {
             Button {
                 if felt { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-                desk.act(appState, "task_unpark", task.id)
+                desk.act(appState, .tasksUnpark, task.id)
             } label: {
                 Label(L10n.t("tasks.unpark"), systemImage: "eye")
             }
@@ -198,7 +198,7 @@ struct TaskRows: View {
 }
 
 extension AppState {
-    /// A finished task that is not in the lists any more has its name from the snapshot or from `task_history`, which do
+    /// A finished task that is not in the lists any more has its name from the snapshot or from `tasks.history.list`, which do
     /// not come again for a new one.
     func renamed(conversation id: String, to title: String) {
         board.lastRename = TaskBoard.Rename(id: id, title: title)

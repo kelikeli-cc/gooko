@@ -94,7 +94,7 @@ public struct PendingDecisionBatch: Codable, Sendable, Equatable, Identifiable {
     public let callId: String
     public let questions: [AskQuestion]
     public let submitting: Bool
-    /// Set for a `request_update` card: approving it starts this server update request (`server_update`) instead of
+    /// Set for a `request_update` card: approving it starts this server update request (`server.update.start`) instead of
     /// sending an answer; declining answers as usual. Built on the device from `Dock.attention`, never on the wire.
     public let updateRequest: String?
     /// Shown while the turn runs (`AttentionItem.inTurn`), which waits on it unless it `keepsWorking`. From

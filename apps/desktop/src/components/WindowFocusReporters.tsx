@@ -11,9 +11,9 @@ export function ClientActiveReporter({ client, connected }: { client: GookoClien
     if (!connected || (typeof window !== "undefined" && "gooko" in window)) return;
     let cancelled = false;
     const report = () => {
-      void client.request("set_client_state", { state: focused ? "focused" : "away" }).catch(() => {
+      void client.request("client.setState", { state: focused ? "focused" : "away" }).catch(() => {
         if (!cancelled)
-          setTimeout(() => !cancelled && void client.request("set_client_state", { state: focused ? "focused" : "away" }).catch(() => undefined), 1_500);
+          setTimeout(() => !cancelled && void client.request("client.setState", { state: focused ? "focused" : "away" }).catch(() => undefined), 1_500);
       });
     };
     report();

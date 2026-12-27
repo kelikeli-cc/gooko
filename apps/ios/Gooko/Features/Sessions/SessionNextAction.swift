@@ -1,6 +1,6 @@
 import Foundation
 
-/// What to ask next in a ready, idle session: the step the server puts forward (`next` of `session_info`,
+/// What to ask next in a ready, idle session: the step the server puts forward (`next` of `sessions.get`,
 /// src/sessions/next-steps.ts), whose message is sent as the person's own. Only a step that is a message: merging and
 /// marking as done have their own controls here.
 struct SessionNextAction: Equatable {

@@ -7,14 +7,15 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { type RawData, type WebSocket, WebSocketServer } from "ws";
 import { authorize, ownsConversation, scopeResult } from "./access.ts";
 import { readUserContext } from "./assistant.ts";
-import { type ClientLanguage, clientError, clientLanguage, errorText, invalidParams, pick } from "./client-errors.ts";
+import { type ClientLanguage, clientError, clientLanguage, errorText, invalidParams, pick, wireError } from "./client-errors.ts";
 import { REFUSALS } from "./command-refusals.ts";
 import type { ConversationHost } from "./conversations.ts";
 import { handleFilesHttpRequest } from "./files/http.ts";
 import { MAX_MESSAGE_FILES, MAX_UPLOAD_BYTES } from "./files/types.ts";
+import { type Answers, fieldsOf } from "./gooko/answers.ts";
 import type { Gooko } from "./gooko.ts";
 import { hostDisplayName } from "./hostname.ts";
-import { handleMembers } from "./members.ts";
+import { memberAnswers } from "./members.ts";
 import { isLocalConnection, isLoopbackBind, pairingUrls, reachableLanAddresses } from "./pairing.ts";
 import type {
   ClientContext,
@@ -23,14 +24,13 @@ import type {
   DesktopNotification,
   DevicePlatform,
   DraftRecord,
-  HistoryAroundResponse,
   HostInfo,
   OnlineDeviceInfo,
   ServerMessage,
   SubscribeSpec,
   UserRole,
 } from "./protocol.ts";
-import { clientReadsConversations, PROTOCOL_VERSION } from "./protocol.ts";
+import { ANY_VERSION, PROTOCOL_VERSION } from "./protocol.ts";
 import type { ClientPresenceSnapshot } from "./push/service.ts";
 import { applyClientStateParams, resolveInitialPresence, snapshotPresenceForUser } from "./push/triggers.ts";
 import { noteClientLanguage } from "./reply-language.ts";
@@ -41,8 +41,7 @@ import { pairingDesk } from "./server-pairing.ts";
 import { isString, parseFileInputs, parseMessage } from "./server-parse.ts";
 import { type ListenAddress, onlyOnItsMachine } from "./settings.ts";
 import { parseQuote } from "./shared/message-quote.ts";
-import type { MethodsIn, RequestMethod } from "./shared/methods.ts";
-import type { RpcResult } from "./shared/rpc-contracts.ts";
+import type { RequestMethod } from "./shared/methods.ts";
 import type { SettingsSnapshot } from "./shared/rpc-results.ts";
 import type { Store } from "./store.ts";
 import { taskBoardOf, tasksPayload } from "./tasks/requests.ts";
@@ -126,13 +125,17 @@ function writable(socket: WebSocket): boolean {
 }
 
 /** The items of one person. */
+const OTHER_VERSION = clientError(
+  "This app and the server are on different versions. Update the older one.",
+  "App 与服务端版本不一致，请更新较旧的一方",
+  "conflict",
+);
+
 const ofUser = <T extends { readonly userId: string }>(items: readonly T[], userId: string): T[] => items.filter((item) => item.userId === userId);
 
 interface MutableClientContext {
   readonly deviceId: string;
   language?: ClientLanguage;
-  /** The protocol the app said in its `hello` (none: an app from before the handshake, or an iOS app before 0.2.1). */
-  readonly protocol?: number;
   readonly userId: string;
   readonly role: UserRole;
   deviceName: string;
@@ -141,7 +144,7 @@ interface MutableClientContext {
   readonly remoteAddress: string;
   readonly connectedAt: number;
   lastActiveAt: number;
-  /** OS-level presence state (`focused` | `present` | `away`), updated via `hello` & `set_client_state`. */
+  /** OS-level presence state (`focused` | `present` | `away`), updated via `hello` & `client.setState`. */
   state: ClientPresenceState;
   /** Conversation currently open on screen when `state === "focused"`; `null` otherwise. */
   activeConversationId: string | null;
@@ -423,12 +426,10 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     const forwarded = Boolean(request.headers["x-forwarded-for"] || request.headers.forwarded);
     let clientCtx: MutableClientContext | undefined;
     const subscriptions = new Map<string, () => void>();
-    // An app below MIN_CLIENT_PROTOCOL cannot read what a conversation sends now, and nothing translates it (an older
-    // desktop app broke on its first snapshot, before it could say that it needs updating). It gets no snapshot and no
-    // updates: its welcome says which side is behind, and the requests it updates with still answer. An app in the
-    // window, one that names no protocol, or a newer one, reads what it is sent as it can.
+    // An app of another version cannot read what is sent now, and nothing translates it: its welcome says which side is
+    // behind, it is in no list of the live ones, and only ANY_VERSION answers it.
+    let otherVersion = false;
     const subscribeTo = (conversation: string, since?: SubscribeSpec["since"]) => {
-      if (!clientReadsConversations(clientCtx?.protocol)) return;
       subscriptions.get(conversation)?.();
       send(options.host.snapshot(conversation, since));
       subscriptions.set(conversation, attachConversation(conversation, socket));
@@ -480,7 +481,6 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           isLocal: !forwarded && isLocalConnection(address, hello?.localSecret, currentLocalSecret()),
           platform: message.t === "hello" ? (message.platform ?? "unknown") : "unknown",
           ...(message.t === "hello" && message.language !== undefined ? { language: clientLanguage(message.language) } : {}),
-          ...(message.t === "hello" && message.protocol !== undefined ? { protocol: message.protocol } : {}),
           remoteAddress: address,
           connectedAt: now,
           lastActiveAt: now,
@@ -488,13 +488,23 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           activeConversationId: initialConvId,
           canNotify: !(message.t === "hello" && message.canNotify === false),
         };
-        live.set(socket, clientCtx);
         signedIn.set(socket, device);
         noteClientLanguage(options.store, user.id, clientCtx.language);
         // Kept for the pushes that go out while no device is connected (src/time-zone.ts).
         notePersonTimeZone(options.store, user.id, hello?.timeZone);
         if (clientCtx.platform !== "unknown") options.store.accounts.noteConnection(device.id, clientCtx.platform, clientCtx.isLocal);
         clearTimeout(authTimer);
+        const self = {
+          deviceId: clientCtx.deviceId,
+          user: { id: user.id, name: user.name, role: user.role },
+          deviceName: clientCtx.deviceName,
+          isLocal: clientCtx.isLocal,
+          platform: clientCtx.platform,
+          ...(options.gooko ? { push: options.gooko.push.clientPushStatus(clientCtx.deviceId) } : {}),
+        };
+        otherVersion = hello?.protocol !== PROTOCOL_VERSION;
+        if (otherVersion) return send({ t: "welcome", conversations: [], projects: [], host: buildHostInfo(), self });
+        live.set(socket, clientCtx);
         const onlineDevices = snapshotOnlineDevices(user.id);
         const conversations = ofUser(options.host.list(), user.id);
         lists.first(socket, conversations);
@@ -507,14 +517,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           ...(badges ? { badge: badges.first(socket, clientCtx) } : {}),
           drafts: options.store.listDrafts(Date.now(), (id) => ownsConversation(options.store, { userId: user.id, role: user.role }, id)),
           host: buildHostInfo(),
-          self: {
-            deviceId: clientCtx.deviceId,
-            user: { id: user.id, name: user.name, role: user.role },
-            deviceName: clientCtx.deviceName,
-            isLocal: clientCtx.isLocal,
-            platform: clientCtx.platform,
-            ...(options.gooko ? { push: options.gooko.push.clientPushStatus(clientCtx.deviceId) } : {}),
-          },
+          self,
           onlineDevices,
         });
         if (message.t === "hello" && message.subscribe) {
@@ -532,6 +535,11 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
         clientCtx.language = clientLanguage(message.language);
         noteClientLanguage(options.store, clientCtx.userId, clientCtx.language);
       }
+      if (otherVersion && !(message.t === "request" && ANY_VERSION.has(message.method))) {
+        if (message.t === "request") send({ t: "response", key: message.key, error: wireError(OTHER_VERSION, clientCtx.language) });
+        if (message.t === "command") send({ t: "ack", key: message.key, status: "failed", error: errorText(OTHER_VERSION, clientCtx.language) });
+        return;
+      }
       switch (message.t) {
         case "subscribe":
           if (!options.host.exists(message.conversation) || !ownsConversation(options.store, clientCtx, message.conversation)) {
@@ -544,8 +552,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           subscriptions.delete(message.conversation);
           return;
         case "history":
-          // An app below the window reads no entries of today's (see subscribeTo); nor does one that is not the owner.
-          if (!clientReadsConversations(clientCtx.protocol) || !ownsConversation(options.store, clientCtx, message.conversation)) {
+          if (!ownsConversation(options.store, clientCtx, message.conversation)) {
             return send({ t: "history", conversation: message.conversation, entries: [] });
           }
           return send({
@@ -578,43 +585,49 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
             // The requests that need this socket; the compiler holds them to their contracts.
             const params = message.params;
             const client = clientCtx;
-            const connection = {
-              update_proxy: () => ({ proxy: client.isLocal ? (options.hostProxy?.() ?? null) : null }),
-              set_client_state: () => {
+            const updates = () => {
+              if (!options.updates) throw clientError("This server can’t update itself", "当前服务不支持自动更新", "not_configured");
+              return options.updates;
+            };
+            const people = memberAnswers(options.store, desk.invite, disconnectUser);
+            const connection: Answers<"connection"> = {
+              "server.update.getProxy": () => ({ proxy: client.isLocal ? (options.hostProxy?.() ?? null) : null }),
+              "client.setState": () => {
                 const { stateChanged, state } = applyClientStateParams(client, params);
                 if (stateChanged) broadcastPresence();
                 presenceChanged([client.userId]);
                 badges?.changed(); // what it has on screen is not counted
                 return { ok: true, state };
               },
-              server_update: async () => {
-                const updates = options.updates;
-                if (!updates) throw clientError("This server can’t update itself", "当前服务不支持自动更新", "not_configured");
-                const { op, request, to, force, by } = params;
-                if (op === "start") {
-                  const text = (value: unknown, max: number) => (isString(value, max) ? value : undefined);
-                  const started = updates.start({ request: text(request, 100), to: text(to, 100), by: text(by, 5), force: force === true });
-                  return { ...updates.state(client.language), started: started.run };
-                }
-                if (op === "pending") return { pending: (isString(request, 100) && updates.pending(request)) || null };
-                return op === "check" ? await updates.check(client.language) : updates.state(client.language);
+              "server.update.get": () => updates().state(client.language),
+              "server.update.check": () => updates().check(client.language),
+              "server.update.start": ({ params: { requestId, to, by, force } }) => {
+                const text = (value: unknown, max: number) => (isString(value, max) ? value : undefined);
+                if (by !== undefined && !isString(by, 5)) throw invalidParams("by must be HH:MM");
+                const started = updates().start({ request: text(requestId, 100), to: text(to, 100), by: text(by, 5), force: force === true });
+                return { ...updates().state(client.language), started: started.run };
               },
-              create_pairing: async () => {
+              "server.update.getPending": ({ need }) => ({ pending: updates().pending(need("requestId")) || null }),
+              "devices.createPairing": async () => {
                 await readyForPairing(client.role);
                 return desk.invite(client.userId);
               },
-              members: async () => {
-                if (client.role === "owner" && (params.op === "create" || params.op === "invite")) await readyForPairing(client.role);
-                return handleMembers(options.store, client.role, params, desk.invite, disconnectUser);
+              ...people,
+              "members.create": async (fields) => {
+                await readyForPairing(client.role);
+                return people["members.create"](fields);
               },
-              save_draft: () => {
-                const { conversation: conv, text, updatedAt: rawTs } = params;
-                if (!isString(conv, 200) || !conv.trim()) throw invalidParams("conversation is required");
+              "members.invite": async (fields) => {
+                await readyForPairing(client.role);
+                return people["members.invite"](fields);
+              },
+              "conversations.draft.save": ({ need, params }) => {
+                const convId = need("id");
+                const { text, updatedAt: rawTs } = params;
                 if (!isString(text, 64 * 1024)) throw invalidParams("text must be a string (<= 64 KB)");
                 const fileIds = parseFileInputs(params.fileIds);
                 if (params.fileIds !== undefined && !fileIds) throw invalidParams("fileIds are invalid");
                 const quote = parseQuote(params.quote);
-                const convId = conv.trim();
                 const nowTs = Date.now();
                 const draftOf = options.store.conversation(convId);
                 if (draftOf?.status === "archived" && draftOf.kind !== "session") return { applied: false, text: "", updatedAt: nowTs };
@@ -625,12 +638,12 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
                 if (saved.applied) broadcastDraft(convId, saved, socket, client.deviceId);
                 return saved;
               },
-            } satisfies { [M in MethodsIn<"connection">]: () => RpcResult<M> | Promise<RpcResult<M>> };
-            const onConnection: Partial<Record<RequestMethod, () => unknown>> = connection;
+            };
+            const onConnection = connection as Partial<Record<RequestMethod, (fields: unknown) => unknown>>;
             const own = onConnection[message.method];
             if (own) {
               // A synchronous handler answers in the same tick.
-              const result = own();
+              const result = own(fieldsOf(message.params));
               return reply(result instanceof Promise ? await result : result);
             }
             if (!options.gooko) throw new Error("not available here");
@@ -642,14 +655,10 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
               (userId) => (options.homeRoot ? readUserContext({ root: options.homeRoot }, userId) : ""),
             );
             // Whoever asked shows it read already, and it is not: that may never come.
-            if (message.method === "mark_read" && (result as { pending?: true }).pending) lists.doubt(clientCtx.userId, params.conversation as string);
-            // A page around an entry is a page of history: an app below the window is sent none of it.
-            if (message.method === "history_around" && !clientReadsConversations(clientCtx.protocol)) {
-              return reply({ ...(result as HistoryAroundResponse), entries: [] });
-            }
-            if (message.method !== "get_settings" && message.method !== "save_settings") return reply(result);
+            if (message.method === "conversations.markRead" && (result as { pending?: true }).pending) lists.doubt(clientCtx.userId, params.id as string);
+            if (message.method !== "settings.get" && message.method !== "settings.update") return reply(result);
             // The owner's `listenOnNetwork` takes effect before the answer; one that cannot be listened on is undone.
-            if (message.method === "save_settings" && typeof params.listenOnNetwork === "boolean" && options.listen) {
+            if (message.method === "settings.update" && typeof params.listenOnNetwork === "boolean" && options.listen) {
               try {
                 await applyListen();
               } catch (error) {
@@ -661,7 +670,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
             // The address the server listens on now (the setting says what it is to be).
             return reply({ ...(result as Omit<SettingsSnapshot, "listenAddress">), listenAddress: listeningAddress() } satisfies SettingsSnapshot);
           } catch (error) {
-            return send({ t: "response", key: message.key, error: errorText(error, clientCtx.language, clientCtx.role === "owner") });
+            return send({ t: "response", key: message.key, error: wireError(error, clientCtx.language, clientCtx.role === "owner") });
           }
         default:
           return send({ t: "error", message: "unexpected message" });
@@ -676,7 +685,8 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           const raw = JSON.parse(String(data)) as { t?: unknown; key?: unknown };
           if (clientCtx && isString(raw.key, 100)) {
             if (raw.t === "command") return send({ t: "ack", key: raw.key, status: "failed", error: "message too long or malformed" });
-            if (raw.t === "request") return send({ t: "response", key: raw.key, error: "malformed or unsupported request" });
+            if (raw.t === "request")
+              return send({ t: "response", key: raw.key, error: { code: "invalid_params", message: "malformed or unsupported request" } });
           }
         } catch {}
         if (!clientCtx) return socket.close(4400, "bad message");

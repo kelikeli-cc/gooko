@@ -1,4 +1,4 @@
-// Signing in to a model provider (`model_auth`) in a dialog: pick a provider and a way in, then what the sign-in asks
+// Signing in to a model provider (`models.auth.*`) in a dialog: pick a provider and a way in, then what the sign-in asks
 // (ModelLoginSteps). The server runs Pi's login; useModelLogin follows it.
 
 import { useMemo, useState } from "react";

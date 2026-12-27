@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/Switch";
 import { IconCalendar1, IconCheckCircle2, IconCrossMedium, IconLayersTwo, IconSquareArrowTopRight } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
 import type { AutomationControlSettings, MacAppId, MacAppStatus, MacAppsStatus } from "../../../../../src/protocol.ts";
+import type { MacAppsChange } from "../../../../../src/shared/rpc-results.ts";
 import type { GookoClient } from "../../client.ts";
 import { friendlyDeviceName } from "../../deviceName.ts";
 import { useHostPlace } from "../../hostPlace.ts";
@@ -88,14 +89,13 @@ export function MacAppsSection({ client, only = MAC_APPS }: { client: GookoClien
   const place = useHostPlace(client);
   const { data: status, isPending } = useQuery({
     queryKey: settingsKeys.macApps,
-    queryFn: () => client.request("get_mac_apps"),
+    queryFn: () => client.request("macApps.get"),
     // Answered on the Mac, in its prompt or its System Settings: seen here without a refresh.
     refetchInterval: ({ state: { data } }) => (data ? macAppsAskAgainMs(data) : false),
   });
   const { data: icons } = useQuery({ queryKey: settingsKeys.macAppIcons, queryFn: () => client.macAppIcons(), staleTime: Number.POSITIVE_INFINITY });
   const change = useMutation({
-    mutationFn: ({ method, params }: { method: "save_mac_apps" | "grant_mac_app" | "distrust_shortcut"; params: Record<string, unknown> }) =>
-      client.request(method, params),
+    mutationFn: (ask: () => Promise<MacAppsStatus>) => ask(),
     onSuccess: async (next) => {
       await queryClient.cancelQueries({ queryKey: settingsKeys.macApps });
       queryClient.setQueryData(settingsKeys.macApps, next);
@@ -135,7 +135,10 @@ export function MacAppsSection({ client, only = MAC_APPS }: { client: GookoClien
     );
   }
 
-  const save = (id: MacAppId, settings: Partial<AutomationControlSettings>) => change.mutate({ method: "save_mac_apps", params: { [id]: settings } });
+  const save = (id: MacAppId, settings: Partial<AutomationControlSettings>) => {
+    const params: MacAppsChange = { [id]: settings };
+    change.mutate(() => client.request("macApps.update", params));
+  };
 
   /** What the row says while it is on: what is missing, and the way to it. */
   const missing = (id: MacAppId, { access, asking }: MacAppStatus): { text: string; action?: ReactNode } | undefined => {
@@ -151,7 +154,7 @@ export function MacAppsSection({ client, only = MAC_APPS }: { client: GookoClien
       return {
         text: t("macApps.undecided"),
         action: (
-          <Button size="sm" variant="secondary" disabled={change.isPending} onClick={() => change.mutate({ method: "grant_mac_app", params: { app: id } })}>
+          <Button size="sm" variant="secondary" disabled={change.isPending} onClick={() => change.mutate(() => client.request("macApps.grant", { app: id }))}>
             {t("macApps.allow")}
           </Button>
         ),
@@ -212,7 +215,7 @@ export function MacAppsSection({ client, only = MAC_APPS }: { client: GookoClien
                             aria-label={t("macApps.distrust", { name: shortcut.name })}
                             title={t("macApps.distrust", { name: shortcut.name })}
                             iconRight={<Icon icon={IconCrossMedium} size={12} />}
-                            onClick={() => change.mutate({ method: "distrust_shortcut", params: { id: shortcut.id } })}
+                            onClick={() => change.mutate(() => client.request("macApps.shortcuts.distrust", { id: shortcut.id }))}
                           >
                             {shortcut.name}
                           </Button>

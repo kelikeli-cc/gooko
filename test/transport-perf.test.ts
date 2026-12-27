@@ -14,6 +14,7 @@ import { parseByteRange } from "../src/files/http-range.ts";
 import { archiveHostFileSync } from "../src/files/ingest.ts";
 import { MAX_UPLOAD_BYTES, pngHasAlpha } from "../src/files/types.ts";
 import { LiveDeltaCoalescer } from "../src/live-coalesce.ts";
+import { PROTOCOL_VERSION } from "../src/protocol.ts";
 import { startServer } from "../src/server.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
@@ -381,7 +382,13 @@ test("HTTPS binary /v1/files, Range, POST /v1/files, /v1/fs, pinned TLS rejectio
       ws.once("error", reject);
       ws.once("open", () => {
         ws.send(
-          JSON.stringify({ t: "hello", token: ownerDev.token, platform: "macos", subscribe: { conversation: TEST_MAIN, since: { seq: 1, entryId: "e1" } } }),
+          JSON.stringify({
+            t: "hello",
+            protocol: PROTOCOL_VERSION,
+            token: ownerDev.token,
+            platform: "macos",
+            subscribe: { conversation: TEST_MAIN, since: { seq: 1, entryId: "e1" } },
+          }),
         );
       });
       ws.on("message", (raw) => {

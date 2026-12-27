@@ -422,7 +422,7 @@ test("input origin regressions: no key spoofing, literal plain-chat preserved, i
   // 2. Invalid command/request keys with empty string, whitespace, or angle brackets are rejected.
   for (const badKey of ["", "a b", "k>1", "k<1", "a\nb"]) {
     assert.equal(parseMessage(JSON.stringify({ t: "command", key: badKey, conversation: "c1", command: { type: "prompt", message: "hi" } })), undefined);
-    assert.equal(parseMessage(JSON.stringify({ t: "request", key: badKey, method: "list_sessions", params: {} })), undefined);
+    assert.equal(parseMessage(JSON.stringify({ t: "request", key: badKey, method: "settings.get", params: {} })), undefined);
   }
 
   // 3. Queued `answer` cannot be edited by personOnly mutation.

@@ -30,7 +30,7 @@ export function createOutgoingHandler(deps: OutgoingDeps): IpcInvokeHandlers["go
       since?: unknown;
       method?: unknown;
       key?: unknown;
-      params?: { conversation?: unknown } | null;
+      params?: { id?: unknown } | null;
     };
     const conv = typeof message.conversation === "string" ? message.conversation : undefined;
     // Loaded ahead of opening (client.ts `prefetch`): not open, for presence and reconnect; let go at its snapshot.
@@ -62,15 +62,15 @@ export function createOutgoingHandler(deps: OutgoingDeps): IpcInvokeHandlers["go
       if (typeof epoch === "number") deps.pendingHistoryEpochs.set(conv, epoch);
     } else if (
       message.t === "request" &&
-      message.method === "save_draft" &&
+      message.method === "conversations.draft.save" &&
       typeof message.key === "string" &&
-      typeof message.params?.conversation === "string"
+      typeof message.params?.id === "string"
     ) {
       if (deps.pendingDraftSaves.size >= 200) {
         const oldest = deps.pendingDraftSaves.keys().next().value;
         if (oldest !== undefined) deps.pendingDraftSaves.delete(oldest);
       }
-      deps.pendingDraftSaves.set(message.key, message.params.conversation);
+      deps.pendingDraftSaves.set(message.key, message.params.id);
     }
     return true;
   };

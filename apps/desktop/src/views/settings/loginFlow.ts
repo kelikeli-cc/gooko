@@ -1,4 +1,4 @@
-// What a model sign-in shows next, read from the server's view of it (`model_auth`). Pi words its questions in English
+// What a model sign-in shows next, read from the server's view of it (`models.auth.*`). Pi words its questions in English
 // and for a terminal; what is known of them is worded here, and the ones with one sensible answer are not asked.
 // Framework-free so `node --test` reads it directly.
 

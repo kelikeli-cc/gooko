@@ -1,8 +1,8 @@
 import Foundation
 
-// What `conversation_records` answers (aligned with src/protocol.ts).
+// What `conversations.records.list` answers (aligned with src/protocol.ts).
 
-/// What of one conversation `conversation_records` lists.
+/// What of one conversation `conversations.records.list` lists.
 public enum RecordKind: String, Codable, Sendable, CaseIterable, Identifiable {
     case message, media, file, link
 

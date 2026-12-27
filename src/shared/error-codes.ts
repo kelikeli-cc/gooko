@@ -22,3 +22,19 @@ export type ErrorCode =
   | "timeout"
   /** Everything else. */
   | "failed";
+
+/** An error as the apps get it, in a response and over HTTP; the message is in the person's language. */
+export interface WireError {
+  readonly code: ErrorCode;
+  readonly message: string;
+}
+
+/** The words of an error answered over HTTP: the server's, or the plain text of what stands between. */
+export function answeredError(body: string): string {
+  try {
+    const { error }: { error?: Partial<WireError> } = JSON.parse(body);
+    return error?.message ?? body;
+  } catch {
+    return body;
+  }
+}

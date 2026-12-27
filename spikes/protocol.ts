@@ -10,7 +10,7 @@ import { WebSocket } from "ws";
 import { ConversationHost } from "../src/conversations.ts";
 import { ensurePersonPiDir } from "../src/gooko/person.ts";
 import { type GookoHome, gookoHome, prepareHome } from "../src/home.ts";
-import type { ClientMessage, ProjectedEntry, ServerMessage } from "../src/protocol.ts";
+import { type ClientMessage, PROTOCOL_VERSION, type ProjectedEntry, type ServerMessage } from "../src/protocol.ts";
 import { startServer } from "../src/server.ts";
 import { Store } from "../src/store.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
@@ -59,7 +59,7 @@ class Client {
     });
     const welcomed = this.next((m) => m.t === "welcome");
     this.socket.onmessage = (event) => this.#on(JSON.parse(String(event.data)) as ServerMessage);
-    this.send({ t: "hello", token });
+    this.send({ t: "hello", protocol: PROTOCOL_VERSION, token });
     await welcomed;
     const snap = this.next((m) => m.t === "snapshot");
     this.send({ t: "subscribe", conversation: conv });
@@ -216,7 +216,7 @@ check(
 );
 check("the turn after the restart is stored", roles(a).at(-1) === "assistant" && /omega/i.test(JSON.stringify([...a.entries.values()].at(-1))));
 
-// 5. pair_local (valid vs wrong secret) and create_pairing (issue and redeem).
+// 5. pair_local (valid vs wrong secret) and devices.createPairing (issue and redeem).
 const pairReply = (message: ClientMessage) =>
   new Promise<ServerMessage>((resolve, reject) => {
     const ws = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false });
@@ -233,12 +233,12 @@ const okLocal = await pairReply({ t: "pair_local", secret: localSecret, name: "L
 check("pair_local issues device token for valid secret", okLocal.t === "paired" && Boolean(store.deviceByToken(okLocal.token)));
 
 const created = a.next((m) => m.t === "response" && m.key === "pair-req");
-a.send({ t: "request", key: "pair-req", method: "create_pairing", params: {} });
+a.send({ t: "request", key: "pair-req", method: "devices.createPairing", params: {} });
 const createdReply = (await created) as Extract<ServerMessage, { t: "response" }>;
 const offer = createdReply.result as { code?: string; link?: string } | undefined;
-check("create_pairing returns a pairing link and code", Boolean(offer?.code && offer?.link?.startsWith("gooko://pair#")));
+check("devices.createPairing returns a pairing link and code", Boolean(offer?.code && offer?.link?.startsWith("gooko://pair#")));
 const redeemed = offer?.code ? await pairReply({ t: "pair", code: offer.code, name: "Remote" }) : undefined;
-check("code from create_pairing can be redeemed by a new client", redeemed?.t === "paired" && Boolean(store.deviceByToken(redeemed.token)));
+check("code from devices.createPairing can be redeemed by a new client", redeemed?.t === "paired" && Boolean(store.deviceByToken(redeemed.token)));
 
 for (const client of [a, b2, b3]) client.socket.close();
 await host.drainAll();

@@ -106,7 +106,7 @@ and teardown code in `src/gooko.ts`.
   not wait for it). It lives in memory only.
 - **I16 A person's message is never nowhere.** What a Stop keeps from the agent (`giveBack`, `dropQueued` in
   `src/conversation-stop.ts`) is recorded `interrupted` in the same synchronous stretch that takes it out of the queue
-  or the hand-off, and stays in the snapshot's `unsent` until a device says it has it (`dismiss_interrupted` with its
+  or the hand-off, and stays in the snapshot's `unsent` until a device says it has it (`conversations.unsent.dismiss` with its
   key). The Stop's `dropped` only spares the device a look there: an answer may be late, lost or read by nobody, so
   nothing may rest on it. A device writes its draft before it dismisses. A message sent while a turn is still stopping
   waits at Gooko (`Runtime.stopping`): the agent takes nothing more from its queue in such a turn. When an agent dies,

@@ -5,7 +5,7 @@ import WebSocket from "ws";
 import { ConversationHost } from "../src/conversations.ts";
 import { fitProjectedEntry, fitProjectedPage } from "../src/entry-projection-fit.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
-import { type LiveDraft, MIN_CLIENT_PROTOCOL, PROTOCOL_VERSION, type ServerMessage } from "../src/protocol.ts";
+import { type LiveDraft, PROTOCOL_VERSION, type ServerMessage } from "../src/protocol.ts";
 import { parseMessage, startServer } from "../src/server.ts";
 import { toolStepOf } from "../src/shared/tool-step.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
@@ -32,17 +32,17 @@ test("client messages are validated before use", () => {
     command: { type: "abort" },
   });
   assert.equal(parse({ t: "request", key: "k", method: "drop_database", params: {} }), undefined);
-  assert.equal(parse({ t: "request", key: "k", method: "browse", params: [] }), undefined);
-  assert.deepEqual(parse({ t: "request", key: "k", method: "revoke_device", params: { id: "d1" } }), {
+  assert.equal(parse({ t: "request", key: "k", method: "projects.browse", params: [] }), undefined);
+  assert.deepEqual(parse({ t: "request", key: "k", method: "devices.revoke", params: { id: "d1" } }), {
     t: "request",
     key: "k",
-    method: "revoke_device",
+    method: "devices.revoke",
     params: { id: "d1" },
   });
-  assert.deepEqual(parse({ t: "request", key: "k", method: "create_pairing", params: {} }), {
+  assert.deepEqual(parse({ t: "request", key: "k", method: "devices.createPairing", params: {} }), {
     t: "request",
     key: "k",
-    method: "create_pairing",
+    method: "devices.createPairing",
     params: {},
   });
   assert.deepEqual(parse({ t: "pair_local", secret: "abc", name: "Mac mini" }), {
@@ -109,7 +109,7 @@ test("server welcome carries host/self context and broadcasts live presence acro
       });
       ws.on("error", reject);
       ws.on("open", async () => {
-        ws.send(JSON.stringify({ t: "hello", token, platform, ...(secret ? { localSecret: secret } : {}) }));
+        ws.send(JSON.stringify({ t: "hello", protocol: PROTOCOL_VERSION, token, platform, ...(secret ? { localSecret: secret } : {}) }));
         const first = await next();
         assert.equal(first.t, "welcome");
         resolve({ ws, welcome: first, next });
@@ -154,7 +154,7 @@ test("server welcome carries host/self context and broadcasts live presence acro
     assert.equal(errMsg.t, "response");
     if (errMsg.t === "response") {
       assert.equal(errMsg.key, "bad-req-1");
-      assert.ok(errMsg.error);
+      assert.equal(errMsg.error?.code, "invalid_params");
     }
 
     // A member's device is welcomed as that person.
@@ -175,7 +175,7 @@ test("server welcome carries host/self context and broadcasts live presence acro
   }
 });
 
-test("an app below the protocol window is welcomed and answered, but sent no conversation it could not read", async () => {
+test("an app of another version is told so and may update the server, and is sent nothing else", async () => {
   const dir = scratch("server-older-app");
   const home = gookoHome({ GOOKO_HOME: dir });
   prepareHome(home);
@@ -200,7 +200,7 @@ test("an app below the protocol window is welcomed and answered, but sent no con
   };
   const none = () => () => undefined;
   const gooko = {
-    handle: async (method: string) => (method === "history_around" ? around : {}),
+    handle: async (method: string) => (method === "conversations.history.getAround" ? around : {}),
     tasks: { watch: none, blockedSeen: () => 0, tasks: { list: () => [] } },
     projects: () => [],
     assistants: () => [],
@@ -227,47 +227,42 @@ test("an app below the protocol window is welcomed and answered, but sent no con
         resolve(got);
       });
       ws.on("error", reject);
-      ws.on("open", () => ws.send(JSON.stringify({ t: "hello", token: device.token, platform: "macos", ...hello })));
+      ws.on("open", () => ws.send(JSON.stringify({ t: "hello", protocol: PROTOCOL_VERSION, token: device.token, platform: "macos", ...hello })));
     });
   // The request comes after the subscribe on the same socket: a snapshot would have come before its answer.
   const asked = [
     { t: "subscribe", conversation: TEST_MAIN },
-    { t: "request", key: "k1", method: "update_proxy", params: {} },
+    { t: "request", key: "k1", method: "server.update.getProxy", params: {} },
   ];
-  const aroundOf = (got: readonly ServerMessage[]) => {
-    const answer = got.find((m) => m.t === "response" && m.key === "k2");
-    return answer?.t === "response" && answer.result ? (answer.result as { entries: unknown[] }).entries.length : undefined;
-  };
-  // And pages of history after it: one before an entry, one around it (a request, answered when the server's requests
-  // have read it).
+  // And pages of history after it: one before an entry, one around it.
   const paged = [
     ...asked,
+    { t: "command", key: "c1", conversation: TEST_MAIN, command: { type: "prompt", message: "hi" } },
     { t: "history", conversation: TEST_MAIN, beforeSeq: 1000, limit: 10 },
-    { t: "request", key: "k2", method: "history_around", params: { conversation: TEST_MAIN, anchorSeq: 0 } },
+    { t: "request", key: "k3", method: "devices.revoke", params: { id: device.device.id } },
+    { t: "request", key: "k2", method: "conversations.history.getAround", params: { id: TEST_MAIN, seq: 0 } },
   ];
-  const pageOf = (got: readonly ServerMessage[]) => got.find((m) => m.t === "history");
-  const answered = (got: readonly ServerMessage[]) => pageOf(got) !== undefined && aroundOf(got) !== undefined;
+  const answered = (got: readonly ServerMessage[]) => ["k2", "k3"].every((key) => got.some((m) => m.t === "response" && m.key === key));
   try {
-    // Below the window, subscribing in its hello too: the old desktop app broke on the snapshot's new shape. Its
-    // history request is answered with nothing.
-    const older = await session({ protocol: MIN_CLIENT_PROTOCOL - 1, subscribe: { conversation: TEST_MAIN } }, paged, answered);
-    assert.equal(older[0]?.t === "welcome" && older[0].host?.protocol, PROTOCOL_VERSION);
-    assert.deepEqual(
-      older.filter((m) => m.t === "snapshot" || m.t === "entry" || m.t === "live" || m.t === "error"),
-      [],
-    );
-    assert.ok(older.some((m) => m.t === "response"));
-    assert.equal(aroundOf(older), 0);
-    assert.deepEqual(pageOf(older), { t: "history", conversation: TEST_MAIN, entries: [] });
-    // An app in the window (its oldest and this one), one that names none (an app from before the handshake) and a
-    // newer one are sent it.
-    for (const protocol of [MIN_CLIENT_PROTOCOL, PROTOCOL_VERSION, undefined, PROTOCOL_VERSION + 1]) {
-      const current = await session(protocol === undefined ? {} : { protocol }, paged, answered);
-      assert.equal(current.filter((m) => m.t === "snapshot").length, 1, `protocol ${protocol}`);
-      const page = pageOf(current);
-      assert.equal(page?.t === "history" && page.entries.length, 1, `protocol ${protocol}`);
-      assert.equal(aroundOf(current), 1, `protocol ${protocol}`);
+    for (const protocol of [PROTOCOL_VERSION - 1, PROTOCOL_VERSION + 1, undefined]) {
+      const other = await session({ protocol, subscribe: { conversation: TEST_MAIN } }, paged, answered);
+      const [welcome, ...rest] = other;
+      assert.ok(welcome?.t === "welcome" && welcome.host?.protocol === PROTOCOL_VERSION && welcome.self, `protocol ${protocol}`);
+      assert.deepEqual([welcome.conversations, welcome.drafts, welcome.onlineDevices], [[], undefined, undefined]);
+      assert.deepEqual(
+        rest.map((m) => (m.t === "response" ? `${m.key} ${m.error?.code ?? "ok"}` : m.t === "ack" ? `${m.key} ${m.status}` : m.t)).sort(),
+        ["c1 failed", "k1 ok", "k2 conflict", "k3 ok"],
+        `protocol ${protocol}`,
+      );
     }
+    const same = await session(
+      {},
+      paged.filter((m) => m.t !== "command"),
+      answered,
+    );
+    assert.equal(same.filter((m) => m.t === "snapshot").length, 1);
+    const page = same.find((m) => m.t === "history");
+    assert.equal(page?.t === "history" && page.entries.length, 1);
   } finally {
     await server.close();
   }

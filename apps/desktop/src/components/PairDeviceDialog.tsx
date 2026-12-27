@@ -72,8 +72,8 @@ export function PairDeviceDialog({
     setFailure(undefined);
     try {
       const next = memberId
-        ? ((await client.request("members", { op: "invite", id: memberId })).invite as PairingInvite)
-        : await client.request("create_pairing");
+        ? ((await client.request("members.invite", { id: memberId })).invite as PairingInvite)
+        : await client.request("devices.createPairing");
       if (reqId.current !== id) return;
       const receivedAt = Date.now();
       setOffer(next);

@@ -39,16 +39,6 @@ struct HomeShellView: View {
                     }
                     .listSectionSeparator(.hidden)
                 }
-                if appState.serverCompat != .ok {
-                    Section {
-                        ServerCompatNotice(compat: appState.serverCompat, owner: appState.isOwner)
-                            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 8, trailing: 16))
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                    }
-                    .listSectionSeparator(.hidden)
-                }
-
                 if !assistants.isEmpty {
                     assistantSection(assistants, isConnected: isConnected)
                     if !projects.isEmpty {

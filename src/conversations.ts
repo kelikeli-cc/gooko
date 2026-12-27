@@ -598,7 +598,7 @@ export class ConversationHost {
     }
     runtime.pending += 1;
     const epoch = runtime.stopEpoch;
-    runtime.handoff.add(key, command, prepared!, runState.hasActiveRun(runtime.runs), this.#store.lastSeq(id), fromPerson);
+    runtime.handoff.add(key, command, prepared!, runState.hasActiveRun(runtime.runs), fromPerson);
     this.broadcastDock(id);
     const result = runtime.dispatch
       .then(() => this.#deliver(key, id, command, prepared!, epoch, client, actor))

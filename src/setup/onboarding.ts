@@ -1,5 +1,5 @@
 // A person's getting-started guide (OnboardingState in ./types.ts): decided once, then only ever moving forward. Read
-// by the apps through `onboarding_status`; what is done is looked up at each read and kept, so a project added and
+// by the apps through `onboarding.get`; what is done is looked up at each read and kept, so a project added and
 // removed between two reads is the one case it misses.
 import { readUserContext } from "../assistant.ts";
 import type { GookoHome } from "../home.ts";

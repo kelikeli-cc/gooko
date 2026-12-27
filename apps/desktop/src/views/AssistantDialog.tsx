@@ -36,7 +36,7 @@ export function AssistantDialog({ client, onClose, onCreated }: AssistantDialogP
     setError("");
     setSaving(true);
     try {
-      const res = await client.request("save_assistant", {
+      const res = await client.request("assistants.save", {
         name: trimmedName,
         description: description.trim(),
         // It has no conversation yet: its picture goes up with its person's Gooko's uploads.

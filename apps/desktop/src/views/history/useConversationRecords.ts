@@ -1,4 +1,4 @@
-// The history panel's lists: pages the server answers `conversation_records` with, asked again when a turn ends or the
+// The history panel's lists: pages the server answers `conversations.records.list` with, asked again when a turn ends or the
 // connection comes back. Offline, only a search for words has an answer: the messages kept on this computer.
 import { type InfiniteData, useInfiniteQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
@@ -47,8 +47,8 @@ export function useConversationRecords(client: GookoClient, conversationId: stri
     queryKey: ["conversation-records", conversationId, search.kind, query, search.day, connected],
     queryFn: async ({ pageParam }): Promise<Page> => {
       if (!connected) return searchKeptMessages(client, conversationId, { ...search, query });
-      const page = await client.request("conversation_records", {
-        conversation: conversationId,
+      const page = await client.request("conversations.records.list", {
+        id: conversationId,
         kind: search.kind,
         ...(query ? { query } : {}),
         ...(search.day ? daySpan(search.day) : {}),

@@ -12,13 +12,14 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
 import { IconArrowBoxLeft, IconGlobe2, IconImac, IconMacbook, IconPhone, IconQrCode, IconTextEdit, IconTrashCan } from "@/icons/central";
-import type { DeviceInfo, SettingsSnapshot } from "../../../../../src/shared/rpc-results.ts";
+import type { DeviceInfo } from "../../../../../src/shared/rpc-results.ts";
 import { type ConnectionStatus, type GookoClient, useClient } from "../../client.ts";
 import { PairDeviceDialog } from "../../components/PairDeviceDialog.tsx";
 import { friendlyDeviceName } from "../../deviceName.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { ago, shortDate } from "../../time.ts";
+import { DisconnectDialog } from "./DisconnectDialog.tsx";
 import { HostSection } from "./HostSection.tsx";
 import { MachineAccessRow } from "./MachineAccessRow.tsx";
 import { MenuRow } from "./MenuRow.tsx";
@@ -92,23 +93,10 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
     void queryClient.invalidateQueries({ queryKey: settingsKeys.machines });
     if (!snapshotRef.current) return;
     void client
-      .request("get_settings")
+      .request("settings.get")
       .then((snap) => mountedRef.current && updateDevices(snap.devices))
       .catch(() => undefined);
   }, [client, onlineKey, queryClient, snapshotRef, updateDevices]);
-
-  const confirmDisconnect = async () => {
-    try {
-      const result = await client.unpair();
-      if (!mountedRef.current) return;
-      if (!result.revokedOnServer && result.deviceId) {
-        toast.info(t("devices.disconnectOfflineReminder"));
-      }
-    } catch (reason) {
-      const raw = String(reason).replace(/^Error: (Error invoking remote method 'gooko:unpair': )?(Error: )?/, "");
-      throw new Error(raw || t("error.generic"));
-    }
-  };
 
   // This device is unpaired first, while the server can still forget it; then the service goes.
   const confirmRemoveLocal = async () => {
@@ -147,7 +135,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
     setError("");
     setRenamingBusy(true);
     try {
-      const res = await client.request("rename_device", { id: device.id, name: trimmed });
+      const res = await client.request("devices.rename", { id: device.id, name: trimmed });
       updateDevices(res.devices);
       if (!mountedRef.current) return;
       setRenamingId(null);
@@ -169,7 +157,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
     setError("");
     setRevokingBusy(true);
     try {
-      const res = await client.request("revoke_device", { id: device.id });
+      const res = await client.request("devices.revoke", { id: device.id });
       updateDevices(res.devices);
       if (!mountedRef.current) return;
       setRevokingId(null);
@@ -429,7 +417,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
             // Only refresh the device list (and whether other devices may connect: pairing one turns it on), so unsaved
             // drafts in other settings fields are preserved.
             void client
-              .request("get_settings")
+              .request("settings.get")
               .then((next) => {
                 if (!mountedRef.current) return;
                 const cur = snapshotRef.current;
@@ -444,16 +432,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
         knownDeviceIds={snapshot ? devices.map((d) => d.id) : undefined}
       />
 
-      <AlertDialog
-        open={disconnectOpen}
-        onOpenChange={setDisconnectOpen}
-        title={t("devices.disconnectConfirmTitle")}
-        description={status === "connected" ? t("devices.disconnectConfirmOnline") : t("devices.disconnectConfirmOffline")}
-        cancelLabel={t("common.cancel")}
-        confirmLabel={t("devices.disconnectAction")}
-        danger
-        onConfirm={confirmDisconnect}
-      />
+      <DisconnectDialog client={client} connected={status === "connected"} open={disconnectOpen} onOpenChange={setDisconnectOpen} />
       <AlertDialog
         open={removeLocalOpen}
         onOpenChange={setRemoveLocalOpen}

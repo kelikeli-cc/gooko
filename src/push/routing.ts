@@ -121,7 +121,7 @@ function desktopTargets(devices: readonly ClientPresenceSnapshot[], notice: Noti
  * person's active push registrations (none when APNs is not set up or their pushes are off). A phone waits for a desktop
  * only while a desktop that has this revision is in use (D4); it waits out the ack wait only for someone looking at it,
  * or for the turn's own device when that one is muted. Even when a client reports `focused` on the conversation the
- * phone waits rather than drops: a client that crashed before `mark_read` still gets the push (I2).
+ * phone waits rather than drops: a client that crashed before `conversations.markRead` still gets the push (I2).
  */
 export function plan(notice: Notice, devices: readonly ClientPresenceSnapshot[], phones: readonly string[], prefs: PlanPrefs, now: number): NoticePlan {
   const urgent = isUrgent(notice, phones);

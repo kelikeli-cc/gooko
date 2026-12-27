@@ -3,6 +3,7 @@
 import type { ClientLanguage } from "./client-errors.ts";
 import type { CuaInstallState } from "./shared/cua-driver.ts";
 import type { DraftPart, DraftToolCall } from "./shared/draft-parts.ts";
+import type { WireError } from "./shared/error-codes.ts";
 import type { ToolReceipt } from "./shared/receipts.ts";
 import type { SystemTrigger, TriggerLine } from "./shared/system-trigger.ts";
 import type { ToolStep } from "./shared/tool-step.ts";
@@ -456,11 +457,6 @@ export interface ConversationInfo {
   readonly error?: string;
   /** Running a turn now. */
   readonly running: boolean;
-  /**
-   * When that run opened (ms, the server's clock). For an app before protocol 19, which counts a live turn from it;
-   * later ones have `ConversationState.turnStartedAt`. Goes when MIN_CLIENT_PROTOCOL reaches 19.
-   */
-  readonly runStartedAt?: number;
   /** Background shell commands running in this conversation now (`src/jobs/jobs.ts`). */
   readonly runningJobs?: number;
   /** Finished background commands waiting to be handed to the model (deferred while busy or awaiting input). */
@@ -530,29 +526,24 @@ export type AvatarSpec =
   | { readonly kind: "monogram" };
 
 /**
- * The wire protocol's version. The server sends it in `welcome` (`host.protocol`), a client in `hello`; raise it when a
- * change needs the other side to know it. The apps and the server are updated separately: an app that meets a server of
- * another version says so (apps/desktop/src/protocolCompat.ts) instead of working around it.
+ * The wire protocol's version. The server sends it in `welcome` (`host.protocol`), a client in `hello`; raise it with any
+ * change the other side has to know. The server and the apps talk only when it is the same on both (docs/api.md): with
+ * another one an app shows which side to update, and may ask for `ANY_VERSION` alone.
  */
-export const PROTOCOL_VERSION = 19;
+export const PROTOCOL_VERSION = 20;
 
 /**
- * The oldest app protocol the server still sends conversations to (docs/guardrails/protocol-and-projection.md, I8). An
- * app below it is welcomed and answered, but sent no conversation: it could not read one. Kept below PROTOCOL_VERSION
- * only while what the server sends still reads as every version from it: fields the apps always got still sent, with
- * the same JSON type, and no value of a closed set they do not know. `test/protocol-window.test.ts` holds the server
- * to each version's frozen samples and values (`test/fixtures/protocol-samples-p<N>.json`, `protocol-values-p<N>.json`).
- * Raise it, up to PROTOCOL_VERSION, for a change an older app cannot read.
+ * What an app of any version may ask, so it can update the server and be unpaired. Their names, params and answers never
+ * change.
  */
-export const MIN_CLIENT_PROTOCOL = 16;
-
-/**
- * Whether an app that says `protocol` in its `hello` is sent conversations (snapshots, updates, history). One that names
- * none predates the handshake (the desktop app before it, the iOS app before 0.2.1), and is sent them as before.
- */
-export function clientReadsConversations(protocol: number | undefined, min: number = MIN_CLIENT_PROTOCOL): boolean {
-  return protocol === undefined || protocol >= min;
-}
+export const ANY_VERSION: ReadonlySet<RequestMethod> = new Set<RequestMethod>([
+  "server.update.get",
+  "server.update.check",
+  "server.update.start",
+  "server.update.getPending",
+  "server.update.getProxy",
+  "devices.revoke",
+]);
 
 /** The person a connected device belongs to, sent in `welcome`. */
 export interface UserInfo {
@@ -587,8 +578,6 @@ export interface ClientContext {
   readonly deviceId: string;
   /** The language the client asked for, for errors it shows (src/client-errors.ts). */
   readonly language?: ClientLanguage;
-  /** The client's PROTOCOL_VERSION, from its `hello` (missing: an app from before the handshake). */
-  readonly protocol?: number;
   /** The person the device belongs to (src/accounts.ts). */
   readonly userId: string;
   readonly role: UserRole;
@@ -737,8 +726,8 @@ export interface AssistantInfo {
 }
 
 /**
- * A long-term conversation's assistant as its panel shows it (`assistant_profile`), the person's own Gooko or another
- * one alike. `save_assistant_profile` takes any of the fields and answers with the whole.
+ * A long-term conversation's assistant as its panel shows it (`assistants.profile.get`), the person's own Gooko or another
+ * one alike. `assistants.profile.save` takes any of the fields and answers with the whole.
  */
 export interface AssistantProfile {
   readonly conversationId: string;
@@ -754,7 +743,7 @@ export interface AssistantProfile {
   readonly tint?: AssistantTint;
 }
 
-/** What an assistant remembers (`assistant_memory`). */
+/** What an assistant remembers (`assistants.memory.list`). */
 export interface AssistantMemory {
   /** From its conversations lately, not yet sorted into a file; newest first. */
   readonly notes: readonly MemoryNote[];
@@ -770,7 +759,7 @@ export interface MemoryNote {
   readonly seq?: number;
 }
 
-/** One of them, with `file` (`assistant_memory`). */
+/** One of them (`assistants.memory.get`). */
 export interface AssistantMemoryFile {
   readonly path: string;
   readonly title: string;
@@ -927,7 +916,7 @@ export interface TaskCounts {
 
 /**
  * A task as the apps show it: a session, by where it stands for its person. The open ones come with every update, each
- * finished one until some days after (the older ones: `task_history`); its conversation, name and folder are the
+ * finished one until some days after (the older ones: `tasks.history.list`); its conversation, name and folder are the
  * session's (`ConversationInfo`), which is not listed any more once its folder was put away but opens all the same.
  */
 export interface TaskInfo {
@@ -974,7 +963,7 @@ export interface TaskInfo {
 
 /**
  * Work that waits for its person to start it: what a routine or an assistant noticed, which goes away by itself when they
- * leave it, or (`asked`) what they asked to have noted, which waits. `suggestion_accept` opens the session it becomes.
+ * leave it, or (`asked`) what they asked to have noted, which waits. `suggestions.accept` opens the session it becomes.
  */
 export interface SuggestionInfo {
   readonly id: string;
@@ -1073,7 +1062,7 @@ export interface ScheduleRunInfo {
   readonly result?: string;
 }
 
-/** One finished run of any of a person's routines (`schedule_history`). */
+/** One finished run of any of a person's routines (`schedules.runs.listRecent`). */
 export interface ScheduleHistoryRun {
   readonly schedule: string;
   readonly at: number;
@@ -1200,7 +1189,7 @@ export interface AutomationStatusResponse {
     readonly accessibility?: boolean;
     readonly screenRecording?: boolean;
     readonly permissionsDetail?: string;
-    /** The server installs the driver and asks for its permissions itself (`computer_install`, `computer_grant`); missing from one that does not. */
+    /** The server installs the driver and asks for its permissions itself (`computer.install`, `computer.grant`); missing from one that does not. */
     readonly setup?: {
       readonly granting: boolean;
       readonly install?: CuaInstallState;
@@ -1379,11 +1368,11 @@ export interface SearchResponse {
   readonly totalMessages?: number;
 }
 
-/** What of one conversation `conversation_records` lists. */
+/** What of one conversation `conversations.records.list` lists. */
 export type RecordKind = "message" | "media" | "file" | "link";
 
 interface RecordBase {
-  /** Where it is in the conversation (`history_around` goes there). */
+  /** Where it is in the conversation (`conversations.history.getAround` goes there). */
   readonly seq: number;
   readonly entryId: string;
   readonly timestampMs: number;
@@ -1558,13 +1547,11 @@ export interface QueuedMessage {
  * earlier message): every device shows it waiting until it is stored, queued, or dropped. `mode`: where it will be,
  * "prompt" when it starts a turn. `key` is the sending command's, so the device that sent it draws it only once.
  * Its entry carries the same key (`ProjectedEntry.key`), so a client can tell it is stored before the host says so.
- * `afterSeq`: the newest stored entry when it was taken, for an app before protocol 19 to tell it by.
  */
 export interface HandoffMessage {
   readonly id: string;
   readonly key: string;
   readonly mode: "prompt" | QueueMode;
-  readonly afterSeq: number;
   readonly text: string;
   readonly files?: readonly FileObject[];
   readonly quote?: MessageQuote;
@@ -1932,7 +1919,7 @@ export type ServerMessage =
    * less the conversation this device has on screen.
    */
   | { readonly t: "badge"; readonly badge: number }
-  | { readonly t: "response"; readonly key: string; readonly result?: unknown; readonly error?: string }
+  | { readonly t: "response"; readonly key: string; readonly result?: unknown; readonly error?: WireError }
   | { readonly t: "error"; readonly message: string }
   | { readonly t: "paired"; readonly deviceId: string; readonly token: string }
   | { readonly t: "pair_failed"; readonly reason: string }
@@ -1954,11 +1941,9 @@ export type ServerMessage =
       /**
        * The person's own messages that no agent got and nothing will send: a Stop took them out of the queue, or the
        * agent went away first. `id` is the sending command's key. Each stays until a device takes it back into its
-       * composer or dismisses it (`dismiss_interrupted` with its id).
+       * composer or dismisses it (`conversations.unsent.dismiss` with its id).
        */
       readonly unsent: readonly QueuedMessage[];
-      /** Always empty; an app before protocol 18 cannot read a snapshot without it. Goes when MIN_CLIENT_PROTOCOL reaches 18. */
-      readonly interrupted: readonly string[];
       /** When true, `entries` contains only entries strictly after `baseSeq` (client appends to its local tail). */
       readonly delta?: boolean;
       readonly baseSeq?: number;
@@ -1991,7 +1976,7 @@ export type ServerMessage =
       readonly disposition?: "started" | "queued" | "steered";
       /**
        * A Stop's answer: the person's own messages that were still waiting and went with it. The device that stopped
-       * puts them back in its composer and then says it has them (`dismiss_interrupted`); until one does, they stay in
+       * puts them back in its composer and then says it has them (`conversations.unsent.dismiss`); until one does, they stay in
        * the snapshot's `unsent`.
        */
       readonly dropped?: readonly QueuedMessage[];

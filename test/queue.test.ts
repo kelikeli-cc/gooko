@@ -12,7 +12,8 @@ import {
   arrangeAs,
   buildTrackedQueuedItem,
   executeQueueMutation,
-  parseQueueMutation,
+  parseQueueEdit,
+  parseQueueOrder,
   type QueueMutation,
   type TrackedQueuedItem,
 } from "../src/conversation-queue.ts";
@@ -149,7 +150,6 @@ describe("conversation-queue", () => {
       ["q-s1"],
     );
     assert.equal(applyQueueMutation(items, { action: "clear_all" }).nextItems.length, 0);
-    assert.deepEqual(parseQueueMutation({ action: "clear_all", keepSteer: true }), { action: "clear_all", keepSteer: true });
   });
 
   it("reorders follow_up items, keeping steer items first and unlisted items after the listed ones", () => {
@@ -321,15 +321,13 @@ describe("conversation-queue", () => {
     }
   });
 
-  it("validates update_queue request params", () => {
-    assert.deepEqual(parseQueueMutation({ action: "clear_all" }), { action: "clear_all" });
-    assert.deepEqual(parseQueueMutation({ action: "delete", itemId: "q-1" }), { action: "delete", itemId: "q-1" });
-    assert.deepEqual(parseQueueMutation({ action: "steer_now", itemId: "q-2" }), { action: "steer_now", itemId: "q-2" });
-    assert.deepEqual(parseQueueMutation({ action: "reorder", itemIds: ["q-2", "q-1"] }), { action: "reorder", itemIds: ["q-2", "q-1"] });
-    assert.throws(() => parseQueueMutation({ action: "reorder", itemIds: "q-1" }));
-    assert.throws(() => parseQueueMutation({ action: "reorder", itemIds: ["q-1", 2] }));
-    assert.throws(() => parseQueueMutation({ action: "delete" }));
-    assert.throws(() => parseQueueMutation({ action: "bogus", itemId: "q-1" }));
+  it("takes only a whole order and a whole edit from an app", () => {
+    assert.deepEqual(parseQueueOrder(["q-2", "q-1"]), ["q-2", "q-1"]);
+    assert.throws(() => parseQueueOrder("q-1"));
+    assert.throws(() => parseQueueOrder(["q-1", 2]));
+    assert.deepEqual(parseQueueEdit("q-1", { text: "hi" }), { action: "edit", itemId: "q-1", text: "hi" });
+    assert.throws(() => parseQueueEdit("q-1", {}));
+    assert.throws(() => parseQueueEdit("q-1", { text: "hi", fileIds: "x" }));
   });
 
   it("a change the agent did not take leaves what waits as it was", async () => {

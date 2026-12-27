@@ -49,7 +49,7 @@ export function SetupChecklist({ client }: { client: GookoClient }) {
   const resume = async () => {
     setBusy(true);
     try {
-      await Promise.all(left.filter((s) => status.skipped.includes(s)).map((step) => client.request("setup_skip", { step, skip: false })));
+      await Promise.all(left.filter((s) => status.skipped.includes(s)).map((step) => client.request("setup.setSkipped", { step, skip: false })));
       reopenSetup();
     } catch (reason) {
       toast.error(errorText(reason));

@@ -6,29 +6,29 @@ import type { Command, ServerMessage } from "../src/protocol.ts";
 
 const fakeHome = { root: "/tmp", sessionsDir: "/tmp/sessions" };
 const prompt = (message: string) => ({ type: "prompt", message }) as const;
-const add = (handoff: Handoff, key: string, command: Exclude<Command, { type: "abort" }>, busy: boolean, afterSeq: number) =>
-  handoff.add(key, command, prepareCommandInput(fakeHome, key, "c", command, { kind: "owner" }), busy, afterSeq);
+const add = (handoff: Handoff, key: string, command: Exclude<Command, { type: "abort" }>, busy: boolean) =>
+  handoff.add(key, command, prepareCommandInput(fakeHome, key, "c", command, { kind: "owner" }), busy);
 const keys = (handoff: Handoff) => handoff.toPublic([]).map((item) => item.key);
 
 test("a held message starts a run when nothing else is held, and queues behind one that is", () => {
   const handoff = new Handoff();
-  add(handoff, "k1", prompt("first"), false, 3);
-  add(handoff, "k2", prompt("second"), false, 3);
-  add(handoff, "k3", { type: "steer", message: "now" }, true, 3);
+  add(handoff, "k1", prompt("first"), false);
+  add(handoff, "k2", prompt("second"), false);
+  add(handoff, "k3", { type: "steer", message: "now" }, true);
   assert.deepEqual(
-    handoff.toPublic([]).map((item) => [item.key, item.mode, item.afterSeq]),
+    handoff.toPublic([]).map((item) => [item.key, item.mode]),
     [
-      ["k1", "prompt", 3],
-      ["k2", "follow_up", 3],
-      ["k3", "steer", 3],
+      ["k1", "prompt"],
+      ["k2", "follow_up"],
+      ["k3", "steer"],
     ],
   );
 });
 
 test("one that started a run stays until its message is stored; the rest leave when handed over", () => {
   const handoff = new Handoff();
-  add(handoff, "k1", prompt("first"), false, 0);
-  add(handoff, "k2", prompt("second"), false, 0);
+  add(handoff, "k1", prompt("first"), false);
+  add(handoff, "k2", prompt("second"), false);
   handoff.started("k1");
   assert.equal(handoff.release("k1"), false);
   const queued = handoff.item("k2")!;
@@ -46,10 +46,10 @@ test("one that started a run stays until its message is stored; the rest leave w
 
 test("a settle clears only those started before it, not one a new run started meanwhile", () => {
   const handoff = new Handoff();
-  add(handoff, "k1", prompt("first"), false, 0);
+  add(handoff, "k1", prompt("first"), false);
   handoff.started("k1");
   const before = handoff.startedKeys();
-  add(handoff, "k2", prompt("second"), false, 0);
+  add(handoff, "k2", prompt("second"), false);
   handoff.started("k2");
   assert.equal(handoff.clearStarted(before), true);
   assert.deepEqual(keys(handoff), ["k2"]);
@@ -59,7 +59,7 @@ test("a settle clears only those started before it, not one a new run started me
 
 test("a long message is cut without splitting a surrogate pair", () => {
   const handoff = new Handoff();
-  add(handoff, "k1", prompt(`${"a".repeat(7999)}😀tail`), false, 0);
+  add(handoff, "k1", prompt(`${"a".repeat(7999)}😀tail`), false);
   const [item] = handoff.toPublic([]);
   assert.equal(item!.text, `${"a".repeat(7999)}…`);
   assert.doesNotThrow(() => encodeURIComponent(item!.text));

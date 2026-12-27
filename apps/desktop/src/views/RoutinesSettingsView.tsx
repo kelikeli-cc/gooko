@@ -12,7 +12,6 @@ import { DropdownMenu } from "@/components/ui/Menu";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconClock, IconDotGrid1x3Horizontal, IconPause, IconPlusLarge } from "@/icons/central";
-import type { ScheduleHistoryRun } from "../../../../src/protocol.ts";
 import type { AssistantInfo, GookoClient, ProjectInfo } from "../client.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { useT } from "../i18n.ts";
@@ -72,7 +71,7 @@ export function RoutinesSettingsView({
   // Asked for again with each run that ends (it goes by the runs' key). A server without it: no chart.
   const history = useQuery({
     queryKey: [...settingsKeys.routineRuns, "history"],
-    queryFn: async () => (await client.request("schedule_history", { since: lastDays(Date.now())[0] })).runs,
+    queryFn: async () => (await client.request("schedules.runs.listRecent", { since: lastDays(Date.now())[0] })).runs,
     retry: false,
   });
   // The last one of an assistant may go while only its own are shown.

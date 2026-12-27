@@ -1,8 +1,8 @@
-// A read needs a person (docs/plans/2026-12-20-push-notices.md, D9). `mark_read` from a device that is `away` (locked,
+// A read needs a person (docs/plans/2026-12-20-push-notices.md, D9). `conversations.markRead` from a device that is `away` (locked,
 // asleep, idle, only computer control at the host, or with no presence yet) marks nothing: a Mac left unlocked with
 // Gooko in front would otherwise read every reply and take its notification off the phone. The read is kept, by
 // device, and applied when presence finds that device `focused` within `KEPT_READ_WINDOW_MS`, because an iPhone coming
-// to the front can send `mark_read` before its own state frame: refusing it would leave the conversation unread on the
+// to the front can send `conversations.markRead` before its own state frame: refusing it would leave the conversation unread on the
 // host while the phone shows it read. That race is all the keeping is for, so an older kept read is dropped: applied an
 // hour later, it would mark read, and take off the phone, a reply that came meanwhile and nobody has seen. Kept reads
 // live in memory only; a device that is gone loses them. A desktop sends its read again when its person is back.

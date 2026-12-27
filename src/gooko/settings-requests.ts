@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { saveUserContext } from "../assistant.ts";
 import { type ClientLanguage, clientError, invalidParams } from "../client-errors.ts";
 import { proxyFor, withoutPassword } from "../home.ts";
-import { handleModelAuthRequest } from "../model-auth/requests.ts";
+import { modelAuthAnswers } from "../model-auth/requests.ts";
 import { mainOf } from "../people.ts";
 import { validateBranchPrefix } from "../projects.ts";
 import type { ClientContext } from "../protocol.ts";
@@ -102,7 +102,7 @@ export function settingsSnapshot(
  * Saves what the caller may change (access.ts lets a member through with their profile and model defaults only). The
  * conversations that follow a default move with it, for everyone whose defaults changed.
  */
-export async function saveSettingsRequest(ctx: GookoRequestContext, params: RawParams<"save_settings">, client: ClientContext): Promise<void> {
+export async function saveSettingsRequest(ctx: GookoRequestContext, params: RawParams<"settings.update">, client: ClientContext): Promise<void> {
   const { typed, str, strings } = makeParamHelpers(params);
   const owner = client.role === "owner";
   const patch: Record<string, unknown> = {};
@@ -290,15 +290,15 @@ async function knownModels(ctx: Pick<GookoRequestContext, "host">, models: reado
 const onboardingDeps = (ctx: GookoRequestContext) => ({ home: ctx.home, store: ctx.store, taskCount: (userId: string) => ctx.tasks.list(userId).length });
 
 /** Settings, the first-run checks, model sign-ins, and the managed browser and computer control. */
-export function settingsAnswers(ctx: GookoRequestContext, { params, client }: RequestCall): Answers<"settings"> {
+export function settingsAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers<"settings"> {
   return {
-    get_settings: () => ctx.settingsSnapshot(client.userId),
-    save_settings: async ({ params }) => {
+    "settings.get": () => ctx.settingsSnapshot(client.userId),
+    "settings.update": async ({ params }) => {
       await saveSettingsRequest(ctx, params, client);
       return ctx.settingsSnapshot(client.userId);
     },
-    get_automation_status: () => ctx.automationStatus(),
-    check_proxy: async ({ str }) => {
+    "automation.get": () => ctx.automationStatus(),
+    "proxy.check": async ({ str }) => {
       // A candidate address before it is saved ("" checks a direct connection), else what conversations use now; the
       // same for its scope (the server reaches GitHub without the proxy when that is for conversations only).
       const candidate = str("httpProxy");
@@ -307,23 +307,23 @@ export function settingsAnswers(ctx: GookoRequestContext, { params, client }: Re
       const scope = str("httpProxyScope") ?? loadSettings(ctx.home).httpProxyScope;
       return { results: await checkProxy(proxy, scope === "all" ? "all" : "conversations") };
     },
-    model_auth: () => handleModelAuthRequest(ctx, params, client),
-    setup_status: () => setupState(ctx, client.language),
-    setup_skip: ({ need, params }) => {
+    ...modelAuthAnswers(ctx, client),
+    "setup.get": () => setupState(ctx, client.language),
+    "setup.setSkipped": ({ need, params }) => {
       skipStep(ctx.store, need("step"), params.skip !== false);
       // Left for later with an account already there: nobody is asked which model any more.
       if (params.step === "model" && params.skip !== false) ctx.modelsReady();
       return setupState(ctx, client.language);
     },
-    setup_model: async ({ str }) => {
+    "setup.setModel": async ({ str }) => {
       const model = str("model");
       if (model) await knownModels(ctx, [model]);
       ctx.firstModel.choose(model);
       return setupState(ctx, client.language);
     },
-    onboarding_status: () => readOnboarding(onboardingDeps(ctx), client.userId),
-    dismiss_onboarding: () => dismissOnboarding(onboardingDeps(ctx), client.userId),
-    setup_doctor: async ({ bool }) => {
+    "onboarding.get": () => readOnboarding(onboardingDeps(ctx), client.userId),
+    "onboarding.dismiss": () => dismissOnboarding(onboardingDeps(ctx), client.userId),
+    "setup.diagnose": async ({ bool }) => {
       // The server's own view (its PATH, its environment); `export`: the diagnostics file's text too.
       const status = await setupState(ctx);
       const live = { running: true, detail: `pid ${process.pid}`, release: runningRelease().id };
@@ -333,7 +333,7 @@ export function settingsAnswers(ctx: GookoRequestContext, { params, client }: Re
       const shared = () => diagnostics({ home: ctx.home, status, live, checks: doctorChecks({ home: ctx.home, status, live, tools }) });
       return { checks, ...(bool("export") ? { diagnostics: shared() } : {}) };
     },
-    save_automation_settings: ({ params }) => {
+    "automation.update": ({ params }) => {
       const current = loadSettings(ctx.home);
       const patch: Record<string, unknown> = {};
       if (params.browserControl !== undefined) patch.browserControl = parseAutomationControl(params.browserControl, current.browserControl);
@@ -356,19 +356,19 @@ export function settingsAnswers(ctx: GookoRequestContext, { params, client }: Re
       }
       return ctx.automationStatus();
     },
-    browser_open_login: async () => {
+    "browser.openLogin": async () => {
       await ctx.browser.openForLogin(join(ctx.home.root, "scratch", "browser-login"));
       return ctx.automationStatus();
     },
-    browser_stop: async () => {
+    "browser.stop": async () => {
       await ctx.browser.stop();
       return ctx.automationStatus();
     },
-    computer_install: () => {
+    "computer.install": () => {
       ctx.computer.install();
       return ctx.automationStatus();
     },
-    computer_grant: () => {
+    "computer.grant": () => {
       ctx.computer.grant();
       return ctx.automationStatus();
     },

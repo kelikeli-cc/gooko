@@ -13,6 +13,7 @@ import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconImac, IconSquareArrowTopRight } from "@/icons/central";
+import type { RpcParams } from "../../../../../src/shared/rpc-contracts.ts";
 import { type ConnectionStatus, type GookoClient, type KeepAwakeMode, useClient } from "../../client.ts";
 import { friendlyDeviceName } from "../../deviceName.ts";
 import { connectionStatusKey, connectionTone } from "../../format.ts";
@@ -33,7 +34,7 @@ export function HostSection({ client, status, controller }: { client: GookoClien
   const automationQueryState = useQuery({ ...automationQuery(client), enabled: connected });
   const automation = automationQueryState.data;
   const hostLoading = connected && automationQueryState.isPending && automationQueryState.isFetching;
-  const save = useAutomationAction<{ keepAwake: KeepAwakeMode }>(client, "save_automation_settings");
+  const save = useAutomationAction((params: RpcParams<"automation.update">) => client.request("automation.update", params));
   const saving = save.isPending;
 
   const { isLocal, host, screenSharing } = useHostPlace(client);

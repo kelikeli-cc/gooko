@@ -272,7 +272,7 @@ export function ConversationPage({
   );
 
   const infoPr = effectiveInfo?.pr;
-  // What `session_info` words its next step by, beside the folder: its pull request, and whether its task is finished or
+  // What `sessions.get` words its next step by, beside the folder: its pull request, and whether its task is finished or
   // proposed as finished.
   const finishKey = useClient(client, () => {
     const task = client.tasks.find((item) => item.id === id);

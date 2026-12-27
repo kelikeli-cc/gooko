@@ -43,7 +43,7 @@ export const SessionRunnerDrawer = memo(function SessionRunnerDrawer({
   const serverHost = useClient(client, () => client.serverHost);
   const queryClient = useQueryClient();
   const queryKey = ["session-runner", conversationId];
-  const ask = async (action: "status" | "start" | "stop") => (await client.request("session_run_script", { conversation: conversationId, action })).runner;
+  const ask = async (action: "get" | "start" | "stop") => (await client.request(`sessions.script.${action}`, { id: conversationId })).runner;
 
   const script = useMutation({
     mutationFn: (action: "start" | "stop") => ask(action),
@@ -59,14 +59,14 @@ export const SessionRunnerDrawer = memo(function SessionRunnerDrawer({
   // Asked when the drawer opens and while start.sh runs (every 2 s open, 5 s closed; not while the window is hidden).
   const { data: runner } = useQuery({
     queryKey,
-    queryFn: () => ask("status"),
+    queryFn: () => ask("get"),
     enabled: ({ state }) => !script.isPending && (state.data?.status === "running" || (open && hasStartScript && setup === "ready")),
     refetchInterval: ({ state }) => (state.data?.status === "running" ? (open ? 2000 : 5000) : false),
     refetchOnWindowFocus: true,
     gcTime: 5 * 60_000,
   });
 
-  // Until the person starts or stops it here, what session_info says is as good as a status.
+  // Until the person starts or stops it here, what sessions.get says is as good as a status.
   const untouched = script.isIdle;
   useEffect(() => {
     if (initialRunner && untouched) queryClient.setQueryData(["session-runner", conversationId], initialRunner);

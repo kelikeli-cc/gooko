@@ -192,7 +192,7 @@ struct TaskTests {
         let sunday = TaskParkTimes.at(at(20, 23), timeZone: utc)
         #expect(sunday.tomorrowMorning == at(21, 9))
         #expect(sunday.nextMonday == at(21, 9))
-        // Sent as `task_park` takes it: milliseconds.
+        // Sent as `tasks.park` takes it: milliseconds.
         #expect(TaskParkTimes.millis(Date(timeIntervalSince1970: 1_765_000_000.5)) == 1_765_000_000_500)
     }
 
@@ -253,8 +253,8 @@ struct TaskTests {
         let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
         // Not connected: a request that goes out is refused, and the refusal is said.
         for send in [
-            { (desk: TaskDesk) in desk.done(app, "s-1") }, { $0.act(app, "task_reopen", "s-1") },
-            { $0.request(app, "task_park", ["id": .string("s-1")]) { _ in } },
+            { (desk: TaskDesk) in desk.done(app, "s-1") }, { $0.act(app, .tasksReopen, "s-1") },
+            { $0.request(app, .tasksPark, ["id": .string("s-1")]) { _ in } },
         ] {
             let desk = TaskDesk()
             send(desk)

@@ -654,8 +654,8 @@ test("a session's details read from a folder without a branch of its own leave i
     prSummary: () => undefined,
     tasks: { get: () => undefined },
   } as unknown as GookoRequestContext;
-  const info = (await answer(sessionAnswers, ctx, "session_info", {
-    params: { conversation: "s1" },
+  const info = (await answer(sessionAnswers, ctx, "sessions.get", {
+    params: { id: "s1" },
     key: "k1",
     client: { userId: TEST_USER } as never,
   })) as { git?: unknown };
@@ -678,7 +678,7 @@ test("a session whose own PR is merged is not put forward as finished while anot
   } as unknown as GookoRequestContext;
   const next = async () =>
     (
-      (await answer(sessionAnswers, ctx, "session_info", { params: { conversation: "s1" }, key: "k1", client: { userId: TEST_USER } as never })) as {
+      (await answer(sessionAnswers, ctx, "sessions.get", { params: { id: "s1" }, key: "k1", client: { userId: TEST_USER } as never })) as {
         next?: string;
       }
     ).next;

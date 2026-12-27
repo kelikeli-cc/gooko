@@ -31,7 +31,7 @@ import { CardSkeleton } from "./settings/SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings/settings.styles.ts";
 import { useHasOtherPeople } from "./settings/useHasOtherPeople.ts";
 
-/** What goes with an integration, and what stays (src/mcp/requests.ts delete_mcp). */
+/** What goes with an integration, and what stays (src/mcp/requests.ts mcp.delete). */
 function deleteText(t: Translate, server: McpServerConfig, hasOthers: boolean): string {
   const body = t(server.layer === "shared" && hasOthers ? "mcp.deleteBodyShared" : server.replacesShared ? "mcp.deleteBodyReplaces" : "mcp.deleteBody");
   return server.secretNames ? t("mcp.deleteBodySecrets", { body, names: server.secretNames.join(", ") }) : body;
@@ -86,7 +86,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
 
   const fetchServers = useCallback(async () => {
     const seq = ++serversSeqRef.current;
-    const res = await client.request("list_mcp");
+    const res = await client.request("mcp.list");
     if (mountedRef.current && seq === serversSeqRef.current) setServers(res.servers);
     return res.servers;
   }, [client]);
@@ -96,7 +96,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
       const seq = ++probeSeqRef.current;
       setProbing(true);
       try {
-        const res = await client.request("probe_mcp", {});
+        const res = await client.request("mcp.probe");
         if (!mountedRef.current || seq !== probeSeqRef.current) return;
         const map: Record<string, McpProbeServer> = {};
         for (const s of res.servers) map[s.name] = s;
@@ -142,7 +142,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
       setServers((prev) => prev?.map((s) => (s.name === item.name ? { ...s, enabled: nextEnabled } : s)));
       void enqueueServerOp(item.name, async () => {
         try {
-          await client.request("toggle_mcp", { name: item.name, enabled: nextEnabled, layer: item.layer });
+          await client.request("mcp.setEnabled", { name: item.name, enabled: nextEnabled, layer: item.layer });
           if (!mountedRef.current) return;
           await fetchServers();
           if (!mountedRef.current) return;
@@ -174,7 +174,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
       void enqueueServerOp(item.name, async () => {
         try {
           // Scopes are the person's own, whichever layer the server is in.
-          await client.request("save_mcp", { name: item.name, layer: item.layer, scopes, scopesOnly: true });
+          await client.request("mcp.save", { name: item.name, layer: item.layer, scopes, scopesOnly: true });
         } catch (reason) {
           if (mountedRef.current) toast.error(errorText(reason));
         }
@@ -193,7 +193,9 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
         // Applied to the latest again: an earlier save's refetch may have put this one back.
         const latest = switched(serversRef.current?.find((s) => s.name === item.name) ?? item);
         try {
-          await client.request("save_mcp", { ...latest });
+          // What the server only tells of one is not part of what is saved.
+          const { hasOAuthToken: _token, replacesShared: _replaces, secretNames: _secrets, signIn: _signIn, summary: _summary, ...config } = latest;
+          await client.request("mcp.save", config);
         } catch (reason) {
           if (mountedRef.current) toast.error(errorText(reason));
         }
@@ -208,7 +210,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
       if (loginStartingRef.current) return;
       loginStartingRef.current = true;
       try {
-        const res = await client.request("mcp_login_start", { name: serverName });
+        const res = await client.request("mcp.login.start", { name: serverName });
         if (!mountedRef.current) return;
         setLoginSession({ server: serverName, ...res });
         if (res.authUrl) window.open(res.authUrl, "_blank", "noopener,noreferrer");
@@ -224,7 +226,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
   const handleLogout = useCallback(
     async (serverName: string) => {
       try {
-        await client.request("mcp_logout", { name: serverName });
+        await client.request("mcp.logout", { name: serverName });
         await fetchServers();
         void runProbe(true);
       } catch (reason) {
@@ -251,7 +253,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
   const confirmDelete = async () => {
     if (!deleting) return;
     const target = deleting;
-    await client.request("delete_mcp", { name: target.name, layer: target.layer });
+    await client.request("mcp.delete", { name: target.name, layer: target.layer });
     setDeleting(undefined);
     await fetchServers();
     // The shared one it stood in for takes over.

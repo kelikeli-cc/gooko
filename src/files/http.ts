@@ -12,10 +12,12 @@ import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream";
 import { mayReadPath, ownsConversation, type Principal } from "../access.ts";
-import { ClientError, clientLanguage, errorText, localizer } from "../client-errors.ts";
+import { clientLanguage, localizer, wireError } from "../client-errors.ts";
 import { handleExport } from "../export/http.ts";
 import type { GookoHome } from "../home.ts";
+import { sendError, sendJson } from "../http-answer.ts";
 import { checkLocalPair } from "../pairing.ts";
+import type { WireError } from "../shared/error-codes.ts";
 import type { Store } from "../store.ts";
 import { makeTmpFilePath, storedBlobPath } from "./blobs.ts";
 import { parseByteRange } from "./http-range.ts";
@@ -66,16 +68,6 @@ function sayFor(request: IncomingMessage) {
   return localizer(clientLanguage(typeof header === "string" ? header.trim() : undefined));
 }
 
-function sendJson(response: ServerResponse, code: number, body: unknown, closeConnection = false): void {
-  if (response.headersSent || response.writableEnded || response.destroyed || response.closed) return;
-  response.writeHead(code, {
-    "content-type": "application/json; charset=utf-8",
-    "cache-control": "no-store",
-    ...(closeConnection ? { connection: "close" } : {}),
-  });
-  response.end(JSON.stringify(body));
-}
-
 function etagMatches(ifNoneMatch: string, etag: string): boolean {
   const trimmed = ifNoneMatch.trim();
   if (!trimmed) return false;
@@ -83,19 +75,24 @@ function etagMatches(ifNoneMatch: string, etag: string): boolean {
   return trimmed.split(",").some((part) => part.trim().replace(/^W\//, "") === etag);
 }
 
+const UNAUTHORIZED: WireError = { code: "unauthorized", message: "unauthorized" };
+
 function authenticateBearer(
   deps: FilesHttpDeps,
   request: IncomingMessage,
-): { ok: true; principal: Principal; deviceId: string } | { ok: false; code: number; error: string } {
+): { ok: true; principal: Principal; deviceId: string } | { ok: false; error: WireError } {
   const auth = typeof request.headers.authorization === "string" ? request.headers.authorization.trim() : "";
-  if (!auth.startsWith("Bearer ")) return { ok: false, code: 401, error: "unauthorized" };
+  if (!auth.startsWith("Bearer ")) return { ok: false, error: UNAUTHORIZED };
   const token = auth.slice(7).trim();
-  if (!token || token.length > 200) return { ok: false, code: 401, error: "unauthorized" };
+  if (!token || token.length > 200) return { ok: false, error: UNAUTHORIZED };
   const device = deps.store.deviceByToken(token);
   const user = device && deps.store.accounts.user(device.userId);
-  if (!device || !user) return { ok: false, code: 401, error: "unauthorized" };
+  if (!device || !user) return { ok: false, error: UNAUTHORIZED };
   return { ok: true, principal: { userId: user.id, role: user.role }, deviceId: device.id };
 }
+
+const uploadError = (error: unknown, say: ReturnType<typeof sayFor>): WireError =>
+  error instanceof Error ? wireError(error, say.language) : { code: "failed", message: say("The upload failed", "上传失败") };
 
 function unlinkAfterClose(writer: ReturnType<typeof createWriteStream>, tmpPath: string): void {
   const remove = () => {
@@ -126,7 +123,7 @@ async function streamFileResponse(
   try {
     size = (await statAsync(file)).size;
   } catch {
-    return void sendJson(response, 404, { error: "not found" });
+    return void sendError(response, { code: "not_found", message: "not found" });
   }
   if (response.destroyed || response.closed || response.writableEnded) return;
 
@@ -183,19 +180,27 @@ async function handleFileUpload(deps: FilesHttpDeps, home: GookoHome, principal:
   const rawPurpose = typeof request.headers["x-gooko-purpose"] === "string" ? request.headers["x-gooko-purpose"].trim().toLowerCase() : "attachment";
   const purpose = rawPurpose === "avatar" ? "avatar" : rawPurpose === "attachment" || !rawPurpose ? "attachment" : undefined;
 
-  if (!conversation || conversation.length > 200) return void sendJson(response, 400, { error: "conversation header is required" }, true);
-  if (!purpose) return void sendJson(response, 400, { error: "invalid upload purpose" }, true);
+  if (!conversation || conversation.length > 200) return void sendError(response, { code: "invalid_params", message: "conversation header is required" }, true);
+  if (!purpose) return void sendError(response, { code: "invalid_params", message: "invalid upload purpose" }, true);
   if (!ownsConversation(deps.store, principal, conversation)) {
-    return void sendJson(response, 403, { error: say("Conversation not found", "找不到这个对话") }, true);
+    return void sendError(response, { code: "not_found", message: say("Conversation not found", "找不到这个对话") }, true);
   }
   const userActive = activeUploadsByUser.get(principal.userId) ?? 0;
   if (activeHttpUploads >= MAX_CONCURRENT_HTTP_UPLOADS || userActive >= MAX_CONCURRENT_UPLOADS_PER_USER) {
-    return void sendJson(response, 429, { error: say("Too many uploads at once; try again in a moment", "同时上传的文件过多，请稍后再试") }, true);
+    return void sendError(
+      response,
+      { code: "rate_limited", message: say("Too many uploads at once; try again in a moment", "同时上传的文件过多，请稍后再试") },
+      true,
+    );
   }
   const stagedStats = queryUserStagedStats(deps.db, principal.userId);
   const inFlightBytes = inFlightBytesByUser.get(principal.userId) ?? 0;
   if (stagedStats.bytes + inFlightBytes >= MAX_USER_STAGED_BYTES || stagedStats.count >= MAX_USER_STAGED_REFS) {
-    return void sendJson(response, 429, { error: say("Too many pending uploads; try again later", "待发送的上传文件过多，请稍后再试") }, true);
+    return void sendError(
+      response,
+      { code: "rate_limited", message: say("Too many pending uploads; try again later", "待发送的上传文件过多，请稍后再试") },
+      true,
+    );
   }
 
   let decodedName = "attachment";
@@ -208,16 +213,20 @@ async function handleFileUpload(deps: FilesHttpDeps, home: GookoHome, principal:
   }
   const cleanName = safeFileName(decodedName);
   const limit = purpose === "avatar" ? MAX_AVATAR_SOURCE_BYTES : MAX_UPLOAD_BYTES;
-  const tooLarge = () => errorText(new FileTooLargeError(limit), say.language);
+  const tooLarge = () => wireError(new FileTooLargeError(limit), say.language);
   const declaredLen = Number(request.headers["content-length"]);
   if (Number.isFinite(declaredLen) && declaredLen > limit) {
-    sendJson(response, 413, { error: tooLarge() }, true);
+    sendError(response, tooLarge(), true);
     response.once("finish", () => request.destroy());
     return;
   }
   const reservedBytes = Number.isFinite(declaredLen) && declaredLen > 0 ? declaredLen : 0;
   if (stagedStats.bytes + inFlightBytes + reservedBytes > MAX_USER_STAGED_BYTES) {
-    return void sendJson(response, 429, { error: say("Too many pending uploads; try again later", "待发送的上传文件过多，请稍后再试") }, true);
+    return void sendError(
+      response,
+      { code: "rate_limited", message: say("Too many pending uploads; try again later", "待发送的上传文件过多，请稍后再试") },
+      true,
+    );
   }
 
   activeHttpUploads += 1;
@@ -230,13 +239,13 @@ async function handleFileUpload(deps: FilesHttpDeps, home: GookoHome, principal:
   let writer: ReturnType<typeof createWriteStream> | undefined;
   let aborted = false;
 
-  const fail = (code: number, message: string, closeConn = true) => {
+  const fail = (error: WireError) => {
     if (aborted) return;
     aborted = true;
     if (writer && tmpPath) unlinkAfterClose(writer, tmpPath);
     else if (tmpPath) rmSync(tmpPath, { force: true });
-    sendJson(response, code, { error: message }, closeConn);
-    if (closeConn) response.once("finish", () => request.destroy());
+    sendError(response, error, true);
+    response.once("finish", () => request.destroy());
   };
 
   try {
@@ -252,7 +261,7 @@ async function handleFileUpload(deps: FilesHttpDeps, home: GookoHome, principal:
           if (idleTimer) clearTimeout(idleTimer);
           idleTimer = setTimeout(() => {
             if (settled) return;
-            fail(408, say("The upload timed out", "上传超时"), true);
+            fail({ code: "timeout", message: say("The upload timed out", "上传超时") });
             done(new Error("timeout"));
           }, UPLOAD_IDLE_TIMEOUT_MS);
           idleTimer.unref();
@@ -297,13 +306,13 @@ async function handleFileUpload(deps: FilesHttpDeps, home: GookoHome, principal:
             inFlightBytesByUser.set(principal.userId, (inFlightBytesByUser.get(principal.userId) ?? 0) + delta);
           }
           if (bytes > limit) {
-            fail(413, tooLarge(), true);
+            fail(tooLarge());
             request.pause();
             done(new Error("too_large"));
             return;
           }
           if (stagedStats.bytes + (inFlightBytesByUser.get(principal.userId) ?? 0) > MAX_USER_STAGED_BYTES) {
-            fail(429, say("Too many pending uploads; try again later", "待发送的上传文件过多，请稍后再试"), true);
+            fail({ code: "rate_limited", message: say("Too many pending uploads; try again later", "待发送的上传文件过多，请稍后再试") });
             request.pause();
             done(new Error("quota"));
             return;
@@ -330,7 +339,7 @@ async function handleFileUpload(deps: FilesHttpDeps, home: GookoHome, principal:
         request.on("end", onEnd);
       });
     } catch {
-      if (!aborted) fail(500, say("The upload failed", "上传失败"), true);
+      if (!aborted) fail({ code: "failed", message: say("The upload failed", "上传失败") });
       return;
     }
 
@@ -349,8 +358,7 @@ async function handleFileUpload(deps: FilesHttpDeps, home: GookoHome, principal:
   } catch (error) {
     if (writer && tmpPath) unlinkAfterClose(writer, tmpPath);
     else if (tmpPath) rmSync(tmpPath, { force: true });
-    const status = error instanceof FileTooLargeError ? 413 : error instanceof ClientError ? 400 : 500;
-    sendJson(response, status, { error: error instanceof Error ? errorText(error, say.language) : say("The upload failed", "上传失败") }, true);
+    sendError(response, uploadError(error, say), true);
   } finally {
     activeHttpUploads = Math.max(0, activeHttpUploads - 1);
     const remainingUser = (activeUploadsByUser.get(principal.userId) ?? 1) - 1;
@@ -374,10 +382,10 @@ async function handleGetFileById(
   response: ServerResponse,
 ): Promise<void> {
   const say = sayFor(request);
-  if (!FILE_ID_RE.test(id)) return void sendJson(response, 400, { error: say("Invalid file ID", "无效的文件 ID") });
+  if (!FILE_ID_RE.test(id)) return void sendError(response, { code: "invalid_params", message: say("Invalid file ID", "无效的文件 ID") });
 
   const owned = queryOwnedFileMeta(deps.db, principal.userId, id);
-  if (!owned) return void sendJson(response, 404, { error: say("Not found", "未找到") });
+  if (!owned) return void sendError(response, { code: "not_found", message: say("Not found", "未找到") });
 
   const variant = url.searchParams.get("variant");
   const requestedDisposition = url.searchParams.get("disposition");
@@ -390,13 +398,13 @@ async function handleGetFileById(
     const { width, height } = owned.file;
     const thumb = await resolveThumbOrOriginalAsync(home, id, owned.mediaType, width && height ? { width, height } : undefined);
     if (response.destroyed || response.closed || response.writableEnded) return;
-    if (!thumb) return void sendJson(response, 404, { error: say("Not found", "未找到") });
+    if (!thumb) return void sendError(response, { code: "not_found", message: say("Not found", "未找到") });
     targetPath = thumb.file;
     serveMime = thumb.mimeType;
     etag = thumb.isThumb ? `"${id}-thumb"` : `"${id}"`;
   } else {
     const blob = storedBlobPath(home, id);
-    if (!blob) return void sendJson(response, 404, { error: say("Not found", "未找到") });
+    if (!blob) return void sendError(response, { code: "not_found", message: say("Not found", "未找到") });
     targetPath = blob;
     serveMime = owned.mediaType;
     etag = `"${id}"`;
@@ -421,13 +429,13 @@ function handleListConversationFiles(
 ): void {
   const say = sayFor(request);
   if (!ownsConversation(deps.store, principal, conversationId)) {
-    return void sendJson(response, 404, { error: say("Conversation not found", "找不到这个对话") });
+    return void sendError(response, { code: "not_found", message: say("Conversation not found", "找不到这个对话") });
   }
   const roleParam = url.searchParams.get("role");
   let role: FileRole | undefined;
   if (roleParam) {
     if (!ALLOWED_ROLES.has(roleParam as FileRole)) {
-      return void sendJson(response, 400, { error: "invalid role filter" });
+      return void sendError(response, { code: "invalid_params", message: "invalid role filter" });
     }
     role = roleParam as FileRole;
   }
@@ -442,8 +450,7 @@ function handleListConversationFiles(
     });
     sendJson(response, 200, page);
   } catch (error) {
-    const status = error instanceof ClientError ? 400 : 500;
-    sendJson(response, status, { error: error instanceof Error ? errorText(error, say.language) : "invalid query" });
+    sendError(response, wireError(error, say.language));
   }
 }
 
@@ -465,7 +472,10 @@ async function handleFsFile(
   const say = sayFor(request);
   const real = resolveAllowedFsPath(home, rawPath, allowedFsRoots(home, deps.store));
   if (!real || !mayReadPath(deps.store, home.root, principal.userId, real)) {
-    return void sendJson(response, 404, { error: say("This file doesn’t exist or isn’t in an allowed location", "该文件不存在，或不在允许访问的范围内") });
+    return void sendError(response, {
+      code: "not_found",
+      message: say("This file doesn’t exist or isn’t in an allowed location", "该文件不存在，或不在允许访问的范围内"),
+    });
   }
 
   let handle: Awaited<ReturnType<typeof openAsync>> | undefined;
@@ -475,7 +485,7 @@ async function handleFsFile(
     if (!st.isFile()) {
       await handle.close();
       handle = undefined;
-      return void sendJson(response, 400, { error: say("Not a file", "目标不是文件") });
+      return void sendError(response, { code: "invalid_params", message: say("Not a file", "目标不是文件") });
     }
     const size = st.size;
     const headBuf = Buffer.alloc(Math.min(size, 4096));
@@ -552,7 +562,7 @@ async function handleFsFile(
     if (handle) await handle.close().catch(() => undefined);
     const code = (error as NodeJS.ErrnoException | undefined)?.code;
     if (code === "ENOENT" || code === "ELOOP" || code === "EACCES" || code === "ENOTDIR" || code === "ENXIO") {
-      return void sendJson(response, 404, { error: say("File not found", "找不到这个文件") });
+      return void sendError(response, { code: "not_found", message: say("File not found", "找不到这个文件") });
     }
     throw error;
   }
@@ -569,17 +579,18 @@ async function handleFsDir(
   const say = sayFor(request);
   const real = resolveAllowedFsPath(home, rawPath, allowedFsRoots(home, deps.store));
   if (!real || !mayReadPath(deps.store, home.root, principal.userId, real)) {
-    return void sendJson(response, 404, {
-      error: say("This folder doesn’t exist or isn’t in an allowed location", "该文件夹不存在，或不在允许访问的范围内"),
+    return void sendError(response, {
+      code: "not_found",
+      message: say("This folder doesn’t exist or isn’t in an allowed location", "该文件夹不存在，或不在允许访问的范围内"),
     });
   }
   let st: Awaited<ReturnType<typeof lstatAsync>>;
   try {
     st = await lstatAsync(real);
   } catch {
-    return void sendJson(response, 404, { error: say("Folder not found", "找不到这个文件夹") });
+    return void sendError(response, { code: "not_found", message: say("Folder not found", "找不到这个文件夹") });
   }
-  if (!st.isDirectory() || st.isSymbolicLink()) return void sendJson(response, 400, { error: say("Not a folder", "目标不是目录") });
+  if (!st.isDirectory() || st.isSymbolicLink()) return void sendError(response, { code: "invalid_params", message: say("Not a folder", "目标不是目录") });
 
   const dirents = await readdirAsync(real, { withFileTypes: true });
   const hasUnknownType = dirents.some(
@@ -701,7 +712,7 @@ export function handleFilesHttpRequest(deps: FilesHttpDeps, request: IncomingMes
   try {
     url = new URL(request.url ?? "/", "https://localhost");
   } catch {
-    return void sendJson(response, 400, { error: "invalid url" });
+    return void sendError(response, { code: "invalid_params", message: "invalid url" });
   }
 
   if (url.pathname === "/local/update") {
@@ -710,15 +721,15 @@ export function handleFilesHttpRequest(deps: FilesHttpDeps, request: IncomingMes
   }
 
   const say = sayFor(request);
-  if (!deps.homeRoot) return void sendJson(response, 404, { error: say("Not found", "未找到") });
+  if (!deps.homeRoot) return void sendError(response, { code: "not_found", message: say("Not found", "未找到") });
   const home: GookoHome = { root: deps.homeRoot, piDir: join(deps.homeRoot, "pi"), sessionsDir: join(deps.homeRoot, "sessions") };
 
   const auth = authenticateBearer(deps, request);
-  if (!auth.ok) return void sendJson(response, auth.code, { error: auth.error });
+  if (!auth.ok) return void sendError(response, auth.error);
 
   if (url.pathname === "/v1/files" && request.method === "POST") {
     void handleFileUpload(deps, home, auth.principal, request, response).catch((error) => {
-      sendJson(response, 500, { error: error instanceof Error ? errorText(error, say.language) : say("The upload failed", "上传失败") }, true);
+      sendError(response, uploadError(error, say), true);
     });
     return;
   }
@@ -726,7 +737,7 @@ export function handleFilesHttpRequest(deps: FilesHttpDeps, request: IncomingMes
   if ((request.method === "GET" || request.method === "HEAD") && url.pathname.startsWith("/v1/files/")) {
     const id = url.pathname.slice("/v1/files/".length);
     void handleGetFileById(deps, home, auth.principal, id, url, request, response).catch(() => {
-      sendJson(response, 500, { error: say("Couldn’t read the file", "无法读取文件") });
+      sendError(response, { code: "failed", message: say("Couldn’t read the file", "无法读取文件") });
     });
     return;
   }
@@ -737,7 +748,7 @@ export function handleFilesHttpRequest(deps: FilesHttpDeps, request: IncomingMes
     try {
       conversationId = decodeURIComponent(convMatch[1]!);
     } catch {
-      return void sendJson(response, 400, { error: "invalid conversation id" });
+      return void sendError(response, { code: "invalid_params", message: "invalid conversation id" });
     }
     handleListConversationFiles(deps, auth.principal, conversationId, url, request, response);
     return;
@@ -752,20 +763,20 @@ export function handleFilesHttpRequest(deps: FilesHttpDeps, request: IncomingMes
 
   if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/v1/fs") {
     const rawPath = url.searchParams.get("path");
-    if (!rawPath) return void sendJson(response, 400, { error: say("Path is required", "缺少路径参数") });
+    if (!rawPath) return void sendError(response, { code: "invalid_params", message: say("Path is required", "缺少路径参数") });
     const kind = url.searchParams.get("kind");
     if (kind === "dir") {
-      if (request.method !== "GET") return void sendJson(response, 405, { error: "method not allowed" });
+      if (request.method !== "GET") return void sendError(response, { code: "invalid_params", message: "method not allowed" });
       void handleFsDir(deps, home, auth.principal, rawPath, request, response).catch(() => {
-        sendJson(response, 500, { error: say("Couldn’t list the folder", "无法读取文件夹") });
+        sendError(response, { code: "failed", message: say("Couldn’t list the folder", "无法读取文件夹") });
       });
       return;
     }
     void handleFsFile(deps, home, auth.principal, rawPath, url, request, response).catch(() => {
-      sendJson(response, 500, { error: say("Couldn’t read the file", "无法读取文件") });
+      sendError(response, { code: "failed", message: say("Couldn’t read the file", "无法读取文件") });
     });
     return;
   }
 
-  sendJson(response, 404, { error: say("Not found", "未找到") });
+  sendError(response, { code: "not_found", message: say("Not found", "未找到") });
 }

@@ -264,7 +264,7 @@ scenario("ask/a-secret", {}, async (lab) => {
   lab.plan(id, [{ calls: [{ name: "run_with_secrets", input: { command: "echo got $EXAMPLE_TOKEN", secrets: ["EXAMPLE_TOKEN"] } }] }, { text: "It works." }]);
   await lab.settles(id, async () => {
     const value = ["lab", "value", "1234567890"].join("-");
-    await lab.gooko.handle("submit_secret", { conversation: id, requestId, name: "EXAMPLE_TOKEN", value, scope: "session" }, "secret-1", lab.client);
+    await lab.gooko.handle("secrets.submit", { conversationId: id, requestId, name: "EXAMPLE_TOKEN", value, scope: "session" }, "secret-1", lab.client);
   });
   assert.equal(open(lab, id), 0);
   assert.ok(!JSON.stringify(lab.requests(id).map((request) => request.body)).includes("lab-value-1234567890"), "the model never sees it");
@@ -278,7 +278,7 @@ scenario("ask/a-secret-refused", {}, async (lab) => {
   assert.equal(open(lab, id), 2);
   const cancel = async (at: number) => {
     const { id: requestId } = lab.store.attention.openItems(id)[0]!;
-    lab.note(`cancelled ${at}`, await lab.gooko.handle("cancel_secret_request", { conversation: id, requestId }, `cancel-${at}`, lab.client));
+    lab.note(`cancelled ${at}`, await lab.gooko.handle("secrets.requests.cancel", { conversationId: id, requestId }, `cancel-${at}`, lab.client));
   };
   await cancel(1);
   assert.equal(lab.requests(id).length, 1, "it hears of them once, when all are handled");

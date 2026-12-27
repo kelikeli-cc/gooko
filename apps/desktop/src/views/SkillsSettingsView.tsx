@@ -42,7 +42,7 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
   const queryClient = useQueryClient();
   const skillsQuery = useQuery({
     queryKey: settingsKeys.skills,
-    queryFn: async () => (await client.request("list_skills")).skills,
+    queryFn: async () => (await client.request("skills.list")).skills,
   });
   const skills = skillsQuery.data;
   const loading = skillsQuery.isFetching;
@@ -126,7 +126,7 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
   const openInspect = async (item: SkillInfo) => {
     const seq = ++inspectSeqRef.current;
     try {
-      const { skill } = await client.request("get_skill", { id: item.id });
+      const { skill } = await client.request("skills.get", { id: item.id });
       if (!mountedRef.current || seq !== inspectSeqRef.current) return;
       setEditor({ skill, scope: skill.scope === "builtin" ? "assistant" : skill.scope });
     } catch (reason) {
@@ -141,7 +141,7 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
     // The switch moves at once and says nothing more; a failure puts the host's state back.
     setSkills((prev) => prev?.map((s) => (s.id === item.id ? { ...s, enabled } : s)));
     try {
-      await client.request("toggle_skill", { id: item.id, enabled });
+      await client.request("skills.setEnabled", { id: item.id, enabled });
     } catch (reason) {
       setSkills((prev) => prev?.map((s) => (s.id === item.id ? { ...s, enabled: !enabled } : s)));
       if (mountedRef.current) toast.error(errorText(reason));
@@ -153,7 +153,7 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
 
   const confirmDelete = async () => {
     if (!deleting) return;
-    await client.request("delete_skill", { id: deleting.id });
+    await client.request("skills.delete", { id: deleting.id });
     setDeleting(undefined);
     setEditor(undefined);
     await fetchSkills();

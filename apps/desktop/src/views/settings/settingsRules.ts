@@ -16,7 +16,7 @@ export function hasOtherPeople(role: UserRole | undefined, people: readonly unkn
 /** Whether an editor offers "Shared" (for everyone on the host): with others around, or for something already shared. */
 export const sharedScopeOffered = (hasOthers: boolean, current: string): boolean => hasOthers || current === "shared";
 
-/** What Settings → About knows about the server's updates (`server_update`'s answer). */
+/** What Settings → About knows about the server's updates (`server.update.*`'s answer). */
 export interface ServerUpdateFacts {
   readonly commit?: string;
   readonly mode?: "app" | "standalone" | "source";
@@ -165,7 +165,7 @@ export function modelErrorSettingsSection(kind: ModelErrorKind): "devices" | "mo
   return undefined;
 }
 
-/** Settings sections that read from the shared `get_settings` snapshot query. */
+/** Settings sections that read from the shared `settings.get` snapshot query. */
 export function needsSettingsSnapshot(section: SettingsSection): boolean {
   return (
     section === "personalization" ||

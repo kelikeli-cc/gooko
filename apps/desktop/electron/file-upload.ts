@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import https from "node:https";
 import type { FileObject } from "../../../src/protocol.ts";
+import type { WireError } from "../../../src/shared/error-codes.ts";
 import { answerIpcEvent, handleIpc, type IpcRegistrar, onIpc, type Trusted } from "./ipc-main.ts";
 import { say, textLanguage } from "./main-text.ts";
 import { agentForFingerprint, attachPinCheck, type HttpTarget, unbracketHost } from "./pinned-https.ts";
@@ -114,13 +115,13 @@ export function uploadBinaryPinned(
         res.on("end", () => {
           const raw = Buffer.concat(chunks).toString("utf8");
           try {
-            const body: { file?: FileObject; error?: string } = JSON.parse(raw);
+            const body: { file?: FileObject; error?: WireError } = JSON.parse(raw);
             const file = body.file;
             if ((res.statusCode ?? 0) >= 200 && (res.statusCode ?? 0) < 300 && file) {
               onProgress?.(1);
               return void finish(() => resolve(file));
             }
-            finish(() => reject(new Error(body.error || `HTTP ${res.statusCode}`)), true);
+            finish(() => reject(new Error(body.error?.message || `HTTP ${res.statusCode}`)), true);
           } catch {
             finish(() => reject(new Error(`HTTP ${res.statusCode}`)), true);
           }

@@ -13,7 +13,6 @@ type MessageCommand = Exclude<Command, { readonly type: "abort" }>;
 interface Held {
   readonly item: TrackedQueuedItem;
   readonly mode: HandoffMessage["mode"];
-  readonly afterSeq: number;
   /** Pi started a run with it: it leaves once that run's user message is stored. */
   started: boolean;
   /** Its sender was told it is accepted before Pi had it: it no longer keeps the message. */
@@ -45,11 +44,11 @@ export class Handoff {
   }
 
   /** `busy`: a run is going or starting, so this one is queued (or steered in) rather than starting one. */
-  add(key: string, command: MessageCommand, prepared: PreparedCommand, busy: boolean, afterSeq: number, fromPerson = false): void {
+  add(key: string, command: MessageCommand, prepared: PreparedCommand, busy: boolean, fromPerson = false): void {
     const item = Handoff.track(key, command, prepared, fromPerson);
     // Behind another message Gooko holds, it queues too: that one starts the run.
     const queues = busy || this.#held.length > 0;
-    this.#held.push({ item, mode: queues ? item.mode : "prompt", afterSeq, started: false, answered: false });
+    this.#held.push({ item, mode: queues ? item.mode : "prompt", started: false, answered: false });
   }
 
   item(key: string): TrackedQueuedItem | undefined {
@@ -107,7 +106,7 @@ export class Handoff {
     return this.#held
       .filter((held) => !queued.some((item) => item.id === held.item.id))
       .slice(0, 20)
-      .map(({ item, mode, afterSeq }) => ({ ...publicMessage(item), key: item.commandKey, mode, afterSeq }));
+      .map(({ item, mode }) => ({ ...publicMessage(item), key: item.commandKey, mode }));
   }
 
   /**

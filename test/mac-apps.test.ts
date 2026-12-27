@@ -89,7 +89,7 @@ function setup(options: { platform?: NodeJS.Platform; helper?: boolean; access?:
   const ctx = { home, store, host, macApps, activeRuns: new Map() } as unknown as Parameters<typeof handleGookoDialog>[0];
   const call = (method: string, input: Record<string, unknown> = {}, from = TEST_MAIN) =>
     handleGookoDialog(ctx, store.conversation(from)!, method, input) as Promise<Record<string, unknown>>;
-  const request = (method: "get_mac_apps" | "save_mac_apps" | "grant_mac_app" | "distrust_shortcut", params: Record<string, unknown> = {}) =>
+  const request = (method: "macApps.get" | "macApps.update" | "macApps.grant" | "macApps.shortcuts.distrust", params: Record<string, unknown> = {}) =>
     handleGookoRequest({ home, store, host, macApps, isDraining: () => false } as unknown as GookoRequestContext, method, params, "k", {
       userId: TEST_USER,
     } as never) as Promise<MacAppsStatus>;
@@ -159,8 +159,8 @@ test("a server that is not on a Mac, or whose Gooko.app is older, says so and ke
     [{ helper: false }, "app"],
   ] as const) {
     const { home, request, calls, call, turnOn } = setup(options);
-    assert.equal((await request("get_mac_apps")).unavailable, unavailable);
-    await assert.rejects(request("save_mac_apps", { reminders: { enabled: true } }), zhError(/用不了 Mac 应用/));
+    assert.equal((await request("macApps.get")).unavailable, unavailable);
+    await assert.rejects(request("macApps.update", { reminders: { enabled: true } }), zhError(/用不了 Mac 应用/));
     assert.equal(loadSettings(home).macApps.reminders.enabled, false);
     // Turned on before the home moved to such a server.
     turnOn();
@@ -171,22 +171,22 @@ test("a server that is not on a Mac, or whose Gooko.app is older, says so and ke
 
 test("turning an app on has macOS ask once, and the conversations start again with the tools", async () => {
   const { request, did, setAccess, answerAsk, recycled, call } = setup({ access: "undecided" });
-  const on = await request("save_mac_apps", { calendar: { enabled: true } });
+  const on = await request("macApps.update", { calendar: { enabled: true } });
   assert.deepEqual(on.apps.calendar, { settings: { enabled: true, scopes: { main: true, session: false, run: false } }, access: "undecided", asking: true });
   assert.equal(on.apps.reminders.settings.enabled, false);
   // Off for sessions, so theirs go on as they are.
   assert.deepEqual(recycled, [TEST_MAIN]);
-  await request("grant_mac_app", { app: "calendar" });
+  await request("macApps.grant", { app: "calendar" });
   assert.deepEqual(did(), ["ask"]);
   await assert.rejects(call("list_calendar_events"), /has not asked about Calendar yet/);
   setAccess("denied");
   answerAsk();
-  const denied = await request("get_mac_apps");
+  const denied = await request("macApps.get");
   assert.equal(denied.apps.calendar.access, "denied");
   assert.equal(denied.apps.calendar.asking, undefined);
   await assert.rejects(call("list_calendar_events"), /System Settings → Privacy & Security → Calendars/);
   // Its scopes change by themselves, without macOS asking again.
-  const scoped = await request("save_mac_apps", { calendar: { scopes: { session: true } } });
+  const scoped = await request("macApps.update", { calendar: { scopes: { session: true } } });
   assert.deepEqual(scoped.apps.calendar.settings, { enabled: true, scopes: { main: true, session: true, run: false } });
   assert.deepEqual(did(), ["ask"]);
 });
@@ -309,7 +309,7 @@ test("a shortcut runs after a yes each time, until its owner lets that one alway
   // Of that one only.
   await assert.rejects(call("run_shortcut", { callId: "c7", name: "Text Alice" }, "run-1"), /Nobody is there to say yes/);
 
-  assert.deepEqual((await request("distrust_shortcut", { id: "sc1" })).trustedShortcuts, []);
+  assert.deepEqual((await request("macApps.shortcuts.distrust", { id: "sc1" })).trustedShortcuts, []);
   await assert.rejects(call("run_shortcut", { callId: "c8", name: "Lights off" }, "run-1"), /Nobody is there to say yes/);
 });
 

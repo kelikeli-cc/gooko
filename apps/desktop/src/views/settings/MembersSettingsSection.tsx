@@ -34,7 +34,7 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
   const queryClient = useQueryClient();
   const membersQuery = useQuery({
     queryKey: settingsKeys.members,
-    queryFn: async () => (await client.request("members", { op: "list" })).members,
+    queryFn: async () => (await client.request("members.list")).members,
   });
   const members = membersQuery.data;
   const loadError = membersQuery.isError ? errorText(membersQuery.error) : undefined;
@@ -46,13 +46,13 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
 
   // Every change answers with the whole list.
   const run = useCallback(
-    async (params: Record<string, unknown>) => {
-      const result = await client.request("members", params);
+    async (asked: Promise<{ readonly members: readonly MemberInfo[] }>) => {
+      const result = await asked;
       queryClient.setQueryData(settingsKeys.members, result.members);
       void queryClient.cancelQueries({ queryKey: settingsKeys.members });
       return result.members;
     },
-    [client, queryClient],
+    [queryClient],
   );
 
   const submit = async (event: FormEvent) => {
@@ -63,13 +63,13 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
     try {
       if (editing.kind === "new") {
         const before = new Set((members ?? []).map((m) => m.id));
-        const next = await run({ op: "create", name: trimmed });
+        const next = await run(client.request("members.create", { name: trimmed }));
         // The new member's invite opens right away; the link pairs a device of theirs.
         // The list shown may be from the last visit: of the people it lacks, the newest is the one just made.
         const added = next.filter((m) => !before.has(m.id)).sort((a, b) => b.createdAt - a.createdAt);
         setInviting(added[0]);
       } else {
-        await run({ op: "rename", id: editing.id, name: trimmed });
+        await run(client.request("members.rename", { id: editing.id, name: trimmed }));
       }
       setEditing(undefined);
       setName("");
@@ -196,7 +196,7 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
                       size="sm"
                       variant="secondary"
                       icon={<Icon icon={IconArrowRotateClockwise} />}
-                      onClick={() => void run({ op: "enable", id: member.id }).catch(fail)}
+                      onClick={() => void run(client.request("members.setEnabled", { id: member.id, enabled: true })).catch(fail)}
                     >
                       {t("members.enable")}
                     </Button>
@@ -231,7 +231,7 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
         onOpenChange={(open) => {
           if (!open) {
             setInviting(undefined);
-            void run({ op: "list" }).catch(() => undefined);
+            void run(client.request("members.list")).catch(() => undefined);
           }
         }}
         client={client}
@@ -246,7 +246,7 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
         confirmLabel={t("members.disable")}
         danger
         onConfirm={async () => {
-          if (disabling) await run({ op: "disable", id: disabling.id });
+          if (disabling) await run(client.request("members.setEnabled", { id: disabling.id, enabled: false }));
         }}
       />
     </>

@@ -19,18 +19,27 @@ import { nextSteps } from "./next-steps.ts";
 import { resolveSessionWorkspace, safeRealPath } from "./workspace.ts";
 
 export function sessionAnswers(ctx: GookoRequestContext, { key, client }: RequestCall): Answers<"sessions"> {
+  /** A task ready to run its project's start script, and whether there is one. */
+  const scriptOf = (id: string) => {
+    const row = ctx.store.conversation(id);
+    if (row?.kind !== "session" || row.status === "archived") throw clientError(`Task not found: ${id}`, `找不到这个任务：${id}`, "not_found");
+    if (row.status !== "ready" || !row.cwd || !existsSync(row.cwd))
+      throw clientError("The task isn’t ready yet. Scripts can’t run yet.", "任务尚未就绪，暂时无法运行脚本", "conflict");
+    const project = row.project ? loadProjects(ctx.home).find((p) => p.id === row.project) : undefined;
+    return { id, row, project, configured: Boolean(project?.start && existsSync(project.start)) };
+  };
   return {
-    create_session: ({ str, bool, strings, params }) => {
+    "sessions.create": ({ str, bool, strings, params }) => {
       const fileIds = parseFileInputs(params.fileIds);
       if (params.fileIds !== undefined && !fileIds) throw clientError("Invalid file IDs", "无效的文件 ID", "invalid_params");
       const files: FileObject[] | undefined = fileIds?.length ? ctx.store.files.resolveOwned(client.userId, fileIds) : undefined;
       const folderWorktrees = parseFolderWorktrees(params.folderWorktrees);
-      const list = str("list");
+      const list = str("assistantConversationId");
       if (list && !isLiveUserList(client.userId, mainOf(client.userId), list, ctx.assistants()))
         throw clientError("This assistant no longer exists", "这个助手已不存在", "not_found");
       const conversation = ctx.createSession({
         key,
-        project: str("project") || undefined,
+        project: str("projectId") || undefined,
         title: str("title"),
         message: str("message")?.trim() || undefined,
         worktree: bool("worktree"),
@@ -48,11 +57,11 @@ export function sessionAnswers(ctx: GookoRequestContext, { key, client }: Reques
         userId: client.userId,
         client,
       });
-      return { conversation };
+      return { id: conversation };
     },
-    rename_session: ({ need }) => {
+    "sessions.rename": ({ need }) => {
       // A session's name is its own to change; Gooko's and an assistant's follow their names.
-      const row = ctx.store.conversation(need("conversation"));
+      const row = ctx.store.conversation(need("id"));
       if (row?.kind !== "session") throw clientError("Only tasks can be renamed", "只有任务能改名");
       const title = need("title").replace(/\s+/g, " ").trim().slice(0, 80);
       if (!title) throw clientError("The name cannot be empty", "名字不能为空");
@@ -60,8 +69,8 @@ export function sessionAnswers(ctx: GookoRequestContext, { key, client }: Reques
       ctx.host.listChanged();
       return {};
     },
-    session_info: async ({ str, need }) => {
-      const row = ctx.store.conversation(need("conversation"));
+    "sessions.get": async ({ str, need }) => {
+      const row = ctx.store.conversation(need("id"));
       if (row?.kind !== "session") throw clientError("Task not found", "找不到这个任务", "not_found");
       const project = row.project ? loadProjects(ctx.home).find((p) => p.id === row.project) : undefined;
       const resolved = resolveSessionWorkspace(row, project, str("workspace"));
@@ -127,8 +136,8 @@ export function sessionAnswers(ctx: GookoRequestContext, { key, client }: Reques
         prFollow: ctx.prFollow.follows(row.id, git?.pr?.url),
       };
     },
-    session_pr_follow: ({ str, need, params }) => {
-      const row = ctx.store.conversation(need("conversation"));
+    "sessions.pr.setFollowed": ({ str, need, params }) => {
+      const row = ctx.store.conversation(need("id"));
       if (row?.kind !== "session") throw clientError("Task not found", "找不到这个任务", "not_found");
       // The PR shown beside the switch; a client that does not say (iOS, an older desktop app) shows the session's own.
       const badge = ctx.prSummary(row.id);
@@ -136,8 +145,8 @@ export function sessionAnswers(ctx: GookoRequestContext, { key, client }: Reques
       ctx.prFollow.setEnabled(row.id, params.enabled === true, pr);
       return { prFollow: ctx.prFollow.follows(row.id, pr) };
     },
-    session_diff: async ({ str, need, params }) => {
-      const row = ctx.store.conversation(need("conversation"));
+    "sessions.diff.get": async ({ str, need, params }) => {
+      const row = ctx.store.conversation(need("id"));
       if (row?.kind !== "session") throw clientError("Task not found", "找不到这个任务", "not_found");
       if (row.status !== "ready" || !row.cwd || !existsSync(row.cwd))
         throw clientError("The task’s working folder isn’t ready yet", "任务的工作目录尚未就绪", "conflict");
@@ -151,8 +160,8 @@ export function sessionAnswers(ctx: GookoRequestContext, { key, client }: Reques
       if (!activePath || !existsSync(activePath)) throw clientError("The workspace folder does not exist", "工作区目录不存在", "not_found");
       return await sessionDiff(activePath, effectiveBase, scopeRaw, file, fileOnly);
     },
-    session_add_worktree: async ({ str, need }) => {
-      const id = need("conversation");
+    "sessions.worktrees.add": async ({ str, need }) => {
+      const id = need("id");
       return await ctx.addSessionWorktree(id, {
         repo: need("repo"),
         base: str("base") || undefined,
@@ -160,38 +169,30 @@ export function sessionAnswers(ctx: GookoRequestContext, { key, client }: Reques
         runSetup: true,
       });
     },
-    session_setup_action: async ({ need }) => {
-      const id = need("conversation");
-      const action = need("action");
-      if (action !== "retry" && action !== "skip" && action !== "cancel")
-        throw clientError(`Invalid action: ${action}`, `无效的操作：${action}`, "invalid_params");
-      return await ctx.handleSetupAction(id, action);
+    "sessions.setup.retry": ({ need }) => ctx.handleSetupAction(need("id"), "retry"),
+    "sessions.setup.skip": ({ need }) => ctx.handleSetupAction(need("id"), "skip"),
+    "sessions.setup.cancel": ({ need }) => ctx.handleSetupAction(need("id"), "cancel"),
+    "sessions.script.get": ({ need }) => {
+      const { id, configured } = scriptOf(need("id"));
+      return { runner: ctx.runner.status(id, configured) };
     },
-    session_run_script: async ({ need }) => {
-      const id = need("conversation");
-      const action = need("action");
-      const row = ctx.store.conversation(id);
-      if (row?.kind !== "session" || row.status === "archived") throw clientError(`Task not found: ${id}`, `找不到这个任务：${id}`, "not_found");
-      if (row.status !== "ready" || !row.cwd || !existsSync(row.cwd))
-        throw clientError("The task isn’t ready yet. Scripts can’t run yet.", "任务尚未就绪，暂时无法运行脚本", "conflict");
-      const project = row.project ? loadProjects(ctx.home).find((p) => p.id === row.project) : undefined;
-      const configured = Boolean(project?.start && existsSync(project.start));
-      if (action === "status") return { runner: ctx.runner.status(id, configured) };
-      if (action === "stop") return { runner: await ctx.runner.stop(id, configured) };
-      if (action === "start") {
-        if (!project || !configured)
-          throw clientError("This project doesn’t have a start script (start.sh) yet", "该项目尚未配置启动脚本（start.sh）", "not_configured");
-        const place = sessionEnv(project, { workspaces: row.workspaces, sessionDir: row.sessionDir, port: ctx.store.sessionPort(id, PORT_SPAN) });
-        const env = { ...serverEnv(ctx.home), ...place, PATH: withAutomation(await toolPath(row.cwd)) };
-        if (ctx.isDraining() || ctx.isStopping()) throw restartingError();
-        if (ctx.store.conversation(id)?.status !== "ready")
-          throw clientError("The task’s working folder isn’t there any more", "任务的工作目录已清理", "not_found");
-        return { runner: ctx.runner.start(ctx.home, id, project, row.cwd, env) };
-      }
-      throw clientError(`Invalid script action: ${action}`, `无效的脚本操作：${action}`, "invalid_params");
+    "sessions.script.stop": async ({ need }) => {
+      const { id, configured } = scriptOf(need("id"));
+      return { runner: await ctx.runner.stop(id, configured) };
     },
-    session_sync_base: async ({ str, need }) => {
-      const id = need("conversation");
+    "sessions.script.start": async ({ need }) => {
+      const { id, row, project, configured } = scriptOf(need("id"));
+      if (!project || !configured)
+        throw clientError("This project doesn’t have a start script (start.sh) yet", "该项目尚未配置启动脚本（start.sh）", "not_configured");
+      const place = sessionEnv(project, { workspaces: row.workspaces, sessionDir: row.sessionDir, port: ctx.store.sessionPort(id, PORT_SPAN) });
+      const env = { ...serverEnv(ctx.home), ...place, PATH: withAutomation(await toolPath(row.cwd)) };
+      if (ctx.isDraining() || ctx.isStopping()) throw restartingError();
+      if (ctx.store.conversation(id)?.status !== "ready")
+        throw clientError("The task’s working folder isn’t there any more", "任务的工作目录已清理", "not_found");
+      return { runner: ctx.runner.start(ctx.home, id, project, row.cwd, env) };
+    },
+    "sessions.base.sync": async ({ str, need }) => {
+      const id = need("id");
       const row = ctx.store.conversation(id);
       if (row?.kind !== "session" || row.status !== "ready") throw clientError("The task isn’t ready yet", "任务尚未就绪", "conflict");
       const project = row.project ? loadProjects(ctx.home).find((p) => p.id === row.project) : undefined;
@@ -218,8 +219,8 @@ export function sessionAnswers(ctx: GookoRequestContext, { key, client }: Reques
         ctx.syncingSessions.delete(id);
       }
     },
-    session_merge_pr: async ({ str, bool, need }) => {
-      const id = need("conversation");
+    "sessions.pr.merge": async ({ str, bool, need }) => {
+      const id = need("id");
       const row = ctx.store.conversation(id);
       if (row?.kind !== "session" || row.status !== "ready") throw clientError("The task isn’t ready yet", "任务尚未就绪", "conflict");
       const project = row.project ? loadProjects(ctx.home).find((p) => p.id === row.project) : undefined;

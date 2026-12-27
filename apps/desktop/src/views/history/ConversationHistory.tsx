@@ -1,5 +1,5 @@
 // A conversation's history beside it: search its messages, or look through the media, files and links in it, on any day.
-// The lists are the server's (`conversation_records`). ⌘F opens it; a pick goes to the message in the chat.
+// The lists are the server's (`conversations.records.list`). ⌘F opens it; a pick goes to the message in the chat.
 
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, memo, type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";

@@ -48,14 +48,14 @@ function setup() {
     writeEffectiveMcp(home, userId);
     writeFileSync(join(personPiDir(home, userId), "mcp-auth.json"), JSON.stringify({ [`mcp__${name}|${url}`]: { tokens: { access_token: "t" } } }));
   };
-  const list = async (who: ReturnType<typeof as>) => ((await who("list_mcp")) as { servers: McpServerConfig[] }).servers;
+  const list = async (who: ReturnType<typeof as>) => ((await who("mcp.list")) as { servers: McpServerConfig[] }).servers;
   return { home, store, bob, vault, signedOut, owner: as(TEST_USER, "owner"), member: as(bob, "member"), signIn, list };
 }
 
 test("a key typed into the form is sealed in the vault, no answer holds it, and saving the form again keeps it", async () => {
   const s = setup();
   const file = () => readFileSync(join(personalMcp(s.home, TEST_USER).piDir, "mcp.json"), "utf8");
-  const saved = await s.owner("save_mcp", {
+  const saved = await s.owner("mcp.save", {
     name: "docs",
     create: true,
     transport: "http",
@@ -69,17 +69,17 @@ test("a key typed into the form is sealed in the vault, no answer holds it, and 
   saveMcpServer(personalMcp(s.home, TEST_USER), { name: "local", transport: "stdio", command: "x", env: { API_KEY: KEY, REGION: "eu" } });
   const local = (await s.list(s.owner)).find((x) => x.name === "local")!;
   assert.deepEqual(local.env, { API_KEY: MCP_VALUE_KEPT, REGION: "eu" });
-  await s.owner("save_mcp", { ...local, previousName: "local", description: "Local tools" });
+  await s.owner("mcp.save", { ...local, previousName: "local", description: "Local tools" });
   assert.equal(s.vault.get("MCP_LOCAL_API_KEY"), KEY);
   assert.doesNotMatch(file(), new RegExp(KEY));
 
   // A new key takes the old one's place, and leaves no second secret behind.
-  await s.owner("save_mcp", { ...local, previousName: "local", env: { API_KEY: KEY2 } });
+  await s.owner("mcp.save", { ...local, previousName: "local", env: { API_KEY: KEY2 } });
   assert.equal(s.vault.get("MCP_LOCAL_API_KEY"), KEY2);
   assert.deepEqual([...s.vault.keys()], ["MCP_DOCS_AUTHORIZATION", "MCP_LOCAL_API_KEY"]);
 
   // Under another name the stored value is not found: asked for, never saved as dots.
-  await assert.rejects(s.owner("save_mcp", { ...local, previousName: "local", env: { OTHER_KEY: MCP_VALUE_KEPT } }), zhError(/重新填写「OTHER_KEY」/));
+  await assert.rejects(s.owner("mcp.save", { ...local, previousName: "local", env: { OTHER_KEY: MCP_VALUE_KEPT } }), zhError(/重新填写「OTHER_KEY」/));
 });
 
 test("a member is told a shared server has a key, never the key, its URL's query or an argument that holds one", async () => {
@@ -105,30 +105,30 @@ test("a member is told a shared server has a key, never the key, its URL's query
 
 test("adding a server under a name that is taken is refused, and seals nothing", async () => {
   const s = setup();
-  await s.owner("save_mcp", { name: "docs", create: true, transport: "http", url: "https://docs.example/mcp" });
+  await s.owner("mcp.save", { name: "docs", create: true, transport: "http", url: "https://docs.example/mcp" });
   const again = { name: "docs", create: true, transport: "http", url: "https://other.example/mcp", headers: { Authorization: KEY } };
-  await assert.rejects(s.owner("save_mcp", again), zhError(/「docs」已存在/));
+  await assert.rejects(s.owner("mcp.save", again), zhError(/「docs」已存在/));
   assert.equal((await s.list(s.owner))[0]?.url, "https://docs.example/mcp");
   assert.equal(s.vault.size, 0);
 });
 
 test("the owner turning a shared server off, then editing it, leaves it on for everyone else", async () => {
   const s = setup();
-  await s.owner("save_mcp", { name: "wiki", create: true, layer: "shared", transport: "http", url: "https://wiki.example/mcp" });
-  await s.owner("toggle_mcp", { name: "wiki", layer: "shared", enabled: false });
+  await s.owner("mcp.save", { name: "wiki", create: true, layer: "shared", transport: "http", url: "https://wiki.example/mcp" });
+  await s.owner("mcp.setEnabled", { name: "wiki", layer: "shared", enabled: false });
   const mine = (await s.list(s.owner))[0]!;
   assert.equal(mine.enabled, false);
-  await s.owner("save_mcp", { ...mine, toolExposure: { search: "hidden" } });
+  await s.owner("mcp.save", { ...mine, toolExposure: { search: "hidden" } });
   assert.equal((await s.list(s.owner))[0]?.enabled, false);
   assert.equal((await s.list(s.member))[0]?.enabled, true);
   assert.equal(readRawMcpFile(effectiveMcp(s.home, s.bob)).mcpServers?.wiki?.enabled, true);
   // One imported while off in its old place can be turned on.
-  await s.owner("import_mcp", { layer: "shared", text: JSON.stringify({ mcpServers: { old: { url: "https://old.example/mcp", enabled: false } } }) });
+  await s.owner("mcp.import", { layer: "shared", text: JSON.stringify({ mcpServers: { old: { url: "https://old.example/mcp", enabled: false } } }) });
   // Off for the caller alone, also after a restart.
   settleSharedOff(s.home, [TEST_USER, s.bob]);
   assert.equal((await s.list(s.member)).find((x) => x.name === "old")?.enabled, true);
   assert.equal((await s.list(s.owner)).find((x) => x.name === "old")?.enabled, false);
-  await s.owner("toggle_mcp", { name: "old", layer: "shared", enabled: true });
+  await s.owner("mcp.setEnabled", { name: "old", layer: "shared", enabled: true });
   assert.equal((await s.list(s.owner)).find((x) => x.name === "old")?.enabled, true);
 });
 
@@ -138,44 +138,44 @@ test("a shared server that was off for everyone in its own file stays off after 
   settleSharedOff(s.home, [TEST_USER, s.bob]);
   const enabled = async (who: typeof s.owner) => (await s.list(who))[0]?.enabled;
   assert.deepEqual([await enabled(s.owner), await enabled(s.member)], [false, false]);
-  await s.member("toggle_mcp", { name: "wiki", layer: "shared", enabled: true });
+  await s.member("mcp.setEnabled", { name: "wiki", layer: "shared", enabled: true });
   settleSharedOff(s.home, [TEST_USER, s.bob]);
   assert.deepEqual([await enabled(s.owner), await enabled(s.member)], [false, true]);
 });
 
 test("an edit in the app keeps what its form has no field for", async () => {
   const s = setup();
-  await s.owner("import_mcp", { text: JSON.stringify({ mcpServers: { slow: { url: "https://slow.example/mcp" } } }) });
-  await s.owner("save_mcp", { ...(await s.list(s.owner))[0]!, timeout: 90_000 });
-  await s.owner("save_mcp", { name: "slow", previousName: "slow", transport: "http", url: "https://slow.example/mcp", description: "Slow" });
+  await s.owner("mcp.import", { text: JSON.stringify({ mcpServers: { slow: { url: "https://slow.example/mcp" } } }) });
+  await s.owner("mcp.save", { ...(await s.list(s.owner))[0]!, timeout: 90_000 });
+  await s.owner("mcp.save", { name: "slow", previousName: "slow", transport: "http", url: "https://slow.example/mcp", description: "Slow" });
   assert.equal((await s.list(s.owner))[0]?.timeout, 90_000);
 });
 
 test("a deleted server takes its sign-ins and everyone's choices with it, except where a shared one takes over", async () => {
   const s = setup();
   const url = "https://wiki.example/mcp";
-  await s.owner("save_mcp", { name: "wiki", create: true, layer: "shared", transport: "http", url });
+  await s.owner("mcp.save", { name: "wiki", create: true, layer: "shared", transport: "http", url });
   s.signIn(s.bob, "wiki", url);
   savePersonSettings(s.home, s.bob, { sharedMcpOff: ["wiki"], mcpScopes: { wiki: { main: false, session: true, run: false } } });
 
   // Renamed: Pi keeps a sign-in by name, so the old one goes; what bob chose stays.
-  await s.owner("save_mcp", { name: "handbook", previousName: "wiki", layer: "shared", transport: "http", url });
+  await s.owner("mcp.save", { name: "handbook", previousName: "wiki", layer: "shared", transport: "http", url });
   assert.deepEqual(s.signedOut, ["bob:wiki"]);
   assert.deepEqual(loadPersonSettings(s.home, s.bob).sharedMcpOff, ["handbook"]);
   assert.equal(loadPersonSettings(s.home, s.bob).mcpScopes.handbook?.main, false);
 
   // Bob's own of the same name and URL uses the same sign-in as the shared one, which is back once it goes.
-  await s.member("save_mcp", { name: "handbook", create: true, transport: "http", url });
+  await s.member("mcp.save", { name: "handbook", create: true, transport: "http", url });
   s.signIn(s.bob, "handbook", url);
   assert.deepEqual(
     (await s.list(s.member)).map((x) => [x.layer, x.replacesShared]),
     [["personal", true]],
   );
-  await s.member("delete_mcp", { name: "handbook" });
+  await s.member("mcp.delete", { name: "handbook" });
   assert.deepEqual(s.signedOut, ["bob:wiki"]);
   assert.equal((await s.list(s.member))[0]?.layer, "shared");
 
-  await s.owner("delete_mcp", { name: "handbook", layer: "shared" });
+  await s.owner("mcp.delete", { name: "handbook", layer: "shared" });
   assert.deepEqual(s.signedOut, ["bob:wiki", "bob:handbook"]);
   const left = loadPersonSettings(s.home, s.bob);
   assert.deepEqual([left.sharedMcpOff, left.mcpScopes], [[], {}]);
@@ -183,15 +183,15 @@ test("a deleted server takes its sign-ins and everyone's choices with it, except
 
 test("a server moves between the person's own and the shared ones with its key, and never onto another", async () => {
   const s = setup();
-  await s.owner("save_mcp", { name: "docs", create: true, transport: "http", url: "https://docs.example/mcp", headers: { Authorization: KEY } });
+  await s.owner("mcp.save", { name: "docs", create: true, transport: "http", url: "https://docs.example/mcp", headers: { Authorization: KEY } });
   const mine = (await s.list(s.owner))[0]!;
-  await s.owner("save_mcp", { ...mine, previousName: "docs", previousLayer: "personal", layer: "shared" });
+  await s.owner("mcp.save", { ...mine, previousName: "docs", previousLayer: "personal", layer: "shared" });
   assert.deepEqual(readRawMcpFile(personalMcp(s.home, TEST_USER)).mcpServers, {});
   assert.match(readRawMcpFile(effectiveMcp(s.home, s.bob)).mcpServers?.docs?.headers?.Authorization ?? "", /--name MCP_DOCS_AUTHORIZATION/);
 
-  await s.owner("save_mcp", { name: "docs", create: true, transport: "http", url: "https://mine.example/mcp" });
+  await s.owner("mcp.save", { name: "docs", create: true, transport: "http", url: "https://mine.example/mcp" });
   await assert.rejects(
-    s.owner("save_mcp", { name: "docs", previousName: "docs", previousLayer: "shared", layer: "personal", transport: "http", url: "https://docs.example/mcp" }),
+    s.owner("mcp.save", { name: "docs", previousName: "docs", previousLayer: "shared", layer: "personal", transport: "http", url: "https://docs.example/mcp" }),
     zhError(/已存在/),
   );
   assert.equal(readRawMcpFile(sharedMcp(s.home)).mcpServers?.docs?.url, "https://docs.example/mcp");

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { devicesSnapshot, handleMembers } from "../src/members.ts";
+import { fieldsOf } from "../src/gooko/answers.ts";
+import { devicesSnapshot, memberAnswers } from "../src/members.ts";
 import { Store } from "../src/store.ts";
 import { scratch } from "./helpers.ts";
 
@@ -59,19 +60,20 @@ test("disabling a member stops all their devices and unused codes; enabling lets
   assert.equal(store.accounts.user(ownerId)?.status, "active");
 });
 
-test("members: only the owner manages them; disabling drops the member's sockets", () => {
+test("members: inviting one, and disabling one drops their sockets; never the owner", () => {
   const store = new Store(join(scratch("accounts-"), "app.sqlite"));
   const dropped: string[] = [];
-  const created = handleMembers(store, "owner", { op: "create", name: "Bob" }, invite, (id) => dropped.push(id));
+  const people = memberAnswers(store, invite, (id) => dropped.push(id));
+  const created = people["members.create"](fieldsOf({ name: "Bob" }));
   const member = created.members.find((m) => m.role === "member");
   assert.ok(member);
-  assert.equal(created.invite?.link, `gooko://pair#${member.id}`);
+  assert.equal(created.invite.link, `gooko://pair#${member.id}`);
   assert.equal(member.status, "invited");
-  handleMembers(store, "owner", { op: "disable", id: member.id }, invite, (id) => dropped.push(id));
+  people["members.setEnabled"](fieldsOf({ id: member.id, enabled: false }));
   assert.deepEqual(dropped, [member.id]);
-  assert.throws(() => handleMembers(store, "owner", { op: "disable", id: store.accounts.owner().id }, invite, () => {}));
-  assert.throws(() => handleMembers(store, "member", { op: "list" }, invite, () => {}));
-  assert.throws(() => handleMembers(store, "owner", { op: "invite", id: "nobody" }, invite, () => {}));
+  assert.throws(() => people["members.setEnabled"](fieldsOf({ id: store.accounts.owner().id, enabled: false })));
+  assert.throws(() => people["members.setEnabled"](fieldsOf({ id: member.id })));
+  assert.throws(() => people["members.invite"](fieldsOf({ id: "nobody" })));
 });
 
 test("an offline device keeps how it last connected", () => {

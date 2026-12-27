@@ -77,7 +77,7 @@ export function ProjectSettingsView({
   }, []);
 
   const reload = useCallback(async () => {
-    applyDetail(await client.request("get_project", { id: projectId }));
+    applyDetail(await client.request("projects.get", { id: projectId }));
   }, [client, projectId, applyDetail]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt is the retry trigger
@@ -86,7 +86,7 @@ export function ProjectSettingsView({
     setLoading(true);
     setError("");
     client
-      .request("get_project", { id: projectId })
+      .request("projects.get", { id: projectId })
       .then((next) => {
         if (live) applyDetail(next);
       })
@@ -105,14 +105,14 @@ export function ProjectSettingsView({
   const branchRepo = detail?.path ?? knownProject?.path;
   const branchIsGit = detail ? detail.git : knownProject?.git;
 
-  // Reload primary branch options in parallel with get_project when the project's primary repo is already known.
+  // Reload primary branch options in parallel with projects.get when the project's primary repo is already known.
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt is the retry trigger
   useEffect(() => {
     setBranches([]);
     if (!branchIsGit || !branchRepo) return;
     let live = true;
     void client
-      .request("project_branches", { project: projectId, repo: branchRepo })
+      .request("projects.branches.list", { id: projectId, repo: branchRepo })
       .then((res) => {
         if (live) setBranches(res.branches);
       })
@@ -129,7 +129,7 @@ export function ProjectSettingsView({
     (patch: Record<string, unknown>, onErr?: (msg: string) => void, quiet = false): Promise<boolean> => {
       const run = async () => {
         try {
-          await client.request("save_project", { id: projectId, ...patch });
+          await client.request("projects.save", { id: projectId, ...patch });
           if (!mountedRef.current) return true;
           await reload();
           if (mountedRef.current && !quiet) toast.success(t("settings.saved"));
@@ -163,7 +163,7 @@ export function ProjectSettingsView({
   };
 
   const remove = async () => {
-    await client.request("remove_project", { id: projectId });
+    await client.request("projects.remove", { id: projectId });
     if (mountedRef.current) onRemoved();
   };
 

@@ -1,4 +1,4 @@
-// How the entries table is cut into windows for the apps: a page around an anchor (`history_around`) and where a turn
+// How the entries table is cut into windows for the apps: a page around an anchor (`conversations.history.getAround`) and where a turn
 // begins, so a snapshot or a history page never starts inside one (src/shared/turn-start.ts).
 import type { StatementSync } from "node:sqlite";
 import type { InputIntent } from "./protocol.ts";

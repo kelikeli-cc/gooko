@@ -1,12 +1,10 @@
 // The list of conversations, told to each connected app: whole in its `welcome`, then whenever a row changes. A turn
 // changes its own row several times and every row weighs the same, so an app gets only the rows that are not as it was
-// told them, and nothing when none is. The list goes whole when a conversation came, went or moved, and to an app from
-// before protocol 19.
+// told them, and nothing when none is. The list goes whole when a conversation came, went or moved.
 import type { ConversationInfo } from "./protocol.ts";
 
 interface ListClient {
   readonly userId: string;
-  readonly protocol?: number;
 }
 
 export interface ConversationLists<Socket> {
@@ -40,7 +38,7 @@ export function conversationLists<Socket extends object>(deps: {
     },
     changed(conversations) {
       const byUser = new Map<string, Rows>();
-      for (const [socket, { userId, protocol = 0 }] of deps.live) {
+      for (const [socket, { userId }] of deps.live) {
         const rows = byUser.get(userId) ?? rowsOf(conversations.filter((one) => one.userId === userId));
         byUser.set(userId, rows);
         const before = told.get(socket) ?? new Map();
@@ -49,7 +47,7 @@ export function conversationLists<Socket extends object>(deps: {
         const news = [...rows].flatMap(([id, row]) => (before.get(id) === row ? [] : [row]));
         if (sameList && news.length === 0) continue;
         told.set(socket, rows);
-        deps.send(socket, sameList && protocol >= 19 ? payload("conversations_changed", news) : payload("conversations", rows.values()));
+        deps.send(socket, sameList ? payload("conversations_changed", news) : payload("conversations", rows.values()));
       }
     },
   };

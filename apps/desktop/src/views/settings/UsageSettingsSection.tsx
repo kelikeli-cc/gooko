@@ -90,13 +90,11 @@ function Figure({ label, value }: { label: string; value: string }) {
 /** The owner's view of who used how much, the most first. */
 function PeopleUsage({ people, metric }: { people: readonly PersonUsage[]; metric: UsageMetric }) {
   const t = useT();
-  // A server from before it knows only today's.
-  const recent = people.every((p) => p.recent);
-  const rows = people.map((p) => ({ id: p.id, name: p.name, value: (p.recent ?? p)[metric] })).sort((a, b) => b.value - a.value);
+  const rows = people.map((p) => ({ id: p.id, name: p.name, value: p.recent[metric] })).sort((a, b) => b.value - a.value);
   const total = rows.reduce((sum, row) => sum + row.value, 0);
   return (
     <>
-      <SettingsSectionHeader title={t("settings.peopleUsage")} description={t(recent ? "settings.usageRecent" : "settings.usageTodayTag")} />
+      <SettingsSectionHeader title={t("settings.peopleUsage")} description={t("settings.usageRecent")} />
       <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.peopleUsage")}>
         {rows.map((row, i) => {
           const share = `${total > 0 ? Math.round((row.value / total) * 100) : 0}%`;

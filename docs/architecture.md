@@ -188,13 +188,11 @@ of asking a model.
   (`src/entry-projection.ts`, `src/entry-projection-batch.ts`, `src/entry-projection-fit.ts`). Clients render projected fields without parsing raw entries, body comments, or
   regex-matching provider/system text, and idle reclaim or compaction never changes visible history.
 - Client history caches (Desktop and iOS SQLite, schema `v5`) key cache invalidation on `historyGeneration` plus
-  protocol version (`/p<version>`) and skip persisting frames when connected to a server on a different protocol version.
-- The apps and the server are updated separately and nothing translates between two versions. While one side is
-  behind, each app says which to update. An app from `MIN_CLIENT_PROTOCOL` on is sent conversations as they are: the
-  server keeps what it sends additive for the apps of that window, checked against each version's frozen samples and
-  closed sets of values (`test/protocol-window.test.ts`). An app below it is sent no conversation (it could not read
-  it). The desktop app fills in what a server of that window leaves out
-  (`apps/desktop/src/olderServer.ts`).
+  protocol version (`/p<version>`); a server of another version sends nothing to keep.
+- The apps and the server are updated separately, talk only when both have the same `PROTOCOL_VERSION`, and nothing
+  translates between two versions. An app of another version is told who the server is, may update it or disconnect, and
+  is sent nothing else; it shows only which side to update (I8 of `docs/guardrails/protocol-and-projection.md`). The
+  names, params, answers and errors of requests follow `docs/api.md`.
 - Each projected entry is keyed by the Pi entry id (idempotent writes); streamed deltas go only to live clients; a
   stopped answer is stored as `aborted` with what was shown. What is streaming (`LiveDraft`, kept per run for
   snapshots, never stored) has the shape of a stored message (protocol `v13`): ordered `parts`, the thoughts and text

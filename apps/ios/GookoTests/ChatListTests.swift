@@ -24,7 +24,7 @@ struct ChatListTests {
     func retryAndExtensionWarning() throws {
         let json = """
             {
-              "t":"snapshot","conversation":"c1","epoch":1,"seq":2,"total":1,"draft":{"parts":[]},"interrupted":[],
+              "t":"snapshot","conversation":"c1","epoch":1,"seq":2,"total":1,"draft":{"parts":[]},
               "state":{"running":true,"streaming":true,"retry":{"attempt":2,"maxAttempts":3,"delayMs":4000,"errorMessage":"Service unavailable"}},
               "entries":[{"seq":1,"id":"ext","kind":"notice","notice":{"kind":"extension_error","extensionPath":"/plugins/example.ts","event":"agent_start","body":"Hook failed"}}]
             }

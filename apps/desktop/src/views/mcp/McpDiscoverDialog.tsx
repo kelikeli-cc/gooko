@@ -14,7 +14,7 @@ import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { IconPlugin1 } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { fontSize, lineHeight } from "@/theme/tokens.stylex";
-import type { DiscoveredMcpServer, GookoClient, McpServerConfig } from "../../client.ts";
+import type { DiscoveredMcpServer, GookoClient } from "../../client.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { errorText } from "../settings/queries.ts";
@@ -45,7 +45,7 @@ export function McpDiscoverDialog({ client, onClose, onImported }: { client: Goo
     let live = true;
     setDiscoverError("");
     void client
-      .request("discover_mcp", { layer })
+      .request("mcp.discover", { layer })
       .then((res) => {
         if (!live) return;
         setCandidates(res.candidates);
@@ -69,7 +69,7 @@ export function McpDiscoverDialog({ client, onClose, onImported }: { client: Goo
     setImporting(true);
     setImportError("");
     try {
-      const res = await client.request("import_mcp", { ids: [...selectedIds], layer });
+      const res = await client.request("mcp.import", { ids: [...selectedIds], layer });
       if (mountedRef.current) onImported(res.imported.length);
     } catch (reason) {
       if (mountedRef.current) setImportError(errorText(reason));

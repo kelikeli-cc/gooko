@@ -179,7 +179,7 @@ scenario("mcp/cannot-start", {}, async (lab) => {
     { text: "None of them." },
   ]);
   await say(lab, lab.main, "without its servers");
-  lab.note("Settings' check", await lab.gooko.handle("probe_mcp", {}, "probe", lab.client));
+  lab.note("Settings' check", await lab.gooko.handle("mcp.probe", {}, "probe", lab.client));
   rmSync(blocked);
   await lab.restart(lab.main);
   lab.plan(lab.main, [{ calls: [mcp("labdirect", "echo", "back")] }, { text: "There." }]);
@@ -187,7 +187,7 @@ scenario("mcp/cannot-start", {}, async (lab) => {
 });
 
 scenario("mcp/changed-while-open", { without: ["live"] }, async (lab) => {
-  const ask = (method: "save_mcp" | "toggle_mcp" | "delete_mcp", params: object) => lab.gooko.handle(method, { ...params }, method, lab.client);
+  const ask = (method: "mcp.save" | "mcp.setEnabled" | "mcp.delete", params: object) => lab.gooko.handle(method, { ...params }, method, lab.client);
   const last = () => mcpTools(lab.requests(lab.main).at(-1));
   await say(lab, lab.main, "without servers");
   // Added while a turn runs: the turn ends as it began, the next one has it.
@@ -196,20 +196,20 @@ scenario("mcp/changed-while-open", { without: ["live"] }, async (lab) => {
   await lab.settles(lab.main, async () => {
     await lab.send(lab.main, { type: "prompt", message: "a turn under way" });
     await lab.until(() => lab.seen(lab.main, "message_update") > 1, "the turn to be under way");
-    await ask("save_mcp", oddServer("labodd", "direct"));
+    await ask("mcp.save", oddServer("labodd", "direct"));
     held.resolve();
   });
   assert.deepEqual(last(), { declared: [], added: [] }, "the running turn goes on as it began");
   lab.plan(lab.main, [{ calls: [mcp("labodd", "echo", "added")] }, { text: "It works." }]);
   await say(lab, lab.main, "after it was added");
-  await ask("toggle_mcp", { name: "labodd", enabled: false });
+  await ask("mcp.setEnabled", { name: "labodd", enabled: false });
   lab.plan(lab.main, [{ calls: [mcp("labodd", "echo", "turned off")] }, { text: "It is off." }]);
   await say(lab, lab.main, "after it was turned off");
-  await ask("toggle_mcp", { name: "labodd", enabled: true });
-  await ask("save_mcp", { ...oddServer("labodd", "direct"), toolExposure: { echo: "hidden" } });
+  await ask("mcp.setEnabled", { name: "labodd", enabled: true });
+  await ask("mcp.save", { ...oddServer("labodd", "direct"), toolExposure: { echo: "hidden" } });
   lab.plan(lab.main, [{ calls: [mcp("labodd", "echo", "hidden"), mcp("labodd", "structured")] }, { text: "One of them." }]);
   await say(lab, lab.main, "on again, with a tool hidden");
-  await ask("delete_mcp", { name: "labodd" });
+  await ask("mcp.delete", { name: "labodd" });
   lab.plan(lab.main, [{ calls: [mcp("labodd", "structured")] }, { text: "It is gone." }]);
   await say(lab, lab.main, "after it was deleted");
 });
@@ -218,13 +218,13 @@ type Login = { readonly loginId: string; readonly state: string; readonly authUr
 
 /** The person signs in: the page would send their browser back to this address, which they paste. */
 async function signInTo(lab: Stage, name: string): Promise<{ state: string; message: string }> {
-  const login = (await lab.gooko.handle("mcp_login_start", { name }, "login", lab.client)) as Login;
+  const login = (await lab.gooko.handle("mcp.login.start", { name }, "login", lab.client)) as Login;
   assert.ok(login.authUrl, `no page to sign in at: ${login.message}`);
   const page = new URL(login.authUrl);
   const back = new URL(page.searchParams.get("redirect_uri")!);
   back.searchParams.set("code", "lab-code");
   back.searchParams.set("state", page.searchParams.get("state") ?? "");
-  const done = (await lab.gooko.handle("mcp_login_complete", { loginId: login.loginId, redirectUrl: back.href }, "complete", lab.client)) as Login;
+  const done = (await lab.gooko.handle("mcp.login.complete", { loginId: login.loginId, redirectUrl: back.href }, "complete", lab.client)) as Login;
   return { state: done.state, message: done.message };
 }
 
@@ -241,7 +241,7 @@ scenario("mcp/sign-in-asked-by-a-saved-server", {}, async (lab) => {
     server.expire();
     lab.plan(lab.main, [{ calls: [mcp("labauth", "echo", "no longer")] }, { text: "It asks again." }]);
     await say(lab, lab.main, "once the sign-in ended");
-    await lab.gooko.handle("dismiss_mcp_signin", { conversation: lab.main, server: "labauth" }, "dismiss", lab.client);
+    await lab.gooko.handle("mcp.login.dismiss", { conversationId: lab.main, server: "labauth" }, "dismiss", lab.client);
   } finally {
     await server.close();
   }
@@ -311,7 +311,7 @@ scenario("mcp/who-has-which-server", { without: ["live", "requests", "entries"],
   servers(lab, oddServer("labplain", "direct"), oddServer("labmain", "direct"), oddServer("labwork", "direct"), oddServer("labruns", "direct"));
   const scopes = { labmain: [true, false, false], labwork: [false, true, false], labruns: [false, false, true] };
   for (const [name, [main, session, run]] of Object.entries(scopes))
-    await lab.gooko.handle("save_mcp", { name, scopesOnly: true, scopes: { main, session, run } }, `scopes-${name}`, lab.client);
+    await lab.gooko.handle("mcp.save", { name, scopesOnly: true, scopes: { main, session, run } }, `scopes-${name}`, lab.client);
   // Sorted: they are declared in the order they came up, which is chance here.
   const serversOf = (request: WireRequest | undefined) => [...new Set(mcpTools(request).declared.map((name) => name.split("__")[1]))].sort();
   await say(lab, lab.main, "hello Gooko");
@@ -320,7 +320,7 @@ scenario("mcp/who-has-which-server", { without: ["live", "requests", "entries"],
   const id = await lab.session();
   await say(lab, id, "hello session");
   const routine = { id: "lab-routine", name: "Lab routine", kind: "manual", prompt: "check the thing", project: lab.project };
-  lab.plan(lab.main, [{ calls: [call("save_schedule", routine)] }, { calls: [call("run_schedule", { id: "lab-routine" })] }, { text: "Started." }]);
+  lab.plan(lab.main, [{ calls: [call("schedules.save", routine)] }, { calls: [call("schedules.run", { id: "lab-routine" })] }, { text: "Started." }]);
   const run = await lab.started("run", () => say(lab, lab.main, "run a routine"));
   const has = {
     main: serversOf(lab.requests(lab.main)[0]),

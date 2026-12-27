@@ -9,7 +9,7 @@ import type { CreateSession } from "../src/gooko/helpers.ts";
 import { handleGookoRequest } from "../src/gooko/requests.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { removeProjectConfig, saveProject } from "../src/projects.ts";
-import type { ServerMessage, TaskInfo } from "../src/protocol.ts";
+import { PROTOCOL_VERSION, type ServerMessage, type TaskInfo } from "../src/protocol.ts";
 import { startServer } from "../src/server.ts";
 import { suggestionInfoOf, taskInfoOf } from "../src/tasks/requests.ts";
 import { DONE_BY_SERVER } from "../src/tasks/state.ts";
@@ -79,37 +79,37 @@ function setup(name: string) {
 test("a person finishes a task and takes it up again; one that runs is stopped first", async () => {
   const { tasks, request, make, running, revived } = setup("task-requests-done");
   const { id } = make({ title: "续签域名" });
-  const done = await request("task_done", { id });
+  const done = await request("tasks.complete", { id });
   assert.deepEqual([done.attention, done.reason, done.auto], ["done", "done", undefined]);
   assert.equal(tasks.get(id)?.doneBy, "person");
-  const again = await request("task_reopen", { id });
+  const again = await request("tasks.reopen", { id });
   assert.deepEqual([again.attention, again.doneAt, revived], ["quiet", undefined, []], "its folder was still there");
   running.add(id);
-  await assert.rejects(request("task_done", { id }), zhError(/^任务还在运行，请先停止再完成$/));
+  await assert.rejects(request("tasks.complete", { id }), zhError(/^任务还在运行，请先停止再完成$/));
   assert.equal(tasks.get(id)?.doneAt, null);
 });
 
 test("a finished task whose folder is gone has it made again when taken up; refused, it stays finished", async () => {
   const { store, tasks, request, make, revived, refuseRevival } = setup("task-requests-reopen");
   const { id } = make();
-  await request("task_done", { id });
+  await request("tasks.complete", { id });
   store.archiveConversation(id);
   refuseRevival({ en: "Its project was removed", zh: "所属项目已移除" });
   const before = tasks.get(id);
-  await assert.rejects(request("task_reopen", { id }), zhError(/项目已移除/));
+  await assert.rejects(request("tasks.reopen", { id }), zhError(/项目已移除/));
   assert.deepEqual(tasks.get(id), before, "refused, it is as it was: when, by whom, with what note");
   refuseRevival(undefined);
-  assert.equal((await request("task_reopen", { id })).attention, "quiet");
+  assert.equal((await request("tasks.reopen", { id })).attention, "quiet");
   assert.deepEqual(revived, [id]);
 });
 
 test("a task is only its person's: someone else's request does not find it", async () => {
   const { ask, request, make } = setup("task-requests-people");
   const { id } = make();
-  for (const method of ["task_done", "task_reopen", "task_park", "task_unpark"])
+  for (const method of ["tasks.complete", "tasks.reopen", "tasks.park", "tasks.unpark"])
     await assert.rejects(request(method, { id }, "u-other"), zhError(/这个任务已不存在/));
-  await request("task_done", { id });
-  assert.deepEqual((await ask("task_history", {}, "u-other")).tasks, []);
+  await request("tasks.complete", { id });
+  assert.deepEqual((await ask("tasks.history.list", {}, "u-other")).tasks, []);
 });
 
 test("the finished tasks, all of them, a page at a time", async () => {
@@ -121,7 +121,7 @@ test("the finished tasks, all of them, a page at a time", async () => {
   }
   make({ id: "open" });
   const page = async (params: Record<string, unknown>) => {
-    const { tasks, more } = (await ask("task_history", params)) as { tasks: TaskInfo[]; more: boolean };
+    const { tasks, more } = (await ask("tasks.history.list", params)) as { tasks: TaskInfo[]; more: boolean };
     return [tasks.map((t) => t.id), more];
   };
   assert.deepEqual(await page({ limit: 2 }), [["new", "mid"], true]);
@@ -262,7 +262,7 @@ test("each device is sent only its person's tasks: when it connects, and wheneve
           laterSuggested.push((message.suggestions ?? []).map((x) => x.title));
         }
       });
-      ws.on("open", () => ws.send(JSON.stringify({ t: "hello", token, platform: "ios" })));
+      ws.on("open", () => ws.send(JSON.stringify({ t: "hello", protocol: PROTOCOL_VERSION, token, platform: "ios" })));
       ws.on("error", reject);
     });
   const until = async (ready: () => boolean) => {
@@ -306,7 +306,7 @@ test("a person starts a suggestion in a session, or says no and why", async () =
     assert.ok("suggestion" in outcome);
     return outcome.suggestion;
   };
-  const start = async (id: string, userId = TEST_USER) => (await ask("suggestion_accept", { id }, userId)).conversation as string;
+  const start = async (id: string, userId = TEST_USER) => (await ask("suggestions.accept", { id }, userId)).conversationId as string;
 
   // A session of that assistant's, told whose words the suggestion's are and to look at the source first.
   const pr = hang("Review the retry change", {
@@ -330,7 +330,7 @@ test("a person starts a suggestion in a session, or says no and why", async () =
     assert.ok(sessions[0]?.message?.includes(said), said);
   // Answered once: it is not there to answer again.
   await assert.rejects(start(pr.id), zhError(/^这条建议已不存在$/));
-  await assert.rejects(ask("suggestion_dismiss", { id: pr.id, reason: "later" }), zhError(/^这条建议已不存在$/));
+  await assert.rejects(ask("suggestions.dismiss", { id: pr.id, reason: "later" }), zhError(/^这条建议已不存在$/));
 
   // What the suggestion says stays inside its tag, whatever its words (read out of other people's messages).
   const sly = hang("Tidy the wiki", {
@@ -344,7 +344,7 @@ test("a person starts a suggestion in a session, or says no and why", async () =
 
   // Two taps at once, or a no from another device while the first waits for the model check: answered once.
   const twice = hang("Renew the certificate");
-  const taken = await Promise.allSettled([start(twice.id), start(twice.id), ask("suggestion_dismiss", { id: twice.id, reason: "irrelevant" })]);
+  const taken = await Promise.allSettled([start(twice.id), start(twice.id), ask("suggestions.dismiss", { id: twice.id, reason: "irrelevant" })]);
   // The no was said first (it does not wait): it stands, and no session was opened for it.
   assert.deepEqual(taken.map((r) => r.status).sort(), ["fulfilled", "rejected", "rejected"]);
   assert.deepEqual([store.suggestions.get(twice.id)?.state, sessions.some((made) => made.title === "Renew the certificate")], ["dismissed", false]);
@@ -359,8 +359,8 @@ test("a person starts a suggestion in a session, or says no and why", async () =
   // Another person's suggestion is not there; a no needs one of the three reasons.
   const other = hang("Rotate the API key");
   await assert.rejects(start(other.id, "u-other"), zhError(/^这条建议已不存在$/));
-  for (const reason of ["boring", undefined]) await assert.rejects(ask("suggestion_dismiss", { id: other.id, reason }), /irrelevant, handled or later/);
-  await ask("suggestion_dismiss", { id: other.id, reason: "handled" });
+  for (const reason of ["boring", undefined]) await assert.rejects(ask("suggestions.dismiss", { id: other.id, reason }), /irrelevant, handled or later/);
+  await ask("suggestions.dismiss", { id: other.id, reason: "handled" });
   assert.deepEqual([store.suggestions.get(other.id)?.state, store.suggestions.get(other.id)?.dismissReason], ["dismissed", "handled"]);
 
   // A suggestion for an assistant that is gone goes on their Gooko's list.
@@ -389,16 +389,16 @@ test("what they asked to note starts in its project, told as their own ask; it i
   const domain = note("Renew the domain");
   const info = suggestionInfoOf(domain);
   assert.deepEqual([info.asked, info.project, info.expiresAt], [true, project, undefined]);
-  await ask("suggestion_accept", { id: domain.id });
+  await ask("suggestions.accept", { id: domain.id });
   assert.equal(sessions[0]?.project, project);
   assert.match(sessions[0]?.message ?? "", /Your person asked .* noted for later[\s\S]*Renew the domain[\s\S]*Before March/);
   // Its project was removed since: it starts without one.
   const orphan = note("Write the notes");
   removeProjectConfig(testHome(root), project);
-  await ask("suggestion_accept", { id: orphan.id });
+  await ask("suggestions.accept", { id: orphan.id });
   assert.deepEqual([sessions.length, sessions[1]?.project], [2, undefined]);
   const other = note("Clean the logs");
-  await ask("suggestion_dismiss", { id: other.id });
+  await ask("suggestions.dismiss", { id: other.id });
   assert.equal(store.suggestions.get(other.id)?.state, "dismissed");
 });
 
@@ -481,26 +481,26 @@ test("a person sets a task aside, until a time and with a line on why, and takes
   const { tasks, request, make } = setup("task-requests-park");
   const { id } = make({ needsKind: "review", needsText: "看看方案" });
   const until = Date.now() + 86_400_000;
-  const parked = await request("task_park", { id, until, note: "  等财务  " });
+  const parked = await request("tasks.park", { id, until, note: "  等财务  " });
   assert.deepEqual(
     [parked.attention, parked.reason, parked.parkUntil, parked.parkNote, typeof parked.parkedAt],
     ["parked", "parked", until, "等财务", "number"],
   );
   // An app that gives no time (up to 0.3.5): a week.
-  const open = await request("task_park", { id });
+  const open = await request("tasks.park", { id });
   assert.deepEqual([open.attention, Math.round((open.parkUntil! - Date.now()) / 86_400_000), open.parkNote], ["parked", 7, undefined]);
-  await assert.rejects(request("task_park", { id, until: "tomorrow" }), /until must be a number/);
-  await assert.rejects(request("task_park", { id, until: -5 }), zhError(/^请选择一个还没到的时间$/));
+  await assert.rejects(request("tasks.park", { id, until: "tomorrow" }), /until must be a number/);
+  await assert.rejects(request("tasks.park", { id, until: -5 }), zhError(/^请选择一个还没到的时间$/));
   // 「现在看」: back where it stands without the park.
-  const back = await request("task_unpark", { id });
+  const back = await request("tasks.unpark", { id });
   assert.deepEqual([back.attention, back.reason, back.parkedAt], ["yours", "todo", undefined]);
   assert.equal(tasks.get(id)?.parkedAt, null);
   // A task that needs its person now is not hidden; a finished one is not set aside.
   const asks = make({ needsKind: "input", needsText: "哪个日期？" });
-  await assert.rejects(request("task_park", { id: asks.id }), zhError(/^这个任务卡住了，请先回答或处理出错$/));
-  await request("task_done", { id });
-  await assert.rejects(request("task_park", { id }), zhError(/^这个任务已完成，请先重新打开$/));
-  await assert.rejects(request("task_unpark", { id: "nope" }), zhError(/^这个任务已不存在$/));
+  await assert.rejects(request("tasks.park", { id: asks.id }), zhError(/^这个任务卡住了，请先回答或处理出错$/));
+  await request("tasks.complete", { id });
+  await assert.rejects(request("tasks.park", { id }), zhError(/^这个任务已完成，请先重新打开$/));
+  await assert.rejects(request("tasks.unpark", { id: "nope" }), zhError(/^这个任务已不存在$/));
 });
 
 test("their person writing in a finished task opens it again, and in one set aside takes it back", () => {

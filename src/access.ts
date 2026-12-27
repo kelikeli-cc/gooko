@@ -140,7 +140,7 @@ export function assertOwnExtraDirs(store: Store, homeRoot: string, userId: strin
 
 const onlyAdmin = () => clientError("Only the admin can change this setting", "只有管理员可以修改这项设置", "forbidden");
 
-/** What anyone may change with `save_settings`: their profile and their own model defaults. The rest is the admin's. */
+/** What anyone may change with `settings.update`: their profile and their own model defaults. The rest is the admin's. */
 const PERSONAL_SETTINGS: ReadonlySet<string> = new Set([
   "userContext",
   "replyLanguage",
@@ -169,17 +169,17 @@ export function authorize(store: Store, homeRoot: string, who: Principal, method
   // What hangs on more than an id.
   if (who.role === "owner") return;
   switch (method) {
-    case "save_mcp":
-    case "delete_mcp":
-    case "import_mcp": {
+    case "mcp.save":
+    case "mcp.delete":
+    case "mcp.import": {
       // Shared MCP servers are the owner's to add, change and remove (anyone turns one off for themselves).
       // Only a save can be scopes-only (which conversations of theirs use a shared server); a delete or import never is.
-      const ownScopes = method === "save_mcp" && params.scopesOnly === true;
+      const ownScopes = method === "mcp.save" && params.scopesOnly === true;
       const toShared = params.layer === "shared" || params.previousLayer === "shared"; // moved out of the shared ones: a change to them too
       if (toShared && !ownScopes) throw clientError("Only the admin can change shared integrations", "只有管理员可以修改共享集成", "forbidden");
       return;
     }
-    case "save_settings":
+    case "settings.update":
       if (Object.keys(params).some((key) => !PERSONAL_SETTINGS.has(key))) throw onlyAdmin();
       return;
     default:
@@ -244,8 +244,8 @@ export function scopeResult(store: Store, who: Principal, method: RequestMethod,
   if (Array.isArray(value.schedules)) next.schedules = (value.schedules as { id: string }[]).filter((s) => store.scheduleOwner(s.id) === who.userId);
   if (Array.isArray(value.devices)) next.devices = own(value.devices);
   // The settings snapshot carries the owner's profile; everyone sees their own.
-  if (method === "get_settings" || method === "save_settings") next.userContext = readProfile(who.userId);
-  if (method === "search") {
+  if (method === "settings.get" || method === "settings.update") next.userContext = readProfile(who.userId);
+  if (method === "conversations.search") {
     if (Array.isArray(value.conversations)) next.conversations = (value.conversations as { id: string }[]).filter((c) => mine(c.id));
     if (Array.isArray(value.entities)) next.entities = (value.entities as { conversationId: string }[]).filter((e) => mine(e.conversationId));
     if (Array.isArray(value.messages)) next.messages = (value.messages as { conversationId: string }[]).filter((m) => mine(m.conversationId));

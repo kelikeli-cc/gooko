@@ -6,8 +6,7 @@
         "streaming": false,
         "model": "anthropic/claude-sonnet-5-5"
       },
-      "entries": true,
-      "interrupted": []
+      "entries": true
     },
     "sent again": {
       "t": "ack",

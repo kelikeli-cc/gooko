@@ -1,7 +1,7 @@
 // The model a new install starts with. Once an account is signed in the server finds one that answers: a default the
 // sign-in reaches, one test, and then the greeting. It alone does this, whether first-run setup is open, was left for
-// later or lost its connection: setup shows how far it is (`setup_status`) and says what the person chose
-// (`setup_model`). An install that ever answered is left alone.
+// later or lost its connection: setup shows how far it is (`setup.get`) and says what the person chose
+// (`setup.setModel`). An install that ever answered is left alone.
 
 import { type ClientLanguage, clientError, errorText } from "../client-errors.ts";
 import type { ConversationHost } from "../conversations.ts";

@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ConnectionStatus, ConversationInfo, SafePairLink } from "../apps/desktop/src/client.ts";
-import { takesQuotes } from "../apps/desktop/src/olderServer.ts";
-import type { ClientMessage, HostInfo, ProjectedEntry, ServerMessage } from "../src/protocol.ts";
+import { type ClientMessage, type HostInfo, PROTOCOL_VERSION, type ProjectedEntry, type ServerMessage } from "../src/protocol.ts";
 
 test("entry_updated replaces in place, tracks mediaRev across reconnects, and clears views on unpair", async (ctx) => {
   const subscribes: ClientMessage[] = [];
@@ -29,7 +28,6 @@ test("entry_updated replaces in place, tracks mediaRev across reconnects, and cl
     state: { running: true, streaming: true },
     draft: { parts: [{ type: "text", text: "still streaming" }] },
     unsent: [],
-    interrupted: [],
   });
   assert.equal(client.view("s1").mediaRev, 2);
   assert.equal(client.view("s1").total, 1);
@@ -145,27 +143,29 @@ for (const works of [true, false])
     assert.equal(client.pendingPairLink, link);
   });
 
-test("a wake-up from a server one protocol behind has its line, however it comes", async (ctx) => {
-  // As protocol 16 sent it: no `line`.
-  const woken = (seq: number) =>
-    ({ seq, id: `t${seq}`, kind: "trigger", intent: "job", name: "Background command", absorb: true, body: "It ended." }) as unknown as ProjectedEntry;
-  const { client, bridge } = await fakeClient(ctx, (message, reply) => {
-    if (message.t !== "request" || message.method !== "history_around") return;
-    reply({
-      t: "response",
-      key: message.key,
-      result: { conversation: "s1", epoch: 1, total: 3, anchorSeq: 3, entries: [woken(3)], hasOlder: false, hasNewer: false, archived: false },
-    });
-  });
-  const labels = () => client.view("s1").entries.map((entry) => entry.kind === "trigger" && entry.line.label);
+test("a server of another version is only named: what the app holds stays, and its messages come again after the update", async (ctx) => {
+  const { client, bridge } = await fakeClient(ctx, () => undefined);
+  const rows = [{ id: "s1", kind: "session", title: "Kept" }] as never;
+  const host = (protocol: number) => ({ name: "host.local", protocol }) as HostInfo;
   bridge.onStatus("connected");
-  const stop = client.subscribe("s1");
-  bridge.onMessage(snapshot([woken(1)]));
-  bridge.onMessage({ t: "entry", conversation: "s1", epoch: 1, seq: 2, entry: woken(2) });
-  assert.deepEqual(labels(), ["job", "job"]);
-  await client.loadHistoryAround("s1", 3);
-  assert.deepEqual(labels(), ["job"]);
-  stop();
+  bridge.onMessage({ t: "welcome", conversations: rows, projects: [], tasks: [], suggestions: [], host: host(PROTOCOL_VERSION) });
+  assert.equal(client.compat, "ok");
+
+  bridge.onMessage({ t: "welcome", conversations: [], projects: [], tasks: [], suggestions: [], host: host(PROTOCOL_VERSION + 1) });
+  bridge.onMessage({ t: "conversations", conversations: [] });
+  assert.deepEqual([client.compat, client.conversations.map((c) => c.title)], ["appOlder", ["Kept"]]);
+  bridge.onStatus("offline");
+  assert.equal(client.compat, "appOlder", "the page stays while the server restarts");
+
+  bridge.onMessage({ t: "welcome", conversations: [], projects: [], tasks: [], suggestions: [], host: host(PROTOCOL_VERSION) });
+  assert.deepEqual([client.compat, client.conversations], ["ok", []]);
+});
+
+test("a window opened after a server of another version said hello shows that page too, not an empty workspace", async (ctx) => {
+  const host = { name: "host.local", protocol: PROTOCOL_VERSION + 1 } as HostInfo;
+  const { client } = await fakeClient(ctx, () => undefined, { state: async () => ({ status: "connected", conversations: [], host }) });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(client.compat, "appOlder");
 });
 
 test("a changed conversation takes the place of its row, and the others stay as they are", async (ctx) => {
@@ -182,28 +182,9 @@ test("a changed conversation takes the place of its row, and the others stay as 
   assert.equal(client.conversations[0], first);
 });
 
-test("a turn that goes on shows as going with a server that does not say when it began", async (ctx) => {
-  const { client, bridge } = await fakeClient(ctx, () => undefined);
-  const stop = client.subscribe("s1");
-  bridge.onStatus("connected");
-  const state = { running: true, streaming: true };
-  bridge.onMessage({ t: "snapshot", conversation: "s1", epoch: 1, seq: 0, entries: [], total: 0, state, draft: { parts: [] }, unsent: [], interrupted: [] });
-  const since = client.view("s1").state.turnStartedAt;
-  assert.equal(typeof since, "number");
-  await new Promise((resolve) => setTimeout(resolve, 5));
-  bridge.onMessage({ t: "state", conversation: "s1", epoch: 1, seq: 1, state: { ...state, model: "acme/m" } });
-  assert.equal(client.view("s1").state.turnStartedAt, since, "its clock does not start again");
-  bridge.onMessage({ t: "conversations", conversations: [{ id: "s1", kind: "session", runStartedAt: 1_000 } as never] });
-  bridge.onMessage({ t: "state", conversation: "s1", epoch: 1, seq: 2, state });
-  assert.equal(client.view("s1").state.turnStartedAt, 1_000, "the list says when it began");
-  bridge.onMessage({ t: "state", conversation: "s1", epoch: 1, seq: 3, state: { ...state, streaming: false } });
-  assert.equal(client.view("s1").state.turnStartedAt, undefined);
-  stop();
-});
-
 test("a page read around a search hit keeps its messages when the conversation list changes", async (ctx) => {
   const { client, bridge } = await fakeClient(ctx, (message, reply) => {
-    if (message.t === "request" && message.method === "history_around") {
+    if (message.t === "request" && message.method === "conversations.history.getAround") {
       const entry = { seq: 1, id: "e1", kind: "user", text: "hi" };
       const result = { conversation: "s1", epoch: 1, total: 1, anchorSeq: 1, entries: [entry], hasOlder: false, hasNewer: false, archived: true };
       reply({ t: "response", key: message.key, result });
@@ -223,7 +204,7 @@ test("a page read around a search hit keeps its messages when the conversation l
 test("a search hit opened with its conversation is shown whether the snapshot or the page around it comes first", async (ctx) => {
   let answer: (() => void) | undefined;
   const { client, bridge } = await fakeClient(ctx, (message, reply) => {
-    if (message.t !== "request" || message.method !== "history_around") return;
+    if (message.t !== "request" || message.method !== "conversations.history.getAround") return;
     const seq = Number(message.params.seq);
     const entries = page(seq - 5, 11);
     const result = { conversation: "s1", epoch: 1, total: 300, anchorSeq: seq, entries, hasOlder: true, hasNewer: true, archived: false };
@@ -269,7 +250,7 @@ test("a finished task that is open keeps what it is and stays followed once its 
     if (message.t === "subscribe") subscribes.push(message.conversation);
   });
   const listed = { id: "s1", kind: "session", title: "Fix the export", project: "web", setup: "ready", running: false } as ConversationInfo;
-  const snapshot = { t: "snapshot", conversation: "s1", epoch: 1, seq: 0, total: 0, entries: [], draft: { parts: [] }, unsent: [], interrupted: [] } as const;
+  const snapshot = { t: "snapshot", conversation: "s1", epoch: 1, seq: 0, total: 0, entries: [], draft: { parts: [] }, unsent: [] } as const;
   bridge.onStatus("connected");
   bridge.onMessage({ t: "conversations", conversations: [listed] });
   const stop = client.subscribe("s1");
@@ -340,7 +321,6 @@ test("tasks and suggestions come whole with welcome and with each `tasks` messag
   const before = changes;
   bridge.onMessage({ t: "tasks", tasks: [task("t1"), task("t2")], suggestions: [] });
   assert.deepEqual([client.tasks.map((t) => t.id), client.suggestions.map((s) => s.id), changes > before], [["t1", "t2"], [], true]);
-  // A server from before suggestions sends none: read as none, not as the ones from the last message.
   bridge.onMessage({ t: "tasks", tasks: [task("t2")], suggestions: [suggestion("s2")] });
   bridge.onMessage({ t: "tasks", tasks: [task("t2")] });
   assert.deepEqual([client.tasks.map((t) => t.id), client.suggestions], [["t2"], []]);
@@ -349,30 +329,6 @@ test("tasks and suggestions come whole with welcome and with each `tasks` messag
   assert.equal(client.tasks.length, 1);
   bridge.onStatus("unpaired");
   assert.deepEqual([client.tasks, client.suggestions], [[], []]);
-});
-
-test("tasks and pull requests from a server that does not say how they are shown are listed all the same", async (ctx) => {
-  // As protocol 16 sent them: no `row`, `word`, `taskCounts` or `tone`, the tasks in any order.
-  const { client, bridge } = await fakeClient(ctx, () => undefined);
-  const task = (id: string, attention: string, reason: string, line?: string) =>
-    ({ id, userId: "u1", list: "main_u1", title: id, attention, reason, ...(line ? { line } : {}), createdAt: 1, updatedAt: 1 }) as never;
-  const conversation = { id: "s1", kind: "session", pr: { number: 7, url: "https://example.com/pr/7", state: "OPEN", draft: false, checks: "fail" } } as never;
-  const tasks = [task("later", "quiet", "idle"), task("first", "blocked", "question", "Which one?")];
-  const listed = () => [client.tasks.map((t) => [t.id, t.row.line]), client.taskCounts, client.conversations[0]?.pr?.tone];
-  const expected = [
-    [
-      ["first", "Which one?"],
-      ["later", undefined],
-    ],
-    { waiting: 1, news: 0 },
-    "failed",
-  ];
-  bridge.onStatus("connected");
-  bridge.onMessage({ t: "welcome", conversations: [conversation], projects: [], tasks });
-  assert.deepEqual(listed(), expected);
-  bridge.onMessage({ t: "conversations", conversations: [conversation] });
-  bridge.onMessage({ t: "tasks", tasks });
-  assert.deepEqual(listed(), expected);
 });
 
 // Older history: a request for the page above what is loaded is answered, or ends with the history it was for. The
@@ -396,7 +352,6 @@ function snapshot(entries: readonly ProjectedEntry[], options: { delta?: number;
     state: { running: true, streaming: false },
     draft: { parts: [] },
     unsent: [],
-    interrupted: [],
     ...(options.delta !== undefined ? { delta: true, baseSeq: options.delta } : {}),
   };
 }
@@ -588,15 +543,6 @@ test("whether the server is this computer's own is what the main process says, k
   assert.equal(client.isLocal, false);
 });
 
-test("a quote is offered only to a server that keeps it: an older one would drop it from the message without a word", () => {
-  const host = (protocol: number | undefined) => ({ protocol }) as HostInfo;
-  assert.deepEqual(
-    [17, 16, undefined].map((protocol) => takesQuotes(host(protocol))),
-    [true, false, false],
-  );
-  assert.equal(takesQuotes(undefined), true, "not connected yet: what is written now goes to a server that is not known");
-});
-
 test("without the server, a search within a project finds only that project's conversations and messages", async (ctx) => {
   const message = (conversationId: string, seq: number) => ({
     conversationId,
@@ -627,6 +573,6 @@ test("without the server, a search within a project finds only that project's co
   } as unknown as ServerMessage);
   bridge.onStatus("offline");
 
-  const found = await client.search({ query: "maps", project: "app", limit: 2 });
+  const found = await client.search({ query: "maps", projectId: "app", limit: 2 });
   assert.deepEqual([found.conversations.map((c) => c.id), found.messages.map((m) => m.conversationId)], [["s1"], ["s1"]]);
 });

@@ -130,7 +130,7 @@ struct QueueAndSenderTests {
     func handoffShowsWaitingOnce() throws {
         func held(_ key: String, _ mode: String, _ text: String) -> JSONValue {
             .object([
-                "id": .string(key), "key": .string(key), "mode": .string(mode), "afterSeq": .number(6),
+                "id": .string(key), "key": .string(key), "mode": .string(mode),
                 "text": .string(text), "createdAt": .number(1000),
             ])
         }

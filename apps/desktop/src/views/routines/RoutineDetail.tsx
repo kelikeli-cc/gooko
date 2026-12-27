@@ -91,7 +91,7 @@ export function RoutineDetail({
   const openResult = (run: ScheduleRunInfo) => {
     setResult({ at: run.startedAt });
     client
-      .request("schedule_run", { run: run.id })
+      .request("schedules.runs.get", { runId: run.id })
       .then((res) => setResult((prev) => (prev?.at === run.startedAt ? { at: run.startedAt, text: res.run.result ?? res.run.summary ?? "" } : prev)))
       .catch(() => setResult((prev) => (prev?.at === run.startedAt ? { at: run.startedAt, text: run.summary ?? "" } : prev)));
   };

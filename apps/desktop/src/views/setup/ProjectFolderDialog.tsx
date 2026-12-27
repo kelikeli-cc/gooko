@@ -1,4 +1,4 @@
-// Picks one folder on the host for Gooko to set up as a project (GettingStartedCard): the host's code folders first (`browse`,
+// Picks one folder on the host for Gooko to set up as a project (GettingStartedCard): the host's code folders first (`projects.browse`,
 // newest Git repositories), Finder when the server is on this Mac, or a typed path. Gooko looks at the folder and saves
 // the project itself (skills/project-setup), so this only chooses.
 
@@ -52,7 +52,7 @@ export function ProjectFolderDialog({ client, onClose, onChoose }: { client: Goo
   useEffect(() => {
     let live = true;
     client
-      .request("browse")
+      .request("projects.browse")
       .then((answer) => live && setFolders(answer.folders))
       .catch((reason) => live && setError(reason instanceof Error ? reason.message : String(reason)))
       .finally(() => live && setLoading(false));

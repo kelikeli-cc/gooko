@@ -209,11 +209,11 @@ scenario("files/skills", { without: ["live", "entries"] }, async (lab) => {
   await sends(lab, id, "/skill:lab-hidden");
   assert.match(wordsOf(lab.requests(id).at(-1)), /LAB-SKILL-BODY only by hand/);
   // Turned off in Settings, from the next turn.
-  const { skills } = (await lab.gooko.handle("list_skills", {}, "skills", lab.client)) as { skills: { id: string; name: string; scope: string }[] };
+  const { skills } = (await lab.gooko.handle("skills.list", {}, "skills", lab.client)) as { skills: { id: string; name: string; scope: string }[] };
   const own = skills.find((skill) => skill.name === "lab-own-skill")!;
   await sends(lab, lab.main, "hello");
   assert.ok(listed(lab, lab.requests(lab.main).at(-1)).some((line) => line.startsWith("lab-own-skill")));
-  await lab.gooko.handle("toggle_skill", { id: own.id, enabled: false }, "off", lab.client);
+  await lab.gooko.handle("skills.setEnabled", { id: own.id, enabled: false }, "off", lab.client);
   await sends(lab, lab.main, "and now?");
   await sends(lab, lab.main, "/skill:lab-own-skill with it off");
   lab.note("a skill that is off, called by hand", wordsOf(lab.requests(lab.main).at(-1)).includes("LAB-SKILL-BODY lab-own-skill"));

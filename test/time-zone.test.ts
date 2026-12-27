@@ -9,7 +9,7 @@ import { test } from "node:test";
 import WebSocket from "ws";
 import { ConversationHost } from "../src/conversations.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
-import type { ServerMessage } from "../src/protocol.ts";
+import { PROTOCOL_VERSION, type ServerMessage } from "../src/protocol.ts";
 import type { PushDispatchMessage } from "../src/push/apns.ts";
 import type { EncryptedApnsPayload } from "../src/push/crypto.ts";
 import { PushService } from "../src/push/service.ts";
@@ -174,7 +174,7 @@ test("hello keeps a zone Intl knows as the person's, the latest device's; an inv
       const ws = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false });
       const timer = setTimeout(() => reject(new Error("no welcome")), 5000);
       ws.on("error", reject);
-      ws.on("open", () => ws.send(JSON.stringify({ t: "hello", token, platform: "macos", ...extra })));
+      ws.on("open", () => ws.send(JSON.stringify({ t: "hello", protocol: PROTOCOL_VERSION, token, platform: "macos", ...extra })));
       ws.on("message", (raw) => {
         if ((JSON.parse(String(raw)) as ServerMessage).t !== "welcome") return;
         clearTimeout(timer);

@@ -270,8 +270,8 @@ describe("SecretVault & output redaction", () => {
     const req = vault.createPendingRequest({ conversationId: "assistant_biscuit", name: "API_TOKEN" });
     handleSecretRequest(
       ctx,
-      "submit_secret",
-      { conversation: "assistant_biscuit", requestId: req.id, name: "API_TOKEN", value: "tok-1234567890", scope: "session", notifyAgent: true },
+      "secrets.submit",
+      { conversationId: "assistant_biscuit", requestId: req.id, name: "API_TOKEN", value: "tok-1234567890", scope: "session", notifyAgent: true },
       "k1",
       CLIENT,
     );
@@ -287,7 +287,7 @@ describe("SecretVault & output redaction", () => {
     // 2. Cancelling a pending request on a busy coding session wakes THAT session with follow_up.
     busy = true;
     const req2 = vault.createPendingRequest({ conversationId: "sess-1", name: "DEPLOY_KEY" });
-    handleSecretRequest(ctx, "cancel_secret_request", { conversation: "sess-1", requestId: req2.id }, "k2", CLIENT);
+    handleSecretRequest(ctx, "secrets.requests.cancel", { conversationId: "sess-1", requestId: req2.id }, "k2", CLIENT);
     assert.equal(dispatched.length, 2);
     assert.equal(dispatched[1]?.key, "secret-cancel-k2");
     assert.equal(dispatched[1]?.conversation, "sess-1");
@@ -297,7 +297,7 @@ describe("SecretVault & output redaction", () => {
 
     // 3. Proactive manual injection (+ menu, no requestId, no pending request) authorizes silently without waking.
     busy = false;
-    handleSecretRequest(ctx, "submit_secret", { conversation: "sess-1", name: "EXTRA_KEY", value: "extra-1234567890", scope: "hour" }, "k3", CLIENT);
+    handleSecretRequest(ctx, "secrets.submit", { conversationId: "sess-1", name: "EXTRA_KEY", value: "extra-1234567890", scope: "hour" }, "k3", CLIENT);
     assert.equal(dispatched.length, 2);
     assert.equal(vault.resolveForExecution("sess-1", ["EXTRA_KEY"]).ok, true);
   });
@@ -334,14 +334,14 @@ describe("SecretVault & output redaction", () => {
     const submit = (req: { id: string; name: string }, key: string) =>
       handleSecretRequest(
         ctx,
-        "submit_secret",
-        { conversation: "sess-1", requestId: req.id, name: req.name, value: "value-1234567890", scope: "session", notifyAgent: true },
+        "secrets.submit",
+        { conversationId: "sess-1", requestId: req.id, name: req.name, value: "value-1234567890", scope: "session", notifyAgent: true },
         key,
         CLIENT,
       );
     submit(a, "q1");
     assert.deepEqual(broadcasts.at(-1), { ...b2, more: 1 });
-    handleSecretRequest(ctx, "cancel_secret_request", { conversation: "sess-1", requestId: b2.id }, "q2", CLIENT);
+    handleSecretRequest(ctx, "secrets.requests.cancel", { conversationId: "sess-1", requestId: b2.id }, "q2", CLIENT);
     assert.deepEqual(broadcasts.at(-1), c);
     assert.equal(dispatched.length, 0);
     submit(c, "q3");
@@ -381,19 +381,19 @@ describe("SecretVault & output redaction", () => {
 
     const reqA = vault.createPendingRequest({ conversationId: "sess-1", name: "WANTED_KEY" });
     // Manual inject of a different key must NOT clear or wake reqA.
-    handleSecretRequest(ctx, "submit_secret", { conversation: "sess-1", name: "OTHER_KEY", value: "other-val-123456", scope: "session" }, "m1", CLIENT);
+    handleSecretRequest(ctx, "secrets.submit", { conversationId: "sess-1", name: "OTHER_KEY", value: "other-val-123456", scope: "session" }, "m1", CLIENT);
     assert.equal(vault.getPendingRequest("sess-1")?.id, reqA.id);
     assert.equal(dispatched.length, 0);
 
     // Stale cancel with wrong requestId must NOT hide reqA.
-    handleSecretRequest(ctx, "cancel_secret_request", { conversation: "sess-1", requestId: "sec-stale" }, "m2", CLIENT);
+    handleSecretRequest(ctx, "secrets.requests.cancel", { conversationId: "sess-1", requestId: "sec-stale" }, "m2", CLIENT);
     assert.equal(vault.getPendingRequest("sess-1")?.id, reqA.id);
     assert.equal((broadcasts.at(-1)?.pending as { id?: string } | undefined)?.id, reqA.id);
     assert.equal(dispatched.length, 0);
 
     // Archived conversations cannot receive new secrets.
     assert.throws(() =>
-      handleSecretRequest(ctx, "submit_secret", { conversation: "arch-1", name: "OTHER_KEY", value: "val-123456", scope: "session" }, "m3", CLIENT),
+      handleSecretRequest(ctx, "secrets.submit", { conversationId: "arch-1", name: "OTHER_KEY", value: "val-123456", scope: "session" }, "m3", CLIENT),
     );
   });
 

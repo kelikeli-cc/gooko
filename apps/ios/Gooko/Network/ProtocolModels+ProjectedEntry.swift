@@ -521,7 +521,7 @@ public struct ProjectedTriggerEntry: Sendable, Equatable {
     public let intent: String
     public let name: String
     public let absorb: Bool
-    /// What it says as one line; by its name from a server before protocol 17.
+    /// What it says as one line.
     public let line: TriggerLine
     /// What the turn's wake-ups up to this one say together, when it is not the turn's first.
     public let lines: [TriggerLine]?

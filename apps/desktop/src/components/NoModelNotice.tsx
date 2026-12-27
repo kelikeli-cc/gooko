@@ -34,7 +34,7 @@ export function useConnectAccount(client: GookoClient, onOpenModels?: () => void
   const resume = async () => {
     setBusy(true);
     try {
-      await client.request("setup_skip", { step: "model", skip: false });
+      await client.request("setup.setSkipped", { step: "model", skip: false });
       reopenSetup();
     } catch (reason) {
       client.showError(reason instanceof Error ? reason.message : String(reason));

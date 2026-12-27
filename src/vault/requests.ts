@@ -1,5 +1,5 @@
-// Client secret-management request handlers (`list_secrets`, `submit_secret`, `set_project_secrets`,
-// `cancel_secret_request`, `delete_secret`, `revoke_conversation_secrets`). Plaintext values never enter chat history or logs.
+// Client secret-management request handlers (`secrets.list`, `secrets.submit`, `projects.secrets.set`,
+// `secrets.requests.cancel`, `secrets.delete`, `secrets.revoke`). Plaintext values never enter chat history or logs.
 import { clientError, errorText, invalidParams, localizer, pick } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
@@ -15,12 +15,12 @@ export function secretAnswers(ctx: GookoRequestContext, { key, client }: Request
     });
 
   return {
-    list_secrets: ({ str }) => {
-      const conversation = str("conversation")?.trim() || undefined;
+    "secrets.list": ({ str }) => {
+      const conversation = str("conversationId")?.trim() || undefined;
       return snapshot(conversation);
     },
-    submit_secret: ({ str, bool, need }) => {
-      const conversation = str("conversation")?.trim() || undefined;
+    "secrets.submit": ({ str, bool, need }) => {
+      const conversation = str("conversationId")?.trim() || undefined;
       const requestId = str("requestId")?.trim() || undefined;
       const name = need("name");
       const rawValue = str("value");
@@ -30,7 +30,7 @@ export function secretAnswers(ctx: GookoRequestContext, { key, client }: Request
       const note = str("note");
       const notifyAgent = bool("notifyAgent");
       // The owner ticked "also allow routine …" on the card: only for a saved (permanent) secret.
-      const routineId = str("routine")?.trim() || undefined;
+      const routineId = str("scheduleId")?.trim() || undefined;
       const routine = routineId ? ctx.store.getSchedule(routineId) : undefined;
       if (routineId && !routine) throw clientError(`Scheduled task not found: ${routineId}`, `找不到这个定时任务：${routineId}`, "not_found");
       if (routine && !useExisting && scope !== "permanent") throw clientError("Scheduled tasks can only use saved secrets", "定时任务只能用长期保存的密钥");
@@ -61,7 +61,7 @@ export function secretAnswers(ctx: GookoRequestContext, { key, client }: Request
       // The owner ticked "all sessions of this project" on the card: a saved secret, from the card still on screen (the
       // server put the project there: a session's own, or one of the person's an assistant asked for); a stale card is
       // granted in the project's settings instead.
-      const projectId = str("project")?.trim() || undefined;
+      const projectId = str("projectId")?.trim() || undefined;
       const projectCard = projectId && conversation ? ctx.secrets.findPendingRequest(conversation, requestId, name) : undefined;
       if (projectId) {
         if (!useExisting && scope !== "permanent") throw clientError("Only a saved secret can be allowed for a project", "只有长期保存的密钥能授权给整个项目");
@@ -150,12 +150,12 @@ export function secretAnswers(ctx: GookoRequestContext, { key, client }: Request
         ok: true,
         name,
         scope: useExisting ? "permanent" : scope,
-        ...(routine ? { routine: routine.id } : {}),
-        ...(grantedProject ? { project: grantedProject.id } : {}),
+        ...(routine ? { scheduleId: routine.id } : {}),
+        ...(grantedProject ? { projectId: grantedProject.id } : {}),
         snapshot: snapshot(conversation),
       };
     },
-    set_project_secrets: ({ need, params }) => {
+    "projects.secrets.set": ({ need, params }) => {
       // The person's own choice in the project's settings; no agent tool reaches this (project.json is theirs to edit).
       const id = need("id");
       ctx.project(id);
@@ -163,8 +163,8 @@ export function secretAnswers(ctx: GookoRequestContext, { key, client }: Request
       const secrets = ctx.secrets.setProjectGrants(id, params.names as string[]);
       return { id, secrets, snapshot: snapshot() };
     },
-    cancel_secret_request: ({ str, bool, need }) => {
-      const conversation = need("conversation");
+    "secrets.requests.cancel": ({ str, bool, need }) => {
+      const conversation = need("conversationId");
       const requestId = str("requestId")?.trim() || undefined;
       const notifyAgent = bool("notifyAgent") !== false;
       const cleared = ctx.secrets.clearPendingRequest(conversation, requestId, "cancelled", key, { deferUnblocked: true });
@@ -186,10 +186,10 @@ export function secretAnswers(ctx: GookoRequestContext, { key, client }: Request
       }
       return { ok: true, cancelled: Boolean(cleared) };
     },
-    delete_secret: ({ str, need }) => {
+    "secrets.delete": ({ str, need }) => {
       const name = need("name");
       const rawScope = str("scope") ?? "permanent";
-      const conversation = str("conversation")?.trim() || undefined;
+      const conversation = str("conversationId")?.trim() || undefined;
       if (rawScope === "permanent") {
         ctx.secrets.deletePermanent(name);
         refreshRoutineSecretNotices(ctx, client.userId);
@@ -200,8 +200,8 @@ export function secretAnswers(ctx: GookoRequestContext, { key, client }: Request
       }
       return { ok: true, snapshot: snapshot(conversation) };
     },
-    revoke_conversation_secrets: ({ str }) => {
-      const conversation = str("conversation")?.trim() || undefined;
+    "secrets.revoke": ({ str }) => {
+      const conversation = str("conversationId")?.trim() || undefined;
       const name = str("name")?.trim() || undefined;
       const scope = str("scope")?.trim() || undefined;
       if (scope !== undefined && scope !== "temporary" && scope !== "all") {

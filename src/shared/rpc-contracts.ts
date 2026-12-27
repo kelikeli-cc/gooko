@@ -77,24 +77,33 @@ import type {
 } from "./rpc-results.ts";
 
 type None = Readonly<Record<never, never>>;
-type InConversation = { readonly conversation: string };
+/** An assistant, a job, a secret… of a conversation. */
+type InConversation = { readonly conversationId: string };
 type ById = { readonly id: string };
 type McpLayerParam = { readonly layer?: "personal" | "shared" };
-type InWorkspace = InConversation & { readonly workspace?: string };
+type InWorkspace = ById & { readonly workspace?: string };
 
 /** An assistant's look, as its editor sends it: null is the usual one again. */
 type LookChange = { readonly avatar?: AvatarSpec | null; readonly color?: string | null };
 
+type QueueChange = {
+  readonly ok: true;
+  readonly alreadySent: boolean;
+  readonly queue: readonly QueuedMessage[];
+  readonly removed?: readonly QueuedMessage[];
+};
+type SetupChange = { readonly ok: true; readonly setup: string };
+
 export interface RpcContracts {
   // Conversations
-  search: {
+  "conversations.search": {
     params: {
       readonly query: string;
       readonly scope?: "all" | "conversation";
       readonly conversationId?: string;
       readonly kinds?: readonly SearchResultKind[];
       readonly includeArchived?: boolean;
-      readonly project?: string;
+      readonly projectId?: string;
       readonly site?: string;
       readonly role?: "user" | "assistant";
       readonly sinceMs?: number;
@@ -102,8 +111,8 @@ export interface RpcContracts {
     };
     result: SearchResponse;
   };
-  conversation_records: {
-    params: InConversation & {
+  "conversations.records.list": {
+    params: ById & {
       readonly kind: RecordKind;
       readonly query?: string;
       readonly sinceMs?: number;
@@ -113,15 +122,15 @@ export interface RpcContracts {
     };
     result: ConversationRecordsResponse;
   };
-  history_around: {
-    params: InConversation & { readonly seq?: number; readonly before?: number; readonly after?: number };
+  "conversations.history.getAround": {
+    params: ById & { readonly seq?: number; readonly before?: number; readonly after?: number };
     result: HistoryAroundResponse;
   };
   /** `pending`: this device is away, so it stays unread until someone is at one. */
-  mark_read: { params: InConversation; result: { readonly pending?: true } };
-  set_model: { params: InConversation & { readonly model: string; readonly thinking?: string }; result: None };
-  save_draft: {
-    params: InConversation & {
+  "conversations.markRead": { params: ById; result: { readonly pending?: true } };
+  "conversations.setModel": { params: ById & { readonly model: string; readonly thinking?: string }; result: None };
+  "conversations.draft.save": {
+    params: ById & {
       readonly text: string;
       readonly updatedAt?: number;
       readonly fileIds?: readonly FileInputSpec[];
@@ -130,26 +139,25 @@ export interface RpcContracts {
     /** `applied: false`: a newer draft is there, and it is this one. */
     result: DraftRecord & { readonly applied: boolean };
   };
-  dismiss_interrupted: { params: InConversation & { readonly keys: readonly string[] }; result: None };
-  update_queue: {
-    params: InConversation &
-      (
-        | { readonly action: "delete" | "steer_now"; readonly itemId: string }
-        | { readonly action: "reorder"; readonly itemIds: readonly string[] }
-        | { readonly action: "edit"; readonly itemId: string; readonly text: string; readonly fileIds?: readonly FileInputSpec[] }
-        | { readonly action: "clear_all"; readonly keepSteer?: boolean }
-      );
-    result: { readonly ok: true; readonly alreadySent: boolean; readonly queue: readonly QueuedMessage[]; readonly removed?: readonly QueuedMessage[] };
+  "conversations.unsent.dismiss": { params: ById & { readonly keys: readonly string[] }; result: None };
+  "conversations.queue.edit": {
+    params: ById & { readonly itemId: string; readonly text: string; readonly fileIds?: readonly FileInputSpec[] };
+    result: QueueChange;
   };
-  list_jobs: { params: InConversation; result: { readonly jobs: readonly BackgroundJobInfo[] } };
-  stop_job: { params: InConversation & { readonly jobId: string }; result: { readonly ok: true; readonly jobs: readonly BackgroundJobInfo[] } };
+  "conversations.queue.delete": { params: ById & { readonly itemId: string }; result: QueueChange };
+  "conversations.queue.reorder": { params: ById & { readonly itemIds: readonly string[] }; result: QueueChange };
+  /** Into the turn that runs, now. */
+  "conversations.queue.sendNow": { params: ById & { readonly itemId: string }; result: QueueChange };
+  "conversations.queue.clear": { params: ById & { readonly keepSteer?: boolean }; result: QueueChange };
+  "jobs.list": { params: InConversation; result: { readonly jobs: readonly BackgroundJobInfo[] } };
+  "jobs.stop": { params: InConversation & { readonly id: string }; result: { readonly ok: true; readonly jobs: readonly BackgroundJobInfo[] } };
 
   // Tasks with code
-  create_session: {
+  "sessions.create": {
     params: {
-      readonly project?: string;
+      readonly projectId?: string;
       /** Whose list its task goes on: an assistant's conversation. */
-      readonly list?: string;
+      readonly assistantConversationId?: string;
       readonly title?: string;
       readonly message?: string;
       readonly worktree?: boolean;
@@ -162,43 +170,47 @@ export interface RpcContracts {
       readonly model?: string;
       readonly thinking?: string;
     };
-    result: { readonly conversation: string };
+    result: { readonly id: string };
   };
-  rename_session: { params: InConversation & { readonly title: string }; result: None };
-  session_info: { params: InWorkspace; result: SessionInfo };
-  session_diff: {
+  "sessions.rename": { params: ById & { readonly title: string }; result: None };
+  "sessions.get": { params: InWorkspace; result: SessionInfo };
+  "sessions.diff.get": {
     params: InWorkspace & { readonly scope?: "working" | "branch"; readonly file?: string; readonly fileOnly?: boolean };
     result: SessionDiffResponse;
   };
-  session_setup_action: { params: InConversation & { readonly action: "retry" | "skip" | "cancel" }; result: { readonly ok: true; readonly setup: string } };
-  session_run_script: { params: InConversation & { readonly action: "status" | "start" | "stop" }; result: { readonly runner: SessionRunnerState } };
-  session_merge_pr: {
+  "sessions.setup.retry": { params: ById; result: SetupChange };
+  "sessions.setup.skip": { params: ById; result: SetupChange };
+  "sessions.setup.cancel": { params: ById; result: SetupChange };
+  "sessions.script.get": { params: ById; result: { readonly runner: SessionRunnerState } };
+  "sessions.script.start": { params: ById; result: { readonly runner: SessionRunnerState } };
+  "sessions.script.stop": { params: ById; result: { readonly runner: SessionRunnerState } };
+  "sessions.pr.merge": {
     params: InWorkspace & { readonly method?: "squash" | "merge" | "rebase"; readonly deleteBranch?: boolean };
     result: { readonly merged: true; readonly pr?: PrInfo };
   };
   /** `pr`: the pull request shown beside the switch; left out, the session's own. */
-  session_pr_follow: { params: InConversation & { readonly enabled: boolean; readonly pr?: string }; result: { readonly prFollow: boolean } };
-  session_sync_base: { params: InWorkspace & { readonly mode?: "rebase" | "merge" }; result: { readonly ok: true; readonly summary: string } };
-  session_add_worktree: {
-    params: InConversation & { readonly repo: string; readonly base?: string; readonly branch?: string };
+  "sessions.pr.setFollowed": { params: ById & { readonly enabled: boolean; readonly pr?: string }; result: { readonly prFollow: boolean } };
+  "sessions.base.sync": { params: InWorkspace & { readonly mode?: "rebase" | "merge" }; result: { readonly ok: true; readonly summary: string } };
+  "sessions.worktrees.add": {
+    params: ById & { readonly repo: string; readonly base?: string; readonly branch?: string };
     result: AddedSessionWorktree;
   };
 
   // Tasks and suggestions
-  task_done: { params: ById; result: { readonly task: TaskInfo } };
-  task_reopen: { params: ById; result: { readonly task: TaskInfo } };
-  task_park: { params: ById & { readonly until?: number; readonly note?: string }; result: { readonly task: TaskInfo } };
-  task_unpark: { params: ById; result: { readonly task: TaskInfo } };
-  task_history: {
+  "tasks.complete": { params: ById; result: { readonly task: TaskInfo } };
+  "tasks.reopen": { params: ById; result: { readonly task: TaskInfo } };
+  "tasks.park": { params: ById & { readonly until?: number; readonly note?: string }; result: { readonly task: TaskInfo } };
+  "tasks.unpark": { params: ById; result: { readonly task: TaskInfo } };
+  "tasks.history.list": {
     params: { readonly limit?: number; readonly after?: { readonly doneAt: number; readonly id: string } };
     result: { readonly tasks: readonly TaskInfo[]; readonly more: boolean };
   };
-  suggestion_accept: { params: ById; result: { readonly conversation: string } };
+  "suggestions.accept": { params: ById; result: { readonly conversationId: string } };
   /** `reason` may only be left out for one its person asked for. */
-  suggestion_dismiss: { params: ById & { readonly reason?: "irrelevant" | "handled" | "later" }; result: { readonly ok: true } };
+  "suggestions.dismiss": { params: ById & { readonly reason?: "irrelevant" | "handled" | "later" }; result: { readonly ok: true } };
 
   // Assistants
-  save_assistant: {
+  "assistants.save": {
     params: LookChange & {
       readonly id?: string;
       readonly name: string;
@@ -209,24 +221,24 @@ export interface RpcContracts {
     };
     result: { readonly assistant: AssistantInfo };
   };
-  delete_assistant: { params: ById; result: { readonly ok: true } };
-  assistant_profile: { params: InConversation; result: AssistantProfile };
-  save_assistant_profile: {
+  "assistants.delete": { params: ById; result: { readonly ok: true } };
+  "assistants.profile.get": { params: InConversation; result: AssistantProfile };
+  "assistants.profile.save": {
     /** `soulBefore`: the text the change was made to; refused when it is no longer that. */
     params: InConversation & LookChange & { readonly name?: string; readonly description?: string; readonly soul?: string; readonly soulBefore?: string };
     result: AssistantProfile;
   };
   /** With `file`, that one file's text. */
-  assistant_memory:
-    | { params: InConversation & { readonly file?: undefined }; result: AssistantMemory }
-    | { params: InConversation & { readonly file: string }; result: AssistantMemoryFile };
+  "assistants.memory.list": { params: InConversation; result: AssistantMemory };
+  /** The text of one of its files. */
+  "assistants.memory.get": { params: InConversation & { readonly file: string }; result: AssistantMemoryFile };
   /** Avatars to choose from, drawn in Gooko's style. */
-  design_avatars: { params: { readonly seed?: string }; result: { readonly seed: string; readonly options: readonly AvatarArt[] } };
+  "assistants.avatars.suggest": { params: { readonly seed?: string }; result: { readonly seed: string; readonly options: readonly AvatarArt[] } };
 
   // Projects
-  browse: { params: { readonly path?: string }; result: { readonly path?: string; readonly folders: readonly HostFolder[] } };
-  get_project: { params: ById; result: ProjectDetail };
-  save_project: {
+  "projects.browse": { params: { readonly path?: string }; result: { readonly path?: string; readonly folders: readonly HostFolder[] } };
+  "projects.get": { params: ById; result: ProjectDetail };
+  "projects.save": {
     params: {
       readonly id?: string;
       readonly path?: string;
@@ -250,20 +262,20 @@ export interface RpcContracts {
     };
     result: { readonly id: string };
   };
-  remove_project: { params: ById; result: None };
-  project_branches: {
-    params: { readonly project: string; readonly repo?: string };
+  "projects.remove": { params: ById; result: None };
+  "projects.branches.list": {
+    params: { readonly id: string; readonly repo?: string };
     result: { readonly current?: string; readonly branches: readonly string[]; readonly base?: string; readonly repo: string };
   };
-  project_copy_preview: { params: { readonly project: string; readonly repo?: string; readonly patterns?: readonly string[] }; result: CopyFilesPreview };
-  set_project_secrets: {
+  "projects.copyFiles.preview": { params: { readonly id: string; readonly repo?: string; readonly patterns?: readonly string[] }; result: CopyFilesPreview };
+  "projects.secrets.set": {
     params: ById & { readonly names: readonly string[] };
     result: { readonly id: string; readonly secrets: readonly string[]; readonly snapshot: SecretsSnapshot };
   };
 
   // Scheduled tasks
-  list_schedules: { params: None; result: { readonly schedules: readonly ScheduleInfo[] } };
-  save_schedule: {
+  "schedules.list": { params: None; result: { readonly schedules: readonly ScheduleInfo[] } };
+  "schedules.save": {
     params: {
       readonly id?: string;
       readonly name: string;
@@ -274,8 +286,8 @@ export interface RpcContracts {
       readonly runAt?: number;
       readonly untilAt?: number;
       readonly timezone?: string;
-      readonly project?: string;
-      readonly assistant?: string;
+      readonly projectId?: string;
+      readonly assistantId?: string;
       readonly prompt?: string;
       readonly precheckScript?: string;
       readonly model?: string;
@@ -288,28 +300,28 @@ export interface RpcContracts {
     };
     result: { readonly schedule: ScheduleInfo };
   };
-  delete_schedule: { params: ById; result: { readonly deleted: string } };
+  "schedules.delete": { params: ById; result: { readonly deleted: string } };
   /** Starts it and answers at once; `wait` for its end, `precheckOnly` for what its script says. */
-  run_schedule: {
+  "schedules.run": {
     params: ById & { readonly precheckOnly?: boolean; readonly wait?: boolean };
     result:
       | { readonly started: true; readonly id: string }
       | { readonly runId: number; readonly status: ScheduleRunStatus; readonly summary?: string }
       | { readonly status: "error" | "proceed" | "skip"; readonly exitCode: number | null; readonly output: string };
   };
-  set_schedule_enabled: { params: ById & { readonly enabled: boolean }; result: { readonly schedule: ScheduleInfo } };
-  schedule_runs: { params: ById & { readonly limit?: number }; result: { readonly runs: readonly ScheduleRunInfo[] } };
-  schedule_run: { params: { readonly run: number }; result: { readonly run: ScheduleRunInfo } };
-  schedule_history: { params: { readonly since?: number }; result: { readonly runs: readonly ScheduleHistoryRun[] } };
-  allow_schedule_secrets: { params: ById & { readonly names: readonly string[] }; result: { readonly schedule: ScheduleInfo } };
+  "schedules.setEnabled": { params: ById & { readonly enabled: boolean }; result: { readonly schedule: ScheduleInfo } };
+  "schedules.runs.list": { params: ById & { readonly limit?: number }; result: { readonly runs: readonly ScheduleRunInfo[] } };
+  "schedules.runs.get": { params: { readonly runId: number }; result: { readonly run: ScheduleRunInfo } };
+  "schedules.runs.listRecent": { params: { readonly since?: number }; result: { readonly runs: readonly ScheduleHistoryRun[] } };
+  "schedules.secrets.allow": { params: ById & { readonly names: readonly string[] }; result: { readonly schedule: ScheduleInfo } };
 
   // Skills
-  list_skills: { params: None; result: { readonly skills: readonly SkillInfo[] } };
-  get_skill: { params: ById; result: { readonly skill: SkillDetail } };
-  save_skill: {
+  "skills.list": { params: None; result: { readonly skills: readonly SkillInfo[] } };
+  "skills.get": { params: ById; result: { readonly skill: SkillDetail } };
+  "skills.save": {
     params: {
       readonly scope: Exclude<SkillScope, "builtin">;
-      readonly project?: string;
+      readonly projectId?: string;
       readonly name: string;
       readonly description: string;
       readonly body: string;
@@ -318,12 +330,12 @@ export interface RpcContracts {
     };
     result: { readonly skill?: SkillInfo };
   };
-  delete_skill: { params: ById; result: { readonly deleted: string } };
-  toggle_skill: { params: ById & { readonly enabled: boolean }; result: { readonly id: string; readonly enabled: boolean } };
+  "skills.delete": { params: ById; result: { readonly deleted: string } };
+  "skills.setEnabled": { params: ById & { readonly enabled: boolean }; result: { readonly id: string; readonly enabled: boolean } };
 
   // Integrations and the Mac's apps
-  list_mcp: { params: None; result: { readonly servers: readonly McpServerConfig[] } };
-  save_mcp: {
+  "mcp.list": { params: None; result: { readonly servers: readonly McpServerConfig[] } };
+  "mcp.save": {
     params: McpLayerParam & {
       readonly name: string;
       readonly previousName?: string;
@@ -349,31 +361,31 @@ export interface RpcContracts {
     };
     result: { readonly server?: McpServerConfig };
   };
-  delete_mcp: { params: McpLayerParam & { readonly name: string }; result: { readonly deleted: string } };
-  toggle_mcp: {
+  "mcp.delete": { params: McpLayerParam & { readonly name: string }; result: { readonly deleted: string } };
+  "mcp.setEnabled": {
     params: McpLayerParam & { readonly name: string; readonly enabled: boolean };
     result: { readonly name: string; readonly enabled: boolean };
   };
-  probe_mcp: { params: None; result: { readonly servers: readonly McpProbeServer[]; readonly errors: readonly string[] } };
-  discover_mcp: { params: McpLayerParam; result: { readonly candidates: readonly DiscoveredMcpServer[] } };
-  parse_mcp_import: { params: McpLayerParam & { readonly text: string }; result: { readonly servers: readonly McpImportPreview[] } };
-  import_mcp: {
+  "mcp.probe": { params: None; result: { readonly servers: readonly McpProbeServer[]; readonly errors: readonly string[] } };
+  "mcp.discover": { params: McpLayerParam; result: { readonly candidates: readonly DiscoveredMcpServer[] } };
+  "mcp.parseImport": { params: McpLayerParam & { readonly text: string }; result: { readonly servers: readonly McpImportPreview[] } };
+  "mcp.import": {
     params: McpLayerParam & { readonly ids?: readonly string[]; readonly text?: string };
     result: { readonly imported: readonly McpServerConfig[]; readonly servers: readonly McpServerConfig[] };
   };
-  mcp_login_start: { params: { readonly name: string }; result: McpLoginView & { readonly loginId: string } };
-  mcp_login_complete: { params: { readonly loginId: string; readonly redirectUrl: string }; result: McpLoginView };
-  mcp_login_status: { params: { readonly loginId: string }; result: McpLoginView };
-  mcp_login_cancel: { params: { readonly loginId: string }; result: { readonly cancelled: boolean } };
-  mcp_logout: { params: { readonly name: string }; result: { readonly loggedOut: true } };
-  dismiss_mcp_signin: { params: InConversation & { readonly server: string }; result: { readonly dismissed: true } };
-  get_mac_apps: { params: None; result: MacAppsStatus };
-  save_mac_apps: { params: MacAppsChange; result: MacAppsStatus };
-  grant_mac_app: { params: { readonly app: MacAppId }; result: MacAppsStatus };
-  distrust_shortcut: { params: ById; result: MacAppsStatus };
+  "mcp.login.start": { params: { readonly name: string }; result: McpLoginView & { readonly loginId: string } };
+  "mcp.login.complete": { params: { readonly loginId: string; readonly redirectUrl: string }; result: McpLoginView };
+  "mcp.login.get": { params: { readonly loginId: string }; result: McpLoginView };
+  "mcp.login.cancel": { params: { readonly loginId: string }; result: { readonly cancelled: boolean } };
+  "mcp.logout": { params: { readonly name: string }; result: { readonly loggedOut: true } };
+  "mcp.login.dismiss": { params: InConversation & { readonly server: string }; result: { readonly dismissed: true } };
+  "macApps.get": { params: None; result: MacAppsStatus };
+  "macApps.update": { params: MacAppsChange; result: MacAppsStatus };
+  "macApps.grant": { params: { readonly app: MacAppId }; result: MacAppsStatus };
+  "macApps.shortcuts.distrust": { params: ById; result: MacAppsStatus };
 
   // Models
-  list_models: {
+  "models.list": {
     /** `all`: also those the owner did not put on the list. */
     params: { readonly all?: boolean };
     result: {
@@ -385,20 +397,18 @@ export interface RpcContracts {
       readonly assistantThinking: string;
     };
   };
-  model_auth:
-    | { params: { readonly action: "list" | "link_pi" | "unlink_pi" } | { readonly action: "logout"; readonly provider: string }; result: ModelSignIns }
-    | {
-        params:
-          | { readonly action: "start"; readonly provider: string; readonly method: "oauth" | "api_key" }
-          | { readonly action: "status" | "cancel"; readonly loginId: string }
-          | { readonly action: "answer"; readonly loginId: string; readonly promptId: number; readonly value: string };
-        result: ModelLoginView;
-      }
-    | { params: { readonly action: "test"; readonly model?: string }; result: ModelTest };
-
+  "models.test": { params: { readonly model?: string }; result: ModelTest };
+  "models.auth.list": { params: None; result: ModelSignIns };
+  "models.auth.start": { params: { readonly provider: string; readonly method: "oauth" | "api_key" }; result: ModelLoginView };
+  "models.auth.get": { params: { readonly loginId: string }; result: ModelLoginView };
+  "models.auth.answer": { params: { readonly loginId: string; readonly promptId: number; readonly value: string }; result: ModelLoginView };
+  "models.auth.cancel": { params: { readonly loginId: string }; result: ModelLoginView };
+  "models.auth.logout": { params: { readonly provider: string }; result: ModelSignIns };
+  "models.auth.linkPi": { params: None; result: ModelSignIns };
+  "models.auth.unlinkPi": { params: None; result: ModelSignIns };
   // Secrets
-  list_secrets: { params: Partial<InConversation>; result: SecretsSnapshot };
-  submit_secret: {
+  "secrets.list": { params: Partial<InConversation>; result: SecretsSnapshot };
+  "secrets.submit": {
     params: Partial<InConversation> & {
       readonly name: string;
       readonly value?: string;
@@ -409,104 +419,95 @@ export interface RpcContracts {
       readonly requestId?: string;
       readonly notifyAgent?: boolean;
       /** Also allow the scheduled task, or every task of the project, that the card names. */
-      readonly routine?: string;
-      readonly project?: string;
+      readonly scheduleId?: string;
+      readonly projectId?: string;
     };
     result: {
       readonly ok: true;
       readonly name: string;
       readonly scope: SecretScope;
-      readonly routine?: string;
-      readonly project?: string;
+      readonly scheduleId?: string;
+      readonly projectId?: string;
       readonly snapshot: SecretsSnapshot;
     };
   };
-  cancel_secret_request: {
+  "secrets.requests.cancel": {
     params: InConversation & { readonly requestId?: string; readonly notifyAgent?: boolean };
     result: { readonly ok: true; readonly cancelled: boolean };
   };
-  delete_secret: {
+  "secrets.delete": {
     params: Partial<InConversation> & { readonly name: string; readonly scope?: "permanent" | "temporary" };
     result: { readonly ok: true; readonly snapshot: SecretsSnapshot };
   };
-  revoke_conversation_secrets: {
+  "secrets.revoke": {
     params: Partial<InConversation> & { readonly name?: string; readonly scope?: "temporary" | "all" };
     result: { readonly ok: true; readonly revoked: number; readonly snapshot: SecretsSnapshot };
   };
 
   // Settings, setup, browser and computer
-  get_settings: { params: None; result: SettingsSnapshot };
-  save_settings: { params: SettingsChange; result: SettingsSnapshot };
-  get_automation_status: { params: None; result: AutomationStatusResponse };
-  save_automation_settings: {
+  "settings.get": { params: None; result: SettingsSnapshot };
+  "settings.update": { params: SettingsChange; result: SettingsSnapshot };
+  "automation.get": { params: None; result: AutomationStatusResponse };
+  "automation.update": {
     params: { readonly browserControl?: AutomationControlChange; readonly computerControl?: AutomationControlChange; readonly keepAwake?: KeepAwakeMode };
     result: AutomationStatusResponse;
   };
   /** An address before it is saved (`""`: a direct connection), else the one in use. */
-  check_proxy: {
+  "proxy.check": {
     params: { readonly httpProxy?: string; readonly httpProxyScope?: "all" | "conversations" };
     result: { readonly results: readonly ProxyCheckResult[] };
   };
-  setup_status: { params: None; result: SetupStatus };
+  "setup.get": { params: None; result: SetupStatus };
   /** Only `git` and `model` can be skipped. */
-  setup_skip: { params: { readonly step: SetupStep; readonly skip?: boolean }; result: SetupStatus };
-  setup_model: { params: { readonly model?: string }; result: SetupStatus };
+  "setup.setSkipped": { params: { readonly step: SetupStep; readonly skip?: boolean }; result: SetupStatus };
+  "setup.setModel": { params: { readonly model?: string }; result: SetupStatus };
   /** `export`: the text of the diagnostics file too. */
-  setup_doctor: { params: { readonly export?: boolean }; result: { readonly checks: readonly DoctorCheck[]; readonly diagnostics?: string } };
-  onboarding_status: { params: None; result: OnboardingState };
-  dismiss_onboarding: { params: None; result: OnboardingState };
-  browser_open_login: { params: None; result: AutomationStatusResponse };
-  browser_stop: { params: None; result: AutomationStatusResponse };
-  computer_install: { params: None; result: AutomationStatusResponse };
-  computer_grant: { params: None; result: AutomationStatusResponse };
+  "setup.diagnose": { params: { readonly export?: boolean }; result: { readonly checks: readonly DoctorCheck[]; readonly diagnostics?: string } };
+  "onboarding.get": { params: None; result: OnboardingState };
+  "onboarding.dismiss": { params: None; result: OnboardingState };
+  "browser.openLogin": { params: None; result: AutomationStatusResponse };
+  "browser.stop": { params: None; result: AutomationStatusResponse };
+  "computer.install": { params: None; result: AutomationStatusResponse };
+  "computer.grant": { params: None; result: AutomationStatusResponse };
 
   // Devices, people and this connection
-  create_pairing: { params: None; result: PairingInvite };
-  rename_device: { params: ById & { readonly name: string }; result: { readonly devices: readonly DeviceInfo[] } };
-  revoke_device: { params: ById; result: { readonly devices: readonly DeviceInfo[] } };
-  list_machines: { params: None; result: { readonly machines: readonly MachineInfo[] } };
-  members: {
-    params:
-      | { readonly op?: "list" }
-      | { readonly op: "create"; readonly name: string }
-      | { readonly op: "rename"; readonly id: string; readonly name: string }
-      | { readonly op: "invite" | "enable" | "disable"; readonly id: string };
-    /** `invite`: for `create` and `invite`. */
-    result: { readonly members: readonly MemberInfo[]; readonly invite?: PairingInvite };
-  };
-  register_push: { params: RegisterPushParams; result: { readonly push: ClientPushStatus } };
-  test_push: { params: { readonly deviceId?: string }; result: { readonly sent: number; readonly errors: readonly string[] } };
-  set_client_state: {
+  "devices.createPairing": { params: None; result: PairingInvite };
+  "devices.rename": { params: ById & { readonly name: string }; result: { readonly devices: readonly DeviceInfo[] } };
+  "devices.revoke": { params: ById; result: { readonly devices: readonly DeviceInfo[] } };
+  "machines.list": { params: None; result: { readonly machines: readonly MachineInfo[] } };
+  "members.list": { params: None; result: { readonly members: readonly MemberInfo[] } };
+  "members.create": { params: { readonly name: string }; result: { readonly members: readonly MemberInfo[]; readonly invite: PairingInvite } };
+  "members.invite": { params: ById; result: { readonly members: readonly MemberInfo[]; readonly invite: PairingInvite } };
+  "members.rename": { params: ById & { readonly name: string }; result: { readonly members: readonly MemberInfo[] } };
+  "members.setEnabled": { params: ById & { readonly enabled: boolean }; result: { readonly members: readonly MemberInfo[] } };
+  "push.register": { params: RegisterPushParams; result: { readonly push: ClientPushStatus } };
+  "push.test": { params: { readonly deviceId?: string }; result: { readonly sent: number; readonly errors: readonly string[] } };
+  "client.setState": {
     params: { readonly state: ClientPresenceState; readonly conversationId?: string | null; readonly canNotify?: boolean };
     result: { readonly ok: true; readonly state: ClientPresenceState };
   };
-  server_update:
-    | {
-        params:
-          | { readonly op?: "state" | "check" }
-          | { readonly op: "start"; readonly request?: string; readonly to?: string; readonly force?: boolean; readonly by?: string };
-        /** `started`: the run `start` began. */
-        result: ServerUpdateState & { readonly started?: string };
-      }
-    | { params: { readonly op: "pending"; readonly request: string }; result: { readonly pending: UpdateRequestView | null } };
+  "server.update.get": { params: None; result: ServerUpdateState };
+  "server.update.check": { params: None; result: ServerUpdateState };
+  "server.update.start": {
+    params: { readonly requestId?: string; readonly to?: string; readonly force?: boolean; readonly by?: string };
+    /** `started`: the run it began. */
+    result: ServerUpdateState & { readonly started: string };
+  };
+  /** What an assistant asked for, while it waits for an answer. */
+  "server.update.getPending": { params: { readonly requestId: string }; result: { readonly pending: UpdateRequestView | null } };
   /** The proxy this host's own traffic takes; null for an app on another machine. */
-  update_proxy: { params: None; result: { readonly proxy: string | null } };
+  "server.update.getProxy": { params: None; result: { readonly proxy: string | null } };
 }
 
 export type RpcParams<M extends RequestMethod> = RpcContracts[M]["params"];
 export type RpcResult<M extends RequestMethod> = RpcContracts[M]["result"];
-
-/** The methods that answer one thing or another by their params. They go when each becomes a method of its own. */
-export type VariedMethod = "assistant_memory" | "model_auth" | "server_update";
-type ResultFor<C, P> = C extends { params: infer Q; result: infer R } ? (P extends Q ? R : never) : never;
-export type VariedResult<M extends VariedMethod, P> = ResultFor<RpcContracts[M], P>;
 
 type KeysOfEach<T> = T extends unknown ? keyof T & string : never;
 /** The names a request's params may have. */
 export type ParamName<M extends RequestMethod> = KeysOfEach<RpcParams<M>>;
 
 /** The names that say a param is an id. A new one that is none of these reads as something else: call it `…Id`. */
-type IdName = "id" | "ids" | "conversation" | "project" | "routine" | "run" | "assistant" | "list" | "extraDirs" | `${string}Id` | `${string}Ids`;
+type IdName = "id" | "ids" | "extraDirs" | `${string}Id` | `${string}Ids`;
 type IdNames<P> = Extract<KeysOfEach<P>, IdName>;
 type MayBeLeftOut<P, K extends string> = P extends unknown
   ? K extends keyof P
@@ -523,6 +524,12 @@ export type IdParams<P, Kind> = [IdNames<P>] extends [never]
   ? { readonly ids?: never }
   : { readonly ids: { readonly [K in IdNames<P> as true extends MayBeLeftOut<P, K> ? `${K}?` : K]: Kind } };
 
+/**
+ * Params `P` without a name the contract does not have. The compiler refuses such a name only in a plain literal, not in
+ * a variable or a spread, and the server would leave it unread: a task without its project.
+ */
+export type Exactly<M extends RequestMethod, P> = P & { readonly [K in Exclude<KeysOfEach<P>, ParamName<M>>]: never };
+
 /** What follows the method in a request: its params (left out when it needs none), its key and how long to wait. */
-export type RequestArgs<M extends RequestMethod> =
-  None extends RpcParams<M> ? [params?: RpcParams<M>, key?: string, timeoutMs?: number] : [params: RpcParams<M>, key?: string, timeoutMs?: number];
+export type RequestArgs<M extends RequestMethod, P> =
+  None extends RpcParams<M> ? [params?: Exactly<M, P>, key?: string, timeoutMs?: number] : [params: Exactly<M, P>, key?: string, timeoutMs?: number];

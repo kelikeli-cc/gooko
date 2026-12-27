@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a session changed (`session_diff`): committed on its branch, or not committed yet.
+/// What a session changed (`sessions.diff.get`): committed on its branch, or not committed yet.
 struct SessionDiff: Decodable, Equatable {
     enum Scope: String, Hashable { case branch, working }
 

@@ -3,8 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { extractSearchIndexFields } from "../apps/desktop/electron/history-search.ts";
-import { fromOlderServer } from "../apps/desktop/src/olderServer.ts";
-import type { InputDetails, JobOutcomeDetail, ProjectedEntry, ServerMessage } from "../src/protocol.ts";
+import type { InputDetails, JobOutcomeDetail } from "../src/protocol.ts";
 import { joinTriggerLines, systemTriggerOf, type TriggerLine, waitingTrigger } from "../src/shared/system-trigger.ts";
 
 const job = (over: Partial<JobOutcomeDetail> = {}): JobOutcomeDetail => ({
@@ -91,13 +90,6 @@ test("commands that end one after another are counted as one line, the rest are 
   ]);
   // A long night of follow-ups does not grow the entry without end.
   assert.equal(join(...Array.from({ length: 50 }, (_, i): TriggerLine => ({ label: "pr", number: i }))).length, 8);
-});
-
-test("a wake-up from a server that sends no line still has one in the desktop app", () => {
-  const entry = { seq: 1, id: "t1", kind: "trigger", intent: "job", name: "Background command", absorb: true, details: jobs(job()), body: "It ended." };
-  const read = fromOlderServer({ t: "entry", conversation: "c", epoch: 0, entry: entry as unknown as ProjectedEntry } as ServerMessage);
-  assert.ok(read.t === "entry" && read.entry.kind === "trigger");
-  assert.deepEqual(read.entry.line, { label: "job", name: "Run tests" });
 });
 
 test("the desktop's offline search finds a wake-up by its command, what that printed, and a task's title", () => {

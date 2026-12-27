@@ -81,7 +81,7 @@ const callsOf = (conversation: string): Call[] =>
   });
 let n = 0;
 async function run(id: string, label: string) {
-  const result = (await gooko.handle("run_schedule", { id, wait: true }, `run-${++n}`, client)) as { runId: number; status: string };
+  const result = (await gooko.handle("schedules.run", { id, wait: true }, `run-${++n}`, client)) as { runId: number; status: string };
   const conversation = store.getScheduleRun(result.runId)?.conversationId ?? "";
   const calls = callsOf(conversation);
   console.log(`\n> ${label}: ${result.status}`);
@@ -107,7 +107,7 @@ try {
   for (const id of ["daytime-check", "morning-brief"]) {
     const tpl = builtin(id);
     await gooko.handle(
-      "save_schedule",
+      "schedules.save",
       {
         id: `spike-${id}`,
         name: tpl.name.en,
@@ -159,8 +159,8 @@ try {
   );
 
   // 3. She takes the review as a task and says the invoice is handled; the escalation got resolved, a runbook ticket came in.
-  await gooko.handle("suggestion_accept", { id: about(KEYS.pr)!.id }, "accept", client);
-  await gooko.handle("suggestion_dismiss", { id: about(KEYS.dana)!.id, reason: "handled" }, "dismiss", client);
+  await gooko.handle("suggestions.accept", { id: about(KEYS.pr)!.id }, "accept", client);
+  await gooko.handle("suggestions.dismiss", { id: about(KEYS.dana)!.id, reason: "handled" }, "dismiss", client);
   const opsId = about(KEYS.ops)!.id;
   writeFileSync(inboxFile, inbox(true));
   const third = await run("spike-daytime-check", "daytime check, after she answered two and the inbox moved");

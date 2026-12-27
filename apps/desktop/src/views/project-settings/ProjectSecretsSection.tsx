@@ -13,7 +13,7 @@ import { IconKey1, IconTrashCan } from "@/icons/central";
 import { colors, fontSize, lineHeight, typography } from "@/theme/tokens.stylex";
 import { SettingsSectionHeader } from "@/views/settings/SettingsHeader";
 import { settingsStyles } from "@/views/settings/settings.styles";
-import type { GookoClient, SecretsSnapshot } from "../../client.ts";
+import type { GookoClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { ago } from "../../time.ts";
@@ -36,7 +36,7 @@ export function ProjectSecretsSection({ client, projectId }: { client: GookoClie
         const names = fresh.permanent.filter((s) => s.projects?.includes(projectId)).map((s) => s.name);
         const want = on ?? !names.includes(name);
         const next = want ? [...new Set([...names, name])] : names.filter((n) => n !== name);
-        const res = await client.request("set_project_secrets", { id: projectId, names: next });
+        const res = await client.request("projects.secrets.set", { id: projectId, names: next });
         queryClient.setQueryData(settingsKeys.secrets, res.snapshot);
         void queryClient.cancelQueries({ queryKey: settingsKeys.secrets });
       } catch (reason) {

@@ -189,16 +189,16 @@ describe("project secret grants", () => {
 
     // A session-only value cannot go to a project.
     const temp = card("sess-1");
-    const base = { conversation: "sess-1", requestId: temp.id, name: "JIRA_TOKEN", value: "jira-1234567890", notifyAgent: true };
-    assert.throws(() => handleSecretRequest(ctx, "submit_secret", { ...base, scope: "session", project: "acme-app" }, "k1", CLIENT), zhError(/长期保存/));
+    const base = { conversationId: "sess-1", requestId: temp.id, name: "JIRA_TOKEN", value: "jira-1234567890", notifyAgent: true };
+    assert.throws(() => handleSecretRequest(ctx, "secrets.submit", { ...base, scope: "session", projectId: "acme-app" }, "k1", CLIENT), zhError(/长期保存/));
     // A card of another session's project is not this one's.
     const other = card("sess-2");
     assert.throws(
       () =>
         handleSecretRequest(
           ctx,
-          "submit_secret",
-          { ...base, conversation: "sess-2", requestId: other.id, scope: "permanent", project: "acme-app" },
+          "secrets.submit",
+          { ...base, conversationId: "sess-2", requestId: other.id, scope: "permanent", projectId: "acme-app" },
           "k2",
           CLIENT,
         ),
@@ -206,20 +206,20 @@ describe("project secret grants", () => {
     );
     assert.equal(vault.hasPermanent("JIRA_TOKEN"), false);
 
-    handleSecretRequest(ctx, "submit_secret", { ...base, scope: "permanent", project: "acme-app" }, "k3", CLIENT);
+    handleSecretRequest(ctx, "secrets.submit", { ...base, scope: "permanent", projectId: "acme-app" }, "k3", CLIENT);
     assert.deepEqual(vault.projectGrants("acme-app"), ["JIRA_TOKEN"]);
     assert.match(messages.at(-1) ?? "", /Every task of project “Acme” may use it/);
     assert.ok(!(messages.at(-1) ?? "").includes("jira-1234567890"));
 
-    const set = handleSecretRequest(ctx, "set_project_secrets", { id: "acme-app", names: [] }, "k4", CLIENT) as { secrets: string[] };
+    const set = handleSecretRequest(ctx, "projects.secrets.set", { id: "acme-app", names: [] }, "k4", CLIENT) as { secrets: string[] };
     assert.deepEqual(set.secrets, []);
 
     // An assistant's card for a project it asked about (the server put the project on the card).
     const fromMain = card("main");
     handleSecretRequest(
       ctx,
-      "submit_secret",
-      { conversation: "main", requestId: fromMain.id, name: "JIRA_TOKEN", useExisting: true, project: "acme-app" },
+      "secrets.submit",
+      { conversationId: "main", requestId: fromMain.id, name: "JIRA_TOKEN", useExisting: true, projectId: "acme-app" },
       "k5",
       CLIENT,
     );
@@ -231,8 +231,8 @@ describe("project secret grants", () => {
       () =>
         handleSecretRequest(
           ctx,
-          "submit_secret",
-          { conversation: "main", requestId: plain.id, name: "JIRA_TOKEN", useExisting: true, project: "acme-app" },
+          "secrets.submit",
+          { conversationId: "main", requestId: plain.id, name: "JIRA_TOKEN", useExisting: true, projectId: "acme-app" },
           "k6",
           CLIENT,
         ),

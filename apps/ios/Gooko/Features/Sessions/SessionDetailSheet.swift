@@ -14,7 +14,7 @@ public struct SessionDetailSheet: View {
     @State private var loadingDiff = true
     @State private var actionBusy = false
     @State private var errorMessage: String?
-    /// Bridges the switch while the request runs; then `session_info` is the truth again.
+    /// Bridges the switch while the request runs; then `sessions.get` is the truth again.
     @State private var prFollow: Bool?
     @State private var prFollowBusy = false
 
@@ -39,11 +39,11 @@ public struct SessionDetailSheet: View {
                 if conversation.setup == "failed" {
                     Section {
                         Button(L10n.t("session.detail.retrySetup")) {
-                            Task { await runSetupAction("retry") }
+                            Task { await runSetupAction(.sessionsSetupRetry) }
                         }
                         .font(GookoFont.body)
                         Button(L10n.t("session.detail.skipSetup")) {
-                            Task { await runSetupAction("skip") }
+                            Task { await runSetupAction(.sessionsSetupSkip) }
                         }
                         .font(GookoFont.body)
                     } header: {
@@ -69,7 +69,7 @@ public struct SessionDetailSheet: View {
                             .font(GookoFont.body)
                             .disabled(actionBusy || conversation.isBusy)
                     } else {
-                        Button(L10n.t("tasks.reopen")) { desk.act(appState, "task_reopen", conversation.id) }
+                        Button(L10n.t("tasks.reopen")) { desk.act(appState, .tasksReopen, conversation.id) }
                             .font(GookoFont.body)
                     }
                 } footer: {
@@ -446,11 +446,11 @@ public struct SessionDetailSheet: View {
         prFollow = enabled
         do {
             let res = try await appState.request(
-                method: "session_pr_follow",
-                params: ["conversation": .string(conversation.id), "enabled": .bool(enabled)],
+                method: .sessionsPrSetFollowed,
+                params: ["id": .string(conversation.id), "enabled": .bool(enabled)],
                 timeout: .seconds(15)
             )
-            // The server's answer stands until the next `session_info` says otherwise.
+            // The server's answer stands until the next `sessions.get` says otherwise.
             prFollow = res?["prFollow"]?.boolValue ?? enabled
         } catch {
             prFollow = nil
@@ -462,8 +462,8 @@ public struct SessionDetailSheet: View {
         defer { loadingInfo = false }
         do {
             info = try await appState.request(
-                method: "session_info",
-                params: ["conversation": .string(conversation.id)],
+                method: .sessionsGet,
+                params: ["id": .string(conversation.id)],
                 timeout: .seconds(25)
             )
             prFollow = nil
@@ -483,8 +483,8 @@ public struct SessionDetailSheet: View {
     private func loadChanges(_ scope: SessionDiff.Scope) async -> SessionDiff? {
         do {
             return try await appState.fetch(
-                SessionDiff.self, method: "session_diff",
-                params: ["conversation": .string(conversation.id), "scope": .string(scope.rawValue)],
+                SessionDiff.self, method: .sessionsDiffGet,
+                params: ["id": .string(conversation.id), "scope": .string(scope.rawValue)],
                 timeout: .seconds(25))
         } catch {
             if errorMessage == nil { errorMessage = error.textUnlessCancelled }
@@ -492,14 +492,13 @@ public struct SessionDetailSheet: View {
         }
     }
 
-    private func runSetupAction(_ action: String) async {
+    private func runSetupAction(_ method: RpcMethod) async {
         actionBusy = true
         errorMessage = nil
         defer { actionBusy = false }
         do {
             _ = try await appState.request(
-                method: "session_setup_action",
-                params: ["conversation": .string(conversation.id), "action": .string(action)]
+                method: method, params: ["id": .string(conversation.id)]
             )
             await loadOverview()
         } catch {
@@ -523,9 +522,9 @@ public struct SessionDetailSheet: View {
         defer { actionBusy = false }
         do {
             _ = try await appState.request(
-                method: "session_merge_pr",
+                method: .sessionsPrMerge,
                 params: [
-                    "conversation": .string(conversation.id),
+                    "id": .string(conversation.id),
                     "method": .string(method),
                     "deleteBranch": .bool(deleteRemoteBranch),
                 ],

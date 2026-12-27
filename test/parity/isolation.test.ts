@@ -101,8 +101,8 @@ scenario("isolation/environment-of-a-run", { without: ["live", "requests", "entr
     found = Buffer.from(result, "base64").toString("utf8");
     return { reply: "Read." };
   });
-  await lab.gooko.handle("save_schedule", { id: "lab-routine", name: "Look", kind: "manual", prompt: "look", project: lab.project }, "save", lab.client);
-  await lab.gooko.handle("run_schedule", { id: "lab-routine", wait: true }, "run", lab.client);
+  await lab.gooko.handle("schedules.save", { id: "lab-routine", name: "Look", kind: "manual", prompt: "look", projectId: lab.project }, "save", lab.client);
+  await lab.gooko.handle("schedules.run", { id: "lab-routine", wait: true }, "run", lab.client);
   const env = Object.fromEntries(found.split("\0").flatMap((line) => (line ? [[line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]] : [])));
   assert.equal(env.GOOKO_KIND, "run");
   assert.doesNotMatch(found, /server-only-value/);
@@ -252,7 +252,7 @@ scenario("isolation/a-secret-in-use", { without: ["live"] }, async (lab) => {
     says("It works."),
   ]);
   await lab.settles(id, () =>
-    lab.gooko.handle("submit_secret", { conversation: id, requestId: item.id, name: "LAB_TOKEN", value, scope: "session" }, "secret", lab.client),
+    lab.gooko.handle("secrets.submit", { conversationId: id, requestId: item.id, name: "LAB_TOKEN", value, scope: "session" }, "secret", lab.client),
   );
   const everything = JSON.stringify([lab.requests(id).map((request) => request.body), lab.store.entries(id, 200), lab.watch(id)]);
   for (const shape of [value, Buffer.from(value).toString("base64"), Buffer.from(value).toString("hex")])

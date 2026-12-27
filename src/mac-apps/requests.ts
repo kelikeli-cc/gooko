@@ -11,8 +11,8 @@ import { MAC_APPS } from "./helper.ts";
 
 export function macAppsAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers<"macApps"> {
   return {
-    get_mac_apps: () => ctx.macApps.status(),
-    save_mac_apps: ({ params }) => {
+    "macApps.get": () => ctx.macApps.status(),
+    "macApps.update": ({ params }) => {
       const before = loadSettings(ctx.home).macApps;
       const macApps = parseMacApps(params, before);
       const turnedOn = MAC_APPS.filter((app) => macApps[app].enabled && !before[app].enabled);
@@ -27,13 +27,13 @@ export function macAppsAnswers(ctx: GookoRequestContext, { client }: RequestCall
       }
       return ctx.macApps.status();
     },
-    grant_mac_app: ({ need }) => {
+    "macApps.grant": ({ need }) => {
       const app = MAC_APPS.find((id) => id === need("app"));
       if (!app) throw invalidParams(`app must be one of ${MAC_APPS.join(", ")}`);
       ctx.macApps.ask(app);
       return ctx.macApps.status();
     },
-    distrust_shortcut: ({ need }) => {
+    "macApps.shortcuts.distrust": ({ need }) => {
       const id = need("id");
       saveSettings(ctx.home, { trustedShortcuts: loadSettings(ctx.home).trustedShortcuts.filter((shortcut) => shortcut.id !== id) });
       return ctx.macApps.status();

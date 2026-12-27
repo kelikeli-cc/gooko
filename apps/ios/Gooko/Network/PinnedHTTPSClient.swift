@@ -28,7 +28,7 @@ public struct HTTPSMediaTarget: Sendable, Equatable {
 
 private struct BinaryUploadResponse: Decodable {
     let file: FileObject?
-    let error: String?
+    let error: WireError?
 }
 
 /// Session-level TLS pinning delegate shared by a pooled `URLSession`.
@@ -224,7 +224,7 @@ public enum PinnedHTTPSClient {
         let query = [URLQueryItem(name: "kind", value: "file"), URLQueryItem(name: "path", value: path)]
         return try await downloadMapped(target: target, path: "/v1/fs", query: query, profile: .transfer) {
             status, body in
-            (try? JSONDecoder().decode(BinaryUploadResponse.self, from: body))?.error
+            (try? JSONDecoder().decode(BinaryUploadResponse.self, from: body))?.error?.message
                 ?? L10n.t("error.media.loadFailedHttp", status)
         }
     }
@@ -255,7 +255,7 @@ public enum PinnedHTTPSClient {
         let http = try await downloadToDisk(
             target: target, path: "/v1/files/\(id)", query: [], to: destination, onProgress: onProgress
         ) { status, body in
-            (try? JSONDecoder().decode(BinaryUploadResponse.self, from: body))?.error
+            (try? JSONDecoder().decode(BinaryUploadResponse.self, from: body))?.error?.message
                 ?? L10n.t("error.media.loadFailedHttp", status)
         }
         return http.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream"
@@ -275,7 +275,7 @@ public enum PinnedHTTPSClient {
             to: destination,
             onProgress: onProgress
         ) { status, body in
-            (try? JSONDecoder().decode(BinaryUploadResponse.self, from: body))?.error
+            (try? JSONDecoder().decode(BinaryUploadResponse.self, from: body))?.error?.message
                 ?? L10n.t("error.media.loadFailedHttp", status)
         }
         return http.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream"
@@ -320,7 +320,7 @@ public enum PinnedHTTPSClient {
             target: target, path: "/v1/export", query: withFiles ? [] : [URLQueryItem(name: "files", value: "0")],
             to: destination, expectedBytes: expectedBytes, onProgress: onProgress
         ) { status, body in
-            (try? JSONDecoder().decode(BinaryUploadResponse.self, from: body))?.error
+            (try? JSONDecoder().decode(BinaryUploadResponse.self, from: body))?.error?.message
                 ?? L10n.t("export.failedHttp", status)
         }
     }
@@ -362,7 +362,7 @@ public enum PinnedHTTPSClient {
         }
         guard (200..<300).contains(http.statusCode) else {
             let msg =
-                (try? JSONDecoder().decode(BinaryUploadResponse.self, from: data))?.error
+                (try? JSONDecoder().decode(BinaryUploadResponse.self, from: data))?.error?.message
                 ?? L10n.t("error.media.loadFailedHttp", http.statusCode)
             throw TransportError.requestFailed(msg)
         }
@@ -500,11 +500,12 @@ public enum PinnedHTTPSClient {
         }
         guard (200..<300).contains(http.statusCode) else {
             let parsed = try? JSONDecoder().decode(BinaryUploadResponse.self, from: body)
-            throw TransportError.requestFailed(parsed?.error ?? L10n.t("error.media.uploadFailedHttp", http.statusCode))
+            throw TransportError.requestFailed(
+                parsed?.error?.message ?? L10n.t("error.media.uploadFailedHttp", http.statusCode))
         }
         let parsed = try JSONDecoder().decode(BinaryUploadResponse.self, from: body)
         guard let file = parsed.file else {
-            throw TransportError.requestFailed(parsed.error ?? L10n.t("error.media.uploadInvalidResponse"))
+            throw TransportError.requestFailed(parsed.error?.message ?? L10n.t("error.media.uploadInvalidResponse"))
         }
         onProgress?(1.0)
         return file

@@ -21,13 +21,17 @@ export type RawParams<M extends RequestMethod> = { readonly [N in ParamName<M>]?
 export type Fields<M extends RequestMethod> = ReturnType<typeof makeParamHelpers<ParamName<M>>> & { readonly params: RawParams<M> };
 
 /** The settings lack what the connection adds (src/access.ts, src/server.ts). */
-type Answered<M extends RequestMethod> = M extends "get_settings" | "save_settings" ? Omit<RpcResult<M>, "userContext" | "listenAddress"> : RpcResult<M>;
+type Answered<M extends RequestMethod> = M extends "settings.get" | "settings.update" ? Omit<RpcResult<M>, "userContext" | "listenAddress"> : RpcResult<M>;
 
 export type Answers<A extends MethodArea> = {
   readonly [M in MethodsIn<A>]: (fields: Fields<M>) => Answered<M> | Promise<Answered<M>>;
 };
 
 export type AreaAnswers<A extends MethodArea> = (ctx: GookoRequestContext, call: RequestCall) => Answers<A>;
+
+/** The params of a request with their readers. */
+export const fieldsOf = <M extends RequestMethod>(params: Readonly<Record<string, unknown>>): Fields<M> =>
+  ({ ...makeParamHelpers<ParamName<M>>(params), params }) as Fields<M>;
 
 /** Runs one request of an area. */
 export function answer<A extends MethodArea, M extends MethodsIn<A>>(
@@ -36,6 +40,5 @@ export function answer<A extends MethodArea, M extends MethodsIn<A>>(
   method: M,
   call: RequestCall,
 ): Answered<M> | Promise<Answered<M>> {
-  const fields = { ...makeParamHelpers<ParamName<M>>(call.params), params: call.params };
-  return area(ctx, call)[method](fields as Fields<M>);
+  return area(ctx, call)[method](fieldsOf<M>(call.params));
 }

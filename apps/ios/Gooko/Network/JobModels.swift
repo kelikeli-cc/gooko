@@ -1,6 +1,6 @@
 import Foundation
 
-/// A conversation's background command (`list_jobs`): the running ones, and those that ended a moment ago.
+/// A conversation's background command (`jobs.list`): the running ones, and those that ended a moment ago.
 struct BackgroundJob: Decodable, Equatable, Identifiable {
     let id: String
     let description: String

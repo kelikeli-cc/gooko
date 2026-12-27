@@ -1,5 +1,5 @@
 // The one state a pull request shows: one color and one word wherever it shows, on every app. The server works it out as
-// it sends a pull request; the desktop app does it itself only for a server from before it was sent (olderServer.ts).
+// it sends a pull request.
 
 import type { ConversationPrSummary, PrBadge, PrTone } from "../protocol.ts";
 

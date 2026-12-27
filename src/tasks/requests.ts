@@ -164,7 +164,7 @@ export function taskAnswers(ctx: GookoRequestContext, { client }: RequestCall): 
       );
   };
   return {
-    task_done: ({ need }) => {
+    "tasks.complete": ({ need }) => {
       // What it said stays, to be written in again (which opens it again); its folder is put away later
       // (src/tasks/cleanup.ts). What it left running stops with it (`Tasks.close`). A turn in progress is its person's
       // to stop first.
@@ -173,28 +173,28 @@ export function taskAnswers(ctx: GookoRequestContext, { client }: RequestCall): 
         throw clientError("This task is still running. Stop it before finishing it.", "任务还在运行，请先停止再完成", "conflict");
       return { task: taskInfoOf(tasks.close(task.id, "person")) };
     },
-    task_reopen: ({ need }) => {
+    "tasks.reopen": ({ need }) => {
       const { id } = own(need("id"));
       // Its folder was put away already: made again, as when it is written in. Refused, the task stays as it was.
       const refused = ctx.store.conversation(id)?.status === "archived" ? ctx.revive(id) : undefined;
       if (refused) throw clientError(refused.en, refused.zh);
       return { task: taskInfoOf(tasks.reopen(id)) };
     },
-    task_history: ({ typed }) => {
+    "tasks.history.list": ({ typed }) => {
       const limit = typed("limit", "number");
       const after = typed("after", "object") as { readonly doneAt?: unknown; readonly id?: unknown } | undefined;
       const from = typeof after?.doneAt === "number" && typeof after.id === "string" ? { doneAt: after.doneAt, id: after.id } : undefined;
       const page = tasks.finished(client.userId, Math.max(1, Math.min(200, Math.floor(limit ?? 50))), from);
       return { tasks: page.tasks.map(taskInfoOf), more: page.more };
     },
-    task_park: ({ typed, str, need }) => {
+    "tasks.park": ({ typed, str, need }) => {
       const task = own(need("id"));
       const until = typed("until", "number") ?? Date.now() + PARK_DEFAULT_MS;
       checkSetAside(task, until);
       return { task: taskInfoOf(tasks.park(task.id, until, str("note"))) };
     },
-    task_unpark: ({ need }) => ({ task: taskInfoOf(tasks.unpark(own(need("id")).id)) }),
-    suggestion_accept: async ({ need }) => {
+    "tasks.unpark": ({ need }) => ({ task: taskInfoOf(tasks.unpark(own(need("id")).id)) }),
+    "suggestions.accept": async ({ need }) => {
       const id = need("id");
       waiting(id);
       await needModel();
@@ -216,9 +216,9 @@ export function taskAnswers(ctx: GookoRequestContext, { client }: RequestCall): 
       });
       tasks.update(conversation, takenFrom(suggestion));
       ctx.store.suggestions.added(suggestion.id, conversation);
-      return { conversation };
+      return { conversationId: conversation };
     },
-    suggestion_dismiss: ({ str, need }) => {
+    "suggestions.dismiss": ({ str, need }) => {
       const suggestion = waiting(need("id"));
       const reason = str("reason");
       if (reason === undefined && suggestion.asked) {

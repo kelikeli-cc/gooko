@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowRotateClockwise, IconCircleInfo, IconGlobe2, IconMacbook, IconSquareArrowTopRight, IconStopCircle } from "@/icons/central";
+import type { RpcParams } from "../../../../src/shared/rpc-contracts.ts";
 import { type AutomationControlSettings, type GookoClient, useClient } from "../client.ts";
 import { friendlyDeviceName } from "../deviceName.ts";
 import { shortHome } from "../format.ts";
@@ -44,9 +45,9 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const [asked, setAsked] = useState(false);
   const refreshing = asked && statusQuery.isFetching;
   const loadError = statusQuery.isError ? errorText(statusQuery.error) : "";
-  const save = useAutomationAction<Partial<Record<"browserControl" | "computerControl", AutomationControlSettings>>>(client, "save_automation_settings");
-  const openBrowser = useAutomationAction(client, "browser_open_login");
-  const closeBrowser = useAutomationAction(client, "browser_stop");
+  const save = useAutomationAction((params: RpcParams<"automation.update">) => client.request("automation.update", params));
+  const openBrowser = useAutomationAction(() => client.request("browser.openLogin"));
+  const closeBrowser = useAutomationAction(() => client.request("browser.stop"));
   const saving = save.isPending;
   const browserBusy = openBrowser.isPending ? "open" : closeBrowser.isPending ? "stop" : null;
 
@@ -72,23 +73,20 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const hostName = friendlyDeviceName(status?.host?.name || hostInfo?.name || serverHost || "") || host;
 
   const openLoginBrowser = () =>
-    openBrowser.mutate(
-      {},
-      {
-        onError: showError,
-        // Here the window shows up by itself; on another Mac, say where it opened.
-        onSuccess: (res) => {
-          if (!isLocal) {
-            toast.success(t("automation.browserOpenedRemote", { host: res.host?.name || hostName }), {
-              duration: 8000,
-              ...(screenSharing ? { action: { label: t("automation.screenSharing"), onClick: () => void client.openScreenSharing() } } : {}),
-            });
-          }
-        },
+    openBrowser.mutate(undefined, {
+      onError: showError,
+      // Here the window shows up by itself; on another Mac, say where it opened.
+      onSuccess: (res) => {
+        if (!isLocal) {
+          toast.success(t("automation.browserOpenedRemote", { host: res.host?.name || hostName }), {
+            duration: 8000,
+            ...(screenSharing ? { action: { label: t("automation.screenSharing"), onClick: () => void client.openScreenSharing() } } : {}),
+          });
+        }
       },
-    );
+    });
 
-  const stopBrowser = () => closeBrowser.mutate({}, { onError: showError });
+  const stopBrowser = () => closeBrowser.mutate(undefined, { onError: showError });
 
   const renderScopeRow = (target: "browserControl" | "computerControl", current: AutomationControlSettings, divided: boolean) => (
     <div {...stylex.props(settingsStyles.row, divided && settingsStyles.rowDivider)}>

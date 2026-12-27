@@ -2,12 +2,11 @@
 
 import { clientError } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
-import {} from "../gooko/helpers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
 
 export function pushAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers<"push"> {
   return {
-    register_push: ({ str, need, params }) => {
+    "push.register": ({ str, need, params }) => {
       const mode = str("mode");
       if (mode !== "direct" && mode !== "relay") throw clientError("Invalid push mode", "无效的推送模式", "invalid_params");
       const environment = str("environment");
@@ -24,7 +23,7 @@ export function pushAnswers(ctx: GookoRequestContext, { client }: RequestCall): 
       });
       return { push: status };
     },
-    test_push: async ({ str }) => {
+    "push.test": async ({ str }) => {
       const targetDevice = str("deviceId");
       return await ctx.push.sendTest(client.userId, targetDevice || undefined);
     },

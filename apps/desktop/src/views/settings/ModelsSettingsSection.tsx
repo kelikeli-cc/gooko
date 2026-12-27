@@ -50,7 +50,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
   // The full provider model catalog, asked for when this page opens; a list from the last visit stays on screen meanwhile.
   const modelsQuery = useQuery({
     queryKey: settingsKeys.models,
-    queryFn: async () => (await client.request("list_models", { all: true })).models,
+    queryFn: async () => (await client.request("models.list", { all: true })).models,
   });
   // A new install's first sign-in picks the default model on the host, a moment after the page read it.
   const mainModel = useClient(client, () => client.conversations.find((c) => c.kind === "main")?.model);

@@ -65,7 +65,6 @@ const conversationFull = {
   setupStage: "worktree",
   error: "setup failed",
   running: true,
-  runStartedAt: 1_765_000_090_000,
   createdAt: 1_765_000_000_000,
   extraDirs: ["/Users/me/Code/docs"],
   workspaces: [
@@ -801,7 +800,6 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
               id: "h-ho",
               key: "k-ho",
               mode: "prompt",
-              afterSeq: 8,
               text: "From the task page: “Ship v10” is yours to do",
               quote: sampleQuote,
               sender: { kind: "system", id: "task-handover", conversationId: "s-1", name: "Task handed over" },
@@ -826,7 +824,6 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
           createdAt: 1_765_000_000_000,
         },
       ],
-      interrupted: [],
       mediaRev: 2,
       delta: true,
       baseSeq: 0,
@@ -882,7 +879,6 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
         },
       },
       unsent: [],
-      interrupted: [],
     },
   },
   {
@@ -914,7 +910,6 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
         userId: "u1",
       },
       unsent: [],
-      interrupted: [],
     },
   },
   {
@@ -973,7 +968,6 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
         },
       },
       unsent: [],
-      interrupted: [],
     },
   },
   {
@@ -988,7 +982,6 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
       state: { running: false, streaming: false },
       draft: { parts: [] },
       unsent: [],
-      interrupted: [],
     },
   },
   {
@@ -1161,7 +1154,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
   },
   { name: "response", message: { t: "response", key: "r1", result: { ok: true } } },
   { name: "response, conversation records", message: { t: "response", key: "r3", result: conversationRecords } },
-  { name: "response, failed", message: { t: "response", key: "r2", error: "Not found" } },
+  { name: "response, failed", message: { t: "response", key: "r2", error: { code: "not_found", message: "Not found" } } },
   { name: "error", message: { t: "error", message: "bad request" } },
   { name: "paired", message: { t: "paired", deviceId: "dev-9", token: "t".repeat(40) } },
   { name: "pair_failed", message: { t: "pair_failed", reason: "expired" } },

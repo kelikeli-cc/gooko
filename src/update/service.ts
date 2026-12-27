@@ -18,7 +18,7 @@ import { appRunner, launchUpdater, readServiceInfo, type UpdaterRunner } from ".
 import { upToDate } from "./engine.ts";
 import { activeRun, BEFORE_HOLD, listReports, markInterrupted, newRunId, saveReport, type UpdatePaths, updateRunning } from "./report.ts";
 import { systemPorts } from "./system.ts";
-import type { PlanResult, UpdateCommit, UpdateReport, UpdateRequester } from "./types.ts";
+import type { PlanResult, UpdateCommit, UpdateReport } from "./types.ts";
 
 const REQUEST_TTL_MS = 60 * 60_000;
 const MAX_COMMITS = 50;

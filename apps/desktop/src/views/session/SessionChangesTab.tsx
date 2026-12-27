@@ -193,8 +193,8 @@ export const SessionChangesTab = memo(function SessionChangesTab({
       if (!effectiveFileOnly) fullRefreshInFlightRef.current = true;
       setErrors((prev) => ({ ...prev, [scope]: "" }));
       client
-        .request("session_diff", {
-          conversation: conversationId,
+        .request("sessions.diff.get", {
+          id: conversationId,
           ...(workspace ? { workspace } : {}),
           scope,
           ...(file ? { file } : {}),
@@ -217,7 +217,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
   );
 
   // Fetch diff whenever Changes tab is visible (React <Activity> suspends this effect while hidden).
-  // Including `loading` ensures a failed initial session_info (refreshTick === 0) still triggers diff load once loading settles.
+  // Including `loading` ensures a failed initial sessions.get (refreshTick === 0) still triggers diff load once loading settles.
   // biome-ignore lint/correctness/useExhaustiveDependencies: refreshTick triggers refresh after turns & manual refresh
   useEffect(() => {
     if (setup !== "ready") return;

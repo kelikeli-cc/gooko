@@ -1,5 +1,5 @@
 // Settings → Models → Sign-ins (owner only): the providers Gooko can reach models through, signing in and out, and
-// using the host's own Pi sign-ins instead (`model_auth`).
+// using the host's own Pi sign-ins instead (`models.auth.*`).
 
 import * as stylex from "@stylexjs/stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,8 +27,6 @@ import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 import { useHasOtherPeople } from "./useHasOtherPeople.ts";
 
-type SignInChange = { readonly action: "logout"; readonly provider: string } | { readonly action: "link_pi" | "unlink_pi" };
-
 export function ModelSignIns({
   client,
   onChanged,
@@ -46,7 +44,7 @@ export function ModelSignIns({
   const queryClient = useQueryClient();
   const listQuery = useQuery({
     queryKey: settingsKeys.modelAuth,
-    queryFn: () => client.request("model_auth", { action: "list" }),
+    queryFn: () => client.request("models.auth.list"),
   });
   const list = listQuery.data;
   const error = listQuery.isError ? errorText(listQuery.error) : "";
@@ -65,7 +63,7 @@ export function ModelSignIns({
 
   // Signing out or switching the Pi link answers with what changed; the provider (or "pi") is what is busy.
   const action = useMutation({
-    mutationFn: ({ params }: { key: string; params: SignInChange }) => client.request("model_auth", params),
+    mutationFn: ({ ask }: { key: string; ask: () => Promise<SignIns> }) => ask(),
     onSuccess: (next) => {
       queryClient.setQueryData<SignIns>(settingsKeys.modelAuth, (prev) => (prev ? { ...prev, ...next } : prev));
       void queryClient.cancelQueries({ queryKey: settingsKeys.modelAuth });
@@ -73,7 +71,10 @@ export function ModelSignIns({
     },
   });
   const busy = action.isPending ? action.variables.key : undefined;
-  const act = (key: string, params: SignInChange) => action.mutateAsync({ key, params }).catch((reason) => toast.error(errorText(reason)));
+  const linkPi = (on: boolean) =>
+    action
+      .mutateAsync({ key: "pi", ask: () => client.request(on ? "models.auth.linkPi" : "models.auth.unlinkPi") })
+      .catch((reason) => toast.error(errorText(reason)));
 
   const broken = (p: ModelProvider) => (p.source === "stored" && !p.configured) || Boolean(list?.failing.includes(p.id));
   const describe = (p: ModelProvider) => {
@@ -136,12 +137,7 @@ export function ModelSignIns({
         </span>
         <span {...stylex.props(settingsStyles.control)}>
           {busy === "pi" && <Spinner size={12} />}
-          <Switch
-            aria-label={t("modelAuth.piLink")}
-            checked={link.linked}
-            disabled={action.isPending}
-            onCheckedChange={() => void act("pi", { action: link.linked ? "unlink_pi" : "link_pi" })}
-          />
+          <Switch aria-label={t("modelAuth.piLink")} checked={link.linked} disabled={action.isPending} onCheckedChange={() => void linkPi(!link.linked)} />
         </span>
       </div>
     </section>
@@ -244,7 +240,7 @@ export function ModelSignIns({
         danger
         onConfirm={async () => {
           // A failure stays in the dialog.
-          if (signingOut) await action.mutateAsync({ key: signingOut.id, params: { action: "logout", provider: signingOut.id } });
+          if (signingOut) await action.mutateAsync({ key: signingOut.id, ask: () => client.request("models.auth.logout", { provider: signingOut.id }) });
         }}
       />
     </>

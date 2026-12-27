@@ -12,7 +12,7 @@ import { WebSocket } from "ws";
 import { ConversationHost } from "../../src/conversations.ts";
 import { ensurePersonPiDir } from "../../src/gooko/person.ts";
 import { gookoHome, prepareHome } from "../../src/home.ts";
-import type { ClientMessage, ProjectedEntry, ServerMessage } from "../../src/protocol.ts";
+import { type ClientMessage, PROTOCOL_VERSION, type ProjectedEntry, type ServerMessage } from "../../src/protocol.ts";
 import { startServer } from "../../src/server.ts";
 import { Store } from "../../src/store.ts";
 import { ensureTlsIdentity } from "../../src/tls.ts";
@@ -61,7 +61,7 @@ class E2EClient {
     });
     const welcomed = this.next((m) => m.t === "welcome");
     this.socket.onmessage = (event) => this.#on(JSON.parse(String(event.data)) as ServerMessage);
-    this.send({ t: "hello", token: this.#token });
+    this.send({ t: "hello", protocol: PROTOCOL_VERSION, token: this.#token });
     await welcomed;
     const snap = this.next((m) => m.t === "snapshot");
     this.send({ t: "subscribe", conversation: this.#conv });
@@ -252,7 +252,7 @@ test("real Pi E2E protocol: sync, idempotency, concurrent prompts, reconnect, ab
     assert.equal(roles(a).at(-1), "assistant");
     assert.match(JSON.stringify([...a.entries.values()].at(-1)), /OMEGA/i);
 
-    // 5. pair_local (bad vs good secret) and create_pairing redemption.
+    // 5. pair_local (bad vs good secret) and devices.createPairing redemption.
     const pairReply = (message: ClientMessage) =>
       new Promise<ServerMessage>((resolve, reject) => {
         const ws = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false });
@@ -271,7 +271,7 @@ test("real Pi E2E protocol: sync, idempotency, concurrent prompts, reconnect, ab
     assert.ok(store.deviceByToken(okLocal.token));
 
     const created = a.next((m) => m.t === "response" && m.key === "pair-req");
-    a.send({ t: "request", key: "pair-req", method: "create_pairing", params: {} });
+    a.send({ t: "request", key: "pair-req", method: "devices.createPairing", params: {} });
     const createdReply = (await created) as Extract<ServerMessage, { t: "response" }>;
     const offer = createdReply.result as { code?: string; link?: string } | undefined;
     assert.ok(offer?.code && offer?.link?.startsWith("gooko://pair#"));

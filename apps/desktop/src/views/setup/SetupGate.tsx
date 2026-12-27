@@ -35,7 +35,7 @@ export function SetupGate({
 }: {
   client: GookoClient;
   connected: boolean;
-  /** True right after pairing in this window: wait briefly for `setup_status` instead of flashing the workspace first. */
+  /** True right after pairing in this window: wait briefly for `setup.get` instead of flashing the workspace first. */
   waitForFirstCheck?: boolean;
   /** The way to the computer had a page of its own, which setup counts as its first step. */
   hostStep: boolean;
@@ -70,7 +70,7 @@ export function SetupGate({
   useEffect(() => {
     if (!connected || !owner) return;
     let current = true;
-    void client.request("setup_status").then(
+    void client.request("setup.get").then(
       (next) => {
         if (!current) return;
         setStatus(next);
@@ -138,7 +138,7 @@ export function SetupGate({
   }, [client]);
   const leaveForLater = useCallback(() => {
     // Nobody is here to ask: where only the person could pick the model, the server does.
-    void client.request("setup_skip", { step: "model" }).catch(() => undefined);
+    void client.request("setup.setSkipped", { step: "model" }).catch(() => undefined);
     onLater();
   }, [client, onLater]);
   const onLeave = asked > 0 ? leaveForLater : remote ? undefined : () => void leaveHost();

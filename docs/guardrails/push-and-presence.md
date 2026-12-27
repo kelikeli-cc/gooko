@@ -43,7 +43,7 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
   keeps the payload under `MAX_APNS_PAYLOAD_BYTES` (3800), the title under 120 bytes and the body under 600.
 - **I2 Looking at it waits, never drops.** A device `focused` on the conversation makes the phone wait out the ack
   wait (or hold, when it is a desktop); it is never taken as a read while the conversation is flagged unread. A client
-  that crashed and never sends `mark_read` still gets the push. Only where the flag is off (an in-turn card, a
+  that crashed and never sends `conversations.markRead` still gets the push. Only where the flag is off (an in-turn card, a
   Keychain notice: only a turn's end flags unread) is a device someone is at with it on screen a read.
 - **I3 Desktop first, except a turn started on the iPhone.** An ordinary notice a desktop has (shown, or Gooko in
   front) is held while a desktop is `focused`, or `present` with `canNotify`, and goes to the phone once none is. When
@@ -79,7 +79,7 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
   a card read on the phone is not told again when its turn parks on it minutes later.
 - **I11 Urgency belongs to the notice.** `urgentRev` is set by an emergency; each device is told loudly until it has
   that revision (`level`). An in-turn card of a turn marked time-sensitive is an emergency (`src/push/notice.ts`).
-- **I12 A read needs a person.** `mark_read` from a device that is `away` is kept, by device, and applied when that
+- **I12 A read needs a person.** `conversations.markRead` from a device that is `away` is kept, by device, and applied when that
   device is next `focused`; a disconnect drops it (`src/push/reads.ts`). A Mac left unlocked with Gooko in front reads
   nothing and takes nothing off the phone.
 - **I13 The person's own time zone.** Quiet hours and the day that counts judged emergencies follow the IANA zone the
@@ -89,7 +89,7 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
   `welcome` and with `badge`, less the conversation a device has on screen. An app shows the last number it was told and
   never counts itself.
 - **I15 A reply from a notification is a person at the phone.** The iOS app sends it over a socket of its own
-  (`apps/ios/Gooko/Network/ReplySender.swift`) that says `focused` on that conversation, so its `mark_read` counts
+  (`apps/ios/Gooko/Network/ReplySender.swift`) that says `focused` on that conversation, so its `conversations.markRead` counts
   (I12) and the `welcome` counts the icon without it (I14). It repeats the message under one key until the server answers, never under a new one.
 
 ## Before you change it

@@ -1,9 +1,9 @@
-// The owner's `members` request: the people on this server, inviting one with a pairing link of their own, renaming,
-// disabling and enabling (docs/multi-user.md §4.1). Only the owner may call it; nobody can read a member's content here.
+// The owner's `members.*` requests: the people on this server, inviting one with a pairing link of their own, renaming,
+// disabling and enabling (docs/multi-user.md §4.1). Only the owner may make them; nobody can read a member's content here.
 import { clientError, invalidParams } from "./client-errors.ts";
-import type { RawParams } from "./gooko/answers.ts";
+import type { Fields } from "./gooko/answers.ts";
 import { buildPairingLink } from "./pairing.ts";
-import type { OnlineDeviceInfo, UserRole } from "./protocol.ts";
+import type { OnlineDeviceInfo, RequestMethod } from "./protocol.ts";
 import type { RpcResult } from "./shared/rpc-contracts.ts";
 import type { DeviceInfo, MemberInfo, PairingInvite } from "./shared/rpc-results.ts";
 import type { Store } from "./store.ts";
@@ -33,49 +33,43 @@ export function listMembers(store: Store): MemberInfo[] {
   });
 }
 
+type MemberMethod = Extract<RequestMethod, `members.${string}`>;
+
 /**
- * Runs one `members` operation for the owner. `invite` makes a pairing link for that person; `disconnect` drops the
- * live sockets of a person who was just disabled.
+ * What the owner does with the people of this Gooko. `invite` makes a pairing link for one; `disconnect` drops the live
+ * sockets of one who was just disabled.
  */
-export function handleMembers(
+export function memberAnswers(
   store: Store,
-  role: UserRole,
-  params: RawParams<"members">,
   invite: (userId: string) => PairingInvite,
   disconnect: (userId: string) => void,
-): RpcResult<"members"> {
-  if (role !== "owner") throw clientError("Only the admin can manage members", "只有管理员可以管理成员", "forbidden");
-  const op = typeof params.op === "string" ? params.op : "list";
-  const id = typeof params.id === "string" ? params.id : "";
-  const name = typeof params.name === "string" ? params.name : "";
-  const known = () => {
+): { readonly [M in MemberMethod]: (fields: Fields<M>) => RpcResult<M> } {
+  const known = (id: string) => {
     const user = store.accounts.user(id);
     if (!user) throw clientError("Member not found", "找不到这个成员", "not_found");
     return user;
   };
-  switch (op) {
-    case "list":
-      return { members: listMembers(store) };
-    case "create": {
-      const user = store.accounts.createMember(name);
+  return {
+    "members.list": () => ({ members: listMembers(store) }),
+    "members.create": ({ str }) => {
+      const user = store.accounts.createMember(str("name") ?? "");
       return { members: listMembers(store), invite: invite(user.id) };
-    }
-    case "invite":
-      return { members: listMembers(store), invite: invite(known().id) };
-    case "rename":
-      known();
-      store.accounts.renameUser(id, name);
+    },
+    "members.invite": ({ need }) => ({ members: listMembers(store), invite: invite(known(need("id")).id) }),
+    "members.rename": ({ need, str }) => {
+      store.accounts.renameUser(known(need("id")).id, str("name") ?? "");
       return { members: listMembers(store) };
-    case "disable":
-    case "enable": {
-      if (known().role === "owner") throw clientError("The admin can’t be disabled", "管理员不能停用");
-      store.accounts.setUserStatus(id, op === "disable" ? "disabled" : "active");
-      if (op === "disable") disconnect(id);
+    },
+    "members.setEnabled": ({ need, bool }) => {
+      const { id, role } = known(need("id"));
+      const enabled = bool("enabled");
+      if (enabled === undefined) throw invalidParams("enabled is required");
+      if (role === "owner") throw clientError("The admin can’t be disabled", "管理员不能停用");
+      store.accounts.setUserStatus(id, enabled ? "active" : "disabled");
+      if (!enabled) disconnect(id);
       return { members: listMembers(store) };
-    }
-    default:
-      throw invalidParams(`unknown members op: ${op}`);
-  }
+    },
+  };
 }
 
 /** Devices that still work, with whether each is online now (Settings › Computer & devices; the server keeps each person's own). */

@@ -275,10 +275,7 @@ scenario("recovery/the-next-server", {}, async (lab) => {
     "an app's cache stays right",
   );
   const snapshot = next.host.snapshot(id);
-  lab.note(
-    "a device that connects gets",
-    snapshot.t === "snapshot" ? { state: snapshot.state, entries: snapshot.entries.length > 0, interrupted: snapshot.interrupted } : snapshot.t,
-  );
+  lab.note("a device that connects gets", snapshot.t === "snapshot" ? { state: snapshot.state, entries: snapshot.entries.length > 0 } : snapshot.t);
   // A key the old server handled is known to the new one.
   lab.note("sent again", await next.send(id, { type: "prompt", message: "do it" }, "device-key"));
   for (const conversation of [id, lab.main]) {

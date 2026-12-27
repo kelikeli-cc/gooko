@@ -250,7 +250,7 @@ export interface DesktopUpdaterDeps {
   shell: Pick<Shell, "openExternal">;
   trusted: Trusted;
   /**
-   * Asks the connected host which proxy update traffic takes (`update_proxy`, http-download.ts) and puts it in place;
+   * Asks the connected host which proxy update traffic takes (`server.update.getProxy`, http-download.ts) and puts it in place;
    * rejects when there is no host to ask.
    */
   refreshProxy: () => Promise<void>;

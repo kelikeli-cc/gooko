@@ -112,8 +112,15 @@ describe("routine secrets", () => {
       routine: { id: routine.id, name: routine.name, rev: routineRev(routine) },
     });
     assert.deepEqual(req.routine, { id: "nightly-check", name: "夜间巡检", rev: routineRev(routine) });
-    const params = { conversation: "main", requestId: req.id, name: "EXAMPLE_TOKEN", value: "tok-1234567890", scope: "permanent", routine: "nightly-check" };
-    handleSecretRequest(ctx as never, "submit_secret", params, "k1", CLIENT);
+    const params = {
+      conversationId: "main",
+      requestId: req.id,
+      name: "EXAMPLE_TOKEN",
+      value: "tok-1234567890",
+      scope: "permanent",
+      scheduleId: "nightly-check",
+    };
+    handleSecretRequest(ctx as never, "secrets.submit", params, "k1", CLIENT);
     assert.equal(vault.hasPermanent("EXAMPLE_TOKEN"), true);
     assert.deepEqual(store.getSchedule("nightly-check")?.secrets, ["EXAMPLE_TOKEN"]);
     assert.equal(vault.getPendingRequest("main"), undefined);
@@ -122,15 +129,15 @@ describe("routine secrets", () => {
 
     // A secret saved already, authorized from the card with the routine ticked.
     vault.savePermanent({ name: "OTHER_TOKEN", value: "other-1234567890" });
-    const stale = { conversation: "main", name: "OTHER_TOKEN", useExisting: true, scope: "permanent", routine: "nightly-check" };
+    const stale = { conversationId: "main", name: "OTHER_TOKEN", useExisting: true, scope: "permanent", scheduleId: "nightly-check" };
     // No card on screen offers this routine (expired or replaced): the tick is refused.
-    assert.throws(() => handleSecretRequest(ctx as never, "submit_secret", stale, "k2", CLIENT), zhError(/已失效/));
+    assert.throws(() => handleSecretRequest(ctx as never, "secrets.submit", stale, "k2", CLIENT), zhError(/已失效/));
     assert.deepEqual(store.getSchedule("nightly-check")?.secrets, ["EXAMPLE_TOKEN"]);
     vault.createPendingRequest({ conversationId: "main", name: "OTHER_TOKEN", routine: { id: routine.id, name: routine.name, rev: routineRev(routine) } });
     handleSecretRequest(
       ctx as never,
-      "submit_secret",
-      { conversation: "main", name: "OTHER_TOKEN", useExisting: true, scope: "permanent", routine: "nightly-check" },
+      "secrets.submit",
+      { conversationId: "main", name: "OTHER_TOKEN", useExisting: true, scope: "permanent", scheduleId: "nightly-check" },
       "k3",
       CLIENT,
     );
@@ -146,8 +153,8 @@ describe("routine secrets", () => {
     });
     handleSecretRequest(
       ctx as never,
-      "submit_secret",
-      { conversation: "main", requestId: req.id, name: "EXAMPLE_TOKEN", value: "tok-1234567890", scope: "permanent" },
+      "secrets.submit",
+      { conversationId: "main", requestId: req.id, name: "EXAMPLE_TOKEN", value: "tok-1234567890", scope: "permanent" },
       "k1",
       CLIENT,
     );
@@ -158,14 +165,14 @@ describe("routine secrets", () => {
 
   it("refuses a missing routine or a session-only secret, and stores nothing", () => {
     const { store, vault, ctx } = setup();
-    const base = { conversation: "main", name: "EXAMPLE_TOKEN", value: "tok-1234567890" };
+    const base = { conversationId: "main", name: "EXAMPLE_TOKEN", value: "tok-1234567890" };
     assert.throws(
-      () => handleSecretRequest(ctx as never, "submit_secret", { ...base, scope: "permanent", routine: "gone" }, "k1", CLIENT),
+      () => handleSecretRequest(ctx as never, "secrets.submit", { ...base, scope: "permanent", scheduleId: "gone" }, "k1", CLIENT),
       zhError(/找不到这个定时任务/),
     );
     for (const scope of ["session", "hour"]) {
       assert.throws(
-        () => handleSecretRequest(ctx as never, "submit_secret", { ...base, scope, routine: "nightly-check" }, `k-${scope}`, CLIENT),
+        () => handleSecretRequest(ctx as never, "secrets.submit", { ...base, scope, scheduleId: "nightly-check" }, `k-${scope}`, CLIENT),
         zhError(/长期保存/),
       );
     }
@@ -181,8 +188,8 @@ describe("routine secrets", () => {
       name: "EXAMPLE_TOKEN",
       routine: { id: routine.id, name: routine.name, rev: routineRev({ ...routine, prompt: "the prompt the card was shown for" }) },
     });
-    const params = { conversation: "main", requestId: req.id, name: "EXAMPLE_TOKEN", value: "tok-1234567890", scope: "permanent", routine: routine.id };
-    assert.throws(() => handleSecretRequest(ctx as never, "submit_secret", params, "k1", CLIENT), zhError(/已修改/));
+    const params = { conversationId: "main", requestId: req.id, name: "EXAMPLE_TOKEN", value: "tok-1234567890", scope: "permanent", scheduleId: routine.id };
+    assert.throws(() => handleSecretRequest(ctx as never, "secrets.submit", params, "k1", CLIENT), zhError(/已修改/));
     assert.equal(vault.hasPermanent("EXAMPLE_TOKEN"), false);
     assert.equal(store.getSchedule(routine.id)?.secrets, undefined);
   });
@@ -195,8 +202,8 @@ describe("routine secrets", () => {
       routine: { id: routine.id, name: routine.name, rev: routineRev(routine) },
     });
     const broken = { ...ctx, saveSchedule: () => assert.fail("没有这个项目：gone") };
-    const params = { conversation: "main", requestId: req.id, name: "EXAMPLE_TOKEN", value: "tok-1234567890", scope: "permanent", routine: routine.id };
-    assert.throws(() => handleSecretRequest(broken as never, "submit_secret", params, "k1", CLIENT), zhError(/密钥已保存.*没有这个项目/));
+    const params = { conversationId: "main", requestId: req.id, name: "EXAMPLE_TOKEN", value: "tok-1234567890", scope: "permanent", scheduleId: routine.id };
+    assert.throws(() => handleSecretRequest(broken as never, "secrets.submit", params, "k1", CLIENT), zhError(/密钥已保存.*没有这个项目/));
     assert.equal(vault.hasPermanent("EXAMPLE_TOKEN"), true);
     assert.equal(vault.getPendingRequest("main"), undefined);
     assert.equal(store.getSchedule(routine.id)?.secrets, undefined);

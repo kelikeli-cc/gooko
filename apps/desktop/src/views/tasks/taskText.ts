@@ -59,16 +59,19 @@ export function useSuggestionActions(client: GookoClient, onOpenConversation?: (
   /** It becomes a task and starts; the person stays where they are, with the way to it. */
   const start = useCallback(
     async (id: string): Promise<boolean> => {
-      const answer = await run(id, () => client.request("suggestion_accept", { id }));
+      const answer = await run(id, () => client.request("suggestions.accept", { id }));
       if (!answer) return false;
-      toast(t("tasks.started"), onOpenConversation ? { action: { label: t("nav.open"), onClick: () => onOpenConversation(answer.conversation) } } : undefined);
+      toast(
+        t("tasks.started"),
+        onOpenConversation ? { action: { label: t("nav.open"), onClick: () => onOpenConversation(answer.conversationId) } } : undefined,
+      );
       return true;
     },
     [client, run, t, onOpenConversation],
   );
   /** `reason`: for a suggestion; what the person asked to note is only taken off. */
   const dismiss = useCallback(
-    (id: string, reason?: DismissReason) => void run(id, () => client.request("suggestion_dismiss", { id, ...(reason ? { reason } : {}) })),
+    (id: string, reason?: DismissReason) => void run(id, () => client.request("suggestions.dismiss", { id, ...(reason ? { reason } : {}) })),
     [client, run],
   );
   const isBusy = useCallback((id: string) => busyIds.includes(id), [busyIds]);
@@ -84,24 +87,24 @@ export function useTaskActions(client: GookoClient) {
       toast.error(reason instanceof Error ? reason.message : String(reason));
       return false;
     };
-    const ask = <M extends "task_done" | "task_reopen" | "task_park" | "task_unpark">(method: M, params: RpcParams<M>) =>
+    const ask = <M extends "tasks.complete" | "tasks.reopen" | "tasks.park" | "tasks.unpark">(method: M, params: RpcParams<M>) =>
       client.request(method, params).then(() => true, said);
     return {
       /** Off the open list; its conversation stays, and it can be brought back for the next few seconds. */
       done: async ({ id }: { readonly id: string }) => {
         if (finishBlocked(client, { id })) return said(new Error(t("tasks.stopFirst")));
-        if (!(await ask("task_done", { id }))) return false;
-        toast(t("tasks.doneToast"), { action: { label: t("queue.undo"), onClick: () => void ask("task_reopen", { id }) } });
+        if (!(await ask("tasks.complete", { id }))) return false;
+        toast(t("tasks.doneToast"), { action: { label: t("queue.undo"), onClick: () => void ask("tasks.reopen", { id }) } });
         return true;
       },
-      reopen: ({ id }: { readonly id: string }) => ask("task_reopen", { id }),
+      reopen: ({ id }: { readonly id: string }) => ask("tasks.reopen", { id }),
       /** Set aside until a time; `note` says why. */
       park: async ({ id }: { readonly id: string }, until: number, note?: string) => {
-        if (!(await ask("task_park", { id, until, ...(note ? { note } : {}) }))) return false;
-        toast(t("tasks.parkedToast"), { action: { label: t("queue.undo"), onClick: () => void ask("task_unpark", { id }) } });
+        if (!(await ask("tasks.park", { id, until, ...(note ? { note } : {}) }))) return false;
+        toast(t("tasks.parkedToast"), { action: { label: t("queue.undo"), onClick: () => void ask("tasks.unpark", { id }) } });
         return true;
       },
-      unpark: ({ id }: { readonly id: string }) => ask("task_unpark", { id }),
+      unpark: ({ id }: { readonly id: string }) => ask("tasks.unpark", { id }),
     };
   }, [client, t]);
 }

@@ -41,7 +41,7 @@ whichever server it is connected to. Every file in it is an `https://` address. 
 to everyone. Servers know nothing of desktop builds.
 
 On the host Mac the app reads the public feed and downloads through the proxy Gooko is set to use for everything, if
-any (the server tells the app on its own Mac only, in its answer to `update_proxy`, and not one that needs a password
+any (the server tells the app on its own Mac only, in its answer to `server.update.getProxy`, and not one that needs a password
 or one kept for conversations only); otherwise, and on other Macs, through the system's. Before installing, it checks the download's size and SHA-256, the bundle id and
 version, and that the new app satisfies the running app's designated requirement (same signer). An app with another
 bundle id is not installed over this one: that is a new install from the DMG. A server the app set up before its
@@ -207,14 +207,14 @@ with `--ref <the commit the owner was shown>`.
   runs (`SERVER_PATHS` in `src/update/git-source.ts`). With none, there is nothing to update: the branch has only moved on
   for the apps or the docs, and a restart would hold up what runs for nothing. `node src/cli.ts update` still moves to
   the tip. **Check for updates** and **Update** with a confirmation, whose **Update by 03:00** (on by default)
-  passes `by: "03:00"`. The request is `server_update` (`op`: `state`, `check`, `start`); `start` is refused unless
+  passes `by: "03:00"`. The requests are `server.update.get`, `server.update.check` and `server.update.start`; the last is refused unless
   `to` is the target of the last check. While a run is in progress the row shows its step or what it waits for (and
   its deadline), afterwards how it ended; while one waits for idle on an older commit, **Check for updates** and
   **Update** stay available and a newer one takes its place.
 - **Agent tool `request_update`** (Gooko and the assistants; coding sessions and background routines do not have it, since only assistants read the outcome note): asks the server, which checks
   and keeps a pending request for that conversation (one per conversation, one hour). The tool result carries the
   request id and the two commits; the app shows it as an approval card above the composer. **Approve** sends
-  `server_update` `start` with the request id from the owner's device, then the answer to the model; **Decline** only
+  `server.update.start` with the request id from the owner's device, then the answer to the model; **Decline** only
   sends the answer. The model has no way to confirm: the tool only asks, and the CLI refuses to run inside the
   server's process tree.
 - **Outcome**: a run started for a conversation leaves a note there (`Gooko update`: updated, failed, rolled back),

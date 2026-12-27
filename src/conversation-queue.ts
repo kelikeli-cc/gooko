@@ -185,28 +185,19 @@ export function fitPendingNotes(notes: readonly PendingNoteSummary[], longTerm =
     });
 }
 
-/** Parses and validates `update_queue` request params into a typed `QueueMutation`. */
-export function parseQueueMutation(params: Readonly<Record<string, unknown>>): QueueMutation {
-  const action = params.action;
-  if (action === "clear_all") return params.keepSteer === true ? { action: "clear_all", keepSteer: true } : { action: "clear_all" };
-  if (action === "reorder") {
-    const ids = params.itemIds;
-    if (!Array.isArray(ids) || ids.length > 200 || !ids.every((id): id is string => typeof id === "string" && Boolean(id))) {
-      throw invalidParams("itemIds must be an array of ids");
-    }
-    return { action: "reorder", itemIds: ids };
-  }
-  const itemId = typeof params.itemId === "string" && params.itemId.trim() ? params.itemId.trim() : "";
-  if (!itemId) throw invalidParams("itemId is required");
-  if (action === "delete") return { action: "delete", itemId };
-  if (action === "steer_now") return { action: "steer_now", itemId };
-  if (action === "edit") {
-    if (typeof params.text !== "string" || params.text.length > 200_000) throw invalidParams("text must be a string (<= 200 KB)");
-    const fileIds = parseFileInputs(params.fileIds);
-    if (params.fileIds !== undefined && !fileIds) throw invalidParams("fileIds is invalid");
-    return { action: "edit", itemId, text: params.text, ...(fileIds !== undefined ? { fileIds } : {}) };
-  }
-  throw invalidParams(`unknown queue action ${String(action)}`);
+/** The ids of a queue in their new order, as an app sent them. */
+export function parseQueueOrder(ids: unknown): string[] {
+  if (!Array.isArray(ids) || ids.length > 200 || !ids.every((id): id is string => typeof id === "string" && Boolean(id)))
+    throw invalidParams("itemIds must be a list of ids");
+  return ids;
+}
+
+/** What an app sent to change a waiting message. */
+export function parseQueueEdit(itemId: string, params: { readonly text?: unknown; readonly fileIds?: unknown }): QueueMutation {
+  if (typeof params.text !== "string" || params.text.length > 200_000) throw invalidParams("text must be a string (<= 200 KB)");
+  const fileIds = parseFileInputs(params.fileIds);
+  if (params.fileIds !== undefined && !fileIds) throw invalidParams("fileIds is invalid");
+  return { action: "edit", itemId, text: params.text, ...(fileIds !== undefined ? { fileIds } : {}) };
 }
 
 /** The agent's name for how a message waits. */

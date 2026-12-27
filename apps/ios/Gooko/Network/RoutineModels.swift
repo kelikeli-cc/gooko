@@ -1,6 +1,6 @@
 import Foundation
 
-/// A scheduled task (`list_schedules`).
+/// A scheduled task (`schedules.list`).
 struct Routine: Decodable, Equatable, Identifiable {
     let id: String
     let name: String
@@ -23,14 +23,14 @@ struct RoutineList: Decodable {
     let schedules: [Routine]
 }
 
-/// One past run of a scheduled task (`schedule_runs`).
+/// One past run of a scheduled task (`schedules.runs.list`).
 struct RoutineRun: Decodable, Equatable, Identifiable {
     let id: Int
     let startedAt: Double
     /// `running`, `ok`, `notified`, `skipped`, `blocked` or `error`.
     let status: String
     let summary: String?
-    /// The whole result, when one run is asked for (`schedule_run`).
+    /// The whole result, when one run is asked for (`schedules.runs.get`).
     let result: String?
 
     /// Runs newest first, each streak of skipped ones (a check that found nothing new) as one.

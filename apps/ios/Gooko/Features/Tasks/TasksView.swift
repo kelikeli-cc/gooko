@@ -319,7 +319,7 @@ private struct DoneTasksList: View {
             params["after"] = .object(["doneAt": .number(doneAt), "id": .string(last.id)])
         }
         do {
-            let page = try await appState.fetch(TaskDone.Page.self, method: "task_history", params: params)
+            let page = try await appState.fetch(TaskDone.Page.self, method: .tasksHistoryList, params: params)
             (pages, more) =
                 fromStart ? TaskDone.refreshed(pages, more: more, first: page) : (pages + page.tasks, page.more)
             answers += 1

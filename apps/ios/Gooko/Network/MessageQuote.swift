@@ -17,7 +17,7 @@ public struct MessageQuote: Codable, Sendable, Equatable {
         "“" + text.prefix(400).split(whereSeparator: \.isWhitespace).joined(separator: " ") + "”"
     }
 
-    /// As a request parameter (`save_draft`).
+    /// As a request parameter (`conversations.draft.save`).
     var json: JSONValue {
         var fields: [String: JSONValue] = ["text": .string(text)]
         if let seq { fields["seq"] = .number(Double(seq)) }

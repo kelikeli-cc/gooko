@@ -33,7 +33,7 @@ public final class ConversationViewModel {
     public private(set) var mcpSignInNotices: [McpSignInNotice] = []
     public private(set) var earliestSeq: Int?
     public private(set) var latestSeq: Int?
-    /// True while viewing a historical anchor window (`history_around`) that does not reach the latest live tail.
+    /// True while viewing a historical anchor window (`conversations.history.getAround`) that does not reach the latest live tail.
     public private(set) var anchorHasNewer = false
     /// What it is, while the list does not have it (`SnapshotPayload.info`, or as it was when it left the list).
     public private(set) var info: ConversationInfo?
@@ -236,7 +236,7 @@ public final class ConversationViewModel {
     /// Monotonic counter bumped on anchor enter/exit so off-main anchor parsing is never aborted by live snapshots.
     @ObservationIgnored private var anchorGeneration: UInt64 = 0
 
-    /// Loads an anchor window returned by `history_around` (for a jump from search).
+    /// Loads an anchor window returned by `conversations.history.getAround` (for a jump from search).
     public func applyAnchorWindow(_ payload: HistoryAroundResponse) {
         anchorGeneration &+= 1
         mutationGeneration &+= 1

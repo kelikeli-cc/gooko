@@ -291,8 +291,8 @@ export interface FileInputSpec {
 }
 
 /**
- * Centralized write-path file authorization & hydration (called by `command`, `save_draft`, `update_queue`,
- * `create_session`, `save_assistant`, `save_assistant_profile`). Never trusts client-supplied size, mediaType, or sourcePath.
+ * Centralized write-path file authorization & hydration (called by `command`, `conversations.draft.save`, `conversations.queue.edit`,
+ * `sessions.create`, `assistants.save`, `assistants.profile.save`). Never trusts client-supplied size, mediaType, or sourcePath.
  */
 export function resolveOwnedFiles(db: DatabaseSync, userId: string, items: readonly FileInputSpec[]): FileObject[] {
   const out: FileObject[] = [];

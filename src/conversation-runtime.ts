@@ -242,7 +242,6 @@ export function buildConversationInfo(
     error: row.error ?? undefined,
     ...(row.doneAt ? { doneAt: row.doneAt } : {}),
     running: active !== undefined,
-    ...(active ? { runStartedAt: active.startedAt } : {}),
     createdAt: row.createdAt,
     extraDirs: row.extraDirs,
     ...(row.workspaces.length ? { workspaces: row.workspaces } : {}),
@@ -286,7 +285,7 @@ export function buildSnapshotMessage(
   const listed = !row || (row.kind !== "run" && row.status !== "archived");
   const info = listed ? {} : { info: say.info(row) };
   const state = buildConversationState(runtime, store);
-  const base = { t: "snapshot" as const, conversation: id, epoch: runtime.epoch, seq: runtime.seq, total, state, draft, unsent, interrupted: [], ...info };
+  const base = { t: "snapshot" as const, conversation: id, epoch: runtime.epoch, seq: runtime.seq, total, state, draft, unsent, ...info };
   const mediaRevMatches = (since?.mediaRev ?? 0) === initialMediaRev;
   if (since && mediaRevMatches && Number.isSafeInteger(since.seq) && since.seq > 0 && since.entryId && store.entryIdAt(id, since.seq) === since.entryId) {
     const newer = store.entriesAfter(id, since.seq, 51);

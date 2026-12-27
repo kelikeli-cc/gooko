@@ -13,7 +13,7 @@ extension AppState {
     func startServerUpdate(request: String) async -> CommandAckResult {
         do {
             _ = try await self.request(
-                method: "server_update", params: ["op": .string("start"), "request": .string(request)])
+                method: .serverUpdateStart, params: ["requestId": .string(request)])
             return .accepted
         } catch {
             return .failed(L10n.t("serverUpdate.notStarted", error.localizedDescription))
@@ -23,6 +23,6 @@ extension AppState {
     /// Puts away a sign-in notice of an integration for this conversation ("Sign in later").
     func dismissMcpSignIn(conversation id: String, server: String) async throws {
         _ = try await request(
-            method: "dismiss_mcp_signin", params: ["conversation": .string(id), "server": .string(server)])
+            method: .mcpLoginDismiss, params: ["conversationId": .string(id), "server": .string(server)])
     }
 }

@@ -37,7 +37,7 @@ export function RoutineSecretWarning({
     if (onAllow) return onAllow();
     setBusy(true);
     try {
-      await client.request("allow_schedule_secrets", { id: routine, names: secrets });
+      await client.request("schedules.secrets.allow", { id: routine, names: secrets });
       await onAllowed?.();
     } catch (reason) {
       toast.error(reason instanceof Error ? reason.message : String(reason));

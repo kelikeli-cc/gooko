@@ -36,7 +36,7 @@ struct SuggestionsSection: View {
                     if isConnected {
                         startButton(suggestion)
                         Divider()
-                        SuggestionAnswers(suggestion: suggestion) { desk.request(appState, "suggestion_dismiss", $0) }
+                        SuggestionAnswers(suggestion: suggestion) { desk.request(appState, .suggestionsDismiss, $0) }
                     }
                 }
             }
@@ -174,14 +174,14 @@ struct SuggestionDetailSheet: View {
                     HStack(spacing: 10) {
                         if suggestion.asked == true {
                             Button {
-                                send("suggestion_dismiss", ["id": .string(opened.id)])
+                                send(.suggestionsDismiss, ["id": .string(opened.id)])
                             } label: {
                                 answerLabel(L10n.t("tasks.remove"))
                             }
                             .buttonStyle(.glass)
                         } else {
                             Menu {
-                                SuggestionAnswers(suggestion: suggestion) { send("suggestion_dismiss", $0) }
+                                SuggestionAnswers(suggestion: suggestion) { send(.suggestionsDismiss, $0) }
                             } label: {
                                 answerLabel(L10n.t("tasks.suggestion.dismiss"))
                             }
@@ -204,7 +204,7 @@ struct SuggestionDetailSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     ConfirmButton(title: L10n.t("tasks.startAction")) {
-                        send("suggestion_accept", ["id": .string(opened.id)])
+                        send(.suggestionsAccept, ["id": .string(opened.id)])
                     }
                     .disabled(!isConnected || busy)
                 }
@@ -234,7 +234,7 @@ struct SuggestionDetailSheet: View {
         }
     }
 
-    private func send(_ method: String, _ params: [String: JSONValue]) {
+    private func send(_ method: RpcMethod, _ params: [String: JSONValue]) {
         busy = true
         errorText = nil
         Task {
@@ -242,7 +242,7 @@ struct SuggestionDetailSheet: View {
             do {
                 let answer = try await appState.request(method: method, params: params, timeout: .seconds(45))
                 dismiss()
-                if let id = answer?["conversation"]?.stringValue { onOpen(.conversation(id, title: opened.title)) }
+                if let id = answer?["conversationId"]?.stringValue { onOpen(.conversation(id, title: opened.title)) }
             } catch {
                 errorText = error.localizedDescription
             }

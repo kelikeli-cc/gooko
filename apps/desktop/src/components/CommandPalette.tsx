@@ -130,7 +130,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
           query: trimmed,
           scope: "all",
           kinds: TAB_KINDS[tab],
-          ...(project ? { project } : {}),
+          ...(project ? { projectId: project } : {}),
           limit: tab === "all" ? 18 : 30,
         })
         .then((res) => {

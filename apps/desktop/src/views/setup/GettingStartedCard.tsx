@@ -211,7 +211,7 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
     model: () => {
       if (setup?.skipped.includes("model"))
         void client
-          .request("setup_skip", { step: "model", skip: false })
+          .request("setup.setSkipped", { step: "model", skip: false })
           .then(reopenSetup, (reason) => client.showError(reason instanceof Error ? reason.message : String(reason)));
       // Signed in but never tested: setup goes on from there.
       else if (setup?.steps.includes("test")) reopenSetup();

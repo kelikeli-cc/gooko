@@ -109,7 +109,7 @@ export function NewTaskBranchControls({
   const branchQueries = useQueries({
     queries: gitFolders.map((folder, index) => ({
       queryKey: ["new-task", "branches", project.id, folder.path],
-      queryFn: () => client.request("project_branches", { project: project.id, repo: folder.path }),
+      queryFn: () => client.request("projects.branches.list", { id: project.id, repo: folder.path }),
       enabled: index === 0 || (configureOpen && isMultiGit),
     })),
   });

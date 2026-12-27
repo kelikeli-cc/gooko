@@ -12,6 +12,8 @@ struct GookoApp: App {
             Group {
                 if appState.pairing == nil {
                     PairingView(appState: appState)
+                } else if appState.serverCompat != .ok {
+                    OtherVersionView(appState: appState)
                 } else {
                     RootTabsView(appState: appState)
                 }

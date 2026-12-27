@@ -756,26 +756,28 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       launch: async () => ({ agent: {}, env: {}, appendSystemPrompt: "" }),
       runningChanged: (id) => heard.push(host.runStartedAt(id)),
     });
-    const info = () => host.list().find((c) => c.id === "s-at");
+    const since = () => {
+      const snapshot = host.snapshot("s-at");
+      return snapshot.t === "snapshot" ? snapshot.state.turnStartedAt : undefined;
+    };
     try {
       store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "s-at", kind: "session", cwd: dir, title: "At", status: "ready" });
       store.setSessionFile("s-at", sessionFile);
-      assert.equal(info()?.runStartedAt, undefined);
+      assert.equal(since(), undefined);
 
       const before = Date.now();
       const ack = await host.command("k-at", "s-at", { type: "prompt", message: "HOLD_STREAMING" }, undefined, { kind: "owner" });
       assert.equal(ack.t, "ack");
       assert.equal(ack.status, "accepted");
       await waitFor(() => host.isRunning("s-at"));
-      const startedAt = info()?.runStartedAt;
-      assert.equal(info()?.running, true);
+      const startedAt = since();
       assert.equal(typeof startedAt, "number");
-      assert.ok(startedAt! >= before && startedAt! <= Date.now(), `runStartedAt ${startedAt} outside the send`);
+      assert.ok(startedAt! >= before && startedAt! <= Date.now(), `turnStartedAt ${startedAt} outside the send`);
       assert.equal(store.lastSeq("s-at"), 0, "nothing of the run is stored yet: the apps' only start is the run's");
 
       assert.equal(await host.internal("s-at", "/finish-run"), true);
       await waitFor(() => !host.isRunning("s-at"));
-      assert.equal(info()?.runStartedAt, undefined);
+      assert.equal(since(), undefined);
 
       // A message sent during a run whose Pi answer comes after that run settled: Run N+1 opens at once,
       // and the apps hear its time then, not once Run N's sync is through or at Run N+1's agent_start a second later.

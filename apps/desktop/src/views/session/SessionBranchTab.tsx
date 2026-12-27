@@ -82,7 +82,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
   const [checksOpen, setChecksOpen] = useState(false);
   const [syncingBase, setSyncingBase] = useState(false);
   const [addingRepo, setAddingRepo] = useState<string | null>(null);
-  // Local override scoped to the current `data` snapshot; clears automatically on the next fetched session_info.
+  // Local override scoped to the current `data` snapshot; clears automatically on the next fetched sessions.get.
   const [prFollowOverride, setPrFollowOverride] = useState<{ data: SessionInfo | undefined; value: boolean } | null>(null);
   const [setupLogOpen, setSetupLogOpen] = useState(info.setup !== "ready");
   const activeIdRef = useRef(info.id);
@@ -96,7 +96,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
     setPrFollowOverride({ data, value: enabled });
     try {
       // The PR shown here: following is chosen one PR at a time.
-      await client.request("session_pr_follow", { conversation: targetId, enabled, ...(pr?.url ? { pr: pr.url } : {}) });
+      await client.request("sessions.pr.setFollowed", { id: targetId, enabled, ...(pr?.url ? { pr: pr.url } : {}) });
       if (activeIdRef.current === targetId) onRefresh();
     } catch (reason) {
       if (activeIdRef.current === targetId) {
@@ -113,8 +113,8 @@ export const SessionBranchTab = memo(function SessionBranchTab({
     setSyncingBase(true);
     try {
       const res = await client.request(
-        "session_sync_base",
-        { conversation: targetId, ...(syncWorkspace ? { workspace: syncWorkspace } : {}), mode: "rebase" },
+        "sessions.base.sync",
+        { id: targetId, ...(syncWorkspace ? { workspace: syncWorkspace } : {}), mode: "rebase" },
         undefined,
         180_000,
       );
@@ -135,7 +135,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
     const targetId = info.id;
     setAddingRepo(repo);
     try {
-      const res = await client.request("session_add_worktree", { conversation: targetId, repo, ...(base ? { base } : {}) }, undefined, 180_000);
+      const res = await client.request("sessions.worktrees.add", { id: targetId, repo, ...(base ? { base } : {}) }, undefined, 180_000);
       if (activeIdRef.current !== targetId) return;
       if (onSelectWorkspace && workspace !== res.workspace.path) {
         onSelectWorkspace(res.workspace.path);

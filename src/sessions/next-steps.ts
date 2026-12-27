@@ -1,5 +1,5 @@
 // What a session's work can go on with, and the one step to put forward, worked out once for every app from what
-// `session_info` found (its folder, its pull request) and where its task stands. The apps show a button for a step and
+// `sessions.get` found (its folder, its pull request) and where its task stands. The apps show a button for a step and
 // send its `prompt` as the person's own message, so a prompt is in the language they read the app in: the reply's
 // language follows their messages.
 

@@ -30,7 +30,7 @@ interface Job {
 }
 /** What the app's list of background commands shows. */
 const jobs = async (lab: Stage, id: string): Promise<Job[]> =>
-  ((await lab.gooko.handle("list_jobs", { conversation: id }, "jobs", lab.client)) as { jobs: Job[] }).jobs;
+  ((await lab.gooko.handle("jobs.list", { conversationId: id }, "jobs", lab.client)) as { jobs: Job[] }).jobs;
 const listed = async (lab: Stage, id: string) =>
   (await jobs(lab, id)).map(({ description, state, exitCode, pendingDelivery, tail }) => ({ description, state, exitCode, pendingDelivery, tail }));
 const badge = (lab: Stage, id: string) => {
@@ -408,7 +408,7 @@ scenario("background/person-stops-it", { ...SERVER, without: ["live"] }, async (
   lab.plan(id, [does("start_job", { command: until("never"), description: "Theirs" }), says("Started.")]);
   await ask(lab, id, "start");
   const [job] = await jobs(lab, id);
-  await lab.gooko.handle("stop_job", { conversation: id, jobId: job!.id }, "stop", lab.client);
+  await lab.gooko.handle("jobs.stop", { conversationId: id, id: job!.id }, "stop", lab.client);
   await over(lab, id);
   await lab.quiet();
   lab.note("shown", await listed(lab, id));

@@ -164,6 +164,22 @@ if (touchesAny((p) => /^(src|extensions)\/.*\.ts$/.test(p))) {
   }
 }
 
+// The apps' requests (docs/api.md): the form of their names, no second method in a param, and the names the iPhone app sends.
+const METHODS_FILE = "src/shared/methods.ts";
+const CONTRACTS_FILE = "src/shared/rpc-contracts.ts";
+const IOS_METHODS_FILE = "apps/ios/Gooko/Network/RpcMethod.swift";
+if (touchesAny((p) => p === METHODS_FILE || p === CONTRACTS_FILE || p === IOS_METHODS_FILE)) {
+  const methods = new Set([...readFileSync(METHODS_FILE, "utf8").matchAll(/^ {2}(?:"([^"]+)"|(\w+)): \{/gm)].map((m) => m[1] ?? m[2]));
+  if (!methods.size) fail(`requests: could not read METHODS in ${METHODS_FILE}`);
+  for (const name of methods) {
+    if (!/^[a-z][a-zA-Z]*(\.[a-z][a-zA-Z]*){1,2}$/.test(name)) fail(`${METHODS_FILE}: "${name}" is not <domain>.<verb> or <domain>.<resource>.<verb>`);
+  }
+  if (/\b(?:op|action)\??:/.test(readFileSync(CONTRACTS_FILE, "utf8"))) fail(`${CONTRACTS_FILE}: a param called op or action; make each a method of its own`);
+  const ios = [...readFileSync(IOS_METHODS_FILE, "utf8").matchAll(/^ +case \w+ = "([^"]+)"/gm)].map((m) => m[1]);
+  if (!ios.length) fail(`requests: could not read RpcMethod in ${IOS_METHODS_FILE}`);
+  for (const name of ios) if (!methods.has(name)) fail(`${IOS_METHODS_FILE}: "${name}" is not a request of ${METHODS_FILE}`);
+}
+
 // The iOS app names the same protocol version as the server (the desktop imports src/protocol.ts itself).
 if (touchesAny((p) => p === "src/protocol.ts" || p === "apps/ios/Gooko/App/AppIdentity.swift")) {
   const protocolVersion = /export const PROTOCOL_VERSION = (\d+);/.exec(readFileSync("src/protocol.ts", "utf8"))?.[1];

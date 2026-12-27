@@ -53,7 +53,7 @@ export type WorkerInput = { readonly t: "answer"; readonly id: number; readonly 
 
 export type ModelLoginPrompt = LoginPrompt & { readonly id: number };
 
-/** A login in progress, as the app polls it (`model_auth` `status`). */
+/** A login in progress, as the app polls it (`models.auth.*` `status`). */
 export interface ModelLoginView {
   readonly loginId: string;
   readonly provider: string;

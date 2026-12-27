@@ -125,8 +125,8 @@ struct RoutinesView: View {
 
     private func load() async {
         do {
-            async let list = appState.fetch(RoutineList.self, method: "list_schedules")
-            async let settings = appState.request(method: "get_settings")
+            async let list = appState.fetch(RoutineList.self, method: .schedulesList)
+            async let settings = appState.request(method: .settingsGet)
             routines = try await list.schedules
             allPaused = (try? await settings)?["routinesPaused"]?.boolValue == true
             errorMessage = nil
@@ -246,8 +246,8 @@ private struct RoutineDetailView: View {
     private func load() async {
         let id: [String: JSONValue] = ["id": .string(routine.id)]
         do {
-            async let list = appState.fetch(RoutineList.self, method: "list_schedules")
-            async let past = appState.fetch(RoutineRunList.self, method: "schedule_runs", params: id)
+            async let list = appState.fetch(RoutineList.self, method: .schedulesList)
+            async let past = appState.fetch(RoutineRunList.self, method: .schedulesRunsList, params: id)
             let (all, recent) = try await (list.schedules, past.runs)
             guard !Task.isCancelled else { return }
             if let fresh = all.first(where: { $0.id == routine.id }) {
@@ -266,7 +266,7 @@ private struct RoutineDetailView: View {
         // The switch moves at once, and back if the host did not take it.
         switching = true
         routine.enabled = enabled
-        if await !act("set_schedule_enabled", ["enabled": .bool(enabled)]) { routine.enabled = !enabled }
+        if await !act(.schedulesSetEnabled, ["enabled": .bool(enabled)]) { routine.enabled = !enabled }
         switching = false
         await load()
     }
@@ -275,11 +275,11 @@ private struct RoutineDetailView: View {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         // Followed from here by the task above.
         askedAfter = newestRun
-        if await !act("run_schedule", [:]) { askedAfter = nil }
+        if await !act(.schedulesRun, [:]) { askedAfter = nil }
     }
 
     /// Whether the host took it.
-    private func act(_ method: String, _ params: [String: JSONValue]) async -> Bool {
+    private func act(_ method: RpcMethod, _ params: [String: JSONValue]) async -> Bool {
         errorMessage = nil
         do {
             _ = try await appState.request(
@@ -310,7 +310,7 @@ private struct RoutineResultView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             let answer = try? await appState.fetch(
-                RoutineRunAnswer.self, method: "schedule_run", params: ["run": .number(Double(run.id))])
+                RoutineRunAnswer.self, method: .schedulesRunsGet, params: ["runId": .number(Double(run.id))])
             text = answer?.run.result
         }
     }

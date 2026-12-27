@@ -25,11 +25,12 @@ and is not in git. Reviewing a change: `REVIEW.md`. Working without a Mac, as in
 
 ## Guardrails
 
-Before changing one of these, read its page in `docs/guardrails/`: the invariants no compiler or lint rule checks.
+Before changing one of these, read its page: the invariants no compiler or lint rule checks.
 
 | Changing | Page |
 | --- | --- |
 | `src/protocol.ts`, `src/entry-projection.ts`, a client's history cache or merge | `docs/guardrails/protocol-and-projection.md` |
+| A request of the apps: `src/shared/methods.ts`, `src/shared/rpc-contracts.ts`, an error they are shown | `docs/api.md` |
 | `src/files/`, the desktop file proxy or OS bridge, the iOS file cache | `docs/guardrails/files-and-security.md` |
 | `src/conversation-runs.ts`, `src/agent/`, `src/attention/`, `src/background/`, `src/jobs/`, `src/gooko/wake-gate.ts` | `docs/guardrails/runs-and-attention.md` |
 | `src/push/`, desktop presence, the iOS notification service extension | `docs/guardrails/push-and-presence.md` |

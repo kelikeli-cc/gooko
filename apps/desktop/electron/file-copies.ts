@@ -9,6 +9,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
 import type { App, BrowserWindow, Dialog } from "electron";
+import { answeredError } from "../../../src/shared/error-codes.ts";
 import { baseMediaType, fileNameFor } from "../../../src/shared/file-preview.ts";
 import type { FileFetch } from "./file-proxy.ts";
 import type { FileProgress } from "./ipc-contract.ts";
@@ -73,7 +74,7 @@ export function createFileCopies({ fetchFile, chooseTarget, markDownloaded, onDo
       signal.throwIfAborted();
       if (response.ok) return response;
       const body = await response.text().catch(() => "");
-      reason = errorOf(body) || `HTTP ${response.status}`;
+      reason = answeredError(body) || `HTTP ${response.status}`;
     }
     throw new Error(reason);
   }
@@ -171,16 +172,6 @@ export function markDownloaded(file: string): Promise<void> {
   return new Promise((resolve, reject) => {
     execFile("/usr/bin/xattr", ["-w", "com.apple.quarantine", mark, file], { timeout: 10_000 }, (error) => (error ? reject(error) : resolve()));
   });
-}
-
-/** The server's `{ error }`, or the proxy's plain text. */
-function errorOf(body: string): string {
-  try {
-    const parsed: { error?: unknown } | null = JSON.parse(body);
-    return typeof parsed?.error === "string" ? parsed.error : body;
-  } catch {
-    return body;
-  }
 }
 
 function sizeOf(response: Response): number | undefined {

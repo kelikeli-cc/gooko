@@ -25,6 +25,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import type { WireError } from "../src/shared/error-codes.ts";
 import type { UpdateReport } from "../src/update/types.ts";
 
 const { pairLocal, Connection } = createRequire(import.meta.url)("../apps/desktop/electron/transport.cjs") as {
@@ -313,8 +314,8 @@ try {
   const before = await waitRunning();
   const local = JSON.parse(readFileSync(join(serverDir, "local.json"), "utf8")) as { port: number; fp: string; secret: string };
   const app = new Connection(await pairLocal(local.port, local.fp, local.secret, "update spike"));
-  const ask = (params: Record<string, unknown>) =>
-    new Promise<{ result?: { check?: { to: string }; started?: string }; error?: string }>((resolve) => {
+  const ask = (method: "server.update.check" | "server.update.start", params: { to?: string } = {}) =>
+    new Promise<{ result?: { check?: { to: string }; started?: string }; error?: WireError }>((resolve) => {
       const key = randomUUID();
       const onMessage = (message: { t: string; key?: string }) => {
         if (message.t !== "response" || message.key !== key) return;
@@ -322,12 +323,12 @@ try {
         resolve(message as never);
       };
       app.on("message", onMessage);
-      app.send({ t: "request", key, method: "server_update", params });
+      app.send({ t: "request", key, method, params });
     });
   await new Promise((resolve) => app.on("status", (status: string) => status === "connected" && resolve(undefined)));
-  const seen = await ask({ op: "check" });
-  const started = await ask({ op: "start", to: seen.result?.check?.to });
-  check("the app was shown D and its confirmation started a run", seen.result?.check?.to === D && Boolean(started.result?.started), started.error);
+  const seen = await ask("server.update.check");
+  const started = await ask("server.update.start", { to: seen.result?.check?.to });
+  check("the app was shown D and its confirmation started a run", seen.result?.check?.to === D && Boolean(started.result?.started), started.error?.message);
   const deadline = Date.now() + 240_000;
   while (Date.now() < deadline && !(lastReport().id === started.result?.started && lastReport().status !== "running")) await sleep(1_000);
   app.close();

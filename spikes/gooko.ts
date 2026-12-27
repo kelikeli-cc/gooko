@@ -228,13 +228,13 @@ mkdirSync(plain);
 const other = join(root, "other-repo");
 sh(root, "init", "-q", "-b", "main", other);
 sh(other, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init");
-const browsed = (await gooko.handle("browse", { path: root }, "b1", client)) as { folders: { name: string; git: boolean }[] };
+const browsed = (await gooko.handle("projects.browse", { path: root }, "b1", client)) as { folders: { name: string; git: boolean }[] };
 check(
   "browse lists folders and marks git repositories",
   browsed.folders.some((f) => f.name === "other-repo" && f.git) && browsed.folders.some((f) => f.name === "plain-folder" && !f.git),
 );
-const added = (await gooko.handle("save_project", { path: other }, "p1", client)) as { id: string };
-const plainProject = (await gooko.handle("save_project", { path: plain, title: "Plain" }, "p2", client)) as { id: string };
+const added = (await gooko.handle("projects.save", { path: other }, "p1", client)) as { id: string };
+const plainProject = (await gooko.handle("projects.save", { path: plain, title: "Plain" }, "p2", client)) as { id: string };
 const info = gooko.projects().find((p) => p.id === added.id);
 check(
   "a git folder becomes a project with worktrees on by default",
@@ -242,16 +242,16 @@ check(
   JSON.stringify(info),
 );
 // The same folder may belong to several projects (each with its own scripts and settings); a second one gets its own id.
-const duplicate = (await gooko.handle("save_project", { path: other }, "p3", client)) as { id: string };
+const duplicate = (await gooko.handle("projects.save", { path: other }, "p3", client)) as { id: string };
 check("the same folder can be added to a second project", duplicate.id !== added.id, duplicate.id);
-await gooko.handle("remove_project", { id: duplicate.id }, "p3b", client);
+await gooko.handle("projects.remove", { id: duplicate.id }, "p3b", client);
 await gooko.handle(
-  "save_project",
+  "projects.save",
   { id: added.id, worktree: false, env: { PROJECT_TEST_VAR: "hello" }, instructions: "Say the word pineapple when asked for the secret word." },
   "p4",
   client,
 );
-const branches = (await gooko.handle("project_branches", { project: added.id }, "b2", client)) as { current?: string; branches: string[] };
+const branches = (await gooko.handle("projects.branches.list", { id: added.id }, "b2", client)) as { current?: string; branches: string[] };
 check("branches of a project", branches.current === "main" && branches.branches.includes("main"), JSON.stringify(branches));
 const inPlace = gooko.createSession({
   userId: owner,
@@ -286,18 +286,18 @@ check("archiving a session in the project folder never deletes the folder", (awa
 const holder = gooko.createSession({ userId: owner, project: "demo", title: "holder", origin: "owner" });
 await until(() => store.conversation(holder)?.status === "ready", 60_000);
 const holderCwd = store.conversation(holder)!.cwd;
-const onIt = (await gooko.handle("save_project", { path: holderCwd, title: "holder-as-project" }, "p5", client)) as { id: string };
+const onIt = (await gooko.handle("projects.save", { path: holderCwd, title: "holder-as-project" }, "p5", client)) as { id: string };
 const inside = gooko.createSession({ userId: owner, project: onIt.id, worktree: false, origin: "owner" });
 const kept = await gooko.archive(holder);
 check("archive keeps a worktree another session or project uses", existsSync(holderCwd) && kept.kept && /还被/.test(kept.note), kept.note);
 await gooko.archive(inside);
-await gooko.handle("remove_project", { id: onIt.id }, "p6", client);
-const wrongType = await gooko.handle("create_session", { project: "demo", worktree: "yes" }, "c1", client).then(
+await gooko.handle("projects.remove", { id: onIt.id }, "p6", client);
+const wrongType = await gooko.handle("sessions.create", { projectId: "demo", worktree: "yes" }, "c1", client).then(
   () => "",
   (error: Error) => error.message,
 );
 check("a wrongly typed field is refused, not ignored", /worktree must be a boolean/.test(wrongType), wrongType);
-const reserved = await gooko.handle("save_project", { id: added.id, env: { HTTPS_PROXY: "http://x" } }, "p7", client).then(
+const reserved = await gooko.handle("projects.save", { id: added.id, env: { HTTPS_PROXY: "http://x" } }, "p7", client).then(
   () => "",
   (error: Error) => error.message,
 );
@@ -313,7 +313,7 @@ writeFileSync(join(repo, ".env.local"), "COPIED_SECRET=ok-42\n");
 
 const archiveMarker = join(root, "archive-ran.txt");
 await gooko.handle(
-  "save_project",
+  "projects.save",
   {
     id: "demo",
     copyFiles: [".env.local"],
@@ -370,7 +370,7 @@ check(
   dirtyArchived.note,
 );
 
-await gooko.handle("save_project", { id: "demo", archiveScript: "#!/bin/bash\necho boom >&2\nexit 1\n" }, "ps-2", client);
+await gooko.handle("projects.save", { id: "demo", archiveScript: "#!/bin/bash\necho boom >&2\nexit 1\n" }, "ps-2", client);
 const failArchId = gooko.createSession({ userId: owner, project: "demo", title: "failing-archive-script", origin: "owner" });
 await until(() => store.conversation(failArchId)?.status === "ready", 60_000);
 const failArchRow = store.conversation(failArchId)!;
@@ -388,7 +388,7 @@ await say(
   "用 get_project 查看 demo 项目，再用 save_project 给 demo 加一个环境变量 SPIKE_PROJECT_TAG=verified（不要动别的字段），用 save_action 给 demo 建一个名为 quick-check 的动作（body 写 Reply OK），用 save_user_context 在 USER.md 里保留原内容并追加一行「Prefers concise TypeScript.」，再用 save_skill 建一个名为 spike-skill 的技能（description 写 Spike test skill，body 写 Step 1: done）。完成后回复一句话。",
 );
 await done;
-const demoDetail = (await gooko.handle("get_project", { id: "demo" }, "gp-1", client)) as {
+const demoDetail = (await gooko.handle("projects.get", { id: "demo" }, "gp-1", client)) as {
   env: Record<string, string>;
   actions: { name: string }[];
 };
@@ -428,7 +428,7 @@ await gooko.archive(ownerSessionId);
 // 9. Background routine scheduler: precheck skip (exit 2), silent run, notifying run -> main unread note, and main tool CRUD.
 console.log("\n=== 10. Background routine scheduler & run mode ===");
 await gooko.handle(
-  "save_schedule",
+  "schedules.save",
   {
     id: "spike-skip",
     name: "Spike Precheck Skip",
@@ -441,25 +441,25 @@ await gooko.handle(
   "sch-skip",
   client,
 );
-const skipRun = (await gooko.handle("run_schedule", { id: "spike-skip", wait: true }, "sch-skip-run", client)) as { status: string; summary?: string };
+const skipRun = (await gooko.handle("schedules.run", { id: "spike-skip", wait: true }, "sch-skip-run", client)) as { status: string; summary?: string };
 check("routine precheck exit 2 skips without invoking model", skipRun.status === "skipped", JSON.stringify(skipRun));
 
 await gooko.handle(
-  "save_schedule",
+  "schedules.save",
   {
     id: "spike-notify",
     name: "Spike Notify Routine",
     enabled: false,
     kind: "interval",
     intervalMinutes: 60,
-    project: "demo",
+    projectId: "demo",
     prompt: "Call notify_owner once with title='Spike Alert' and body='Found 1 test item' (urgent=false), then reply with one short sentence.",
   },
   "sch-notify",
   client,
 );
-const notifyRun = (await gooko.handle("run_schedule", { id: "spike-notify", wait: true }, "sch-notify-run", client)) as { status: string; summary?: string };
-const notifyRuns = (await gooko.handle("schedule_runs", { id: "spike-notify", limit: 5 }, "sch-notify-runs", client)) as {
+const notifyRun = (await gooko.handle("schedules.run", { id: "spike-notify", wait: true }, "sch-notify-run", client)) as { status: string; summary?: string };
+const notifyRuns = (await gooko.handle("schedules.runs.list", { id: "spike-notify", limit: 5 }, "sch-notify-runs", client)) as {
   runs: { status: string; notified: boolean }[];
 };
 const mainAfterNotify = store.conversation(MAIN)!;

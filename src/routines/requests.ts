@@ -2,7 +2,6 @@
 
 import { clientError, invalidParams } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
-import {} from "../gooko/helpers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
 import type { ScheduleDelivery, ScheduleInfo, ScheduleKind } from "../protocol.ts";
 import { localizeBuiltinSchedule } from "./builtins.ts";
@@ -17,7 +16,7 @@ export function routineAnswers(ctx: GookoRequestContext, { client }: RequestCall
     ...(hasEnded(schedule) ? { ended: true } : {}),
   });
   return {
-    list_schedules: () => {
+    "schedules.list": () => {
       return {
         schedules: ctx.store
           .listSchedules()
@@ -25,7 +24,7 @@ export function routineAnswers(ctx: GookoRequestContext, { client }: RequestCall
           .map(listed),
       };
     },
-    save_schedule: ({ typed, str, bool, strings, need }) => {
+    "schedules.save": ({ typed, str, bool, strings, need }) => {
       const schedule = ctx.saveSchedule({
         id: str("id"),
         userId: client.userId,
@@ -37,8 +36,8 @@ export function routineAnswers(ctx: GookoRequestContext, { client }: RequestCall
         runAt: typed("runAt", "number"),
         untilAt: typed("untilAt", "number"),
         timezone: str("timezone"),
-        project: str("project"),
-        assistant: str("assistant"),
+        project: str("projectId"),
+        assistant: str("assistantId"),
         prompt: str("prompt") ?? "",
         precheckScript: str("precheckScript"),
         model: str("model"),
@@ -52,20 +51,20 @@ export function routineAnswers(ctx: GookoRequestContext, { client }: RequestCall
       refreshRoutineSecretNotices(ctx, client.userId);
       return { schedule: listed(schedule) };
     },
-    allow_schedule_secrets: ({ strings, need }) => {
+    "schedules.secrets.allow": ({ strings, need }) => {
       const names = strings("names");
       if (!names?.length) throw invalidParams("names is required");
       const updated = allowRoutineSecrets(ctx, need("id"), names);
       return { schedule: listed(updated) };
     },
-    set_schedule_enabled: ({ bool, need }) => {
+    "schedules.setEnabled": ({ bool, need }) => {
       // Only the switch: a stale copy of the rest (secrets, prompt) in another window cannot ride along.
       const existing = ctx.store.getSchedule(need("id"));
       if (!existing) throw clientError("Scheduled task not found", "找不到这个定时任务", "not_found");
       const saved = ctx.saveSchedule({ ...existing, enabled: bool("enabled") === true });
       return { schedule: listed(saved) };
     },
-    delete_schedule: ({ need }) => {
+    "schedules.delete": ({ need }) => {
       const id = need("id");
       const gone = ctx.store.getSchedule(id)?.editedIn;
       if (!ctx.store.deleteSchedule(id)) throw clientError(`Scheduled task not found: ${id}`, `找不到这个定时任务：${id}`, "not_found");
@@ -73,7 +72,7 @@ export function routineAnswers(ctx: GookoRequestContext, { client }: RequestCall
       refreshRoutineSecretNotices(ctx, client.userId, gone);
       return { deleted: id };
     },
-    run_schedule: async ({ bool, need }) => {
+    "schedules.run": async ({ bool, need }) => {
       const id = need("id");
       if (bool("precheckOnly")) return await ctx.scheduler.runPrecheckOnly(id, client.language);
       const job = ctx.scheduler.runNow(id);
@@ -81,14 +80,14 @@ export function routineAnswers(ctx: GookoRequestContext, { client }: RequestCall
       void job.catch((error) => console.error(`routine ${id} failed:`, error));
       return { started: true, id };
     },
-    schedule_runs: ({ typed, need }) => {
+    "schedules.runs.list": ({ typed, need }) => {
       const id = need("id");
       const limit = typed("limit", "number");
       return { runs: ctx.store.listScheduleRuns(id, limit ?? 20) };
     },
-    schedule_history: ({ typed }) => ({ runs: ctx.store.scheduleHistory(client.userId, typed("since", "number") ?? 0) }),
-    schedule_run: ({ typed }) => {
-      const run = ctx.store.getScheduleRun(typed("run", "number") as number);
+    "schedules.runs.listRecent": ({ typed }) => ({ runs: ctx.store.scheduleHistory(client.userId, typed("since", "number") ?? 0) }),
+    "schedules.runs.get": ({ typed }) => {
+      const run = ctx.store.getScheduleRun(typed("runId", "number") as number);
       if (!run) throw clientError("Run record not found", "找不到这条运行记录", "not_found");
       return { run };
     },

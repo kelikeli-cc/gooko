@@ -48,7 +48,6 @@ test("desktop restores retry from a reconnect snapshot and clears it on the next
     total: 1,
     draft: { parts: [] },
     unsent: [],
-    interrupted: [],
     state: { running: true, streaming: true },
   } as const;
   receive(snapshot);

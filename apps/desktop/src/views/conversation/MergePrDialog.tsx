@@ -46,14 +46,14 @@ export function MergePrDialog({ client, conversationId, workspace, pr, onClose, 
     onMergingChange(true);
     try {
       await client.request(
-        "session_merge_pr",
-        { conversation: targetId, ...(workspace ? { workspace } : {}), method: mergeMethod, deleteBranch: mergeDeleteRemote },
+        "sessions.pr.merge",
+        { id: targetId, ...(workspace ? { workspace } : {}), method: mergeMethod, deleteBranch: mergeDeleteRemote },
         undefined,
         90_000,
       );
       toast.success(t("session.mergeSuccess"));
       if (mergeAndFinish) {
-        await client.request("task_done", { id: targetId }).catch((reason) => toast.error(reason instanceof Error ? reason.message : String(reason)));
+        await client.request("tasks.complete", { id: targetId }).catch((reason) => toast.error(reason instanceof Error ? reason.message : String(reason)));
       }
       if (mountedRef.current) {
         onClose();

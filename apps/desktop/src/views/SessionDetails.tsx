@@ -1,7 +1,7 @@
 // Two-tab session workspace panel shell (Changes + Branch) with isolated start.sh runner drawer.
 
 import * as stylex from "@stylexjs/stylex";
-import { Activity, memo, useCallback, useLayoutEffect, useMemo, useRef, useState, ViewTransition } from "react";
+import { Activity, memo, useLayoutEffect, useMemo, useRef, useState, ViewTransition } from "react";
 import { IconButton } from "@/components/ui/IconButton";
 import { ScrollArea } from "@/components/ui/ScrollArea";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";

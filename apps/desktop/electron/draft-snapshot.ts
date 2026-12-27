@@ -1,7 +1,7 @@
 import type { DraftRecord } from "../../../src/protocol.ts";
 import { parseQuote } from "../../../src/shared/message-quote.ts";
 
-/** A draft as it arrives (a `draft` message, or the answer to `save_draft`): nothing of it is taken on trust. */
+/** A draft as it arrives (a `draft` message, or the answer to `conversations.draft.save`): nothing of it is taken on trust. */
 interface DraftUpdate {
   readonly text?: unknown;
   readonly updatedAt?: unknown;

@@ -207,13 +207,13 @@ struct NewTaskSheet: View {
         defer { busy = false }
         do {
             var params: [String: JSONValue] = ["message": .string(typed)]
-            if let follower { params["list"] = .string(follower) }
+            if let follower { params["assistantConversationId"] = .string(follower) }
             if let project {
-                params["project"] = .string(project.id)
+                params["projectId"] = .string(project.id)
                 if project.hasGit { params["worktree"] = .bool(worktree) }
             }
-            let answer = try await appState.request(method: "create_session", params: params, timeout: .seconds(45))
-            guard let id = answer?["conversation"]?.stringValue, !id.isEmpty else {
+            let answer = try await appState.request(method: .sessionsCreate, params: params, timeout: .seconds(45))
+            guard let id = answer?["id"]?.stringValue, !id.isEmpty else {
                 errorText = L10n.t("error.newTaskNoId")
                 return
             }

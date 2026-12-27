@@ -1,4 +1,4 @@
-// A session's session_info, kept per session and workspace by TanStack Query (a session opened again shows its last
+// A session's sessions.get, kept per session and workspace by TanStack Query (a session opened again shows its last
 // answer while it asks again), asked again when its setup or run settles, its PR or its task changes or the window
 // comes back, and every 1.2 s while its setup is preparing (not while the window is hidden).
 import { useQuery } from "@tanstack/react-query";
@@ -30,7 +30,7 @@ export function useSessionInfo(
 ): UseSessionInfoResult {
   const query = useQuery({
     queryKey: ["session-info", id, workspace ?? ""],
-    queryFn: () => client.request("session_info", { conversation: id, ...(workspace ? { workspace } : {}) }),
+    queryFn: () => client.request("sessions.get", { id: id, ...(workspace ? { workspace } : {}) }),
     enabled: session,
     // Small, but one per session opened: a session unseen for half an hour starts over.
     gcTime: 30 * 60_000,

@@ -54,7 +54,7 @@ function SystemStatus({ client }: { client: GookoClient }) {
   const t = useT();
   const checksQuery = useQuery({
     queryKey: settingsKeys.doctor,
-    queryFn: async () => (await client.request("setup_doctor")).checks,
+    queryFn: async () => (await client.request("setup.diagnose")).checks,
   });
   const checks = checksQuery.data;
   const checking = checksQuery.isFetching;
@@ -85,7 +85,7 @@ function SystemStatus({ client }: { client: GookoClient }) {
   const exportFile = async () => {
     setExporting(true);
     try {
-      const { diagnostics } = await client.request("setup_doctor", { export: true });
+      const { diagnostics } = await client.request("setup.diagnose", { export: true });
       saveBlob(new Blob([diagnostics ?? ""], { type: "application/json" }), `gooko-diagnostics-${new Date().toISOString().slice(0, 10)}.json`);
     } catch (reason) {
       toast.error(errorText(reason));

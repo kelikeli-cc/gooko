@@ -73,7 +73,7 @@ async function household(t: TestContext) {
     const file = (people.indexOf(userId) + 1).toString().repeat(64);
     store.files.upsertFile({ id: file, sniffedType: "image/png", size: 12 });
     store.files.insertRef({ fileId: file, conversationId: session(userId), entryId: "e", role: "markdown_media", name: "a.png", mediaType: "image/png" });
-    const { assistant } = (await ask(userId, "save_assistant", { name: `Helper ${userId}` })) as { assistant: AssistantInfo };
+    const { assistant } = (await ask(userId, "assistants.save", { name: `Helper ${userId}` })) as { assistant: AssistantInfo };
     const suggested = store.suggestions.suggest({ userId, list: mainOf(userId), title: "Do it", sourceKind: "routine" });
     assert.ok("suggestion" in suggested && suggested.suggestion);
     const paired = store.redeemPairingCode(store.createPairingCode(userId, 60_000), "Mac");
@@ -91,7 +91,7 @@ async function household(t: TestContext) {
       assistant: assistant.id,
       skill: `project:${project}:notes`,
       suggestion: suggested.suggestion.id,
-      login: String((await ask(userId, "mcp_login_start", { name: "nowhere" })).loginId),
+      login: String((await ask(userId, "mcp.login.start", { name: "nowhere" })).loginId),
       request: secrets.for(userId).createPendingRequest({ conversationId: session(userId), name: "API_KEY" }).id,
     };
   }
@@ -162,48 +162,54 @@ test("an id a request looks up itself: another person's does nothing and is answ
   const task = String(alice.conversation);
   const schedule = { name: "n", kind: "cron", cronExpr: "0 9 * * *", prompt: "x" };
   const skill = { scope: "assistant", name: "mine", description: "d", body: "b" };
-  const { candidates } = (await ask(TEST_USER, "discover_mcp", {})) as { candidates: { id: string; name: string }[] };
+  const { candidates } = (await ask(TEST_USER, "mcp.discover", {})) as { candidates: { id: string; name: string }[] };
   const server = candidates.find((c) => c.name === `docs-${TEST_USER}`)?.id;
-  const { skills } = (await ask(TEST_USER, "list_skills", {})) as { skills: { id: string }[] };
+  const { skills } = (await ask(TEST_USER, "skills.list", {})) as { skills: { id: string }[] };
   assert.ok(server && skills.some((s) => s.id === alice.skill), "what the cases name is there for Alice");
   /** Looked up in the conversation the request names, which is the caller's by then; the lookup has its own test. */
-  const inConversation = new Set(["update_queue itemId", "update_queue itemIds", "stop_job jobId"]);
+  const inConversation = new Set([
+    "jobs.stop id",
+    ...["edit", "delete", "sendNow"].map((m) => `conversations.queue.${m} itemId`),
+    "conversations.queue.reorder itemIds",
+  ]);
   /** Answered by src/server.ts itself: test/access.test.ts. */
-  const onConnection = new Set(["save_draft fileIds"]);
+  const onConnection = new Set(["conversations.draft.save fileIds"]);
   /** Per method and id: Alice's, what else the request needs from Bob, and one like it that nobody has. */
   type Case = readonly [theirs: string | readonly string[], rest: Params, nobodys?: string];
   const cases: Partial<Record<RequestMethod, Record<string, Case>>> = {
-    task_done: { id: [task, {}] },
-    task_reopen: { id: [task, {}] },
-    task_park: { id: [task, { until: Date.now() + 3_600_000 }] },
-    task_unpark: { id: [task, {}] },
-    suggestion_accept: { id: [alice.suggestion, {}] },
-    suggestion_dismiss: { id: [alice.suggestion, { reason: "irrelevant" }] },
-    save_assistant: { id: [alice.assistant, { name: "Mine now" }] },
-    delete_assistant: { id: [alice.assistant, {}] },
-    save_schedule: { assistant: [alice.assistant, schedule] },
-    get_skill: { id: [alice.skill, {}, "project:p-nobody:notes"] },
-    save_skill: { previousId: [alice.skill, skill, "project:p-nobody:notes"] },
-    delete_skill: { id: [alice.skill, {}, "project:p-nobody:notes"] },
-    toggle_skill: { id: [alice.skill, { enabled: false }, "project:p-nobody:notes"] },
-    import_mcp: { ids: [[server], {}] },
-    mcp_login_complete: { loginId: [alice.login, { redirectUrl: "http://127.0.0.1:1/callback" }] },
-    mcp_login_status: { loginId: [alice.login, {}] },
-    mcp_login_cancel: { loginId: [alice.login, {}] },
-    submit_secret: { requestId: [alice.request, { conversation, name: "API_KEY", value: "a-secret-value", scope: "session", notifyAgent: false }] },
-    cancel_secret_request: { requestId: [alice.request, { conversation, notifyAgent: false }] },
+    "tasks.complete": { id: [task, {}] },
+    "tasks.reopen": { id: [task, {}] },
+    "tasks.park": { id: [task, { until: Date.now() + 3_600_000 }] },
+    "tasks.unpark": { id: [task, {}] },
+    "suggestions.accept": { id: [alice.suggestion, {}] },
+    "suggestions.dismiss": { id: [alice.suggestion, { reason: "irrelevant" }] },
+    "assistants.save": { id: [alice.assistant, { name: "Mine now" }] },
+    "assistants.delete": { id: [alice.assistant, {}] },
+    "schedules.save": { assistantId: [alice.assistant, schedule] },
+    "skills.get": { id: [alice.skill, {}, "project:p-nobody:notes"] },
+    "skills.save": { previousId: [alice.skill, skill, "project:p-nobody:notes"] },
+    "skills.delete": { id: [alice.skill, {}, "project:p-nobody:notes"] },
+    "skills.setEnabled": { id: [alice.skill, { enabled: false }, "project:p-nobody:notes"] },
+    "mcp.import": { ids: [[server], {}] },
+    "mcp.login.complete": { loginId: [alice.login, { redirectUrl: "http://127.0.0.1:1/callback" }] },
+    "mcp.login.get": { loginId: [alice.login, {}] },
+    "mcp.login.cancel": { loginId: [alice.login, {}] },
+    "secrets.submit": {
+      requestId: [alice.request, { conversationId: conversation, name: "API_KEY", value: "a-secret-value", scope: "session", notifyAgent: false }],
+    },
+    "secrets.requests.cancel": { requestId: [alice.request, { conversationId: conversation, notifyAgent: false }] },
   };
   // These say nothing of an id they do not know: what waited may have gone meanwhile.
-  const quiet = new Set<RequestMethod>(["import_mcp", "mcp_login_status", "mcp_login_cancel", "submit_secret", "cancel_secret_request"]);
+  const quiet = new Set<RequestMethod>(["mcp.import", "mcp.login.get", "mcp.login.cancel", "secrets.submit", "secrets.requests.cancel"]);
   const alices = async () =>
     JSON.stringify([
       store.conversation(task),
       store.tasks.get(task),
       store.suggestions.get(alice.suggestion),
-      await ask(TEST_USER, "list_skills", {}),
-      await ask(TEST_USER, "list_schedules", {}),
-      await ask(TEST_USER, "assistant_profile", { conversation: `assistant_${TEST_USER}_${alice.assistant}` }),
-      await ask(TEST_USER, "mcp_login_status", { loginId: alice.login }),
+      await ask(TEST_USER, "skills.list", {}),
+      await ask(TEST_USER, "schedules.list", {}),
+      await ask(TEST_USER, "assistants.profile.get", { conversationId: `assistant_${TEST_USER}_${alice.assistant}` }),
+      await ask(TEST_USER, "mcp.login.get", { loginId: alice.login }),
       secrets.for(TEST_USER).findPendingRequest(task, alice.request, "API_KEY"),
     ]);
   const before = await alices();
@@ -237,10 +243,8 @@ test("while the server is about to restart, a request that starts or changes som
     const params = Object.fromEntries(idsOf(spec).map(({ name, kind }) => [name, kind === "handler" ? "x" : alice[kind]]));
     await assert.rejects(ask(TEST_USER, method, params), (error) => errorCode(error) === "restarting", method);
   }
-  await assert.rejects(ask(TEST_USER, "session_run_script", { conversation, action: "start" }), (error) => errorCode(error) === "restarting");
-  await assert.rejects(ask(TEST_USER, "model_auth", { action: "start", provider: "x", method: "oauth" }), (error) => errorCode(error) === "restarting");
   // What is running can still be stopped, and a sign-in called off.
-  await ask(TEST_USER, "session_run_script", { conversation, action: "stop" });
-  await ask(TEST_USER, "mcp_login_cancel", { loginId: alice.login });
-  await ask(TEST_USER, "mark_read", { conversation });
+  await ask(TEST_USER, "sessions.script.stop", { id: conversation });
+  await ask(TEST_USER, "mcp.login.cancel", { loginId: alice.login });
+  await ask(TEST_USER, "conversations.markRead", { id: conversation });
 });

@@ -303,9 +303,9 @@ test("delegated work that waits for a background command reports once that comma
   h.settle("a", { actors: [GOOKO] });
   assert.deepEqual(h.wakes, []);
   const client = { userId: TEST_USER } as Parameters<Gooko["handle"]>[3];
-  await h.gooko.handle("stop_job", { conversation: "b", jobId: server }, "k-stop-b", client);
+  await h.gooko.handle("jobs.stop", { conversationId: "b", id: server }, "k-stop-b", client);
   assert.deepEqual(h.wakes, []);
-  await h.gooko.handle("stop_job", { conversation: "a", jobId: long }, "k-stop-a", client);
+  await h.gooko.handle("jobs.stop", { conversationId: "a", id: long }, "k-stop-a", client);
   assert.deepEqual(h.wakes, [TEST_MAIN]);
   assert.equal(h.store.conversation("a")?.followUp, false);
   assert.match(notes().at(-1)![1], /stands still: your person stopped the background command it waited for \("Run a"\)/);

@@ -104,7 +104,7 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
   }, [visibleStep]);
 
   const refresh = useCallback(async () => {
-    const next = await client.request("setup_status");
+    const next = await client.request("setup.get");
     setBack(undefined);
     onStatus(next);
     return next;
@@ -217,7 +217,7 @@ function GitStep({ client, onStatus }: { client: GookoClient; onStatus: (next: S
     if (!waiting) return;
     // The system's installer runs on its own; the step passes once git answers.
     const timer = setInterval(() => {
-      void client.request("setup_status").then(
+      void client.request("setup.get").then(
         (next) => next.git && onStatus(next),
         () => undefined,
       );
@@ -229,7 +229,7 @@ function GitStep({ client, onStatus }: { client: GookoClient; onStatus: (next: S
     setSkipping(true);
     setError("");
     try {
-      onStatus(await client.request("setup_skip", { step: "git" }));
+      onStatus(await client.request("setup.setSkipped", { step: "git" }));
     } catch (reason) {
       if (mountedRef.current) setError(errorText(reason));
     } finally {
@@ -314,7 +314,7 @@ function ModelStep({
     onChoose(undefined);
     void queryClient.invalidateQueries({ queryKey: settingsKeys.modelAuth });
     void client
-      .request("setup_status")
+      .request("setup.get")
       .then(onModel, (reason) => toast.error(errorText(reason)))
       .finally(() => onPick(undefined));
   }, [client, onChoose, onModel, onPick, queryClient]);
@@ -329,7 +329,7 @@ function ModelStep({
       if (inFlight) return;
       inFlight = true;
       void client
-        .request("setup_status")
+        .request("setup.get")
         .then(
           (next) => live && onModel(next),
           () => undefined,
@@ -350,7 +350,7 @@ function ModelStep({
   useEffect(() => {
     if (stage.at === "signIn") return;
     let live = true;
-    void client.request("list_models", { all: true }).then(
+    void client.request("models.list", { all: true }).then(
       (answer) => live && setModels(answer.models),
       () => live && setModels([]),
     );
@@ -374,13 +374,13 @@ function ModelStep({
   };
   const skip = () =>
     act("skip", async () => {
-      const next = await client.request("setup_skip", { step: "model" });
+      const next = await client.request("setup.setSkipped", { step: "model" });
       onStatus(next);
       // Signed in after all, there is still a model to test: later means that too.
       if (next.steps.length > 0) onLater();
     });
 
-  const tryModel = async () => onModel(await client.request("setup_model", model ? { model } : {}));
+  const tryModel = async () => onModel(await client.request("setup.setModel", model ? { model } : {}));
 
   const refs = new Set(models?.map(refOf));
   const suggested = models && recommendedModel(models);

@@ -1,6 +1,6 @@
 // How a person's tasks are listed: their order, what each row says and the numbers beside them. One set of rules for
 // every app, worked out as the server sends the tasks (src/tasks/requests.ts); an app filters, words the keys and writes
-// the times. The desktop app does it itself only for a server from before it was sent (olderServer.ts).
+// the times.
 
 import type { TaskAttention, TaskCounts, TaskInfo, TaskRowText, TaskWord } from "../protocol.ts";
 

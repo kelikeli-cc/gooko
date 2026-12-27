@@ -8,9 +8,10 @@ import { authorize, mayReadPath, type Principal, pathOwner, scopeResult } from "
 import { ConversationHost } from "../src/conversations.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { mainOf } from "../src/people.ts";
-import type { ServerMessage } from "../src/protocol.ts";
+import { PROTOCOL_VERSION, type ServerMessage } from "../src/protocol.ts";
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
 import { startServer } from "../src/server.ts";
+import type { WireError } from "../src/shared/error-codes.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
 import { scratch, TEST_MAIN, TEST_USER, testStore, zhError } from "./helpers.ts";
 
@@ -29,33 +30,33 @@ function setup() {
 
 test("someone else's conversation answers as if it did not exist; owner-only methods refuse members", () => {
   const { dir, store, bob } = setup();
-  assert.throws(() => authorize(store, dir, bob, "history_around", { conversation: "s-owner" }), zhError(/找不到这个对话/));
-  assert.throws(() => authorize(store, dir, owner, "session_info", { conversation: "s-bob" }), zhError(/找不到这个对话/));
-  authorize(store, dir, bob, "mark_read", { conversation: "s-bob" });
-  authorize(store, dir, owner, "mark_read", { conversation: "s-owner" });
-  assert.throws(() => authorize(store, dir, bob, "rename_session", { conversation: "s-owner", title: "x" }), zhError(/找不到这个对话/));
-  authorize(store, dir, bob, "rename_session", { conversation: "s-bob", title: "x" });
-  assert.throws(() => authorize(store, dir, bob, "save_automation_settings", {}), /admin/);
-  authorize(store, dir, bob, "browser_open_login", {});
-  authorize(store, dir, bob, "save_mcp", { name: "x" });
+  assert.throws(() => authorize(store, dir, bob, "conversations.history.getAround", { id: "s-owner" }), zhError(/找不到这个对话/));
+  assert.throws(() => authorize(store, dir, owner, "sessions.get", { id: "s-bob" }), zhError(/找不到这个对话/));
+  authorize(store, dir, bob, "conversations.markRead", { id: "s-bob" });
+  authorize(store, dir, owner, "conversations.markRead", { id: "s-owner" });
+  assert.throws(() => authorize(store, dir, bob, "sessions.rename", { id: "s-owner", title: "x" }), zhError(/找不到这个对话/));
+  authorize(store, dir, bob, "sessions.rename", { id: "s-bob", title: "x" });
+  assert.throws(() => authorize(store, dir, bob, "automation.update", {}), /admin/);
+  authorize(store, dir, bob, "browser.openLogin", {});
+  authorize(store, dir, bob, "mcp.save", { name: "x" });
   // Shared servers are the owner's: a member only chooses which of their conversations use one (a scopes-only save).
-  authorize(store, dir, bob, "save_mcp", { name: "x", layer: "shared", scopesOnly: true });
-  for (const method of ["save_mcp", "delete_mcp", "import_mcp"] as const) {
-    assert.throws(() => authorize(store, dir, bob, method, { name: "x", layer: "shared", scopesOnly: method !== "save_mcp" }), /admin/);
+  authorize(store, dir, bob, "mcp.save", { name: "x", layer: "shared", scopesOnly: true });
+  for (const method of ["mcp.save", "mcp.delete", "mcp.import"] as const) {
+    assert.throws(() => authorize(store, dir, bob, method, { name: "x", layer: "shared", scopesOnly: method !== "mcp.save" }), /admin/);
   }
-  assert.throws(() => authorize(store, dir, bob, "save_mcp", { name: "x", layer: "shared" }), /admin/);
+  assert.throws(() => authorize(store, dir, bob, "mcp.save", { name: "x", layer: "shared" }), /admin/);
   // Moving one out of the shared ones takes it from everyone.
-  assert.throws(() => authorize(store, dir, bob, "save_mcp", { name: "x", previousName: "x", layer: "personal", previousLayer: "shared" }), /admin/);
-  assert.throws(() => authorize(store, dir, bob, "members", {}), /admin/);
-  assert.throws(() => authorize(store, dir, bob, "model_auth", { action: "list" }), /admin/);
-  assert.throws(() => authorize(store, dir, bob, "save_draft", { conversation: "shared" }), zhError(/找不到这个对话/));
+  assert.throws(() => authorize(store, dir, bob, "mcp.save", { name: "x", previousName: "x", layer: "personal", previousLayer: "shared" }), /admin/);
+  assert.throws(() => authorize(store, dir, bob, "members.list", {}), /admin/);
+  assert.throws(() => authorize(store, dir, bob, "models.auth.list", {}), /admin/);
+  assert.throws(() => authorize(store, dir, bob, "conversations.draft.save", { id: "shared" }), zhError(/找不到这个对话/));
 });
 
 test("devices and routines of someone else are not there", () => {
   const { dir, store, bob } = setup();
   const own = store.registerDevice("Mac");
-  assert.throws(() => authorize(store, dir, bob, "revoke_device", { id: own.device.id }), zhError(/找不到这台设备/));
-  authorize(store, dir, owner, "revoke_device", { id: own.device.id });
+  assert.throws(() => authorize(store, dir, bob, "devices.revoke", { id: own.device.id }), zhError(/找不到这台设备/));
+  authorize(store, dir, owner, "devices.revoke", { id: own.device.id });
 });
 
 test("files: anything on the host but someone else's part; the owner never reads a member's", () => {
@@ -74,7 +75,7 @@ test("files: anything on the host but someone else's part; the owner never reads
   assert.equal(mayReadPath(store, dir, owner.userId, "/tmp/elsewhere.png"), true);
   // The rest of Gooko's home (keys, database, settings) is the owner's; shared/ is everyone's.
   assert.equal(mayReadPath(store, dir, bob.userId, join(dir, "server", "tls", "key.pem")), false);
-  assert.throws(() => authorize(store, dir, bob, "create_session", { title: "x", extraDirs: [join(dir, "server")] }), zhError(/附加目录不存在/));
+  assert.throws(() => authorize(store, dir, bob, "sessions.create", { title: "x", extraDirs: [join(dir, "server")] }), zhError(/附加目录不存在/));
   assert.equal(mayReadPath(store, dir, owner.userId, join(dir, "server", "app.sqlite")), true);
   assert.equal(mayReadPath(store, dir, bob.userId, join(dir, "shared", "skills", "x", "SKILL.md")), true);
   // A cached file by id: only someone whose conversation references it.
@@ -89,7 +90,7 @@ test("files: anything on the host but someone else's part; the owner never reads
 
 test("lists come back cut down to the caller's own", () => {
   const { store, bob } = setup();
-  const result = scopeResult(store, bob, "search", {
+  const result = scopeResult(store, bob, "conversations.search", {
     conversations: [{ id: "s-owner" }, { id: "s-bob" }],
     entities: [{ conversationId: "main" }],
     messages: [{ conversationId: "s-bob" }],
@@ -97,7 +98,7 @@ test("lists come back cut down to the caller's own", () => {
   assert.deepEqual(result.conversations, [{ id: "s-bob" }]);
   assert.deepEqual(result.entities, []);
   assert.equal(result.messages?.length, 1);
-  const devices = scopeResult(store, owner, "get_settings", {
+  const devices = scopeResult(store, owner, "settings.get", {
     devices: [
       { id: "a", userId: TEST_USER },
       { id: "b", userId: bob.userId },
@@ -126,7 +127,7 @@ test("each device is sent only its person's conversations, drafts and presence",
     new Promise<{ ws: WebSocket; welcome: Extract<ServerMessage, { t: "welcome" }> }>((resolve, reject) => {
       const ws = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false });
       ws.once("message", (raw) => resolve({ ws, welcome: JSON.parse(String(raw)) }));
-      ws.on("open", () => ws.send(JSON.stringify({ t: "hello", token, platform: "ios" })));
+      ws.on("open", () => ws.send(JSON.stringify({ t: "hello", protocol: PROTOCOL_VERSION, token, platform: "ios" })));
       ws.on("error", reject);
     });
   try {
@@ -180,13 +181,13 @@ test("projects: each person's own; a member may make their own but not reach ano
   const { dir, store, bob } = setup();
   mkdirSync(join(dir, "projects", "site"), { recursive: true });
   writeFileSync(join(dir, "projects", "site", "project.json"), JSON.stringify({ user: TEST_USER, title: "Site", folders: [{ path: dir }] }));
-  authorize(store, dir, owner, "get_project", { id: "site" });
-  assert.throws(() => authorize(store, dir, bob, "get_project", { id: "site" }), zhError(/找不到这个项目/));
+  authorize(store, dir, owner, "projects.get", { id: "site" });
+  assert.throws(() => authorize(store, dir, bob, "projects.get", { id: "site" }), zhError(/找不到这个项目/));
   // Another person's project is invisible to requests that take `project`.
-  assert.throws(() => authorize(store, dir, bob, "get_project", { id: "site" }), zhError(/找不到这个项目/));
-  assert.throws(() => authorize(store, dir, bob, "create_session", { project: "site" }), zhError(/找不到这个项目/));
-  authorize(store, dir, bob, "save_project", { path: dir });
-  authorize(store, dir, bob, "create_session", { title: "no project" });
+  assert.throws(() => authorize(store, dir, bob, "projects.get", { id: "site" }), zhError(/找不到这个项目/));
+  assert.throws(() => authorize(store, dir, bob, "sessions.create", { projectId: "site" }), zhError(/找不到这个项目/));
+  authorize(store, dir, bob, "projects.save", { path: dir });
+  authorize(store, dir, bob, "sessions.create", { title: "no project" });
 });
 
 test("a request cannot pair an id of the caller's with someone else's: every id it names is checked", () => {
@@ -203,24 +204,27 @@ test("a request cannot pair an id of the caller's with someone else's: every id 
   routine("hers", bob.userId);
   const ownerRun = store.insertScheduleRun("mine", Date.now());
 
-  // get/save/remove_project name a project by `id`; a `project` of hers next to it does not let it through.
-  for (const method of ["get_project", "save_project", "remove_project"] as const) {
+  // projects.get, .save and .remove name a project by `id`; a `project` of hers next to it does not let it through.
+  for (const method of ["projects.get", "projects.save", "projects.remove"] as const) {
     assert.throws(() => authorize(store, dir, bob, method, { project: "garden", id: "site" }), zhError(/找不到这个项目/), method);
   }
-  authorize(store, dir, bob, "save_project", { id: "garden" });
+  authorize(store, dir, bob, "projects.save", { id: "garden" });
   // A routine of someone else is not there to be saved over, by id, nor pointed at their project.
-  assert.throws(() => authorize(store, dir, bob, "save_schedule", { id: "mine", name: "x" }), zhError(/找不到这个定时任务/));
-  assert.throws(() => authorize(store, dir, bob, "save_schedule", { name: "x", project: "site" }), zhError(/找不到这个项目/));
-  authorize(store, dir, bob, "save_schedule", { id: "hers", name: "x", project: "garden" });
-  authorize(store, dir, bob, "save_schedule", { id: "new-one", name: "x" });
+  assert.throws(() => authorize(store, dir, bob, "schedules.save", { id: "mine", name: "x" }), zhError(/找不到这个定时任务/));
+  assert.throws(() => authorize(store, dir, bob, "schedules.save", { name: "x", projectId: "site" }), zhError(/找不到这个项目/));
+  authorize(store, dir, bob, "schedules.save", { id: "hers", name: "x", projectId: "garden" });
+  authorize(store, dir, bob, "schedules.save", { id: "new-one", name: "x" });
   // A run is checked by its own routine, whatever `id` says.
-  assert.throws(() => authorize(store, dir, bob, "schedule_run", { id: "hers", run: ownerRun }), zhError(/找不到这条运行记录/));
-  authorize(store, dir, owner, "schedule_run", { id: "mine", run: ownerRun });
+  assert.throws(() => authorize(store, dir, bob, "schedules.runs.get", { id: "hers", runId: ownerRun }), zhError(/找不到这条运行记录/));
+  authorize(store, dir, owner, "schedules.runs.get", { id: "mine", runId: ownerRun });
   // Search inside someone else's conversation; extra folders of someone else, by project id or path.
-  assert.throws(() => authorize(store, dir, bob, "search", { query: "x", scope: "conversation", conversationId: "s-owner" }), zhError(/找不到这个对话/));
-  assert.throws(() => authorize(store, dir, bob, "create_session", { title: "x", extraDirs: ["site"] }), zhError(/附加目录不存在/));
-  assert.throws(() => authorize(store, dir, bob, "create_session", { title: "x", extraDirs: [join(dir, "users", TEST_USER)] }), zhError(/附加目录不存在/));
-  authorize(store, dir, bob, "create_session", { title: "x", extraDirs: ["garden", join(dir, "users", bob.userId)] });
+  assert.throws(
+    () => authorize(store, dir, bob, "conversations.search", { query: "x", scope: "conversation", conversationId: "s-owner" }),
+    zhError(/找不到这个对话/),
+  );
+  assert.throws(() => authorize(store, dir, bob, "sessions.create", { title: "x", extraDirs: ["site"] }), zhError(/附加目录不存在/));
+  assert.throws(() => authorize(store, dir, bob, "sessions.create", { title: "x", extraDirs: [join(dir, "users", TEST_USER)] }), zhError(/附加目录不存在/));
+  authorize(store, dir, bob, "sessions.create", { title: "x", extraDirs: ["garden", join(dir, "users", bob.userId)] });
 });
 
 test("files in a person's part of Gooko's home are theirs alone, the owner's included", () => {
@@ -239,8 +243,8 @@ test("files in a person's part of Gooko's home are theirs alone, the owner's inc
   symlinkSync(join(dir, "users", TEST_USER), join(dir, "users", bob.userId, "peek"));
   assert.equal(mayReadPath(store, dir, bob.userId, join(dir, "users", bob.userId, "peek", "USER.md")), false);
   // Searching by a removed project (its archived sessions) is not refused as someone else's.
-  authorize(store, dir, owner, "search", { query: "x", project: "removed" });
-  assert.throws(() => authorize(store, dir, owner, "search", { query: "x", project: "garden" }), zhError(/找不到这个项目/));
+  authorize(store, dir, owner, "conversations.search", { query: "x", projectId: "removed" });
+  assert.throws(() => authorize(store, dir, owner, "conversations.search", { query: "x", projectId: "garden" }), zhError(/找不到这个项目/));
   assert.equal(mayReadPath(store, dir, owner.userId, join(dir, "users", TEST_USER, "USER.md")), true);
 });
 
@@ -285,7 +289,7 @@ test("worktrees (a project's, a session's own) are their people's; repos and the
     JSON.stringify({ user: bob.userId, title: "all", folders: [{ path: dir }], worktrees: join(host, "wt", "everything") }),
   );
   assert.equal(canRead(owner, join(repo, "README.md")), true);
-  authorize(store, dir, bob, "create_pairing", {});
+  authorize(store, dir, bob, "devices.createPairing", {});
 });
 
 test("a draft's files: one's own, unless a newer draft is there and it is not kept anyway", async (t) => {
@@ -311,12 +315,12 @@ test("a draft's files: one's own, unless a newer draft is there and it is not ke
       ws.on("message", on);
     });
   const welcome = next("welcome");
-  ws.on("open", () => ws.send(JSON.stringify({ t: "hello", token: paired.token, platform: "ios" })));
+  ws.on("open", () => ws.send(JSON.stringify({ t: "hello", protocol: PROTOCOL_VERSION, token: paired.token, platform: "ios" })));
   await welcome;
   const save = async (params: Record<string, unknown>) => {
     const answer = next("response");
-    ws.send(JSON.stringify({ t: "request", key: "d", method: "save_draft", params: { conversation: "s-bob", text: "hi", ...params } }));
-    return (await answer) as { result?: { applied: boolean }; error?: string };
+    ws.send(JSON.stringify({ t: "request", key: "d", method: "conversations.draft.save", params: { id: "s-bob", text: "hi", ...params } }));
+    return (await answer) as { result?: { applied: boolean }; error?: WireError };
   };
   const theirs = "b".repeat(64);
   store.files.upsertFile({ id: theirs, sniffedType: "image/png", size: 12 });
@@ -325,5 +329,5 @@ test("a draft's files: one's own, unless a newer draft is there and it is not ke
   assert.equal((await save({ updatedAt: now })).result?.applied, true);
   // A device that was away sends what it wrote before; the file it had attached was cleaned up since.
   assert.equal((await save({ updatedAt: now - 60_000, fileIds: [{ id: "c".repeat(64) }] })).result?.applied, false);
-  assert.match((await save({ updatedAt: now + 1, fileIds: [{ id: theirs }] })).error ?? "", /File not found/);
+  assert.match((await save({ updatedAt: now + 1, fileIds: [{ id: theirs }] })).error?.message ?? "", /File not found/);
 });

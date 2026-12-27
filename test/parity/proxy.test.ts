@@ -106,7 +106,7 @@ async function connectionTest(lab: Stage): Promise<Record<string, unknown>> {
   providers(lab, ({ anthropic }) => {
     anthropic.headers = undefined;
   });
-  const { at: _at, ...tested } = (await lab.gooko.handle("model_auth", { action: "test" }, "test", lab.client)) as Record<string, unknown>;
+  const { at: _at, ...tested } = (await lab.gooko.handle("models.test", {}, "test", lab.client)) as Record<string, unknown>;
   return tested;
 }
 
@@ -336,7 +336,7 @@ proxied("failure/drops-mid-answer", { without: ["requests"], timeout: 180_000 },
 });
 
 /** The owner's request from the app's Settings. */
-const settings = (lab: Stage, params: Record<string, unknown>) => lab.gooko.handle("save_settings", params, "settings", lab.client);
+const settings = (lab: Stage, params: Record<string, unknown>) => lab.gooko.handle("settings.update", params, "settings", lab.client);
 
 proxied("changed-while-running", { around: true, without: ["live", "requests", "entries"] }, async (lab) => {
   const id = await lab.session();
@@ -444,7 +444,7 @@ proxied(
         (reason: Error) => reason.message,
       );
       lab.note("changing the proxy in Settings", refused);
-      const shown = (await lab.gooko.handle("get_settings", {}, "get", lab.client)) as Record<string, unknown>;
+      const shown = (await lab.gooko.handle("settings.get", {}, "get", lab.client)) as Record<string, unknown>;
       lab.note("Settings show", { httpProxy: shown.httpProxy, httpProxySource: shown.httpProxySource });
       const tested = await connectionTest(lab);
       lab.note("the connection test", tested);
@@ -498,7 +498,7 @@ for (const [name, set, onHost, own, conversations] of [
       git(lab.repo, "config", "http.curloptResolve", `${GIT}:${direct.port}:127.0.0.1`);
       git(lab.repo, "update-ref", "refs/remotes/origin/main", "HEAD");
       const input = { title: "With an origin", folders: [lab.repo], worktree: true, base: "origin/main" };
-      const saved = (await lab.gooko.handle("save_project", input, "save", lab.client)) as { id: string };
+      const saved = (await lab.gooko.handle("projects.save", input, "save", lab.client)) as { id: string };
       let id = "";
       await onHost(async () => {
         id = lab.gooko.createSession({ userId: lab.owner, project: saved.id, title: "From the origin", origin: "owner" });
@@ -524,7 +524,7 @@ proxied(
   "connection-test-and-sign-ins",
   { without: ["live", "requests", "entries"], strangers: ["api.ghe.lab.example.com", "ghe.lab.example.com"] },
   async (lab) => {
-    const listed = (await lab.gooko.handle("model_auth", { action: "list" }, "list", lab.client)) as { providers: { id: string }[] };
+    const listed = (await lab.gooko.handle("models.auth.list", {}, "list", lab.client)) as { providers: { id: string }[] };
     assert.ok(listed.providers.some(({ id }) => id === "github-copilot"));
     assert.deepEqual(sawBy(proxy), [], "listing what can be signed in to asks nobody");
     const works = await connectionTest(lab);
@@ -535,14 +535,14 @@ proxied(
     await proxy.resume();
     lab.note("the connection test", { works, "with the proxy away": fails });
     // A sign-in at a company's own GitHub, whose name leads nowhere: as far as the proxy, which knows no such host.
-    const start = (await lab.gooko.handle("model_auth", { action: "start", provider: "github-copilot", method: "oauth" }, "start", lab.client)) as SignIn;
+    const start = (await lab.gooko.handle("models.auth.start", { provider: "github-copilot", method: "oauth" }, "start", lab.client)) as SignIn;
     const steps: string[] = [];
     let at = start;
     while (at.prompt && steps.length < 4) {
       steps.push(at.prompt.type);
       const value = at.prompt.type === "select" ? at.prompt.options![0]!.id : "ghe.lab.example.com";
-      const answer = { action: "answer", loginId: at.loginId, promptId: at.prompt.id, value };
-      at = (await lab.gooko.handle("model_auth", answer, `answer-${steps.length}`, lab.client)) as SignIn;
+      const answer = { loginId: at.loginId, promptId: at.prompt.id, value };
+      at = (await lab.gooko.handle("models.auth.answer", answer, `answer-${steps.length}`, lab.client)) as SignIn;
     }
     lab.note("a sign-in the proxy lets go nowhere", { steps, state: at.state, error: at.error });
     // One about to expire is renewed the same way.
@@ -659,7 +659,7 @@ proxied("mcp-over-http", { without: ["live", "requests"] }, async (lab) => {
     lab.plan(lab.main, [{ calls: [mcpCall("labjson", "echo", "as JSON"), mcpCall("labstream", "echo", "as events")] }, { text: "Done." }]);
     await say(lab, lab.main, "ask both");
     lab.note("the servers were asked", { json: json.asked, stream: stream.asked });
-    lab.note("Settings' check", await lab.gooko.handle("probe_mcp", {}, "probe", lab.client));
+    lab.note("Settings' check", await lab.gooko.handle("mcp.probe", {}, "probe", lab.client));
     // Cut off, a call fails and the next one connects again: never by another way.
     proxy.behaviour = 502;
     proxy.drop();
@@ -683,14 +683,14 @@ type Login = { readonly loginId: string; readonly state: string; readonly authUr
 
 /** The person signs in: the page would send their browser back to this address, which they paste. */
 async function signInTo(lab: Stage, name: string): Promise<{ state: string; message: string }> {
-  const login = (await lab.gooko.handle("mcp_login_start", { name }, "login", lab.client)) as Login;
+  const login = (await lab.gooko.handle("mcp.login.start", { name }, "login", lab.client)) as Login;
   assert.ok(login.authUrl, `no page to sign in at: ${login.message}`);
   const page = new URL(login.authUrl);
   assert.equal(page.hostname, AUTH);
   const back = new URL(page.searchParams.get("redirect_uri")!);
   back.searchParams.set("code", "lab-code");
   back.searchParams.set("state", page.searchParams.get("state") ?? "");
-  const done = (await lab.gooko.handle("mcp_login_complete", { loginId: login.loginId, redirectUrl: back.href }, "complete", lab.client)) as Login;
+  const done = (await lab.gooko.handle("mcp.login.complete", { loginId: login.loginId, redirectUrl: back.href }, "complete", lab.client)) as Login;
   return { state: done.state, message: done.message };
 }
 

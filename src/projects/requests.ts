@@ -3,7 +3,6 @@
 import { realpathSync } from "node:fs";
 import { clientError, invalidParams } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
-import {} from "../gooko/helpers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
 import { serverEnv } from "../home.ts";
 import {
@@ -24,9 +23,9 @@ import { expandPath } from "../settings.ts";
 
 export function projectAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers<"projects"> {
   return {
-    browse: ({ str }) => browse(ctx.home, str("path") || undefined),
-    project_branches: async ({ str, need }) => {
-      const project = ctx.project(need("project"));
+    "projects.browse": ({ str }) => browse(ctx.home, str("path") || undefined),
+    "projects.branches.list": async ({ str, need }) => {
+      const project = ctx.project(need("id"));
       const requestedRepo = str("repo");
       const safeReal = (p: string) => {
         try {
@@ -41,8 +40,8 @@ export function projectAnswers(ctx: GookoRequestContext, { client }: RequestCall
       if (!targetFolder) throw clientError("This project has no usable Git repository", "该项目没有可用的 Git 仓库", "not_configured");
       return { ...(await listBranches(targetFolder.path)), base: targetFolder.base, repo: targetFolder.path };
     },
-    project_copy_preview: async ({ str, strings, need }) => {
-      const project = ctx.project(need("project"));
+    "projects.copyFiles.preview": async ({ str, strings, need }) => {
+      const project = ctx.project(need("id"));
       const folder = str("repo") ? projectFolder(project, expandPath(str("repo")!)) : project.folders[0];
       if (!folder) throw clientError("The project has no such source folder", "项目里没有这个源文件夹", "not_found");
       const patterns = strings("patterns");
@@ -53,8 +52,8 @@ export function projectAnswers(ctx: GookoRequestContext, { client }: RequestCall
         ? { ...(await previewCopyFiles(folder.path, fallback, client.language)), source: "worktreeinclude" }
         : await previewCopyFiles(folder.path, []);
     },
-    get_project: ({ need }) => getProjectDetail(ctx.home, need("id")),
-    save_project: async ({ str, bool, strings, record, params }) => {
+    "projects.get": ({ need }) => getProjectDetail(ctx.home, need("id")),
+    "projects.save": async ({ str, bool, strings, record, params }) => {
       const env = record("env");
       const existingId = str("id");
       const isNew = !existingId;
@@ -120,7 +119,7 @@ export function projectAnswers(ctx: GookoRequestContext, { client }: RequestCall
       if (savedProject?.warmPool) ctx.scheduleWarmRefill(id);
       return { id };
     },
-    remove_project: async ({ need }) => {
+    "projects.remove": async ({ need }) => {
       const id = need("id");
       const prevProject = loadProjects(ctx.home).find((p) => p.id === id);
       await ctx.cancelWarmRefill(id);

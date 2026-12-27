@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { personFilesBytes } from "../files/store.ts";
+import { sendError } from "../http-answer.ts";
 import { calendarDay, personTimeZone } from "../time-zone.ts";
 import { type ExportOptions, exportedFiles } from "./archive.ts";
 import { zip } from "./zip.ts";
@@ -30,11 +31,8 @@ export async function handleExport({ deviceId, ...options }: ExportCall, request
     return;
   }
   if (exporting.has(userId)) {
-    response.writeHead(429, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-    response.end(
-      JSON.stringify({ error: say("An export is already running. Wait for it to finish, or cancel it.", "正在导出数据，请等它完成或先取消当前导出") }),
-    );
-    return;
+    const message = say("An export is already running. Wait for it to finish, or cancel it.", "正在导出数据，请等它完成或先取消当前导出");
+    return sendError(response, { code: "rate_limited", message });
   }
   exporting.add(userId);
   try {

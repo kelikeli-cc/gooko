@@ -1,5 +1,5 @@
 // Settings for the memory switches (the owner's, host-wide) and the reply language (each person's own), through
-// `save_settings` and back in the snapshot `get_settings` returns.
+// `settings.update` and back in the snapshot `settings.get` returns.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -36,8 +36,8 @@ test("the memory switches are the owner's: a member may not save them, the owner
   const member = { userId: bob.id, role: "member" as const };
   const owner = { userId: TEST_USER, role: "owner" as const };
   for (const key of ["memoryCapture", "memoryRecall", "memoryDream"]) {
-    assert.throws(() => authorize(store, home.root, member, "save_settings", { [key]: { enabled: false } }), zhError(/只有管理员可以修改这项设置/));
-    authorize(store, home.root, owner, "save_settings", { [key]: { enabled: false } });
+    assert.throws(() => authorize(store, home.root, member, "settings.update", { [key]: { enabled: false } }), zhError(/只有管理员可以修改这项设置/));
+    authorize(store, home.root, owner, "settings.update", { [key]: { enabled: false } });
   }
 });
 
@@ -93,7 +93,7 @@ test("the settings snapshot carries the memory switches for everyone, and each p
 test("a person saves only their own reply language; empty or null goes back to the one they write in", async () => {
   const { home, store, ctx, bob } = setup();
   // A member may save it (with their other personal settings), not only the owner.
-  authorize(store, home.root, { userId: bob.id, role: "member" }, "save_settings", { replyLanguage: "German", userContext: "x" });
+  authorize(store, home.root, { userId: bob.id, role: "member" }, "settings.update", { replyLanguage: "German", userContext: "x" });
 
   await saveSettingsRequest(ctx, { replyLanguage: "  Simplified   Chinese " }, client(bob.id, "member"));
   assert.equal(loadPersonSettings(home, bob.id).replyLanguage, "Simplified Chinese", "one line, as the assistant's tool saves it");

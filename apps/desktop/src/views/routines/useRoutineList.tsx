@@ -6,7 +6,7 @@ import { AlertDialog } from "@/components/ui/Dialog";
 import type { ContextMenuItem } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toaster";
 import { IconPause, IconPencil, IconPlay, IconTrashCan } from "@/icons/central";
-import type { AssistantInfo, GookoClient, ProjectInfo, ScheduleInfo, ScheduleRunInfo } from "../../client.ts";
+import type { AssistantInfo, GookoClient, ProjectInfo, ScheduleInfo } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import type { ModelChoices } from "../../models.ts";
 import { errorText, settingsKeys } from "../settings/queries.ts";
@@ -47,7 +47,7 @@ export function useRoutineList({
   const [startingIds, setStartingIds] = useState<ReadonlySet<string>>(() => new Set());
   const schedulesQuery = useQuery({
     queryKey: settingsKeys.routines,
-    queryFn: async () => (await client.request("list_schedules")).schedules,
+    queryFn: async () => (await client.request("schedules.list")).schedules,
     // While a run is going, so its status and the open run list follow it.
     refetchInterval: ({ state }) =>
       startingIds.size > 0 || state.data?.some((s) => s.lastStatus === "running" && (of === undefined || (s.assistant ?? "") === of)) ? 2500 : false,
@@ -59,7 +59,7 @@ export function useRoutineList({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const runsQuery = useQuery({
     queryKey: [...settingsKeys.routineRuns, selectedId],
-    queryFn: selectedId === null ? skipToken : async () => (await client.request("schedule_runs", { id: selectedId, limit: 30 })).runs,
+    queryFn: selectedId === null ? skipToken : async () => (await client.request("schedules.runs.list", { id: selectedId, limit: 30 })).runs,
   });
   const [editor, setEditor] = useState<{ editing?: ScheduleInfo; assistant?: string } | null>(null);
   const [deleting, setDeleting] = useState<ScheduleInfo | undefined>();
@@ -94,7 +94,7 @@ export function useRoutineList({
     // The switch moves at once; a failure puts the host's state back.
     setSchedules((prev) => prev?.map((s) => (s.id === item.id ? { ...s, enabled } : s)));
     try {
-      await client.request("set_schedule_enabled", { id: item.id, enabled });
+      await client.request("schedules.setEnabled", { id: item.id, enabled });
     } catch (reason) {
       setSchedules((prev) => prev?.map((s) => (s.id === item.id ? { ...s, enabled: !enabled } : s)));
       toast.error(reason instanceof Error ? reason.message : String(reason));
@@ -108,7 +108,7 @@ export function useRoutineList({
   const runNow = async (item: ScheduleInfo) => {
     setStartingIds((prev) => new Set(prev).add(item.id));
     try {
-      await client.request("run_schedule", { id: item.id });
+      await client.request("schedules.run", { id: item.id });
       await fetchSchedules();
     } catch (reason) {
       setStartingIds((prev) => new Set([...prev].filter((id) => id !== item.id)));
@@ -119,7 +119,7 @@ export function useRoutineList({
   const confirmDelete = async () => {
     const target = deleting;
     if (!target) return;
-    await client.request("delete_schedule", { id: target.id });
+    await client.request("schedules.delete", { id: target.id });
     setDeleting(undefined);
     setSelectedId((current) => (current === target.id ? null : current));
     await fetchSchedules();

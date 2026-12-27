@@ -41,7 +41,7 @@ Separate from routines: a coding session can have Gooko follow its open pull req
 opt-in: per pull request (saying yes to one PR does not follow another opened later in another of the session's
 worktrees), or for every PR, which the person chooses once.
 
-- **Turning it on**: the person flips **Follow this PR** in the session's details (`session_pr_follow`), or tells the
+- **Turning it on**: the person flips **Follow this PR** in the session's details (`sessions.pr.setFollowed`), or tells the
   agent, which calls `follow_pr`. When the agent has opened a PR, the tool's description has it end that turn by asking,
   with `wrap_up` quick replies such as "Follow this PR" / "Not now" in the person's language; on yes it calls
   `follow_pr`. It asks once per PR, not after later pushes. Gooko does not watch the agent's commands for a PR: one the

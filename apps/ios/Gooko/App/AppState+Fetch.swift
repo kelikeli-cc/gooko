@@ -3,7 +3,7 @@ import Foundation
 extension AppState {
     /// A request whose answer is read into a type.
     func fetch<T: Decodable & Sendable>(
-        _ type: T.Type, method: String, params: [String: JSONValue] = [:], timeout: Duration = .seconds(30)
+        _ type: T.Type, method: RpcMethod, params: [String: JSONValue] = [:], timeout: Duration = .seconds(30)
     ) async throws -> T {
         try await (request(method: method, params: params, timeout: timeout) ?? .null).read(type)
     }

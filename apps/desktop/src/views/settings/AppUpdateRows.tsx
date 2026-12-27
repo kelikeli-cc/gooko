@@ -48,14 +48,14 @@ const styles = stylex.create({
 const FOLD_OVER = 8;
 const FOLDED_LINES = 6;
 
-export function AppUpdateRows({ update }: { update: DesktopUpdateState }) {
+export function AppUpdateRows({ update, notes: withNotes = true }: { update: DesktopUpdateState /** What is new, too. */; notes?: boolean }) {
   const t = useT();
   const [expandedReleaseKey, setExpandedReleaseKey] = useState<string>();
   const isWorking = update.phase === "downloading" || update.phase === "verifying" || update.phase === "extracting" || update.phase === "installing";
   const notesId = useId();
   const releaseKey = update.release ? `${update.release.version}+${update.release.build}` : undefined;
   const notesOpen = Boolean(releaseKey && expandedReleaseKey === releaseKey);
-  const notes = update.available && update.release ? releaseNotes(update.release).trim() : "";
+  const notes = withNotes && update.available && update.release ? releaseNotes(update.release).trim() : "";
   const blocks = useMemo(() => parseReleaseNotes(notes), [notes]);
   const foldable = releaseNotesLength(blocks) > FOLD_OVER;
 

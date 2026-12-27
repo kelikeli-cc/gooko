@@ -64,7 +64,7 @@ test("the owner switches the settle check; its model and thinking stay; a member
     zhError(/只能设置 \{ enabled: true 或 false \}/),
   );
   assert.throws(
-    () => authorize(store, home.root, { userId: bob.id, role: "member" }, "save_settings", { settleCheck: { enabled: true } }),
+    () => authorize(store, home.root, { userId: bob.id, role: "member" }, "settings.update", { settleCheck: { enabled: true } }),
     zhError(/只有管理员可以修改这项设置/),
   );
   await assert.rejects(() => saveSettingsRequest(ctx, { settleCheck: { enabled: true } }, client(bob.id, "member")), zhError(/只有管理员/));

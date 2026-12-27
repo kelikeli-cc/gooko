@@ -99,7 +99,7 @@ extension AppState {
             _ = await connection.send(
                 .request(
                     key: UUID().uuidString,
-                    method: "set_client_state",
+                    method: .clientSetState,
                     params: ["state": .string("away"), "conversationId": .null]
                 )
             )

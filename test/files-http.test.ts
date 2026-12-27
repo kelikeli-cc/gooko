@@ -10,6 +10,7 @@ import { handleFilesHttpRequest } from "../src/files/http.ts";
 import { initFilesTables, insertFileRef } from "../src/files/store.ts";
 import { SVG_SANDBOX_CSP } from "../src/files/types.ts";
 import { mainOf } from "../src/people.ts";
+import type { WireError } from "../src/shared/error-codes.ts";
 import { scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 
 const TINY_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -72,7 +73,8 @@ test("POST /v1/files, pure immutable GET /v1/files/:id, Range/304, XSS dispositi
       },
       body: TINY_PNG,
     });
-    assert.equal(crossUp.status, 403);
+    assert.equal(crossUp.status, 404);
+    assert.equal(((await crossUp.json()) as { error: WireError }).error.code, "not_found");
 
     // Alice uploads PNG
     const upPng = await fetch(`${ctx.baseUrl}/v1/files`, {
@@ -316,7 +318,7 @@ test("GET /v1/fs serves live workspace files/dirs and blocks symlinks into ~/.go
           headers: { authorization: `Bearer ${ctx.aliceToken}` },
         })
       ).status,
-      405,
+      400,
     );
     assert.equal(
       (await fetch(`${ctx.baseUrl}/v1/fs?kind=dir&path=${encodeURIComponent(liveTxt)}`, { headers: { authorization: `Bearer ${ctx.aliceToken}` } })).status,

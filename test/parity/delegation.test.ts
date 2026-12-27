@@ -323,9 +323,9 @@ scenario("delegation/finished-work-stays-finished", { without: ["live", "request
       : undefined,
   );
   lab.plan(lab.main, [does("send_to_session", { session: id, message: "Fix it again" }), does("close_task", { task: id }), says("Your call.")]);
-  await lab.gooko.handle("save_schedule", routine, "routine", lab.client);
+  await lab.gooko.handle("schedules.save", routine, "routine", lab.client);
   const before = lab.requests(id).length;
-  await lab.settles(lab.main, () => lab.gooko.handle("run_schedule", { id: routine.id }, "run", lab.client));
+  await lab.settles(lab.main, () => lab.gooko.handle("schedules.run", { id: routine.id }, "run", lab.client));
   await lab.quiet();
   const answers = lab.requests(lab.main).flatMap(newResults).join("\n");
   assert.match(answers, /"reason":\s*"finished"/);
@@ -362,9 +362,9 @@ scenario("delegation/put-away-while-it-works", { without: ["live", "requests"] }
 async function routine(lab: Stage, fields: Record<string, unknown>, replies: WireReply[]) {
   answering(lab, (request) => (lab.store.conversation(request.conversation ?? "")?.kind === "run" ? { reply: replies.shift() } : undefined));
   const saved = { id: "lab-routine", name: "Watch the queue", kind: "manual", prompt: "check the queue", ...fields };
-  await lab.gooko.handle("save_schedule", saved, "routine", lab.client);
-  await lab.gooko.handle("run_schedule", { id: saved.id, wait: true }, "routine-run", lab.client);
-  const { runs } = (await lab.gooko.handle("schedule_runs", { id: saved.id }, "routine-runs", lab.client)) as { runs: Record<string, unknown>[] };
+  await lab.gooko.handle("schedules.save", saved, "routine", lab.client);
+  await lab.gooko.handle("schedules.run", { id: saved.id, wait: true }, "routine-run", lab.client);
+  const { runs } = (await lab.gooko.handle("schedules.runs.list", { id: saved.id }, "routine-runs", lab.client)) as { runs: Record<string, unknown>[] };
   const { status, summary, notified, result: kept } = runs[0]!;
   const conversation = lab.api.requests.findLast((request) => request.conversation?.startsWith("run-lab-routine"))?.conversation;
   return { conversation, record: { runs: runs.length, status, summary, notified, result: kept } };

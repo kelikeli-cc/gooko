@@ -48,7 +48,8 @@ struct ReplySender: Sendable {
                 // The read first: it is about what was there before the reply.
                 _ = await connection.send(
                     .request(
-                        key: UUID().uuidString, method: "mark_read", params: ["conversation": .string(conversationId)]))
+                        key: UUID().uuidString, method: .conversationsMarkRead, params: ["id": .string(conversationId)])
+                )
                 _ = await connection.send(message)
             case .message(.ack(let answered, let status, _, _)) where answered == key && status != "restarting":
                 return ["accepted", "duplicate"].contains(status) ? .sent(badge: badge) : .notSent

@@ -16,7 +16,6 @@ import type { SuggestionInfo, TaskInfo } from "../../../../../src/protocol.ts";
 import type { AssistantInfo, GookoClient } from "../../client.ts";
 import { modalIsOpen } from "../../components/focusTrap.ts";
 import { useT } from "../../i18n.ts";
-import { tasksFromOlderServer } from "../../olderServer.ts";
 import { ago } from "../../time.ts";
 import { settingsStyles } from "../settings/settings.styles.ts";
 import { useOnboarding } from "../setup/useOnboarding.ts";
@@ -89,7 +88,7 @@ export function TasksPage({
   // The live list has only the last days' finished ones; the others are asked for, a page at a time.
   const history = useInfiniteQuery({
     queryKey: ["task-history"],
-    queryFn: ({ pageParam }) => client.request("task_history", { limit: DONE_PAGE, ...(pageParam ? { after: pageParam } : {}) }),
+    queryFn: ({ pageParam }) => client.request("tasks.history.list", { limit: DONE_PAGE, ...(pageParam ? { after: pageParam } : {}) }),
     initialPageParam: undefined as { doneAt: number; id: string } | undefined,
     getNextPageParam: ({ more, tasks: page }) => {
       const last = page.at(-1);
@@ -97,7 +96,7 @@ export function TasksPage({
     },
     enabled: filter === "done",
   });
-  const done = useMemo(() => doneGroups(history.data?.pages.flatMap((page) => tasksFromOlderServer(page.tasks)) ?? [], tasks), [history.data, tasks]);
+  const done = useMemo(() => doneGroups(history.data?.pages.flatMap((page) => page.tasks) ?? [], tasks), [history.data, tasks]);
   // "For you" counts its rows, not the suggestions.
   const forYou = waitingSections(tasks).reduce((sum, section) => sum + section.tasks.length, 0);
   // The project (or assistant) a row is filed under is said only when not all of them are in one.

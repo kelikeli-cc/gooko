@@ -138,7 +138,7 @@ export function McpEditorDialog({
     };
     setSaving(true);
     try {
-      await client.request("save_mcp", server);
+      await client.request("mcp.save", server);
       if (mountedRef.current) onSaved(enabled);
     } catch (reason) {
       if (mountedRef.current) setFormError(errorText(reason));

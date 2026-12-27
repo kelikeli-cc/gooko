@@ -30,11 +30,9 @@ import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import type { Page, SettingsSection } from "../navigation.ts";
 import { projectSectionId } from "../navigation.ts";
-import type { ServerCompat } from "../protocolCompat.ts";
 import { SIDEBAR_MAX, SIDEBAR_MIN } from "../sidebarPane.ts";
 import { ago } from "../time.ts";
 import { getRelativeClockTick, subscribeRelativeClock } from "../visibility.ts";
-import { ServerCompatBanner } from "./ServerCompatBanner.tsx";
 import { UpdateBanner } from "./UpdateBanner.tsx";
 
 export { type Page, projectSectionId, type SettingsSection };
@@ -79,8 +77,6 @@ export interface SidebarProps {
   isLocal: boolean;
   /** Settings shows the members page (the owner, on a server that takes members). */
   showMembers?: boolean;
-  /** Whether the server speaks this app's protocol version (src/protocolCompat.ts). */
-  compat: ServerCompat;
   width: number;
   resizing: boolean;
   collapsed?: boolean;
@@ -120,7 +116,6 @@ export const Sidebar = memo(function Sidebar({
   status,
   isLocal,
   showMembers,
-  compat,
   width,
   resizing,
   collapsed: sidebarCollapsed = false,
@@ -479,7 +474,6 @@ export const Sidebar = memo(function Sidebar({
           )}
           {!isSettings && (
             <div {...stylex.props(styles.foot)}>
-              <ServerCompatBanner compat={compat} owner={showMembers === true} />
               <UpdateBanner onOpenNotes={() => onPage({ kind: "settings", section: "about" })} />
               {guide}
               <div {...stylex.props(styles.footRow)}>

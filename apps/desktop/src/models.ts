@@ -66,7 +66,7 @@ export function useModels(client: GookoClient, connected: boolean): ModelChoices
   const { data } = useQuery({
     queryKey: [...MODELS_KEY, lang],
     queryFn: async (): Promise<ModelChoices> => {
-      const answer = await client.request("list_models");
+      const answer = await client.request("models.list");
       return {
         models: byProvider(answer.models).map((m) => {
           const levels = resolveThinkingLevels(m);

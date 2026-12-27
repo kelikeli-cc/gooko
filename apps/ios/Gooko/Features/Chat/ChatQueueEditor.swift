@@ -22,7 +22,7 @@ public final class ChatQueueEditor {
     /// Asks the host to store an edit; a test answers it itself.
     @ObservationIgnored var storeEdit: StoreEdit = { appState, conversation, item, text, files in
         try await appState.updateQueue(
-            conversation: conversation, action: "edit", itemId: item, text: text, files: files)
+            conversation: conversation, .conversationsQueueEdit, itemId: item, text: text, files: files)
     }
 
     public init() {}
@@ -174,7 +174,8 @@ public final class ChatQueueEditor {
         busyItemId = item.id
         defer { busyItemId = nil }
         do {
-            let res = try await appState.updateQueue(conversation: conversationId, action: "steer_now", itemId: item.id)
+            let res = try await appState.updateQueue(
+                conversation: conversationId, .conversationsQueueSendNow, itemId: item.id)
             if res.alreadySent {
                 noticeMessage = L10n.t("queue.notice.alreadySent")
             }
@@ -200,7 +201,8 @@ public final class ChatQueueEditor {
                 stagedAttachments: stagedAttachments)
         }
         do {
-            let res = try await appState.updateQueue(conversation: conversationId, action: "delete", itemId: item.id)
+            let res = try await appState.updateQueue(
+                conversation: conversationId, .conversationsQueueDelete, itemId: item.id)
             if res.alreadySent {
                 noticeMessage = L10n.t("queue.notice.alreadySent")
             }
@@ -264,7 +266,7 @@ public final class ChatQueueEditor {
                 stagedAttachments: stagedAttachments)
         }
         do {
-            _ = try await appState.updateQueue(conversation: conversationId, action: "clear_all")
+            _ = try await appState.updateQueue(conversation: conversationId, .conversationsQueueClear)
             return nil
         } catch {
             return error.localizedDescription

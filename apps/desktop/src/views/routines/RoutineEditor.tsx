@@ -213,15 +213,15 @@ export function RoutineEditor({
     setError("");
     setSaving(true);
     try {
-      await client.request("save_schedule", {
+      await client.request("schedules.save", {
         ...(editing ? { id: editing.id } : {}),
         name: name.trim(),
         description: editing?.description ?? "",
         enabled: editing?.enabled ?? true,
         ...fields,
         timezone: timezone.trim() || DEVICE_TIMEZONE,
-        project: project || undefined,
-        assistant: assistant || undefined,
+        projectId: project || undefined,
+        assistantId: assistant || undefined,
         prompt: mode === "agent" ? prompt.trim() : "",
         precheckScript: (mode === "agent" ? precheck : script).trim() || undefined,
         model: mode === "agent" ? model || undefined : undefined,

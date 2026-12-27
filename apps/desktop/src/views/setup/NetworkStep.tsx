@@ -77,7 +77,7 @@ export function NetworkStep({
     setBusy("check");
     setError("");
     try {
-      const answer = await client.request("check_proxy", { httpProxy: value, httpProxyScope: scope });
+      const answer = await client.request("proxy.check", { httpProxy: value, httpProxyScope: scope });
       if (mountedRef.current) setResults(answer.results);
     } catch (err) {
       if (mountedRef.current) setError(errorText(err));
@@ -90,7 +90,7 @@ export function NetworkStep({
     setError("");
     try {
       if (!envLocked) {
-        await client.request("save_settings", { httpProxy, ...(httpProxy ? { httpProxyScope: scope } : {}) });
+        await client.request("settings.update", { httpProxy, ...(httpProxy ? { httpProxyScope: scope } : {}) });
       }
       await onDone();
     } catch (err) {

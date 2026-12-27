@@ -1,5 +1,6 @@
 // One file the window can show or act on, wherever it was met (a link, an attachment, a picture, a folder's row), and
 // how its bytes are fetched.
+import { answeredError } from "../../../../src/shared/error-codes.ts";
 import { baseMediaType, extensionOf, type FilePreviewKind, filePreviewKind, isOversizedImage } from "../../../../src/shared/file-preview.ts";
 import { t } from "../i18n.ts";
 import { fileResolver } from "./resolver.ts";
@@ -28,14 +29,9 @@ export function sourceUrls(source: FileSource): string[] {
   return [source.url, live, kept].filter((url): url is string => Boolean(url));
 }
 
-/** The message of a failed `gooko-file://` answer: the server's `{ error }`, or the proxy's plain text. */
+/** The message of a failed `gooko-file://` answer. */
 export async function fileErrorMessage(res: Response): Promise<string> {
-  const body = await res.text().catch(() => "");
-  try {
-    return (JSON.parse(body) as { error?: string }).error ?? body;
-  } catch {
-    return body || `HTTP ${res.status}`;
-  }
+  return answeredError(await res.text().catch(() => "")) || `HTTP ${res.status}`;
 }
 
 export interface OpenedFile {

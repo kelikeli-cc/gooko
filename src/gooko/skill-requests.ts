@@ -31,9 +31,9 @@ export function skillAnswers({ home, store }: Pick<GookoRequestContext, "home" |
   // Who may have turned this skill off: a shared one moved or deleted is gone for everyone on the host.
   const usersOf = (id: string) => (parseSkillId(id)?.scope === "shared" ? store.accounts.listUsers().map((u) => u.id) : [client.userId]);
   return {
-    list_skills: () => ({ skills: listSkills(home, gookoDir, projects, disabled(), owner) }),
-    get_skill: ({ need }) => ({ skill: getSkill(home, gookoDir, projects, disabled(), need("id"), owner) }),
-    save_skill: ({ str, bool, need }) => {
+    "skills.list": () => ({ skills: listSkills(home, gookoDir, projects, disabled(), owner) }),
+    "skills.get": ({ need }) => ({ skill: getSkill(home, gookoDir, projects, disabled(), need("id"), owner) }),
+    "skills.save": ({ str, bool, need }) => {
       const scope = need("scope") as Exclude<SkillScope, "builtin">;
       if (scope !== "assistant" && scope !== "shared" && scope !== "project")
         throw clientError(`Invalid skill scope: ${String(scope)}`, `无效的技能层级：${String(scope)}`, "invalid_params");
@@ -41,7 +41,7 @@ export function skillAnswers({ home, store }: Pick<GookoRequestContext, "home" |
       mayChangeIn(scope);
       if (previousId) mayChange(previousId);
       const name = need("name").trim();
-      const project = str("project") || undefined;
+      const project = str("projectId") || undefined;
       // A new skill never replaces one: only an assistant's save by name does (src/gooko/dialog-projects.ts).
       const id = makeSkillId(scope, name, project);
       if (!previousId && listSkills(home, gookoDir, projects, [], owner).some((s) => s.id === id))
@@ -62,14 +62,14 @@ export function skillAnswers({ home, store }: Pick<GookoRequestContext, "home" |
       }
       return { skill: listSkills(home, gookoDir, projects, disabled(), owner).find((s) => s.id === saved.id) };
     },
-    delete_skill: ({ need }) => {
+    "skills.delete": ({ need }) => {
       const id = need("id");
       mayChange(id);
       deleteSkill(home, gookoDir, id);
       carrySkillChoices(home, usersOf(id), id);
       return { deleted: id };
     },
-    toggle_skill: ({ bool, need }) => {
+    "skills.setEnabled": ({ bool, need }) => {
       const id = need("id");
       const enabled = bool("enabled");
       if (enabled === undefined) throw invalidParams("enabled is required");

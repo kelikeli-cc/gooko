@@ -32,7 +32,7 @@ const keyOf = (draft: AvatarDraft): string => {
 export const sameAvatar = (a: AvatarDraft, b: AvatarDraft): boolean => keyOf(a) === keyOf(b);
 
 /**
- * The draft as `save_assistant` and `save_assistant_profile` take it: null for the default, a cut picture uploaded first into
+ * The draft as `assistants.save` and `assistants.profile.save` take it: null for the default, a cut picture uploaded first into
  * `conversation`'s uploads (the server keeps it as the avatar and removes the upload).
  */
 export async function avatarForSave(client: GookoClient, conversation: string, draft: AvatarDraft): Promise<AvatarSpec | null> {
@@ -68,7 +68,7 @@ export function AvatarPicker({
   const [upload, setUpload] = useState<Extract<AvatarDraft, { kind: "upload" }> | null>(null);
 
   const design = useCallback(async () => {
-    const reply = await client.request("design_avatars");
+    const reply = await client.request("assistants.avatars.suggest");
     setOptions(reply.options);
   }, [client]);
   useEffect(() => {

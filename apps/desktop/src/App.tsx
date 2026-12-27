@@ -43,7 +43,6 @@ import "./theme.ts";
 import { homeIdOf } from "./navigation.ts";
 import { syncNotificationAvatars } from "./notificationAvatars.ts";
 import { PageHistory } from "./pageHistory.ts";
-import { serverCompat } from "./protocolCompat.ts";
 import { queryClient } from "./queryClient.ts";
 import { useSidebarPane } from "./sidebarPane.ts";
 import { stopConversation } from "./takeBack.ts";
@@ -59,6 +58,7 @@ import { SetupGate } from "./views/setup/SetupGate.tsx";
 import { shellStyles } from "./views/shell.styles.ts";
 import type { NewTaskSeed } from "./views/tasks/NewTaskDialog.tsx";
 import { useTaskActions } from "./views/tasks/taskText.ts";
+import { VersionGate } from "./views/VersionGate.tsx";
 import { initWindowPauseSync } from "./visibility.ts";
 
 const AssistantDialog = lazy(() => import("./views/AssistantDialog.tsx").then((m) => ({ default: m.AssistantDialog })));
@@ -90,7 +90,7 @@ export function App() {
     initWindowPauseSync();
     draftStore.setCloudPusher(async (conversation, text, updatedAt, files, quote) => {
       const fileIds = files.map((f) => ({ id: f.id, name: f.name }));
-      await client.request("save_draft", { conversation, text, updatedAt, fileIds, ...(quote ? { quote } : {}) });
+      await client.request("conversations.draft.save", { id: conversation, text, updatedAt, fileIds, ...(quote ? { quote } : {}) });
     });
     client.setDraftHandlers(
       (snapshot) => draftStore.applyRemoteSnapshot(snapshot),
@@ -131,13 +131,13 @@ export function App() {
             <Onboarding client={client} status={status} pendingPairLink={pendingPairLink} onHostStep={setHostStep} />
           </Suspense>
         ) : (
-          <>
+          <VersionGate client={client} connected={status === "connected"}>
             <ClientActiveReporter client={client} connected={status === "connected"} />
             <SetupGate client={client} connected={status === "connected"} waitForFirstCheck={justPaired} hostStep={hostStep}>
               <Workspace status={status} />
             </SetupGate>
             <FilePreviewHost client={client} />
-          </>
+          </VersionGate>
         )}
         <Toaster />
       </TooltipProvider>
@@ -155,8 +155,6 @@ function Workspace({ status }: { status: ConnectionStatus }) {
   const taskCounts = useClient(client, () => client.taskCounts);
   const isLocal = useClient(client, () => client.isLocal);
   const showMembers = useClient(client, () => client.selfInfo?.user?.role === "owner");
-  const compat = useClient(client, () => serverCompat(client.hostInfo));
-  const hasConnection = useClient(client, () => Boolean(client.connection));
   const error = useClient(client, () => client.error);
   const connected = status === "connected";
   const models = useModels(client, connected);
@@ -325,7 +323,7 @@ function Workspace({ status }: { status: ConnectionStatus }) {
   const onStopConversation = useCallback((id: string) => {
     const conv = client.conversations.find((c) => c.id === id);
     if (conv?.setup === "preparing") {
-      void client.request("session_setup_action", { conversation: id, action: "cancel" }).catch((reason) => {
+      void client.request("sessions.setup.cancel", { id: id }).catch((reason) => {
         client.showError(reason instanceof Error ? reason.message : String(reason));
       });
       return;
@@ -434,7 +432,6 @@ function Workspace({ status }: { status: ConnectionStatus }) {
         status={status}
         isLocal={isLocal}
         showMembers={showMembers}
-        compat={compat}
         width={sidebar.width}
         resizing={resizing}
         collapsed={collapsed}

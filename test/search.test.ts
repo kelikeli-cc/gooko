@@ -12,7 +12,7 @@ function makeMessage(id: string, role: "user" | "assistant", text: string, ts = 
   };
 }
 
-describe("SearchIndex (FTS5 + structured entities + history_around)", () => {
+describe("SearchIndex (FTS5 + structured entities + conversations.history.getAround)", () => {
   it("extracts links (with Markdown anchor text), PRs, JIRA/Linear tickets, and attachments while filtering noisy tech IDs", () => {
     const entry = makeMessage(
       "e1",

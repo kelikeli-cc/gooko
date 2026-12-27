@@ -14,7 +14,7 @@ export const IDLE_AWAY_POLL_INTERVAL_MS = 2_000;
 
 export type DesktopPresence = "focused" | "present" | "away";
 
-/** What the host is told of this Mac (`set_client_state`). */
+/** What the host is told of this Mac (`client.setState`). */
 export interface PresenceState {
   state: DesktopPresence;
   conversationId: string | null;
@@ -38,7 +38,7 @@ export interface DesktopPresenceDeps {
   sendState: (payload: PresenceState) => boolean;
   /**
    * The state changed: called after the frame to the host was sent, so the window, which marks the conversation on
-   * screen read only while `focused`, never sends a `mark_read` the host would take from a device it thinks is away.
+   * screen read only while `focused`, never sends a `conversations.markRead` the host would take from a device it thinks is away.
    */
   onPresence?: (state: DesktopPresence) => void;
   idleAwaySeconds?: number;
@@ -79,7 +79,7 @@ export function resolveDesktopPresence({
   return windowFocused ? "focused" : "present";
 }
 
-/** Coordinates desktop presence detection and pushes deduplicated `set_client_state` frames to the host. */
+/** Coordinates desktop presence detection and pushes deduplicated `client.setState` frames to the host. */
 export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
   const idleAwaySeconds = deps.idleAwaySeconds ?? IDLE_AWAY_SECONDS;
   const pollIntervalMs = deps.pollIntervalMs ?? POLL_INTERVAL_MS;
@@ -117,7 +117,7 @@ export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
       sent = deps.sendState(next);
       if (sent) lastKey = key;
     }
-    // Told even when no frame could go (no connection): the next `hello` carries the state, before any `mark_read`.
+    // Told even when no frame could go (no connection): the next `hello` carries the state, before any `conversations.markRead`.
     if (next.state !== told) {
       told = next.state;
       deps.onPresence?.(next.state);
@@ -209,9 +209,9 @@ export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
   return { start, stop, sync, reset, snapshot, current, attachWindow };
 }
 
-/** Sends a `set_client_state` request frame over an Electron `Connection` if authenticated. */
+/** Sends a `client.setState` request frame over an Electron `Connection` if authenticated. */
 export function sendPresenceRequest(connection: { send(message: object): unknown } | null | undefined, params: PresenceState): boolean {
-  return Boolean(connection?.send(requestFrame(`presence-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, "set_client_state", params)));
+  return Boolean(connection?.send(requestFrame(`presence-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, "client.setState", params)));
 }
 
 /** Convenience wrapper wiring Electron main globals into `createDesktopPresenceTracker`. */

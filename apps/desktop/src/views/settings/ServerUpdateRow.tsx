@@ -24,7 +24,7 @@ import { serverUpdateCardVisible, versionLabel, versionTooltip } from "./setting
 /** A release by its version (its build too, beside another build of it), a commit shortened. */
 const short = (release: string | undefined, beside?: string) => versionLabel(release, beside) ?? release?.slice(0, 9) ?? "";
 /** Waits for idle until this time of the server's day at the latest, then restarts anyway (`update --by`). */
-const DEFAULT_BY = "03:00";
+export const DEFAULT_BY = "03:00";
 /** Before the hold nothing has changed yet: a newer update can take the waiting one's place. */
 const BEFORE_HOLD = new Set(["preflight", "worktree", "install", "check", "verify", "copy", "smoke", "wait_idle"]);
 
@@ -108,7 +108,7 @@ export function useServerUpdate(client: GookoClient, enabled: boolean) {
     };
   }, []);
 
-  const request = useCallback((op: "state" | "check") => client.request("server_update", { op }, undefined, op === "check" ? 60_000 : 10_000), [client]);
+  const request = useCallback((op: "get" | "check") => client.request(`server.update.${op}`, {}, undefined, op === "check" ? 60_000 : 10_000), [client]);
   const setState = useCallback(
     (next: ServerUpdateState) => {
       queryClient.setQueryData(settingsKeys.serverUpdate, next);
@@ -120,7 +120,7 @@ export function useServerUpdate(client: GookoClient, enabled: boolean) {
   // During a run the server restarts: requests fail for a moment, then answer from the new process.
   const stateQuery = useQuery({
     queryKey: settingsKeys.serverUpdate,
-    queryFn: () => request("state"),
+    queryFn: () => request("get"),
     enabled,
     refetchInterval: (query) => (query.state.data?.run?.status === "running" || starting ? 2000 : false),
   });
@@ -145,7 +145,7 @@ export function useServerUpdate(client: GookoClient, enabled: boolean) {
     if (!to) return;
     setStarting(true);
     try {
-      setState(await client.request("server_update", { op: "start", to, ...(byDeadline ? { by: DEFAULT_BY } : {}) }));
+      setState(await client.request("server.update.start", { to, ...(byDeadline ? { by: DEFAULT_BY } : {}) }));
     } catch (error) {
       toast.error(errorText(error));
     } finally {

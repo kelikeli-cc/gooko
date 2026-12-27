@@ -1,6 +1,6 @@
 # One API for the apps: names, types and errors (protocol 20)
 
-> No issue · Status: in progress (P1 and P2 done)
+> No issue · Status: in progress (P1 to P3 done)
 
 ## Background
 
@@ -50,8 +50,7 @@ does not:
 
 ## The rules
 
-They go into a spec of their own in `docs/`, listed in the guardrails table of `AGENTS.md`, in the pull request that
-makes them true (P3). Before that they would describe an API that is not there.
+They are in `docs/api.md` since P3; what follows is what was agreed.
 
 ### Names
 
@@ -167,7 +166,7 @@ No lint rule against `throw new Error` in handlers: such an error arrives as `fa
       `src/client-errors.ts`), not sent yet. `session_run_script` and `model_auth` keep their own restart check until P3
       splits them. `toggle_skill` took any ID, another person's project skill too: it answers `not_found`. The whole
       table is gone through in `test/access-table.test.ts`.
-- [ ] **P3 Protocol 20.** One pull request, one commit for each step:
+- [x] **P3 Protocol 20.** One pull request, one commit for each step:
       1. **Names and params** on the server and in the desktop app, with the split methods. The compiler does not see:
          `apps/desktop/electron/outgoing.ts` (watches `save_draft` for the main process's drafts),
          `scripts/usage-report.mjs` (reads the table with a regular expression; counts under old names stay under
@@ -177,11 +176,11 @@ No lint rule against `throw new Error` in handlers: such an error arrives as `fa
          `apps/desktop/electron/file-upload.ts`, `apps/desktop/electron/server-requests.ts`,
          `apps/desktop/src/files/fileSource.ts`, `apps/ios/Gooko/Network/PinnedHTTPSClient.swift`. The bare
          "malformed or unsupported request" in `src/server.ts` becomes `invalid_params`.
-      4. **What D2 takes out**: `apps/desktop/src/olderServer.ts` and where it is asked, `hostTakesQuotes` on iOS, the
+      4. **What D2 takes out**: the desktop's `olderServer.ts` and where it is asked, `hostTakesQuotes` on iOS, the
          older branch in `src/server-conversations.ts`, `ConversationInfo.runStartedAt` (the server's own
          `runStartedAt` stays), `snapshot.interrupted` with its line in one parity golden, the frozen fixtures `p16` to
          `p19` with the iOS test and the `scripts/verify-changed.mjs` rule that read them,
-         `test/protocol-window.test.ts`. Tests that say `hello` without a protocol say it.
+         the test of the window they were for. Tests that say `hello` without a protocol say it.
       5. **The rules**: the spec, the guard and Biome rules, `docs/architecture.md`, `docs/multi-user.md`,
          `docs/update.md`, the guardrail page.
 - [ ] **P4 Release.** A server that follows `main` can take P3 as soon as it is merged, so the release is made at once

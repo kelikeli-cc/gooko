@@ -1,7 +1,3 @@
-// Pure types and shell/URL formatting helpers for session workspace views.
-import type { PrTone, SessionStep, SessionStepKind } from "../../../../../src/protocol.ts";
-import type { PrInfo, SessionCommitInfo, SessionRunnerState, SessionWorkspace, SetupProgress } from "../../client.ts";
-
 export type SessionDetailsTab = "changes" | "branch";
 
 /** POSIX single-quote escaping so copied SSH commands handle apostrophes, spaces, and `$` safely. */

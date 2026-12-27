@@ -65,7 +65,7 @@ export function ProxySettingRow({ client, owner, disabled = false, snapshot, app
     setBusy("check");
     setError("");
     try {
-      const res = await client.request("check_proxy", { httpProxy: editing ? value : undefined });
+      const res = await client.request("proxy.check", { httpProxy: editing ? value : undefined });
       if (mountedRef.current && seq === checkSeqRef.current) setResults(res.results);
     } catch (reason) {
       if (mountedRef.current && seq === checkSeqRef.current) setError(reason instanceof Error ? reason.message : String(reason));
@@ -82,7 +82,7 @@ export function ProxySettingRow({ client, owner, disabled = false, snapshot, app
     try {
       await enqueuePatch(async () => {
         try {
-          const next = await client.request("save_settings", { httpProxy: value.trim() });
+          const next = await client.request("settings.update", { httpProxy: value.trim() });
           applySnapshot(next);
           if (!mountedRef.current) return true;
           setEditing(false);
@@ -218,7 +218,7 @@ export function ProxyScopeRow({
     try {
       await enqueuePatch(async () => {
         try {
-          const updated = await client.request("save_settings", { httpProxyScope: next });
+          const updated = await client.request("settings.update", { httpProxyScope: next });
           applySnapshot(updated);
           if (mountedRef.current) showToast(t("settings.saved"));
           return true;

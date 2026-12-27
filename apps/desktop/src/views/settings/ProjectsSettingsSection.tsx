@@ -12,7 +12,6 @@ import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconChevronRightMedium, IconCrossMedium, IconFolder1, IconPlusLarge, IconSettingsGear2, IconSquareBehindSquare1 } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
-import type { SettingsSnapshot } from "../../../../../src/shared/rpc-results.ts";
 import { type GookoClient, type ProjectInfo, useClient } from "../../client.ts";
 import { shortHome } from "../../format.ts";
 import { useHostPlace } from "../../hostPlace.ts";
@@ -107,7 +106,7 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
       const cur = snapshotRef.current?.settings;
       if (!cur || trimmed === shortHome(cur.worktreeRoot) || trimmed === cur.worktreeRoot) return true;
       try {
-        const next = await client.request("save_settings", { worktreeRoot: trimmed });
+        const next = await client.request("settings.update", { worktreeRoot: trimmed });
         applySnapshot(next);
         if (!mountedRef.current) return true;
         showToast(t("settings.saved"));
@@ -132,7 +131,7 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
         const cur = snapshotRef.current?.settings;
         if (!cur) return false;
         try {
-          const next = await client.request("save_settings", {
+          const next = await client.request("settings.update", {
             browseRoots: [...cur.browseRoots, trimmed],
           });
           applySnapshot(next);

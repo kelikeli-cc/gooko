@@ -92,7 +92,7 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
     setLoadingHostFolders(true);
     setBrowseError("");
     client
-      .request("browse")
+      .request("projects.browse")
       .then((res) => live && setHostFolders(res.folders))
       .catch((reason) => {
         if (live) setBrowseError(reason instanceof Error ? reason.message : String(reason));

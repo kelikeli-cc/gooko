@@ -4,5 +4,5 @@ import type { Answers, RequestCall } from "../gooko/answers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
 
 export function machineAnswers({ machines }: GookoRequestContext, { client }: RequestCall): Answers<"machines"> {
-  return { list_machines: () => ({ machines: machines.list(client.userId) }) };
+  return { "machines.list": () => ({ machines: machines.list(client.userId) }) };
 }

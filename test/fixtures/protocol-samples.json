@@ -16,7 +16,6 @@
           "setupStage": "worktree",
           "error": "setup failed",
           "running": true,
-          "runStartedAt": 1765000090000,
           "createdAt": 1765000000000,
           "extraDirs": ["/Users/me/Code/docs"],
           "workspaces": [
@@ -300,7 +299,7 @@
       },
       "host": {
         "historyGeneration": "g1",
-        "protocol": 19,
+        "protocol": 20,
         "name": "host.local",
         "platform": "darwin",
         "lanAddresses": ["192.168.1.2"],
@@ -372,7 +371,6 @@
           "setupStage": "worktree",
           "error": "setup failed",
           "running": true,
-          "runStartedAt": 1765000090000,
           "createdAt": 1765000000000,
           "extraDirs": ["/Users/me/Code/docs"],
           "workspaces": [
@@ -1264,7 +1262,6 @@
               "id": "h-ho",
               "key": "k-ho",
               "mode": "prompt",
-              "afterSeq": 8,
               "text": "From the task page: “Ship v10” is yours to do",
               "quote": {
                 "text": "All green\nShip it?",
@@ -1319,7 +1316,6 @@
           "createdAt": 1765000000000
         }
       ],
-      "interrupted": [],
       "mediaRev": 2,
       "delta": true,
       "baseSeq": 0
@@ -1400,8 +1396,7 @@
           ]
         }
       },
-      "unsent": [],
-      "interrupted": []
+      "unsent": []
     }
   },
   {
@@ -1437,8 +1432,7 @@
         "updatedAt": 1765000000000,
         "userId": "u1"
       },
-      "unsent": [],
-      "interrupted": []
+      "unsent": []
     }
   },
   {
@@ -1505,8 +1499,7 @@
           "notices": []
         }
       },
-      "unsent": [],
-      "interrupted": []
+      "unsent": []
     }
   },
   {
@@ -1525,8 +1518,7 @@
       "draft": {
         "parts": []
       },
-      "unsent": [],
-      "interrupted": []
+      "unsent": []
     }
   },
   {
@@ -2590,7 +2582,10 @@
     "message": {
       "t": "response",
       "key": "r2",
-      "error": "Not found"
+      "error": {
+        "code": "not_found",
+        "message": "Not found"
+      }
     }
   },
   {

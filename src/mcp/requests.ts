@@ -64,8 +64,8 @@ export function mcpAnswers(ctx: GookoRequestContext, { params, client }: Request
     );
   };
   return {
-    list_mcp: () => ({ servers: listed() }),
-    save_mcp: async ({ typed, str, bool, strings, record, need }) => {
+    "mcp.list": () => ({ servers: listed() }),
+    "mcp.save": async ({ typed, str, bool, strings, record, need }) => {
       const name = need("name");
       const previousName = str("previousName") || undefined;
       const rawScopes = typed("scopes", "object") as Record<string, unknown> | undefined;
@@ -137,7 +137,7 @@ export function mcpAnswers(ctx: GookoRequestContext, { params, client }: Request
       rewrite(people);
       return { server: listed().find((s) => s.name === server.name) };
     },
-    delete_mcp: async ({ need }) => {
+    "mcp.delete": async ({ need }) => {
       const name = need("name");
       const stored = readRawMcpFile(source).mcpServers?.[name];
       if (!stored) throw clientError(`Integration not found: ${name}`, `找不到这个应用集成：${name}`, "not_found");
@@ -152,7 +152,7 @@ export function mcpAnswers(ctx: GookoRequestContext, { params, client }: Request
       ctx.mcp.forget(people, name);
       return { deleted: name };
     },
-    toggle_mcp: ({ bool, need }) => {
+    "mcp.setEnabled": ({ bool, need }) => {
       const name = need("name");
       const enabled = bool("enabled");
       if (enabled === undefined) throw invalidParams("enabled is required");
@@ -164,11 +164,11 @@ export function mcpAnswers(ctx: GookoRequestContext, { params, client }: Request
       if (!enabled) ctx.mcp.forget([client.userId], name);
       return { name, enabled };
     },
-    probe_mcp: async () => await probeMcpServers(mine, await mcpEnv(ctx.home, client.userId)),
+    "mcp.probe": async () => await probeMcpServers(mine, await mcpEnv(ctx.home, client.userId)),
     // The host account's own tool configs hold its owner's tokens: only the owner is shown them.
-    discover_mcp: () => ({ candidates: discoverExternalMcpServers(source, ownProjects(), client.role === "owner", client.language) }),
-    parse_mcp_import: ({ need }) => ({ servers: previewMcpImport(need("text"), source) }),
-    import_mcp: ({ str, strings }) => {
+    "mcp.discover": () => ({ candidates: discoverExternalMcpServers(source, ownProjects(), client.role === "owner", client.language) }),
+    "mcp.parseImport": ({ need }) => ({ servers: previewMcpImport(need("text"), source) }),
+    "mcp.import": ({ str, strings }) => {
       // Credentials are sealed in the caller's vault; a shared server reads them from there for everyone.
       const ids = strings("ids");
       const text = str("text");
@@ -191,21 +191,21 @@ export function mcpAnswers(ctx: GookoRequestContext, { params, client }: Request
       const servers = listed();
       return { imported: servers.filter((s) => names.has(s.name) && s.layer === layer), servers };
     },
-    mcp_login_start: async ({ need }) => {
+    "mcp.login.start": async ({ need }) => {
       return await ctx.mcpLogin.start(mine, need("name"), await mcpEnv(ctx.home, client.userId), {
         deviceId: client.deviceId,
         isLocal: client.isLocal,
         language: client.language,
       });
     },
-    mcp_login_complete: ({ need }) => ctx.mcpLogin.complete(mine.piDir, need("loginId"), need("redirectUrl"), client.language),
-    mcp_login_status: ({ need }) => ctx.mcpLogin.status(mine.piDir, need("loginId"), client.language),
-    mcp_login_cancel: ({ need }) => ({ cancelled: ctx.mcpLogin.cancel(mine.piDir, need("loginId")) }),
-    dismiss_mcp_signin: ({ need }) => {
-      ctx.mcp.dismiss(need("conversation"), need("server"));
+    "mcp.login.complete": ({ need }) => ctx.mcpLogin.complete(mine.piDir, need("loginId"), need("redirectUrl"), client.language),
+    "mcp.login.get": ({ need }) => ctx.mcpLogin.status(mine.piDir, need("loginId"), client.language),
+    "mcp.login.cancel": ({ need }) => ({ cancelled: ctx.mcpLogin.cancel(mine.piDir, need("loginId")) }),
+    "mcp.login.dismiss": ({ need }) => {
+      ctx.mcp.dismiss(need("conversationId"), need("server"));
       return { dismissed: true };
     },
-    mcp_logout: async ({ need }) => {
+    "mcp.logout": async ({ need }) => {
       await ctx.mcpLogin.logout(mine, need("name"));
       return { loggedOut: true };
     },

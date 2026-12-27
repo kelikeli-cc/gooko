@@ -156,7 +156,7 @@ scenario("memory/reply-language", { without: ["live", "entries"] }, async (lab) 
     await ask(lab, id, message);
     lines.push(line());
   }
-  await lab.gooko.handle("save_settings", { replyLanguage: "Portuguese" }, "language", lab.client);
+  await lab.gooko.handle("settings.update", { replyLanguage: "Portuguese" }, "language", lab.client);
   await ask(lab, id, "这个怎么样");
   lines.push(line());
   assert.match(lines.at(-1)!, /Portuguese/);
@@ -167,8 +167,8 @@ scenario("memory/reply-language", { without: ["live", "entries"] }, async (lab) 
 async function runRoutine(lab: Stage, replies: WireReply[]): Promise<void> {
   const routine = { id: "lab-routine", name: "Watch the queue", kind: "manual", prompt: "check the queue" };
   answering(lab, (request) => (lab.store.conversation(request.conversation ?? "")?.kind === "run" ? { reply: replies.shift() } : undefined));
-  await lab.gooko.handle("save_schedule", routine, "routine", lab.client);
-  await lab.gooko.handle("run_schedule", { id: routine.id }, "routine-run", lab.client);
+  await lab.gooko.handle("schedules.save", routine, "routine", lab.client);
+  await lab.gooko.handle("schedules.run", { id: routine.id }, "routine-run", lab.client);
 }
 const FINDING = "Three jobs are stuck";
 
@@ -247,9 +247,9 @@ scenario("memory/result-of-a-routine", { without: ["live"] }, async (lab) => {
   await ask(lab, lab.main, "hello");
   const routine = { id: "lab-daily", name: "Daily digest", kind: "manual", prompt: "write the digest", delivery: "conversation" };
   answering(lab, (request) => (lab.store.conversation(request.conversation ?? "")?.kind === "run" ? { reply: "Two reviews wait." } : undefined));
-  await lab.gooko.handle("save_schedule", routine, "routine", lab.client);
+  await lab.gooko.handle("schedules.save", routine, "routine", lab.client);
   const posted = () => lab.host.history(lab.main, Number.MAX_SAFE_INTEGER, 50).some((entry) => JSON.stringify(entry).includes("Two reviews wait."));
-  await lab.gooko.handle("run_schedule", { id: routine.id }, "routine-run", lab.client);
+  await lab.gooko.handle("schedules.run", { id: routine.id }, "routine-run", lab.client);
   await lab.until(posted, "the result");
   await lab.quiet();
   assert.equal(lab.requests(lab.main).length, 1);
@@ -263,7 +263,7 @@ scenario("memory/greeting-of-a-new-assistant", { gooko: { autoGreet: true } }, a
   const id = await lab.session();
   await ask(lab, id, "hello");
   const known = new Set(lab.store.listConversations().map((row) => row.id));
-  await lab.gooko.handle("save_assistant", { name: "Iris", description: "Keeps the calendar", soul: "# Iris\n\nPrecise." }, "iris", lab.client);
+  await lab.gooko.handle("assistants.save", { name: "Iris", description: "Keeps the calendar", soul: "# Iris\n\nPrecise." }, "iris", lab.client);
   const iris = () => lab.store.listConversations().find((row) => row.kind === "assistant" && !known.has(row.id))?.id;
   await lab.until(() => iris() !== undefined, "the assistant");
   lab.watch(iris()!);

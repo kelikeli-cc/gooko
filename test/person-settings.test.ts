@@ -38,12 +38,12 @@ test("a member's own model defaults sit on the instance's, and fall back when th
   assert.equal(settingsFor(home, bob.id).thinkingLevel, "medium");
   // A member changes their profile and model defaults, nothing of the instance.
   const who = { userId: bob.id, role: "member" as const };
-  authorize(store, home.root, who, "save_settings", { model: "a/one", thinkingLevel: "low", userContext: "x" });
-  assert.throws(() => authorize(store, home.root, who, "save_settings", { worktreeRoot: "/tmp" }), /admin/);
-  assert.throws(() => authorize(store, home.root, who, "save_settings", { models: [] }), /admin/);
-  assert.throws(() => authorize(store, home.root, who, "save_settings", { httpProxy: "" }), /admin/);
-  assert.throws(() => authorize(store, home.root, who, "save_settings", { httpProxyScope: "conversations" }), /admin/);
-  assert.throws(() => authorize(store, home.root, who, "check_proxy", {}), /admin/);
+  authorize(store, home.root, who, "settings.update", { model: "a/one", thinkingLevel: "low", userContext: "x" });
+  assert.throws(() => authorize(store, home.root, who, "settings.update", { worktreeRoot: "/tmp" }), /admin/);
+  assert.throws(() => authorize(store, home.root, who, "settings.update", { models: [] }), /admin/);
+  assert.throws(() => authorize(store, home.root, who, "settings.update", { httpProxy: "" }), /admin/);
+  assert.throws(() => authorize(store, home.root, who, "settings.update", { httpProxyScope: "conversations" }), /admin/);
+  assert.throws(() => authorize(store, home.root, who, "proxy.check", {}), /admin/);
 });
 
 test("the owner's saves change the instance, not their own defaults; only a changed proxy renews conversations", async () => {
@@ -144,17 +144,17 @@ test("skills: shared ones everyone uses and only the owner changes; which are on
   const host = setup();
   const { home, bob } = host;
   const ask = skills(host);
-  const save = (who: never, scope: string, name: string) => ask("save_skill", { scope, name, description: "d", body: "b" }, who) as { skill?: { id: string } };
+  const save = (who: never, scope: string, name: string) => ask("skills.save", { scope, name, description: "d", body: "b" }, who) as { skill?: { id: string } };
   save(client(TEST_USER, "owner"), "shared", "team-notes");
   save(client(bob.id, "member"), "assistant", "bob-recipes");
   assert.throws(() => save(client(bob.id, "member"), "shared", "sneaky"), zhError(/只有管理员可以修改共享技能/));
-  assert.throws(() => ask("delete_skill", { id: "shared:team-notes" }, client(bob.id, "member")), zhError(/只有管理员可以修改共享技能/));
-  const list = (who: never) => (ask("list_skills", {}, who) as { skills: { id: string; editable: boolean; enabled: boolean }[] }).skills;
+  assert.throws(() => ask("skills.delete", { id: "shared:team-notes" }, client(bob.id, "member")), zhError(/只有管理员可以修改共享技能/));
+  const list = (who: never) => (ask("skills.list", {}, who) as { skills: { id: string; editable: boolean; enabled: boolean }[] }).skills;
   const hers = list(client(bob.id, "member"));
   assert.equal(hers.find((s) => s.id === "shared:team-notes")?.editable, false);
   assert.ok(hers.some((s) => s.id === "assistant:bob-recipes"));
   assert.ok(!list(client(TEST_USER, "owner")).some((s) => s.id === "assistant:bob-recipes"));
-  ask("toggle_skill", { id: "shared:team-notes", enabled: false }, client(bob.id, "member"));
+  ask("skills.setEnabled", { id: "shared:team-notes", enabled: false }, client(bob.id, "member"));
   assert.deepEqual(loadPersonSettings(home, bob.id).disabledSkills, ["shared:team-notes"]);
   assert.equal(list(client(TEST_USER, "owner")).find((s) => s.id === "shared:team-notes")?.enabled, true);
 });
@@ -164,13 +164,13 @@ test("skills: a shared one renamed or deleted takes everyone's choice with it; a
   const { home, bob } = host;
   const ask = skills(host);
   const owner = client(TEST_USER, "owner");
-  const save = (params: object) => ask("save_skill", { scope: "shared", description: "d", body: "b", ...params }, owner);
+  const save = (params: object) => ask("skills.save", { scope: "shared", description: "d", body: "b", ...params }, owner);
   save({ name: "team-notes" });
   assert.throws(() => save({ name: "team-notes", body: "other" }), zhError(/这里已有名为「team-notes」的技能/));
-  ask("toggle_skill", { id: "shared:team-notes", enabled: false }, client(bob.id, "member"));
+  ask("skills.setEnabled", { id: "shared:team-notes", enabled: false }, client(bob.id, "member"));
   save({ name: "handbook", previousId: "shared:team-notes" });
   assert.deepEqual(loadPersonSettings(home, bob.id).disabledSkills, ["shared:handbook"]);
-  ask("delete_skill", { id: "shared:handbook" }, owner);
+  ask("skills.delete", { id: "shared:handbook" }, owner);
   assert.deepEqual(loadPersonSettings(home, bob.id).disabledSkills, []);
 });
 
@@ -221,7 +221,7 @@ test("MCP in two layers: shared servers reach everyone (each may turn one off), 
   assert.deepEqual(listed, ["shared:media:false", "personal:exa:true"]);
   // Members change the shared servers only by turning one off for themselves.
   const { store } = setup();
-  assert.throws(() => authorize(store, home.root, { userId: bob.id, role: "member" }, "save_mcp", { name: "x", layer: "shared" }), /admin/);
+  assert.throws(() => authorize(store, home.root, { userId: bob.id, role: "member" }, "mcp.save", { name: "x", layer: "shared" }), /admin/);
 });
 
 test("quiet hours are off until a person turns them on; stored ones are kept", () => {

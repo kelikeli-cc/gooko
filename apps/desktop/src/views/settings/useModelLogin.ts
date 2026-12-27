@@ -1,9 +1,8 @@
-// One sign-in to a model provider (`model_auth`), from its start to its models being in: the server runs Pi's login,
+// One sign-in to a model provider (`models.auth.*`), from its start to its models being in: the server runs Pi's login,
 // this polls it, opens the provider's page and sends the answers. ModelLoginDialog and first-run setup show it.
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { ModelLoginView, ModelProvider } from "../../../../../src/model-auth/types.ts";
-import type { ModelSignIns } from "../../../../../src/shared/rpc-results.ts";
 import type { GookoClient } from "../../client.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { type LoginMethod, type LoginStep, loginEnded, loginStep, mayBeBlank, ownWay } from "./loginFlow.ts";
@@ -64,7 +63,7 @@ export function useModelLogin(
   const cancel = (view: ModelLoginView | undefined) => {
     if (!view || loginEnded(view.state)) return;
     void client
-      .request("model_auth", { action: "cancel", loginId: view.loginId })
+      .request("models.auth.cancel", { loginId: view.loginId })
       // Too late to stop it: the sign-in is saved, so the caller hears of it.
       .then((ended) => ended.state === "done" && tell(ended))
       .catch(() => undefined);
@@ -74,7 +73,7 @@ export function useModelLogin(
     // The server gives up on the list after 15 s.
     for (let asked = 0; asked < 20; asked++) {
       await new Promise((resolve) => setTimeout(resolve, 1000));
-      const view = await client.request("model_auth", { action: "status", loginId }).catch(() => undefined);
+      const view = await client.request("models.auth.get", { loginId }).catch(() => undefined);
       if (!view?.refreshing) return signedInRef.current(signedInTo);
     }
   };
@@ -109,7 +108,7 @@ export function useModelLogin(
     setAnswer("");
     openedRef.current = undefined;
     try {
-      const started = await client.request("model_auth", { action: "start", provider: target.id, method: how });
+      const started = await client.request("models.auth.start", { provider: target.id, method: how });
       if (closedRef.current || attempt !== startRef.current) cancel(started);
       else setLogin(started);
     } catch (reason) {
@@ -146,12 +145,12 @@ export function useModelLogin(
       if (inFlight) return;
       inFlight = true;
       void client
-        .request("model_auth", { action: "status", loginId })
+        .request("models.auth.get", { loginId })
         .then((next) => live && setLogin(next))
         // Asking failed: if the login is gone on the server (it restarted, or another login replaced it), stop asking;
         // a dropped connection is asked again. A login already done stays done.
         .catch(async (reason) => {
-          const list = await client.request("model_auth", { action: "list" }).catch(() => undefined);
+          const list = await client.request("models.auth.list").catch(() => undefined);
           if (!live || !list || list.login?.loginId === loginId) return;
           setLogin(
             (prev) =>
@@ -183,7 +182,7 @@ export function useModelLogin(
     setBusy(true);
     setError("");
     try {
-      const next = await client.request("model_auth", { action: "answer", loginId: login.loginId, promptId: prompt.id, value });
+      const next = await client.request("models.auth.answer", { loginId: login.loginId, promptId: prompt.id, value });
       if (closedRef.current || attempt !== startRef.current) {
         // Back came too late to stop it: the sign-in is saved, so the caller still hears of it.
         if (next.state === "done") tell(next);

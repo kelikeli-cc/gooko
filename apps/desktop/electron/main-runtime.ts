@@ -379,29 +379,29 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       }
       setStatus(next);
     });
+    const mirror = (message: Parameters<typeof mirrorHistoryMessage>[0]) =>
+      mirrorHistoryMessage(message, { protocolVersion: PROTOCOL_VERSION, hostInfo, getHistoryCache, historyWrites, conversationEpochs, pendingHistoryEpochs });
     conn.on("message", (message) => {
       if (connection !== conn) return;
+      if (message.t === "welcome") hostInfo = message.host;
+      const otherVersion = hostInfo !== undefined && hostInfo.protocol !== PROTOCOL_VERSION;
       if (message.t === "welcome") {
-        hostInfo = message.host;
         conn.mergeHostUrls(message.host);
         // What the host announced (another network, a mesh VPN, a public name) is kept for the app's next start.
         if (pairingStore.learn(pairing, conn.candidateUrls)) connectionInfo = { deviceId: pairing.deviceId, urls: conn.candidateUrls };
-        initialSubscribe.reconcileAfterWelcome((conv) => conn.send({ t: "unsubscribe", conversation: conv }));
         selfInfo = message.self;
         place.said(message.self?.isLocal);
+      }
+      // Of a server of another version only who it is and its answers are read: its empty lists are not this person's.
+      if (otherVersion) return void (["welcome", "response", "ack"].includes(message.t) && messageBatcher.push(message));
+      if (message.t === "welcome") {
+        initialSubscribe.reconcileAfterWelcome((conv) => conn.send({ t: "unsubscribe", conversation: conv }));
         machineAccess.reachable();
         onlineDevices = Array.isArray(message.onlineDevices) ? message.onlineDevices : [];
         drafts = message.drafts && typeof message.drafts === "object" ? { ...message.drafts } : {};
         draftsKnown = true;
         presenceTracker.sync(true);
-        mirrorHistoryMessage(message, {
-          protocolVersion: PROTOCOL_VERSION,
-          hostInfo,
-          getHistoryCache,
-          historyWrites,
-          conversationEpochs,
-          pendingHistoryEpochs,
-        });
+        mirror(message);
       } else if (message.t === "draft") {
         drafts = applyDraftUpdate(drafts, message.conversation, message);
       } else if (message.t === "response" && typeof message.key === "string" && pendingDraftSaves.has(message.key)) {
@@ -413,14 +413,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       } else if (message.t === "presence") {
         onlineDevices = Array.isArray(message.onlineDevices) ? message.onlineDevices : [];
       } else if (message.t === "snapshot" || message.t === "entry" || message.t === "entry_updated" || message.t === "history") {
-        mirrorHistoryMessage(message, {
-          protocolVersion: PROTOCOL_VERSION,
-          hostInfo,
-          getHistoryCache,
-          historyWrites,
-          conversationEpochs,
-          pendingHistoryEpochs,
-        });
+        mirror(message);
       }
       if (message.t === "welcome" || message.t === "projects") projects = message.projects ?? [];
       if (message.t === "welcome" || message.t === "assistants") assistants = message.assistants ?? [];
@@ -519,9 +512,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       let outcome: RevokeOutcome = { kind: "offline" };
       try {
         if (wasConnected && activeConn && deviceId) outcome = await revokeDeviceOnServer(activeConn, deviceId);
-        if (outcome.kind === "refused") {
-          throw new Error(outcome.error);
-        }
+        // One from before protocol 20 does not know the request: this device stays in its list, and the window says so.
+        if (outcome.kind === "refused" && hostInfo?.protocol === PROTOCOL_VERSION) throw new Error(outcome.error);
         // Detach before closing so late events from the old socket can never revive or surface "revoked".
         connection = undefined;
         activeConn?.close();

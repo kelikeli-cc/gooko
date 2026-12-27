@@ -1,5 +1,5 @@
 // Docked secure credential prompt card shown above the composer when an agent calls `request_secret`.
-// Plaintext values stay strictly in ephemeral component state, submit over pinned TLS via `submit_secret`,
+// Plaintext values stay strictly in ephemeral component state, submit over pinned TLS via `secrets.submit`,
 // never touch `draftStore`, and clear immediately on submit, cancel, or conversation switch.
 
 import * as stylex from "@stylexjs/stylex";
@@ -91,16 +91,16 @@ export const SecretRequestCard = memo(function SecretRequestCard({ client, conve
     setBusy(true);
     setError(undefined);
     try {
-      await client.request("submit_secret", {
-        conversation: conversationId,
+      await client.request("secrets.submit", {
+        conversationId: conversationId,
         requestId: request.id,
         name: request.name,
         useExisting: true,
         scope: "permanent",
         ...(request.label !== undefined ? { label: request.label } : {}),
         notifyAgent: true,
-        ...(routine && allowRoutine ? { routine: routine.id } : {}),
-        ...(project && allowProject ? { project: project.id } : {}),
+        ...(routine && allowRoutine ? { scheduleId: routine.id } : {}),
+        ...(project && allowProject ? { projectId: project.id } : {}),
       });
     } catch (err) {
       if (mountedRef.current) setError(err instanceof Error ? err.message : String(err));
@@ -120,16 +120,16 @@ export const SecretRequestCard = memo(function SecretRequestCard({ client, conve
     setBusy(true);
     setError(undefined);
     try {
-      await client.request("submit_secret", {
-        conversation: conversationId,
+      await client.request("secrets.submit", {
+        conversationId: conversationId,
         requestId: request.id,
         name: request.name,
         value,
         scope,
         ...(request.label !== undefined ? { label: request.label } : {}),
         notifyAgent: true,
-        ...(routine && allowRoutine && scope === "permanent" ? { routine: routine.id } : {}),
-        ...(project && allowProject && scope === "permanent" ? { project: project.id } : {}),
+        ...(routine && allowRoutine && scope === "permanent" ? { scheduleId: routine.id } : {}),
+        ...(project && allowProject && scope === "permanent" ? { projectId: project.id } : {}),
       });
       if (mountedRef.current) setValue("");
     } catch (err) {

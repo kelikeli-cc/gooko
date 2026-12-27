@@ -11,7 +11,6 @@ import type {
   Command,
   ConversationInfo,
   DraftRecord,
-  FileInputSpec,
   FileObject,
   HistoryAroundResponse,
   HostInfo,
@@ -19,7 +18,6 @@ import type {
   MessageQuote,
   OnlineDeviceInfo,
   ProjectInfo,
-  QueuedMessage,
   RequestMethod,
   SearchResponse,
   SecretScope,
@@ -33,7 +31,7 @@ import type {
 import { withChanged } from "../../../src/shared/changed-rows.ts";
 import { runningParts } from "../../../src/shared/draft-parts.ts";
 import { requestFrame } from "../../../src/shared/request-frame.ts";
-import type { RequestArgs, RpcParams, RpcResult, VariedMethod, VariedResult } from "../../../src/shared/rpc-contracts.ts";
+import type { Exactly, RequestArgs, RpcParams, RpcResult } from "../../../src/shared/rpc-contracts.ts";
 import type { SystemSettingsPane } from "../electron/ipc-contract.ts";
 import type { MacAppIcons } from "../electron/mac-app-icons.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "../electron/open-in-apps.ts";
@@ -59,7 +57,8 @@ import { fileBridge } from "./files/fileBridge.ts";
 import { type UploadOptions, uploadFileViaBridge } from "./files/resolver.ts";
 import { applyEntryUpdateToView, coversSeq, mergeSnapshotEntries } from "./historyMerge.ts";
 import { language, t } from "./i18n.ts";
-import { conversationsFromOlderServer, entriesFromOlderServer, fromOlderServer, taskBoardFromOlderServer } from "./olderServer.ts";
+import { type ServerCompat, serverCompat } from "./protocolCompat.ts";
+import { noAnswer, RequestError, unreachable } from "./requestError.ts";
 
 export { useClient, useConversationView } from "./clientHooks.ts";
 export * from "./clientTypes.ts";
@@ -158,14 +157,13 @@ export class GookoClient {
       this.status = "no-bridge";
       return;
     }
-    const since = (id: string) => this.conversations.find((c) => c.id === id)?.runStartedAt ?? this.view(id).state.turnStartedAt;
     this.#unsubs.push(
       this.#bridge.onMessage((message) => {
-        this.#on(fromOlderServer(message, since));
+        this.#on(message);
       }),
     );
     const unsubMessages = this.#bridge.onMessages?.((messages) => {
-      for (const message of messages) this.#on(fromOlderServer(message, since));
+      for (const message of messages) this.#on(message);
     });
     if (unsubMessages) this.#unsubs.push(unsubMessages);
     this.#unsubs.push(
@@ -194,10 +192,10 @@ export class GookoClient {
         this.#receivedLiveStatus &&
         (this.status === "unpaired" || this.status === "revoked" || this.status === "unauthorized" || this.status === "fingerprint");
       if (!terminal) {
-        if (!this.#liveFields.has("conversations")) this.conversations = conversationsFromOlderServer(state.conversations);
+        if (!this.#liveFields.has("conversations")) this.conversations = state.conversations;
         if (!this.#liveFields.has("projects")) this.projects = state.projects ?? [];
         if (!this.#liveFields.has("assistants")) this.assistants = state.assistants ?? [];
-        if (!this.#liveFields.has("tasks")) this.#setTasks(taskBoardFromOlderServer(state));
+        if (!this.#liveFields.has("tasks")) this.#setTasks(state);
         if (!this.#liveFields.has("host")) this.hostInfo = state.host;
         if (!this.#liveFields.has("self")) this.selfInfo = state.self;
         if (!this.#liveFields.has("onlineDevices")) this.onlineDevices = state.onlineDevices ?? [];
@@ -478,7 +476,7 @@ export class GookoClient {
     this.#earlier.dispose();
     for (const timer of this.#draftClearTimers.values()) clearTimeout(timer);
     this.#draftClearTimers.clear();
-    for (const request of [...this.#requests.values()]) request.reject(new Error(t("error.disconnected")));
+    for (const request of [...this.#requests.values()]) request.reject(unreachable(t("error.disconnected")));
     this.#requests.clear();
     for (const [key, resolve] of [...this.#pending]) {
       this.#pending.delete(key);
@@ -523,33 +521,33 @@ export class GookoClient {
       this.conversations = this.conversations.map((c) => (c.id === conversation ? { ...c, unread: false } : c));
       this.#emit();
     }
-    void this.request("mark_read", { conversation }).catch(() => undefined);
+    void this.request("conversations.markRead", { id: conversation }).catch(() => undefined);
   }
 
   /** Also said at once where the server's lists do not reach: a finished task that is open here. */
   async renameTask(conversation: string, title: string): Promise<void> {
-    await this.request("rename_session", { conversation, title });
+    await this.request("sessions.rename", { id: conversation, title });
     this.#update(conversation, (view) => (view.info ? { ...view, info: { ...view.info, title } } : view));
   }
 
   /** These unsent messages (`id`s in the view's `unsent`) are back in a composer here, or not wanted any more. */
   dismissUnsent(conversation: string, keys: readonly string[]): void {
     this.#update(conversation, (view) => ({ ...view, unsent: view.unsent.filter((message) => !keys.includes(message.id)) }));
-    void this.request("dismiss_interrupted", { conversation, keys }).catch(() => undefined);
+    void this.request("conversations.unsent.dismiss", { id: conversation, keys }).catch(() => undefined);
   }
 
   async listJobs(conversation: string): Promise<readonly BackgroundJobInfo[]> {
-    const res = await this.request("list_jobs", { conversation });
+    const res = await this.request("jobs.list", { conversationId: conversation });
     return res.jobs ?? [];
   }
 
   async stopJob(conversation: string, jobId: string): Promise<readonly BackgroundJobInfo[]> {
-    const res = await this.request("stop_job", { conversation, jobId });
+    const res = await this.request("jobs.stop", { conversationId: conversation, id: jobId });
     return res.jobs ?? [];
   }
 
   listSecrets(conversation?: string): Promise<SecretsSnapshot> {
-    return this.request("list_secrets", conversation ? { conversation } : {});
+    return this.request("secrets.list", conversation ? { conversationId: conversation } : {});
   }
 
   submitSecret(input: {
@@ -563,8 +561,8 @@ export class GookoClient {
     readonly note?: string;
     readonly notifyAgent?: boolean;
   }): Promise<{ readonly ok: true; readonly name: string; readonly scope: SecretScope; readonly snapshot: SecretsSnapshot }> {
-    return this.request("submit_secret", {
-      ...(input.conversation ? { conversation: input.conversation } : {}),
+    return this.request("secrets.submit", {
+      ...(input.conversation ? { conversationId: input.conversation } : {}),
       ...(input.requestId ? { requestId: input.requestId } : {}),
       name: input.name,
       ...(input.value !== undefined ? { value: input.value } : {}),
@@ -577,8 +575,8 @@ export class GookoClient {
   }
 
   cancelSecretRequest(conversation: string, requestId?: string, notifyAgent = true): Promise<{ readonly ok: true; readonly cancelled: boolean }> {
-    return this.request("cancel_secret_request", {
-      conversation,
+    return this.request("secrets.requests.cancel", {
+      conversationId: conversation,
       ...(requestId ? { requestId } : {}),
       notifyAgent,
     });
@@ -589,7 +587,7 @@ export class GookoClient {
     scope: "permanent" | "temporary" = "permanent",
     conversation?: string,
   ): Promise<{ readonly ok: true; readonly snapshot: SecretsSnapshot }> {
-    return this.request("delete_secret", { name, scope, ...(conversation ? { conversation } : {}) });
+    return this.request("secrets.delete", { name, scope, ...(conversation ? { conversationId: conversation } : {}) });
   }
 
   revokeConversationSecrets(
@@ -597,8 +595,8 @@ export class GookoClient {
     name?: string,
     scope?: "temporary" | "all",
   ): Promise<{ readonly ok: true; readonly revoked: number; readonly snapshot: SecretsSnapshot }> {
-    return this.request("revoke_conversation_secrets", {
-      ...(conversation ? { conversation } : {}),
+    return this.request("secrets.revoke", {
+      ...(conversation ? { conversationId: conversation } : {}),
       ...(name ? { name } : {}),
       ...(scope ? { scope } : {}),
     });
@@ -608,11 +606,10 @@ export class GookoClient {
    * A non-streaming request (src/protocol.ts RequestMethod). Fails on the server's error, a disconnect or after
    * `timeoutMs` (default 60 s; then the outcome is unknown).
    */
-  request<M extends VariedMethod, P extends RpcParams<M>>(method: M, params: P, key?: string, timeoutMs?: number): Promise<VariedResult<M, P>>;
-  request<M extends RequestMethod>(method: M, ...args: RequestArgs<M>): Promise<RpcResult<M>>;
-  request<M extends RequestMethod>(method: M, ...[params = {}, key = crypto.randomUUID(), timeoutMs = 60_000]: RequestArgs<M>): Promise<RpcResult<M>> {
+  request<M extends RequestMethod, P extends RpcParams<M>>(method: M, ...args: RequestArgs<M, P>): Promise<RpcResult<M>> {
+    const [params = {} as Exactly<M, P>, key = crypto.randomUUID(), timeoutMs = 60_000] = args;
     return new Promise<RpcResult<M>>((resolve, reject) => {
-      const timer = setTimeout(() => fail(new Error(t("error.noAnswer"))), timeoutMs);
+      const timer = setTimeout(() => fail(noAnswer(method)), timeoutMs);
       let entry!: { resolve: (result: unknown) => void; reject: (error: Error) => void };
       const done = () => {
         clearTimeout(timer);
@@ -628,30 +625,30 @@ export class GookoClient {
       };
       entry = { resolve: succeed, reject: fail };
       const existing = this.#requests.get(key);
-      if (existing) existing.reject(new Error(t("error.noAnswer")));
+      if (existing) existing.reject(noAnswer(method));
       this.#requests.set(key, entry);
       void this.#send(requestFrame(key, method, params, language()))
-        .then((sent) => !sent && fail(new Error(t("error.notConnected"))))
-        .catch(() => fail(new Error(t("error.notConnected"))));
+        .then((sent) => !sent && fail(unreachable(t("error.notConnected"))))
+        .catch(() => fail(unreachable(t("error.notConnected"))));
     });
   }
 
   /** Full-text & structured entity search via server FTS5, with automatic local SQLite cache fallback when offline. */
-  async search(params: SearchRequestParams): Promise<SearchResponse & { readonly offline?: boolean }> {
+  async search<P extends SearchRequestParams>(params: Exactly<"conversations.search", P>): Promise<SearchResponse & { readonly offline?: boolean }> {
     if (this.status === "connected") {
       try {
-        return await this.request("search", { ...params }, undefined, 10_000);
+        return await this.request("conversations.search", { ...params }, undefined, 10_000);
       } catch {
         // Fall through to local offline search when the connection drops mid-request.
       }
     }
     // The cache knows no projects, only conversations.
-    const known = params.project ? this.conversations.filter((c) => c.project === params.project) : this.conversations;
+    const known = params.projectId ? this.conversations.filter((c) => c.project === params.projectId) : this.conversations;
     const oneConversation = params.scope === "conversation" && params.conversationId ? [params.conversationId] : undefined;
     const wantMessages = !params.kinds || params.kinds.includes("message");
     const local = wantMessages
       ? await this.#bridge?.cacheSearch?.(params.query, {
-          conversationIds: oneConversation ?? (params.project ? known.map((c) => c.id) : undefined),
+          conversationIds: oneConversation ?? (params.projectId ? known.map((c) => c.id) : undefined),
           limit: params.limit,
         })
       : undefined;
@@ -663,7 +660,7 @@ export class GookoClient {
     const gen = (this.#anchorGen.get(id) ?? 0) + 1;
     this.#anchorGen.set(id, gen);
     this.#exitingAnchor.delete(id);
-    const res = await this.request("history_around", { conversation: id, seq, before, after }, undefined, 15_000);
+    const res = await this.request("conversations.history.getAround", { id: id, seq, before, after }, undefined, 15_000);
     if (this.#disposed || this.#anchorGen.get(id) !== gen) return undefined;
     // A conversation opened at a hit asks for this page and for its snapshot at once, and either may come first. A
     // snapshot (or the local cache) that already has the hit stays: it is being gone to there.
@@ -675,7 +672,7 @@ export class GookoClient {
       epoch: this.#cursor.get(id)?.epoch ?? res.epoch,
       fromCache: false,
       anchorHasNewer: res.hasNewer,
-      entries: [...entriesFromOlderServer(res.entries)],
+      entries: [...res.entries],
       total: res.total,
       loadingHistory: false,
     }));
@@ -718,19 +715,6 @@ export class GookoClient {
   dismissError(): void {
     this.error = "";
     this.#emit();
-  }
-
-  /** Mutates a conversation's queued messages (delete, in-place order-preserving edit, promote to steer, reorder, or clear all). */
-  updateQueue(
-    conversation: string,
-    mutation:
-      | { readonly action: "delete"; readonly itemId: string }
-      | { readonly action: "steer_now"; readonly itemId: string }
-      | { readonly action: "reorder"; readonly itemIds: readonly string[] }
-      | { readonly action: "edit"; readonly itemId: string; readonly text: string; readonly fileIds?: readonly FileInputSpec[] }
-      | { readonly action: "clear_all"; readonly keepSteer?: boolean },
-  ): Promise<{ readonly ok: true; readonly alreadySent: boolean; readonly queue: readonly QueuedMessage[]; readonly removed?: readonly QueuedMessage[] }> {
-    return this.request("update_queue", { conversation, ...mutation });
   }
 
   /** One that is open and leaves the list (its folder was put away, its assistant removed) keeps saying what it was. */
@@ -837,7 +821,7 @@ export class GookoClient {
       this.#awaitingSnapshot.clear();
       this.#prefetching.clear();
       this.#earlier.disconnected();
-      for (const request of [...this.#requests.values()]) request.reject(new Error(t("error.disconnected")));
+      for (const request of [...this.#requests.values()]) request.reject(unreachable(t("error.disconnected")));
       // Sent but not acknowledged: Gooko may or may not have it.
       for (const [key, resolve] of [...this.#pending]) {
         this.#pending.delete(key);
@@ -873,7 +857,21 @@ export class GookoClient {
     }
   }
 
+  /** Whether this app reads the server; "ok" until one said hello. */
+  get compat(): ServerCompat {
+    return serverCompat(this.hostInfo);
+  }
+
   #on(message: ServerMessage): void {
+    if (message.t === "welcome" && serverCompat(message.host) !== "ok") {
+      // Of another version: who it is, for the page that says what to update. The rest cannot be read, and stays as it was.
+      this.hostInfo = message.host;
+      this.selfInfo = message.self;
+      this.#liveFields.add("host").add("self");
+      this.#emit();
+      return;
+    }
+    if (this.compat !== "ok" && message.t !== "welcome" && message.t !== "response" && message.t !== "ack") return;
     switch (message.t) {
       case "welcome": {
         const prevGen = this.hostInfo?.historyGeneration;
@@ -937,7 +935,7 @@ export class GookoClient {
         return;
       case "response": {
         const request = this.#requests.get(message.key);
-        if (message.error) request?.reject(new Error(message.error));
+        if (message.error) request?.reject(new RequestError(message.error));
         else request?.resolve(message.result);
         return;
       }

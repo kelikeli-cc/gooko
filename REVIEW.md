@@ -20,6 +20,8 @@ How to review:
 - When the diff touches a row of the Guardrails table in `AGENTS.md`, read that page and check the change against its
   Invariants and its Pitfalls (what went wrong there before). Quote the invariant a finding breaks. An invariant that
   changed without its page changing in the same commit is a finding.
+- A new or changed request of the apps: the right domain and verb, the right code, and a message that helps a person
+  (`docs/api.md`).
 - If a bug is part of a pattern, say so, so every case gets fixed.
 - A bug fix comes with a test or a Tear replay token. Read it: one that would pass without the fix does not count.
 - A new test that would still pass with the behavior it names broken, that asserts source text or wording nothing

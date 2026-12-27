@@ -59,7 +59,7 @@ export function assistantProfile({ home, store }: Pick<ProfileContext, "home" | 
 }
 
 /** Saves the fields given, leaves the others as they are, and answers with the whole. */
-export async function saveAssistantProfile(ctx: ProfileContext, conversation: string, params: RawParams<"save_assistant_profile">): Promise<AssistantProfile> {
+export async function saveAssistantProfile(ctx: ProfileContext, conversation: string, params: RawParams<"assistants.profile.save">): Promise<AssistantProfile> {
   const { home, store } = ctx;
   const row = longTermRow(store, conversation);
   const text = (key: "name" | "description" | "soul" | "soulBefore" | "color") => {

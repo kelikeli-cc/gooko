@@ -53,7 +53,7 @@ export interface UpdateNetDeps {
 
 /**
  * The `net` for update traffic (the public release feed, https downloads): a session of its own, so its proxy is not
- * the window's. On the host Mac it takes the proxy Gooko is set to use (the host says so in its `update_proxy` answer,
+ * the window's. On the host Mac it takes the proxy Gooko is set to use (the host says so in its `server.update.getProxy` answer,
  * to a client on the same Mac only: `takeHostProxy`); elsewhere, and until told, the system's.
  */
 export function createUpdateNet({ app, session }: UpdateNetDeps) {
@@ -66,7 +66,7 @@ export function createUpdateNet({ app, session }: UpdateNetDeps) {
         return updateSession().fetch(url, init);
       },
     } satisfies UpdateNet,
-    /** Puts in place the proxy the host's `update_proxy` answer names (`http(s)://host:port`; anything else or none: the system's). */
+    /** Puts in place the proxy the host's `server.update.getProxy` answer names (`http(s)://host:port`; anything else or none: the system's). */
     takeHostProxy: async (answer: unknown): Promise<void> => {
       const host: { proxy?: unknown } = answer && typeof answer === "object" ? answer : {};
       await applyProxy(host.proxy).catch(() => undefined);

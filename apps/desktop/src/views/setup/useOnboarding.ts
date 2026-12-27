@@ -18,7 +18,7 @@ export function useOnboarding(client: GookoClient): OnboardingState | undefined 
   });
   const { data } = useQuery({
     queryKey: [...ONBOARDING_KEY, seen],
-    queryFn: () => client.request("onboarding_status"),
+    queryFn: () => client.request("onboarding.get"),
     enabled: connected,
     retry: false,
     // Stale at once: coming back to a key seen before (a turn that ended) asks again rather than showing the old answer.
@@ -33,7 +33,7 @@ export function useOnboarding(client: GookoClient): OnboardingState | undefined 
 export function useDismissOnboarding(client: GookoClient) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => client.request("dismiss_onboarding"),
+    mutationFn: () => client.request("onboarding.dismiss"),
     // A read already on its way would answer from before the close.
     onMutate: () => queryClient.cancelQueries({ queryKey: ONBOARDING_KEY }),
     onSuccess: (next) => queryClient.setQueriesData({ queryKey: ONBOARDING_KEY }, next),

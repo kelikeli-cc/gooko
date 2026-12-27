@@ -3,7 +3,7 @@ import Observation
 import UIKit
 @preconcurrency import UserNotifications
 
-/// Coordinates APNs permission, key management, and `register_push` reconciliation with the Gooko host.
+/// Coordinates APNs permission, key management, and `push.register` reconciliation with the Gooko host.
 @MainActor
 @Observable
 public final class PushManager {
@@ -173,7 +173,7 @@ public final class PushManager {
             )
         }
 
-        // Persist key before calling register_push so the NSE can decrypt immediately once the host accepts.
+        // Persist key before calling push.register so the NSE can decrypt immediately once the host accepts.
         do {
             try keyStore.save(record)
         } catch {

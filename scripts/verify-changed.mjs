@@ -49,7 +49,6 @@ const IOS = [
   "src/shared/file-preview.json",
   "src/shared/link-icons.json",
   "test/fixtures/protocol-samples.json",
-  "test/fixtures/protocol-samples-p*",
   "test/fixtures/turn-assembly.json",
   "test/fixtures/file-kinds.json",
   "test/fixtures/link-icons.json",

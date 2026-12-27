@@ -3,7 +3,7 @@
 // logs read English. Anything else thrown (Git, the OS, a provider) passes through as it is.
 
 import { type ClientLanguage, clientLanguage, isLocalText, type LocalText, localizer, pick } from "./local-text.ts";
-import type { ErrorCode } from "./shared/error-codes.ts";
+import type { ErrorCode, WireError } from "./shared/error-codes.ts";
 
 export { type ClientLanguage, clientLanguage, isLocalText, type LocalText, localizer, pick };
 
@@ -51,3 +51,9 @@ export function errorText(error: unknown, language: ClientLanguage | undefined, 
   if (lacksSignIn(error)) return pick(owner ? NO_SIGN_IN : NO_SIGN_IN_MEMBER, language);
   return error instanceof Error ? error.message : String(error);
 }
+
+/** An error for an app: its kind, and its text in `language`. */
+export const wireError = (error: unknown, language: ClientLanguage | undefined, owner = true): WireError => ({
+  code: errorCode(error),
+  message: errorText(error, language, owner),
+});

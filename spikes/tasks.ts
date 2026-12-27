@@ -256,7 +256,7 @@ const fromPage = async () => {
     calls.map((c) => `${c.name} ${JSON.stringify(c.arguments ?? {}).slice(0, 160)}`).join("; ") || "no tools",
   );
   if (!noted) return;
-  const { conversation } = (await gooko.handle("suggestion_accept", { id: noted.id }, "page-1", client)) as { conversation: string };
+  const { conversationId: conversation } = (await gooko.handle("suggestions.accept", { id: noted.id }, "page-1", client)) as { conversationId: string };
   check("started, it is one new task", tasks().length === before + 1, `${tasks().length - before} new`);
   check("its session finishes its turn", await quiet(conversation, 900_000));
   show("its session stopped");

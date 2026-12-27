@@ -142,9 +142,9 @@ private struct FileChangesView: View {
         loading = true
         do {
             let diff = try await appState.fetch(
-                SessionDiff.self, method: "session_diff",
+                SessionDiff.self, method: .sessionsDiffGet,
                 params: [
-                    "conversation": .string(conversationId), "scope": .string(scope.rawValue),
+                    "id": .string(conversationId), "scope": .string(scope.rawValue),
                     "file": .string(file.path), "fileOnly": .bool(true),
                 ])
             guard !Task.isCancelled else { return }
