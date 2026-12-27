@@ -7,7 +7,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowCornerUpLeft, IconCheckmark1, IconClock, IconDotGrid1x3Horizontal, IconEyeOpen } from "@/icons/central";
+import { IconArrowCornerUpLeft, IconCheckmark1, IconClock, IconDotGrid1x3Horizontal, IconInbox } from "@/icons/central";
 import type { TaskInfo } from "../../../../../src/protocol.ts";
 import { useT } from "../../i18n.ts";
 import { ParkMenu } from "./ParkMenu.tsx";
@@ -101,7 +101,7 @@ export function TaskRow({
         )}
         {!done && onUnpark && (
           <Tooltip content={t("tasks.unpark")} side="top">
-            <IconButton icon={IconEyeOpen} size="sm" label={t("tasks.unpark")} title="" onClick={onUnpark} />
+            <IconButton icon={IconInbox} size="sm" label={t("tasks.unpark")} title="" onClick={onUnpark} />
           </Tooltip>
         )}
         {!done && onPark && (

@@ -2,7 +2,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useContext } from "react";
-import { IconCloseQuote2 } from "@/icons/central";
+import { IconTextQuote } from "@/icons/central";
 import { colors, fontSize, lineHeight, motion } from "@/theme/tokens.stylex";
 import type { MessageQuote } from "../../../../../src/protocol.ts";
 import { useT } from "../../i18n.ts";
@@ -16,7 +16,7 @@ export function QuotedPassage({ quote }: { quote: MessageQuote }) {
   const inner = (
     <>
       <span {...stylex.props(styles.icon)} aria-hidden="true">
-        <Icon icon={IconCloseQuote2} />
+        <Icon icon={IconTextQuote} />
       </span>
       <span {...stylex.props(styles.text)}>{quote.text}</span>
     </>

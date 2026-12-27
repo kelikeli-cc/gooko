@@ -3,6 +3,7 @@
 // Embedded under the owner's Central Icons license; not covered by this project's open-source license: see LICENSE and
 // NOTICE. Do not copy them out of this project or publish them as an icon set.
 // Generated; to add one, ask the maintainer (the generator needs the licensed package) or draw it in the same style.
+// Icons marked `// Optical:` have hand-tuned paths on the 24-unit .25/.75 pixel grid so naked icon rows balance visually.
 import type { IconComponent } from "../icon.tsx";
 import { Svg } from "./svg.tsx";
 
@@ -57,14 +58,6 @@ export const IconArrowDown: IconComponent = (props) => (
   <Svg {...props}>
     <path d="M18.25 14L12 20.25L5.75 14" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor" />
     <path d="M12 19.5V3.75" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor" />
-  </Svg>
-);
-
-export const IconArrowDownWall: IconComponent = (props) => (
-  <Svg {...props}>
-    <path d="M19.25 3.75L4.75 3.75" stroke="currentColor" strokeLinecap="round" />
-    <path d="M16.5 15.75L12 20.25L7.5 15.75" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M12 7.75V19.5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
   </Svg>
 );
 
@@ -130,6 +123,14 @@ export const IconArrowUpWall: IconComponent = (props) => (
     <path d="M16.5 8.25L12 3.75L7.5 8.25" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
     <path d="M19.25 20.25L4.75 20.25" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
     <path d="M12 4.5V16.25" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
+
+// Optical: drawn for Gooko in the set's style (19x19 circle + 45-degree slash) for disabling an account.
+export const IconBan: IconComponent = (props) => (
+  <Svg {...props}>
+    <circle cx="12" cy="12" r="8.75" stroke="currentColor" />
+    <path d="M5.81 5.81L18.19 18.19" stroke="currentColor" strokeLinecap="round" />
   </Svg>
 );
 
@@ -249,14 +250,6 @@ export const IconChart1: IconComponent = (props) => (
   </Svg>
 );
 
-// Drawn for Gooko in the set's style.
-export const IconCalendar: IconComponent = (props) => (
-  <Svg {...props}>
-    <rect x="3.75" y="4.75" width="16.5" height="15.5" rx="2" stroke="currentColor" strokeLinejoin="round" />
-    <path d="M3.75 9.75H20.25M8 2.75V6.25M16 2.75V6.25" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
-  </Svg>
-);
-
 export const IconLayersTwo: IconComponent = (props) => (
   <Svg {...props}>
     <path
@@ -349,21 +342,6 @@ export const IconClock: IconComponent = (props) => (
   </Svg>
 );
 
-export const IconCloseQuote2: IconComponent = (props) => (
-  <Svg {...props}>
-    <path
-      d="M8.25 4.75H4.75C3.64543 4.75 2.75 5.64543 2.75 6.75V11.0357C2.75 12.1403 3.64543 13.0357 4.75 13.0357H6.25V19.25C6.25 19.25 10.25 17.6964 10.25 13.0357V6.74862C10.25 5.64405 9.35457 4.75 8.25 4.75Z"
-      stroke="currentColor"
-      strokeLinejoin="round"
-    />
-    <path
-      d="M19.25 4.75H15.75C14.6454 4.75 13.75 5.64543 13.75 6.75V11.0357C13.75 12.1403 14.6454 13.0357 15.75 13.0357H17.25V19.25C17.25 19.25 21.25 17.6964 21.25 13.0357V6.74862C21.25 5.64405 20.3546 4.75 19.25 4.75Z"
-      stroke="currentColor"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-
 export const IconCmd: IconComponent = (props) => (
   <Svg {...props}>
     <path
@@ -385,11 +363,12 @@ export const IconCodeBrackets: IconComponent = (props) => (
   </Svg>
 );
 
+// Optical: pulled ends in 1u (2.75..21.25) with a slightly fuller ring (r=5.5) beside git branch/merged icons.
 export const IconCommits: IconComponent = (props) => (
   <Svg {...props}>
-    <circle cx="12" cy="12" r="5.25" stroke="currentColor" strokeLinecap="round" />
-    <path d="M6.5 12H1.75" stroke="currentColor" strokeLinecap="round" />
-    <path d="M22.25 12H17.5" stroke="currentColor" strokeLinecap="round" />
+    <circle cx="12" cy="12" r="5.5" stroke="currentColor" strokeLinecap="round" />
+    <path d="M6.5 12H2.75" stroke="currentColor" strokeLinecap="round" />
+    <path d="M21.25 12H17.5" stroke="currentColor" strokeLinecap="round" />
   </Svg>
 );
 
@@ -624,12 +603,12 @@ export const IconFolderOpen: IconComponent = (props) => (
   </Svg>
 );
 
+// Optical: trimmed radius (9.25 -> 8.75) and single clean equator line so 14/16 px ink weight matches sibling icons.
 export const IconGlobe2: IconComponent = (props) => (
   <Svg {...props}>
-    <circle cx="12" cy="12" r="9.25" stroke="currentColor" />
-    <ellipse cx="12" cy="12" rx="3.5" ry="9.25" stroke="currentColor" />
-    <path d="M3.5 9.25H20.5" stroke="currentColor" />
-    <path d="M3.5 14.75H20.5" stroke="currentColor" />
+    <circle cx="12" cy="12" r="8.75" stroke="currentColor" />
+    <ellipse cx="12" cy="12" rx="3.75" ry="8.75" stroke="currentColor" />
+    <path d="M3.25 12H20.75" stroke="currentColor" />
   </Svg>
 );
 
@@ -652,28 +631,24 @@ export const IconImac: IconComponent = (props) => (
   </Svg>
 );
 
+// Optical: pulled tilted stack ~7% inward into 3.25..20.75 so it stays inside the 24-unit safe area.
 export const IconImages: IconComponent = (props) => (
   <Svg {...props}>
     <path
-      d="M6.44562 21.4327L15.3089 19.8698C16.3967 19.678 17.123 18.6407 16.9312 17.5529L15.3684 8.68966C15.1766 7.60187 14.1393 6.87553 13.0515 7.06734L4.18819 8.63017C3.10041 8.82198 2.37407 9.8593 2.56588 10.9471L4.12871 19.8104C4.32052 20.8981 5.35783 21.6245 6.44562 21.4327Z"
+      d="M6.88 20.68L15.04 19.24C16.04 19.06 16.71 18.11 16.53 17.11L15.09 8.95C14.92 7.95 13.96 7.28 12.96 7.46L4.8 8.9C3.8 9.07 3.13 10.03 3.31 11.03L4.75 19.19C4.92 20.19 5.88 20.85 6.88 20.68Z"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      stroke="currentColor"
+    />
+    <path d="M4.7 17.56L5.91 16.12C6.53 15.39 7.62 15.26 8.4 15.83L13.45 19.52" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor" />
+    <path
+      d="M11.51 13.79C12.38 13.63 12.97 12.8 12.81 11.92C12.66 11.05 11.82 10.46 10.95 10.62C10.07 10.77 9.49 11.61 9.64 12.48C9.79 13.36 10.63 13.94 11.51 13.79Z"
       strokeLinecap="round"
       strokeLinejoin="round"
       stroke="currentColor"
     />
     <path
-      d="M4.07422 18.0437L5.39139 16.4847C6.0691 15.6826 7.25174 15.5412 8.09945 16.1609L13.5887 20.1739"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      stroke="currentColor"
-    />
-    <path
-      d="M11.4721 13.9464C12.424 13.7785 13.0595 12.8709 12.8917 11.9191C12.7238 10.9673 11.8162 10.3317 10.8644 10.4995C9.91254 10.6674 9.27702 11.575 9.44485 12.5268C9.61268 13.4787 10.5203 14.1142 11.4721 13.9464Z"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      stroke="currentColor"
-    />
-    <path
-      d="M19.6611 16.4998L21.4336 6.44709C21.6254 5.3593 20.8991 4.32198 19.8113 4.13017L10.948 2.56734C9.86026 2.37553 8.82294 3.10187 8.63114 4.18966L8.48828 4.99983"
+      d="M19.05 16.14L20.68 6.89C20.85 5.89 20.19 4.93 19.19 4.76L11.03 3.32C10.03 3.14 9.07 3.81 8.9 4.81L8.77 5.56"
       strokeLinecap="round"
       strokeLinejoin="round"
       stroke="currentColor"
@@ -681,28 +656,24 @@ export const IconImages: IconComponent = (props) => (
   </Svg>
 );
 
+// Optical: pulled width in 1u each side (1.75..22.25 -> 2.75..21.25) and balanced tray shelf beside sidebar icons.
 export const IconInbox: IconComponent = (props) => (
   <Svg {...props}>
     <path
-      d="M2 12.75H7.42732C8.04847 12.75 8.63437 13.0386 9.01294 13.5311L9.34956 13.9689C9.72814 14.4614 10.314 14.75 10.9352 14.75H13.0648C13.686 14.75 14.2719 14.4614 14.6504 13.9689L14.9871 13.5311C15.3656 13.0386 15.9515 12.75 16.5727 12.75H22M22.0299 12.3205L18.7075 5.83782C18.3653 5.17003 17.678 4.75 16.9276 4.75H7.07236C6.32198 4.75 5.63473 5.17003 5.29249 5.83782L1.97013 12.3205C1.82545 12.6028 1.75 12.9154 1.75 13.2327V17.25C1.75 18.3546 2.64543 19.25 3.75 19.25H20.25C21.3546 19.25 22.25 18.3546 22.25 17.25V13.2327C22.25 12.9154 22.1745 12.6028 22.0299 12.3205Z"
+      d="M2.75 12.25H7.75C8.35 12.25 8.9 12.55 9.25 13.05L9.55 13.45C9.9 13.95 10.45 14.25 11.05 14.25H12.95C13.55 14.25 14.1 13.95 14.45 13.45L14.75 13.05C15.1 12.55 15.65 12.25 16.25 12.25H21.25M21.05 11.9L18.1 5.85C17.75 5.15 17.05 4.75 16.3 4.75H7.7C6.95 4.75 6.25 5.15 5.9 5.85L2.95 11.9C2.82 12.18 2.75 12.48 2.75 12.78V17.25A2 2 0 0 0 4.75 19.25H19.25A2 2 0 0 0 21.25 17.25V12.78C21.25 12.48 21.18 12.18 21.05 11.9Z"
       stroke="currentColor"
       strokeLinecap="round"
+      strokeLinejoin="round"
     />
   </Svg>
 );
 
+// Optical: 45-degree key replacing the flat 22.25x12 horizontal glyph so vertical Settings rows balance evenly.
 export const IconKey1: IconComponent = (props) => (
   <Svg {...props}>
-    <path
-      d="M1.75 12C1.75 14.8995 4.10051 17.25 7 17.25C8.69095 17.25 10.1952 16.4506 11.1554 15.2091C11.3677 14.9345 11.6844 14.75 12.0315 14.75H13.7132C13.9006 14.75 14.0843 14.6973 14.2432 14.598L15.47 13.8312C15.7943 13.6286 16.2057 13.6286 16.53 13.8312L17.7568 14.598C17.9157 14.6973 18.0994 14.75 18.2868 14.75H20.0261C20.3261 14.75 20.6101 14.6154 20.8001 14.3832L22.2319 12.6332C22.5333 12.2649 22.5333 11.7351 22.2319 11.3668L20.8001 9.61676C20.6101 9.38463 20.3261 9.25 20.0261 9.25H12.0315C11.6844 9.25 11.3677 9.06549 11.1554 8.79095C10.1952 7.54942 8.69095 6.75 7 6.75C4.10051 6.75 1.75 9.10051 1.75 12Z"
-      stroke="currentColor"
-      strokeLinejoin="round"
-    />
-    <path
-      d="M7.75 12C7.75 12.4142 7.41421 12.75 7 12.75C6.58579 12.75 6.25 12.4142 6.25 12C6.25 11.5858 6.58579 11.25 7 11.25C7.41421 11.25 7.75 11.5858 7.75 12Z"
-      stroke="currentColor"
-      strokeLinejoin="round"
-    />
+    <circle cx="15.5" cy="8.5" r="4.75" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx="16.25" cy="7.75" r="0.85" fill="currentColor" />
+    <path d="M12.1 11.9L3.75 20.25M5.25 18.75L7.5 21M8 16L10.25 18.25" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
   </Svg>
 );
 
@@ -724,20 +695,16 @@ export const IconLock: IconComponent = (props) => (
   </Svg>
 );
 
+// Optical: pulled base in from 0.75..23.25 (zero margin) to 2.25..21.75 and raised 0.5u to match iMac and Phone.
 export const IconMacbook: IconComponent = (props) => (
   <Svg {...props}>
     <path
-      d="M0.75 16.75H23.25V18.25C23.25 19.3546 22.3546 20.25 21.25 20.25H2.75C1.64543 20.25 0.75 19.3546 0.75 18.25V16.75Z"
+      d="M2.25 16.25H21.75V17.75A2 2 0 0 1 19.75 19.75H4.25A2 2 0 0 1 2.25 17.75V16.25Z"
       strokeLinecap="square"
       strokeLinejoin="round"
       stroke="currentColor"
     />
-    <path
-      d="M21.25 16.75V5.75C21.25 4.64543 20.3546 3.75 19.25 3.75H4.75C3.64543 3.75 2.75 4.64543 2.75 5.75V16.75"
-      strokeLinecap="square"
-      strokeLinejoin="round"
-      stroke="currentColor"
-    />
+    <path d="M20.25 16.25V6.25A2 2 0 0 0 18.25 4.25H5.75A2 2 0 0 0 3.75 6.25V16.25" strokeLinecap="square" strokeLinejoin="round" stroke="currentColor" />
   </Svg>
 );
 
@@ -854,15 +821,16 @@ export const IconPeople: IconComponent = (props) => (
   </Svg>
 );
 
+// Optical: pulled height in 1u each side (1.75..22.25 -> 2.75..21.25) for a crisp 13x20 portrait keyline.
 export const IconPhone: IconComponent = (props) => (
   <Svg {...props}>
     <path
-      d="M7.75 1.75H16.25C17.3546 1.75 18.25 2.64543 18.25 3.75V20.25C18.25 21.3546 17.3546 22.25 16.25 22.25H7.75C6.64543 22.25 5.75 21.3546 5.75 20.25V3.75C5.75 2.64543 6.64543 1.75 7.75 1.75Z"
+      d="M8.25 2.75H15.75A2 2 0 0 1 17.75 4.75V19.25A2 2 0 0 1 15.75 21.25H8.25A2 2 0 0 1 6.25 19.25V4.75A2 2 0 0 1 8.25 2.75Z"
       strokeLinecap="round"
       strokeLinejoin="round"
       stroke="currentColor"
     />
-    <path d="M9.75 19.25H14.25" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor" />
+    <path d="M9.75 18.25H14.25" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor" />
   </Svg>
 );
 
@@ -911,14 +879,16 @@ export const IconPlusMedium: IconComponent = (props) => (
   </Svg>
 );
 
+// Optical: two crisp pins per side on the .25/.75 grid so 14/16 px ink weight matches sibling Settings icons.
 export const IconProcessor: IconComponent = (props) => (
   <Svg {...props}>
     <path
-      d="M12.0002 4.74693V2.74609M16 4.75V2.75M8.00018 4.75V2.74609M12 21.25V19.25M16 21.25V19.25M8 21.25V19.25M19.25 16H21.25M19.25 8H21.25M19.25 12H21.25M2.75 12H4.75M2.75 16H4.75M2.75 8H4.75M15.2488 11.999C15.2488 13.7939 13.7937 15.249 11.9988 15.249C10.2039 15.249 8.74878 13.7939 8.74878 11.999C8.74878 10.2041 10.2039 8.74902 11.9988 8.74902C13.7937 8.74902 15.2488 10.2041 15.2488 11.999ZM6.75 19.25H17.25C18.3546 19.25 19.25 18.3546 19.25 17.25V6.75C19.25 5.64543 18.3546 4.75 17.25 4.75H6.75C5.64543 4.75 4.75 5.64543 4.75 6.75V17.25C4.75 18.3546 5.64543 19.25 6.75 19.25Z"
+      d="M9.25 5.25V3.25M14.75 5.25V3.25M9.25 20.75V18.75M14.75 20.75V18.75M18.75 9.25H20.75M18.75 14.75H20.75M3.25 9.25H5.25M3.25 14.75H5.25M7.25 18.75H16.75A2 2 0 0 0 18.75 16.75V7.25A2 2 0 0 0 16.75 5.25H7.25A2 2 0 0 0 5.25 7.25V16.75A2 2 0 0 0 7.25 18.75Z"
       stroke="currentColor"
       strokeLinecap="round"
       strokeLinejoin="round"
     />
+    <circle cx="12" cy="12" r="2.75" stroke="currentColor" />
   </Svg>
 );
 
@@ -953,36 +923,6 @@ export const IconQuestionmark: IconComponent = (props) => (
       strokeLinejoin="round"
     />
     <circle cx="12" cy="19" r="1" fill="currentColor" />
-  </Svg>
-);
-
-export const IconRobot2: IconComponent = (props) => (
-  <Svg {...props}>
-    <path
-      d="M2.75 11.0145C2.75 8.96316 2.75 7.9375 3.16718 7.09713C3.52022 6.38596 4.14918 5.73468 4.84762 5.35707C5.67294 4.91085 6.63812 4.87719 8.56849 4.80988C10.8577 4.73004 13.1423 4.73004 15.4315 4.80988C17.3619 4.87719 18.3271 4.91085 19.1524 5.35707C19.8508 5.73468 20.4798 6.38596 20.8328 7.09713C21.25 7.9375 21.25 8.96316 21.25 11.0145V12.9855C21.25 15.0368 21.25 16.0625 20.8328 16.9029C20.4798 17.614 19.8508 18.2653 19.1524 18.6429C18.3271 19.0891 17.3619 19.1228 15.4315 19.1901C13.1423 19.27 10.8577 19.27 8.56849 19.1901C6.63812 19.1228 5.67294 19.0891 4.84762 18.6429C4.14918 18.2653 3.52022 17.614 3.16718 16.9029C2.75 16.0625 2.75 15.0368 2.75 12.9855V11.0145Z"
-      stroke="currentColor"
-    />
-    <path
-      d="M9.75 11.75V10.25C9.75 9.97386 9.52614 9.75 9.25 9.75C8.97386 9.75 8.75 9.97386 8.75 10.25V11.75C8.75 12.0261 8.97386 12.25 9.25 12.25C9.52614 12.25 9.75 12.0261 9.75 11.75Z"
-      stroke="currentColor"
-    />
-    <path
-      d="M15.25 11.75V10.25C15.25 9.97386 15.0261 9.75 14.75 9.75C14.4739 9.75 14.25 9.97386 14.25 10.25V11.75C14.25 12.0261 14.4739 12.25 14.75 12.25C15.0261 12.25 15.25 12.0261 15.25 11.75Z"
-      stroke="currentColor"
-    />
-    <path
-      d="M21.5 9.75C21.7761 9.75 22 9.97386 22 10.25V12.75C22 13.0261 21.7761 13.25 21.5 13.25"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <path
-      d="M2.5 9.75C2.22386 9.75 2 9.97386 2 10.25V12.75C2 13.0261 2.22386 13.25 2.5 13.25"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <path d="M12 4.75V2.75" stroke="currentColor" strokeLinecap="round" />
   </Svg>
 );
 
@@ -1046,6 +986,19 @@ export const IconSidebarSimpleRightWide: IconComponent = (props) => (
   </Svg>
 );
 
+// Optical: drawn for Gooko in the set's style (warm 4-point sparkle + crisp glint) for assistants.
+export const IconSparkles: IconComponent = (props) => (
+  <Svg {...props}>
+    <path
+      d="M10.25 6.25C10.25 10.6 12.9 13.25 17.25 13.25C12.9 13.25 10.25 15.9 10.25 20.25C10.25 15.9 7.6 13.25 3.25 13.25C7.6 13.25 10.25 10.6 10.25 6.25Z"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path d="M18 3.75V8.25M15.75 6H20.25" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
+
 export const IconSquareArrowTopRight: IconComponent = (props) => (
   <Svg {...props}>
     <path
@@ -1058,10 +1011,11 @@ export const IconSquareArrowTopRight: IconComponent = (props) => (
   </Svg>
 );
 
+// Optical: pulled in 1u on all sides (2.75..21.25 -> 3.75..20.25) to sit on the 18x18 square keyline beside Quote.
 export const IconSquareBehindSquare1: IconComponent = (props) => (
   <Svg {...props}>
     <path
-      d="M15.25 8.75V4C15.25 3.30964 14.6904 2.75 14 2.75H4C3.30964 2.75 2.75 3.30964 2.75 4V14C2.75 14.6904 3.30964 15.25 4 15.25H8.75M10 8.75H20C20.6904 8.75 21.25 9.30964 21.25 10V20C21.25 20.6904 20.6904 21.25 20 21.25H10C9.30964 21.25 8.75 20.6904 8.75 20V10C8.75 9.30964 9.30964 8.75 10 8.75Z"
+      d="M15.25 8.75V5.25A1.5 1.5 0 0 0 13.75 3.75H5.25A1.5 1.5 0 0 0 3.75 5.25V13.75A1.5 1.5 0 0 0 5.25 15.25H8.75M10.25 8.75H18.75A1.5 1.5 0 0 1 20.25 10.25V18.75A1.5 1.5 0 0 1 18.75 20.25H10.25A1.5 1.5 0 0 1 8.75 18.75V10.25A1.5 1.5 0 0 1 10.25 8.75Z"
       stroke="currentColor"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -1127,6 +1081,13 @@ export const IconTextEdit: IconComponent = (props) => (
       strokeLinecap="round"
       strokeLinejoin="round"
     />
+  </Svg>
+);
+
+// Optical: drawn for Gooko in the set's style (vertical quote bar + 3 lines on the .25/.75 grid).
+export const IconTextQuote: IconComponent = (props) => (
+  <Svg {...props}>
+    <path d="M4.75 5.25V18.75M9.75 6.25H19.25M9.75 12H19.25M9.75 17.75H15.25" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
   </Svg>
 );
 

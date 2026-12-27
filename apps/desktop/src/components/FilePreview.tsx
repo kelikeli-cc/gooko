@@ -9,7 +9,7 @@ import { CodeBlock } from "@/components/ui/CodeBlock";
 import { Dialog } from "@/components/ui/Dialog";
 import { DropdownMenu } from "@/components/ui/Menu";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { IconArrowDownWall, IconChevronDownMedium } from "@/icons/central";
+import { IconArrowInbox, IconChevronDownMedium } from "@/icons/central";
 import type { GookoClient } from "../client.ts";
 import { delimiterOf, parseDelimited } from "../files/delimited.ts";
 import { extensionLabel, type FileSource, firstLines, MAX_TEXT_LINES, markdownStart, sourceUrls } from "../files/fileSource.ts";
@@ -100,7 +100,7 @@ export function FilePreview({ client, source, file, onClose }: { client: GookoCl
                 )}
               />
             )}
-            <Button variant="secondary" icon={<Icon icon={IconArrowDownWall} />} onClick={() => void actions.run("download")}>
+            <Button variant="secondary" icon={<Icon icon={IconArrowInbox} />} onClick={() => void actions.run("download")}>
               {t("media.downloadFile")}
             </Button>
           </div>

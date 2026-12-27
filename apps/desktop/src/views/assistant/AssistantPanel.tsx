@@ -13,7 +13,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconCrossMedium, IconDotGrid1x3Horizontal, IconRobot2, IconTrashCan } from "@/icons/central";
+import { IconCrossMedium, IconDotGrid1x3Horizontal, IconSparkles, IconTrashCan } from "@/icons/central";
 import type { AssistantProfile } from "../../../../../src/protocol.ts";
 import type { AssistantInfo, GookoClient, ProjectInfo } from "../../client.ts";
 import { type AvatarDraft, avatarForSave } from "../../components/AvatarPicker.tsx";
@@ -134,7 +134,7 @@ export function AssistantPanel({
               aria-label={t("session.more")}
               align="end"
               items={[
-                { label: t("assistants.all"), icon: <Icon icon={IconRobot2} />, onSelect: onOpenAll },
+                { label: t("assistants.all"), icon: <Icon icon={IconSparkles} />, onSelect: onOpenAll },
                 ...(assistant !== undefined
                   ? [{ label: t("assistants.delete"), icon: <Icon icon={IconTrashCan} />, danger: true, divider: true, onSelect: () => setDeleting(true) }]
                   : []),

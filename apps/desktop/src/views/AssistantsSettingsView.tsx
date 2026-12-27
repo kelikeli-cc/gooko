@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { ContextMenu } from "@/components/ui/Menu";
-import { IconBubble3, IconChevronRightMedium, IconPlusLarge, IconSettingsGear2 } from "@/icons/central";
+import { IconBubble3, IconChevronRightMedium, IconPencil, IconPlusLarge } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
 import type { AssistantInfo, GookoClient } from "../client.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
@@ -49,7 +49,7 @@ export function AssistantsSettingsView({
       aria-label={name}
       items={[
         { label: t("assistants.openChat"), icon: IconBubble3, onSelect: () => onOpenConversation(conversationId) },
-        { label: t("assistants.edit"), icon: IconSettingsGear2, onSelect: () => onEditAssistant(conversationId) },
+        { label: t("assistants.edit"), icon: IconPencil, onSelect: () => onEditAssistant(conversationId) },
       ]}
     >
       <button

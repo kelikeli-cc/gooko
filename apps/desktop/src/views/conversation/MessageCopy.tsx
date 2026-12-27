@@ -6,7 +6,7 @@ import { useContext } from "react";
 import { IconButton } from "@/components/ui/IconButton";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
-import { IconCheckmark2, IconCloseQuote2, IconSquareBehindSquare1 } from "@/icons/central";
+import { IconCheckmark2, IconSquareBehindSquare1, IconTextQuote } from "@/icons/central";
 import { messageHoverMarker } from "@/theme/markers.stylex";
 import { colors, motion, radii } from "@/theme/tokens.stylex";
 import { useT } from "../../i18n.ts";
@@ -35,7 +35,6 @@ export function MessageCopy({
           label={label}
           title=""
           size="sm"
-          iconSize={14}
           xstyle={[styles.button, rest === "hidden" && styles.hidden, copied && styles.copied]}
           onClick={() => void copy(text)}
         />
@@ -43,11 +42,10 @@ export function MessageCopy({
       {quote && seq !== undefined && text.trim() && (
         <Tooltip content={t("chat.quote")} side="bottom">
           <IconButton
-            icon={IconCloseQuote2}
+            icon={IconTextQuote}
             label={t("chat.quote")}
             title=""
             size="sm"
-            iconSize={14}
             xstyle={[styles.button, rest === "hidden" && styles.hidden]}
             onClick={(event) => quote({ text: wholeMessage(event.currentTarget, text), ...(seq ? { seq } : {}) })}
           />
@@ -65,9 +63,6 @@ const styles = stylex.create({
   },
   button: {
     flexShrink: 0,
-    width: 22,
-    height: 22,
-    padding: 0,
     borderRadius: radii.sm,
     color: { default: colors.muted, ":hover": colors.ink },
     opacity: {

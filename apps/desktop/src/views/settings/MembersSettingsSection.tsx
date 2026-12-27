@@ -12,7 +12,7 @@ import { AlertDialog } from "@/components/ui/Dialog";
 import type { DropdownMenuItem } from "@/components/ui/Menu";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
-import { IconArrowRotateClockwise, IconPencil, IconPlusLarge, IconQrCode, IconStop } from "@/icons/central";
+import { IconArrowRotateClockwise, IconBan, IconPlusLarge, IconQrCode, IconTextEdit } from "@/icons/central";
 import type { MemberInfo } from "../../../../../src/shared/rpc-results.ts";
 import type { GookoClient } from "../../client.ts";
 import { PairDeviceDialog } from "../../components/PairDeviceDialog.tsx";
@@ -97,13 +97,13 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
         : t("members.metaDevices", { count: member.devices });
 
   const menu = (member: MemberInfo): DropdownMenuItem[] => {
-    const rename: DropdownMenuItem = { label: t("members.rename"), icon: IconPencil, onSelect: () => startRename(member) };
+    const rename: DropdownMenuItem = { label: t("members.rename"), icon: IconTextEdit, onSelect: () => startRename(member) };
     if (member.role === "owner") return [rename];
     if (member.status === "disabled") return [];
     return [
       { label: t("members.pairDevice"), icon: IconQrCode, onSelect: () => setInviting(member) },
       rename,
-      { label: t("members.disable"), icon: IconStop, danger: true, divider: true, onSelect: () => setDisabling(member) },
+      { label: t("members.disable"), icon: IconBan, danger: true, divider: true, onSelect: () => setDisabling(member) },
     ];
   };
 

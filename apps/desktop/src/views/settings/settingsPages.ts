@@ -12,8 +12,8 @@ import {
   IconPeople,
   IconPlugin1,
   IconProcessor,
-  IconRobot2,
   IconSettingsSliderHor,
+  IconSparkles,
   IconUser,
 } from "@/icons/central";
 import type { PlainMessageKey } from "../../i18n.ts";
@@ -61,7 +61,7 @@ export const SETTINGS_GROUPS: readonly { readonly labelKey: PlainMessageKey; rea
         icon: IconProcessor,
         keywords: ["providers", "api key", "thinking", "default model", "服务商", "默认模型", "思考深度"],
       },
-      { id: "assistants", labelKey: "settings.assistants", icon: IconRobot2 },
+      { id: "assistants", labelKey: "settings.assistants", icon: IconSparkles },
       {
         id: "projects",
         labelKey: "settings.projects",

@@ -18,7 +18,7 @@ import { Kbd } from "@/components/ui/Kbd";
 import { ContextMenu, type ContextMenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconFolderAddRight, IconInbox, IconMagnifyingGlass, IconPencil, IconSettingsGear2, IconStopCircle } from "@/icons/central";
+import { IconFolderAddRight, IconInbox, IconMagnifyingGlass, IconPencil, IconPlusLarge, IconSettingsGear2, IconStopCircle } from "@/icons/central";
 import type { TaskCounts, TaskInfo } from "../../../../src/protocol.ts";
 import { cut } from "../../../../src/shared/message-format.ts";
 import type { AssistantInfo, ConnectionStatus, ConversationInfo, ProjectInfo } from "../client.ts";
@@ -222,7 +222,7 @@ export const Sidebar = memo(function Sidebar({
       if (target.closest<HTMLElement>("[data-main-assistant]") && main) {
         return [
           ...(main.running ? [{ label: t("nav.stop"), icon: IconStopCircle, onSelect: () => onStopConversation(main.id) }] : []),
-          { label: t("assistants.edit"), icon: IconSettingsGear2, onSelect: () => onEditAssistant(main.id) },
+          { label: t("assistants.edit"), icon: IconPencil, onSelect: () => onEditAssistant(main.id) },
         ];
       }
       const assistantId = target.closest<HTMLElement>("[data-assistant-id]")?.dataset.assistantId;
@@ -232,7 +232,7 @@ export const Sidebar = memo(function Sidebar({
         if (!a || !conv) return [];
         return [
           ...(conv.running ? [{ label: t("nav.stop"), icon: IconStopCircle, onSelect: () => onStopConversation(conv.id) }] : []),
-          { label: t("assistants.edit"), icon: IconSettingsGear2, onSelect: () => onEditAssistant(a.conversationId) },
+          { label: t("assistants.edit"), icon: IconPencil, onSelect: () => onEditAssistant(a.conversationId) },
         ];
       }
       const taskId = target.closest<HTMLElement>("[data-task-id]")?.dataset.taskId;
@@ -248,7 +248,7 @@ export const Sidebar = memo(function Sidebar({
         return projectMenuItems(t, p, { isLocal, onEditProject, onRevealInFinder, onNewTask });
       }
       return [
-        { label: t("tasks.new"), icon: IconPencil, shortcut: "⌘N", onSelect: () => onNewTask() },
+        { label: t("tasks.new"), icon: IconPlusLarge, shortcut: "⌘N", onSelect: () => onNewTask() },
         { label: t("nav.addProject"), icon: IconFolderAddRight, onSelect: onAddProject },
       ];
     },

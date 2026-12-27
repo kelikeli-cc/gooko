@@ -14,7 +14,7 @@ import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { TextArea } from "@/components/ui/TextArea";
 import { TextField } from "@/components/ui/TextField";
-import { IconFolder1, IconKey1, IconRobot2 } from "@/icons/central";
+import { IconFolder1, IconKey1, IconSparkles } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { AssistantInfo, GookoClient, ProjectInfo, ScheduleDelivery, ScheduleInfo } from "../../client.ts";
 import { ClockField } from "../../components/ClockField.tsx";
@@ -398,7 +398,7 @@ export function RoutineEditor({
                   aria-label={t("routines.assistant")}
                   value={assistant}
                   onChange={setAssistant}
-                  options={[{ value: "", label: own.name }, ...assistants.map((a) => ({ value: a.id, label: a.name, icon: <Icon icon={IconRobot2} /> }))]}
+                  options={[{ value: "", label: own.name }, ...assistants.map((a) => ({ value: a.id, label: a.name, icon: <Icon icon={IconSparkles} /> }))]}
                 />
               </div>
             </Row>

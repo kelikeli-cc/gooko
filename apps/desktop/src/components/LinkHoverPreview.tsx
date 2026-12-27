@@ -7,7 +7,7 @@ import { HoverCard } from "@/components/ui/HoverCard";
 import { ContextMenu, type ContextMenuItem } from "@/components/ui/Menu";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toaster";
-import { IconArrowUpRight, IconCheckCircle2, IconEmail1, IconGlobe2, IconSquareBehindSquare1 } from "@/icons/central";
+import { IconArrowUpRight, IconEmail1, IconGlobe2, IconPlusMedium, IconSquareBehindSquare1 } from "@/icons/central";
 import { colors, fontSize, lineHeight, motion, radii, typography } from "@/theme/tokens.stylex";
 import type { LinkIconKind } from "../../../../src/shared/link-icons.ts";
 import type { LinkPreview } from "../client.ts";
@@ -111,7 +111,7 @@ export function buildMainContextItems(target: HTMLElement, t: Translator, onSave
       if (onSaveAsTask) {
         items.push({
           label: t("tasks.saveFromMessage"),
-          icon: IconCheckCircle2,
+          icon: IconPlusMedium,
           onSelect: () => onSaveAsTask(selectedText.trim()),
         });
       }
@@ -133,7 +133,7 @@ export function buildMainContextItems(target: HTMLElement, t: Translator, onSave
         ? [
             {
               label: t("tasks.saveFromMessage"),
-              icon: IconCheckCircle2,
+              icon: IconPlusMedium,
               onSelect: () => onSaveAsTask(selectedText.trim()),
             },
           ]

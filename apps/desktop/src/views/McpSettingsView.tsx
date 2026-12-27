@@ -12,7 +12,7 @@ import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useHostPlace } from "@/hostPlace.ts";
-import { IconArrowDownWall, IconArrowRotateClockwise, IconDotGrid1x3Horizontal, IconMagnifyingGlass, IconPlugin1, IconPlusLarge } from "@/icons/central";
+import { IconArrowRotateClockwise, IconDotGrid1x3Horizontal, IconMagnifyingGlass, IconPlugin1, IconPlusLarge } from "@/icons/central";
 import { type GookoClient, type McpProbeServer, type McpRoleScope, type McpServerConfig, useClient } from "../client.ts";
 import { type Translate, useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
@@ -285,7 +285,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
                 aria-label={t("mcp.title")}
                 items={[
                   { label: t("mcp.probe"), icon: IconArrowRotateClockwise, disabled: probing, onSelect: () => void runProbe(false) },
-                  { label: t("mcp.discover"), icon: IconArrowDownWall, onSelect: () => setDiscoverOpen(true) },
+                  { label: t("mcp.discover"), icon: IconMagnifyingGlass, onSelect: () => setDiscoverOpen(true) },
                 ]}
                 trigger={({ triggerProps }) => (
                   <Tooltip content={t("session.more")} side="bottom">
@@ -346,7 +346,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
           xstyle={settingsStyles.empty}
           action={
             <span {...stylex.props(settingsStyles.control)}>
-              <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowDownWall} />} onClick={() => setDiscoverOpen(true)}>
+              <Button size="sm" variant="secondary" icon={<Icon icon={IconMagnifyingGlass} />} onClick={() => setDiscoverOpen(true)}>
                 {t("mcp.discover")}
               </Button>
               <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} />} onClick={() => setAdding("")}>

@@ -200,7 +200,12 @@ else: in Chinese 600 is hardly heavier than 500. Next to its description a name 
   that opens or leads on, a tick, a cross. Those take line 2 (1.8 beside 12 px text, 1.95 beside 13).
   An icon with no text beside it is 16 in a button, 20 in an empty state, over a picture, or for the outcome of a step. A
   file's mark, a provider's logo and a favicon fill more of their box and are 16.
-- The copy and quote buttons under a message are 14: they stand on their own below it and are to stay quieter than its text.
+- The copy and quote buttons under a message stay at 16 (exact 1 px stroke on the 24-unit grid) and stay quieter than the text through muted color and rest opacity.
+- **Optical balance lives in the SVG paths, never in mismatched `iconSize` values.** Every 1.5-stroke icon in `icons/central.tsx`
+  sits on the 24-unit `.25 / .75` pixel grid (outer edges land on whole pixels): circles fill `18.5 × 18.5` (`2.75..21.25`),
+  squares and double-squares pull in to `16.5 × 16.5` (`3.75..20.25`), landscape/portrait silhouettes keep `18.5 × 14.5` /
+  `14.5 × 18.5`, and tapered or asymmetric shapes center on their ink centroid. Hand-tuned glyphs are marked `// Optical:` in
+  `central.tsx` and verified with the **Blur test** and **Keylines** toggles on `/design-system.html`.
 - The line is not set where an icon is used: `icons/svg.tsx` draws 1.5. What has a medium label beside its icon (a
   button, a checked row, a tag) sets `"--gooko-icon-stroke": 1.75` in its own styles. An icon that stands alone, in an icon
   button or on a tile, stays at 1.5 whatever is near it.

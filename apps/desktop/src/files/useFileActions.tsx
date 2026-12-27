@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import type { MenuItem } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toaster";
-import { IconApps, IconArrowDownWall, IconFinder, IconImages, IconSquareArrowTopRight, IconSquareBehindSquare1 } from "@/icons/central";
+import { IconApps, IconArrowInbox, IconFinder, IconSquareArrowTopRight, IconSquareBehindSquare1 } from "@/icons/central";
 import { extensionOf } from "../../../../src/shared/file-preview.ts";
 import blockedOpenExts from "../../electron/blocked-open-exts.json";
 import type { FileAppInfo } from "../../electron/file-apps.ts";
@@ -132,13 +132,13 @@ export function useFileActions(
       case "copyImage":
         return {
           label: t("media.copyImage"),
-          icon: IconImages,
+          icon: IconSquareBehindSquare1,
           shortcut: inViewer ? "⌘C" : undefined,
           onSelect: () => void run("copyImage"),
           option: row.pathOnOption ? itemOf({ kind: "copyPath" }) : undefined,
         };
       case "download":
-        return { label: t(kind === "image" ? "media.download" : "media.downloadFile"), icon: IconArrowDownWall, onSelect: () => void run("download") };
+        return { label: t(kind === "image" ? "media.download" : "media.downloadFile"), icon: IconArrowInbox, onSelect: () => void run("download") };
       case "openWith":
         return { label: t("media.openWith"), icon: IconApps, items: openItemsOf(row.rows) };
       case "openDefault":

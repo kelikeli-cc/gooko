@@ -5,7 +5,7 @@ import { type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef
 import { AlertDialog } from "@/components/ui/Dialog";
 import type { ContextMenuItem } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toaster";
-import { IconClock, IconPause, IconPencil, IconPlay, IconTrashCan } from "@/icons/central";
+import { IconPause, IconPencil, IconPlay, IconTrashCan } from "@/icons/central";
 import type { AssistantInfo, GookoClient, ProjectInfo, ScheduleInfo, ScheduleRunInfo } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import type { ModelChoices } from "../../models.ts";
@@ -179,7 +179,7 @@ export function useRoutineList({
       ? [
           {
             label: raw.enabled ? t("routines.pause") : t("routines.resume"),
-            icon: raw.enabled ? IconPause : IconClock,
+            icon: raw.enabled ? IconPause : IconPlay,
             onSelect: () => void toggle(raw, !raw.enabled),
           },
         ]

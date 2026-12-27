@@ -11,8 +11,9 @@ import { colors, focusRing, fontSize, lineHeight, radii, shadows } from "@/theme
 import { setThemeMode, type ThemeMode, useThemeMode } from "../theme.ts";
 import { CONTROL_SECTIONS } from "./Controls.tsx";
 import { FOUNDATION_SECTIONS } from "./Foundations.tsx";
+import { ICON_SECTIONS } from "./Icons.tsx";
 
-const SECTIONS = [...FOUNDATION_SECTIONS, ...CONTROL_SECTIONS];
+const SECTIONS = [...FOUNDATION_SECTIONS, ...ICON_SECTIONS, ...CONTROL_SECTIONS];
 const MODES: readonly ThemeMode[] = ["light", "dark", "system"];
 
 function DesignSystem() {

@@ -8,7 +8,7 @@ import { ScopeToggle, scopeText } from "@/components/ScopeToggle";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
 import { Switch } from "@/components/ui/Switch";
-import { IconCalendar, IconCheckCircle2, IconCrossMedium, IconLayersTwo, IconSquareArrowTopRight } from "@/icons/central";
+import { IconCalendar1, IconCheckCircle2, IconCrossMedium, IconLayersTwo, IconSquareArrowTopRight } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
 import type { AutomationControlSettings, MacAppId, MacAppStatus, MacAppsStatus } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
@@ -25,7 +25,7 @@ import { macAppsAskAgainMs } from "./settingsRules.ts";
 
 export const MAC_APPS: readonly MacAppId[] = ["reminders", "calendar", "shortcuts"];
 /** Where this is not a Mac, or it gives no icon. */
-const ICONS = { reminders: IconCheckCircle2, calendar: IconCalendar, shortcuts: IconLayersTwo } as const;
+const ICONS = { reminders: IconCheckCircle2, calendar: IconCalendar1, shortcuts: IconLayersTwo } as const;
 
 const styles = stylex.create({
   // An app's icon has its own shape and a margin around it: it reaches past the 28 px of a logo to look as large.
@@ -126,7 +126,7 @@ export function MacAppsSection({ client, only = MAC_APPS }: { client: GookoClien
         {header}
         <div {...stylex.props(settingsStyles.card)}>
           <AppRow
-            icon={IconCalendar}
+            icon={IconCalendar1}
             name={t("macApps.both")}
             hint={status.unavailable === "mac" ? t("macApps.needsMac", { host }) : isLocal ? t("macApps.needsApp") : t("macApps.needsAppRemote", { host })}
           />

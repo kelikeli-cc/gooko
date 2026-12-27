@@ -11,7 +11,7 @@ import { AlertDialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
-import { IconArrowBoxLeft, IconGlobe2, IconImac, IconMacbook, IconPencil, IconPhone, IconQrCode, IconTrashCan } from "@/icons/central";
+import { IconArrowBoxLeft, IconGlobe2, IconImac, IconMacbook, IconPhone, IconQrCode, IconTextEdit, IconTrashCan } from "@/icons/central";
 import type { DeviceInfo, SettingsSnapshot } from "../../../../../src/shared/rpc-results.ts";
 import { type ConnectionStatus, type GookoClient, useClient } from "../../client.ts";
 import { PairDeviceDialog } from "../../components/PairDeviceDialog.tsx";
@@ -279,7 +279,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
                       confirming
                         ? []
                         : [
-                            { label: t("devices.rename"), icon: IconPencil, onSelect: () => startRenameDevice(device) },
+                            { label: t("devices.rename"), icon: IconTextEdit, onSelect: () => startRenameDevice(device) },
                             ...(isSelf
                               ? []
                               : [

@@ -4,9 +4,9 @@ import { toast } from "@/components/ui/Toaster";
 import {
   IconCheckmark1,
   IconClock,
-  IconEyeOpen,
   IconFinder,
-  IconPencil,
+  IconInbox,
+  IconPlusLarge,
   IconSettingsGear2,
   IconSquareBehindSquare1,
   IconStopCircle,
@@ -50,7 +50,7 @@ export function projectMenuItems(
 ): MenuItem[] {
   const reveal = opts.isLocal && opts.onRevealInFinder;
   return [
-    ...(opts.onNewTask ? [{ label: t("tasks.new"), icon: IconPencil, onSelect: () => opts.onNewTask?.(project.id) }] : []),
+    ...(opts.onNewTask ? [{ label: t("tasks.new"), icon: IconPlusLarge, onSelect: () => opts.onNewTask?.(project.id) }] : []),
     { label: t("nav.projectSettings"), icon: IconSettingsGear2, onSelect: () => opts.onEditProject(project.id) },
     ...(reveal
       ? [{ label: t("media.revealInFinder"), icon: IconFinder, divider: Boolean(opts.onNewTask), onSelect: () => opts.onRevealInFinder?.(project.path) }]
@@ -87,7 +87,7 @@ export function taskMenuItems(t: ReturnType<typeof useT>, task: TaskInfo, sessio
   return [
     { label: t("tasks.markDone"), icon: IconCheckmark1, disabled: sessionBusy(session), onSelect: () => h.onDone(task) },
     ...(canPark(task) ? [parkItem(t, task, h.onPark)] : []),
-    ...(task.attention === "parked" ? [{ label: t("tasks.unpark"), icon: IconEyeOpen, onSelect: () => h.onUnpark(task) }] : []),
+    ...(task.attention === "parked" ? [{ label: t("tasks.unpark"), icon: IconInbox, onSelect: () => h.onUnpark(task) }] : []),
     ...(session?.running ? [{ label: t("nav.stop"), icon: IconStopCircle, onSelect: () => h.onStop(task.id) }] : []),
     { label: t("tasks.rename"), icon: IconTextEdit, onSelect: () => h.onRename(task.id, task.title) },
     ...(cwd && h.isLocal && reveal ? [{ label: t("media.revealInFinder"), icon: IconFinder, divider: true, onSelect: () => reveal(cwd) }] : []),

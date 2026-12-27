@@ -10,7 +10,7 @@ import { FoldChevron } from "@/components/ui/Fold";
 import type { MenuItem } from "@/components/ui/Menu";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TextButton } from "@/components/ui/TextButton";
-import { IconArrowCornerUpLeft, IconCheckCircle2, IconCheckmark1, IconExclamationTriangle, IconEyeOpen, IconTextEdit } from "@/icons/central";
+import { IconArrowCornerUpLeft, IconCheckCircle2, IconCheckmark1, IconClock, IconExclamationTriangle, IconInbox, IconTextEdit } from "@/icons/central";
 import { colors, focusRing, fontSize, lineHeight, motion, radii } from "@/theme/tokens.stylex";
 import type { SuggestionInfo, TaskInfo } from "../../../../../src/protocol.ts";
 import type { AssistantInfo, GookoClient } from "../../client.ts";
@@ -143,7 +143,7 @@ export function TasksPage({
       ...(isDone
         ? [{ label: t("tasks.reopen"), icon: IconArrowCornerUpLeft, onSelect: () => void actions.reopen(task) }]
         : [{ label: t("tasks.markDone"), icon: IconCheckmark1, disabled: sessionBusy(sessionOf.get(task.id)), onSelect: () => void actions.done(task) }]),
-      ...(task.attention === "parked" ? [{ label: t("tasks.unpark"), icon: IconEyeOpen, onSelect: () => void actions.unpark(task) }] : []),
+      ...(task.attention === "parked" ? [{ label: t("tasks.unpark"), icon: IconInbox, onSelect: () => void actions.unpark(task) }] : []),
       { label: t("tasks.rename"), icon: IconTextEdit, onSelect: () => onRename(task.id, task.title) },
     ];
   }
@@ -242,7 +242,7 @@ export function TasksPage({
       )}
       {sections.length === 0 && suggestions.length === 0 ? (
         firstRun ? (
-          <EmptyState bare icon={IconCheckCircle2} title={t("tasks.inboxFirstRun")} text={t("tasks.inboxFirstRunHint")} xstyle={styles.empty} />
+          <EmptyState bare icon={IconInbox} title={t("tasks.inboxFirstRun")} text={t("tasks.inboxFirstRunHint")} xstyle={styles.empty} />
         ) : (
           <EmptyState bare icon={IconCheckCircle2} title={t("tasks.inboxEmpty")} text={t("tasks.inboxEmptyHint")} xstyle={styles.empty} />
         )
@@ -300,7 +300,7 @@ export function TasksPage({
 
         {filter === "parked" &&
           (parked.length === 0 ? (
-            <EmptyState bare icon={IconCheckCircle2} title={t("tasks.parkedEmpty")} text={t("tasks.parkedEmptyHint")} xstyle={styles.empty} />
+            <EmptyState bare icon={IconClock} title={t("tasks.parkedEmpty")} text={t("tasks.parkedEmptyHint")} xstyle={styles.empty} />
           ) : (
             <section {...stylex.props(styles.sectionPlain)}>{rows(t("tasks.tab.parked"), parked)}</section>
           ))}
