@@ -26,6 +26,8 @@ const paramsDtsPath = join(localesDir, "params.d.ts");
 const STRAIGHT_APOSTROPHE = /[A-Za-z]'[A-Za-z]|s'(?:\s|$|[.,!?;:])/;
 const BANNED_ZH = /(主机|巡检|结案|待跟进线索|基线分支|证书指纹|吊销|回收站|人设|首屏|登录态|准备脚本)/;
 const THIS_COMPUTER = /\bthis (?:computer|mac)\b|这台电脑|这台 Mac|本机/i;
+/** Two sentences glued together. */
+const SEMICOLON = /;\s/;
 const BANNED_EN = /\b(?:seamlessly|effortlessly|leverage|empower|in one click)\b/i;
 
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
@@ -54,6 +56,22 @@ function renderParamsDts(en) {
   }
   lines.push("}", "");
   return lines.join("\n");
+}
+
+/** Keys an object has twice: JSON.parse keeps the last and says nothing. */
+function repeatedKeys(text) {
+  const repeated = [];
+  const open = [];
+  for (const [token, colon] of text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?|[{}]/g)) {
+    if (token === "{") open.push(new Set());
+    else if (token === "}") open.pop();
+    else if (colon) {
+      const key = JSON.parse(token.slice(0, -colon.length));
+      if (open.at(-1).has(key)) repeated.push(key);
+      open.at(-1).add(key);
+    }
+  }
+  return repeated;
 }
 
 function gen() {
@@ -664,12 +682,16 @@ function checkIos(errors) {
 function check() {
   const errors = [];
   const notes = [];
+  for (const name of readdirSync(localesDir).filter((file) => file.endsWith(".json"))) {
+    for (const key of repeatedKeys(readFileSync(join(localesDir, name), "utf8"))) errors.push(`${name}: "${key}" is there twice, so only the last one counts`);
+  }
   const en = readJson(localePath("en"));
   for (const [key, text] of Object.entries(en)) {
     if (typeof text !== "string" || !text.trim()) errors.push(`en.json: ${key} is empty or not a string`);
     if (key.endsWith("One") && !(key.slice(0, -3) in en)) errors.push(`en.json: ${key} has no ${key.slice(0, -3)}`);
     // Interface English uses the typographic apostrophe (docs/design-system.md, "Styles and components").
     if (typeof text === "string" && STRAIGHT_APOSTROPHE.test(text)) errors.push(`en.json: ${key} has a straight apostrophe; use ’`);
+    if (typeof text === "string" && SEMICOLON.test(text)) errors.push(`en.json: ${key} joins two sentences with a semicolon; use a comma or two sentences`);
   }
   const expectedParams = renderParamsDts(en);
   if (!existsSync(paramsDtsPath) || readFileSync(paramsDtsPath, "utf8") !== expectedParams) {

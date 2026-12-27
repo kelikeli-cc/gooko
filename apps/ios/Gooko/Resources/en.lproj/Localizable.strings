@@ -78,7 +78,7 @@
 "devices.removeMessage" = "It will need to pair again to reconnect";
 "devices.online" = "Online";
 "devices.onlineHost" = "Online, running Gooko";
-"devices.lastSeen" = "Last seen %@";
+"devices.lastSeen" = "Last active %@";
 "devices.neverSeen" = "Not seen yet";
 "devices.pairNew" = "Pair new device";
 "devices.pairHint" = "Open Gooko on the new device, then scan the QR code or enter the pairing code";
@@ -102,7 +102,7 @@
 "export.unsupported" = "Update the server to export your data";
 "export.failedHttp" = "Couldn’t export (HTTP %lld)";
 "settings.repair.button" = "Pair again…";
-"settings.repair.footer" = "Clears this device’s pairing; you’ll need to pair again";
+"settings.repair.footer" = "Clears this device’s pairing, and you’ll need to pair again";
 "settings.repair.confirmTitle" = "Pair this device again?";
 "settings.repair.confirmAction" = "Pair again";
 "settings.urls.current" = "Addresses";

@@ -368,6 +368,7 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
               <div {...stylex.props(settingsStyles.row)}>
                 <span {...stylex.props(settingsStyles.label)}>
                   <b {...stylex.props(settingsStyles.labelTitle)}>{t("project.worktreeDefault")}</b>
+                  <small {...stylex.props(settingsStyles.labelDesc)}>{t("project.worktreeDefaultHint")}</small>
                 </span>
                 <Switch
                   aria-label={t("project.worktreeDefault")}

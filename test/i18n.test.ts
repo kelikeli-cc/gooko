@@ -12,7 +12,7 @@ const table = (lang: string) =>
 const en = table("en");
 const zh = table("zh-CN");
 
-test("pnpm i18n check holds the iOS copy rules the iOS tests hold: no middle dot, a singular with its plural's specifiers", () => {
+test("pnpm i18n check holds the iOS copy rules the iOS tests hold (no middle dot, a singular with its plural's specifiers) and finds a term given twice", () => {
   const repo = fileURLToPath(new URL("..", import.meta.url));
   const dir = mkdtempSync(join(tmpdir(), "gooko-i18n-"));
   try {
@@ -55,6 +55,10 @@ test("pnpm i18n check holds the iOS copy rules the iOS tests hold: no middle dot
       }),
       /devices\.onlineCount\.one has other format specifiers than devices\.onlineCount\.other/,
     );
+    // Two entries for one term: JSON.parse would drop the first without a word.
+    const glossary = join(dir, "apps/desktop/src/locales/glossary.json");
+    writeFileSync(glossary, readFileSync(glossary, "utf8").replace('"terms": {', '"terms": { "task": {},'));
+    assert.match(check({}), /glossary\.json: "task" is there twice/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

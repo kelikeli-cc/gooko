@@ -190,12 +190,21 @@
       "pos": "noun",
       "zh-CN": "任务",
       "avoid": {
+        "en": [
+          "session",
+          "to-do",
+          "ticket",
+          "issue"
+        ],
         "zh-CN": [
           "会话",
-          "session"
+          "session",
+          "待办",
+          "工单",
+          "事项"
         ]
       },
-      "note": "A piece of work and the conversation it is done in: one thing (contrasts with the long-lived 'conversation' / '对话' with Gooko or an assistant). Never 'session' / '会话' in the interface, and never 'archived' / '归档': a task is done."
+      "note": "A piece of work and the conversation it is done in: one thing, handed to an assistant or kept by the person as their own (contrasts with the long-lived 'conversation' / '对话' with Gooko or an assistant). Never 'session' / '会话' in the interface, and never 'archived' / '归档': a task is done. Not a scheduled task ('定时任务'), which runs on a clock."
     },
     "conversation": {
       "pos": "noun",
@@ -553,23 +562,6 @@
       "pos": "proper_noun",
       "zh-CN": "应用程序",
       "note": "macOS /Applications folder."
-    },
-    "task": {
-      "pos": "noun",
-      "zh-CN": "任务",
-      "avoid": {
-        "en": [
-          "to-do",
-          "ticket",
-          "issue"
-        ],
-        "zh-CN": [
-          "待办",
-          "工单",
-          "事项"
-        ]
-      },
-      "note": "One piece of work handed to an assistant, or kept by the person as their own. Not a scheduled task ('定时任务'), which runs on a clock."
     },
     "suggestion": {
       "pos": "noun",

@@ -78,7 +78,7 @@
 "devices.removeMessage" = "移除后需重新配对才能连接";
 "devices.online" = "在线";
 "devices.onlineHost" = "在线，运行 Gooko";
-"devices.lastSeen" = "上次在线：%@";
+"devices.lastSeen" = "最近活跃 %@";
 "devices.neverSeen" = "还没连接过";
 "devices.pairNew" = "配对新设备";
 "devices.pairHint" = "在新设备上打开 Gooko，扫码或输入配对码";
