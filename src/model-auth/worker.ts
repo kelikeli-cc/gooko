@@ -4,7 +4,7 @@
 // without the server's own traffic doing so. One JSON object per line on stdout; a login reads answers on stdin.
 import { CredentialSynchronizationError, getAgentDir, ModelRuntime, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { jsonLines } from "../jsonl.ts";
-import type { WorkerInput, WorkerOutput, WorkerProvider } from "./types.ts";
+import type { ModelProvider, WorkerInput, WorkerOutput } from "./types.ts";
 
 type Interaction = Parameters<ModelRuntime["login"]>[2];
 type Prompt = Parameters<Interaction["prompt"]>[0];
@@ -13,11 +13,11 @@ const send = (message: WorkerOutput) => process.stdout.write(`${JSON.stringify(m
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Providers someone can sign in to, plus any already configured another way (environment, models.json). */
-async function list(runtime: ModelRuntime): Promise<WorkerProvider[]> {
+async function list(runtime: ModelRuntime): Promise<ModelProvider[]> {
   const stored = new Map((await runtime.listCredentials()).map((c) => [c.providerId, c.type]));
   return runtime
     .getProviders()
-    .map((provider): WorkerProvider | undefined => {
+    .map((provider): ModelProvider | undefined => {
       const { oauth, apiKey } = provider.auth;
       const status = runtime.getProviderAuthStatus(provider.id);
       if (!oauth && !apiKey?.login && !status.configured) return undefined;
@@ -34,7 +34,7 @@ async function list(runtime: ModelRuntime): Promise<WorkerProvider[]> {
         ...(stored.has(provider.id) ? { stored: stored.get(provider.id) } : {}),
       };
     })
-    .filter((p): p is WorkerProvider => p !== undefined)
+    .filter((p): p is ModelProvider => p !== undefined)
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

@@ -36,7 +36,7 @@ export function ProjectSecretsSection({ client, projectId }: { client: GookoClie
         const names = fresh.permanent.filter((s) => s.projects?.includes(projectId)).map((s) => s.name);
         const want = on ?? !names.includes(name);
         const next = want ? [...new Set([...names, name])] : names.filter((n) => n !== name);
-        const res = await client.request<{ snapshot: SecretsSnapshot }>("set_project_secrets", { id: projectId, names: next });
+        const res = await client.request("set_project_secrets", { id: projectId, names: next });
         queryClient.setQueryData(settingsKeys.secrets, res.snapshot);
         void queryClient.cancelQueries({ queryKey: settingsKeys.secrets });
       } catch (reason) {

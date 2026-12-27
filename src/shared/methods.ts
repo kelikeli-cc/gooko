@@ -1,8 +1,9 @@
 // Every request the apps may make (answered with `response`), one row each: which part of the server answers it, who
 // may make it, and whether it changes something (a server that is about to restart refuses those). The `RequestMethod`
 // type (src/protocol.ts), the access check (src/access.ts), and the dispatch and draining refusal
-// (src/gooko/requests.ts) all read this table: a new request is one row here and a case in its area's handler, which
-// the compiler asks for. No Node.js imports: the desktop app takes its types from here too.
+// (src/gooko/requests.ts) all read this table: a new request is one row here, its params and result in
+// src/shared/rpc-contracts.ts, and an answer in its area, which the compiler asks for. No Node.js imports: the desktop
+// app takes its types from here too.
 
 /**
  * How a request is authorized (src/access.ts): by the conversation, routine, device or project it names (its person's

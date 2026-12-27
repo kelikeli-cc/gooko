@@ -15,6 +15,7 @@ import type { AssistantInfo, AssistantMemory, AssistantMemoryFile, AssistantProf
 import { assistantUses, loadPersonSettings, mainUses, savePersonSettings, settingsFor } from "../settings.ts";
 import { noteBlocks, notesPath, sourceSeqs, withoutSourceMarks } from "../shared/memory-notes.ts";
 import type { ConversationRow, Store } from "../store.ts";
+import type { RawParams } from "./answers.ts";
 import { identitySaved } from "./dialog-access.ts";
 import { readIdentity, readSoul, saveIdentityFrom } from "./identity.ts";
 
@@ -58,10 +59,10 @@ export function assistantProfile({ home, store }: Pick<ProfileContext, "home" | 
 }
 
 /** Saves the fields given, leaves the others as they are, and answers with the whole. */
-export async function saveAssistantProfile(ctx: ProfileContext, conversation: string, params: Readonly<Record<string, unknown>>): Promise<AssistantProfile> {
+export async function saveAssistantProfile(ctx: ProfileContext, conversation: string, params: RawParams<"save_assistant_profile">): Promise<AssistantProfile> {
   const { home, store } = ctx;
   const row = longTermRow(store, conversation);
-  const text = (key: string) => {
+  const text = (key: "name" | "description" | "soul" | "soulBefore" | "color") => {
     const value = params[key];
     if (value !== undefined && typeof value !== "string") throw new Error(`${key} must be a string`);
     return value;

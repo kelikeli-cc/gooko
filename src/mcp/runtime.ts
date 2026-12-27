@@ -12,6 +12,7 @@ import { jsonLines } from "../jsonl.ts";
 import { PI_CLI_ENTRY } from "../pi-cli.ts";
 import type { McpProbeServer } from "../protocol.ts";
 import { safeSlice } from "../shared/message-format.ts";
+import type { McpLoginView } from "../shared/rpc-results.ts";
 import { hasOwnAuthorization } from "./agent.ts";
 import { normalizeExposure, type RawMcpFile, readRawMcpFile, VALID_SERVER_NAME } from "./config.ts";
 import type { LoginOutput } from "./login-worker.ts";
@@ -206,15 +207,6 @@ interface ActiveLogin {
   message: LocalText | string;
 }
 
-/** A sign-in as the app sees it. */
-interface LoginView {
-  readonly state: ActiveLogin["state"];
-  readonly authUrl?: string;
-  readonly message: string;
-  readonly initiatorDeviceId?: string;
-  readonly isLocal?: boolean;
-}
-
 const resolveLoginMessage = (message: LocalText | string, language?: ClientLanguage): string =>
   typeof message === "string" ? message : pick(message, language);
 
@@ -289,7 +281,7 @@ export class McpLoginManager {
     server: string,
     env: NodeJS.ProcessEnv,
     initiator?: { readonly deviceId?: string; readonly isLocal?: boolean; readonly language?: ClientLanguage },
-  ): Promise<LoginView & { readonly loginId: string }> {
+  ): Promise<McpLoginView & { readonly loginId: string }> {
     if (this.#stopped) throw clientError("Gooko is stopping, so sign-in isn’t available right now", "Gooko 正在停止，暂时无法登录");
     if (!VALID_SERVER_NAME.test(server)) throw clientError(`Invalid integration name: ${server}`, `无效的集成名称：${server}`);
     // One at a time for a server in a Pi directory: the newest.
@@ -371,7 +363,7 @@ export class McpLoginManager {
     return { state: session.state, message: resolveLoginMessage(session.message, lang) };
   }
 
-  #view(session: ActiveLogin, language?: ClientLanguage): LoginView {
+  #view(session: ActiveLogin, language?: ClientLanguage): McpLoginView {
     return {
       state: session.state,
       authUrl: session.authUrl,
@@ -381,7 +373,7 @@ export class McpLoginManager {
     };
   }
 
-  status(piDir: string, loginId: string, language?: ClientLanguage): LoginView {
+  status(piDir: string, loginId: string, language?: ClientLanguage): McpLoginView {
     const session = this.#sessions.get(loginId);
     if (!session || session.piDir !== piDir) return { state: "error", message: pick({ en: "The sign-in has ended", zh: "本次登录已结束" }, language) };
     return this.#view(session, language);

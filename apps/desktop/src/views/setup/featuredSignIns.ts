@@ -1,6 +1,6 @@
 // The account sign-ins first-run setup shows by name (the rest are one click further). Framework-free so `node --test`
 // reads it directly.
-import type { ModelProvider } from "../settings/modelAuthTypes.ts";
+import type { ModelProvider } from "../../../../../src/model-auth/types.ts";
 
 export type FeaturedPlan = "claude" | "chatgpt" | "gemini";
 export interface FeaturedSignIn {

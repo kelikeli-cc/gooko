@@ -1,8 +1,19 @@
 // The reader's words for what Pi says while signing in. Pi writes for a terminal, in English only; test/login-words.test.ts
 // asks every question of the installed Pi, so an update that brings a new one shows up there and not in someone's app.
 // A text not known here is shown as Pi wrote it. Framework-free so `node --test` reads it directly.
+
+import type { ModelProvider } from "../../../../../src/model-auth/types.ts";
 import type { PlainMessageKey } from "../../i18n.ts";
-import { type ModelProvider, planName } from "./modelAuthTypes.ts";
+
+/** The plan a subscription sign-in uses, from Pi's name for it: "Anthropic (Claude Pro/Max)" → "Claude Pro/Max". */
+export function planName(provider: Pick<ModelProvider, "oauth">): string | undefined {
+  if (!provider.oauth?.subscription) return undefined;
+  const plan = provider.oauth.name
+    .match(/\(([^)]+)\)/)?.[1]
+    ?.replace(/\s*subscription$/i, "")
+    .trim();
+  return plan || undefined;
+}
 
 /** Pi's name for a provider, without the English word in "Google AI Ultra plan". */
 export const providerName = (provider: Pick<ModelProvider, "name">) => provider.name.replace(/\s+plan$/i, "");

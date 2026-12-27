@@ -72,7 +72,7 @@ export function RoutinesSettingsView({
   // Asked for again with each run that ends (it goes by the runs' key). A server without it: no chart.
   const history = useQuery({
     queryKey: [...settingsKeys.routineRuns, "history"],
-    queryFn: async () => (await client.request<{ runs: ScheduleHistoryRun[] }>("schedule_history", { since: lastDays(Date.now())[0] })).runs,
+    queryFn: async () => (await client.request("schedule_history", { since: lastDays(Date.now())[0] })).runs,
     retry: false,
   });
   // The last one of an assistant may go while only its own are shown.

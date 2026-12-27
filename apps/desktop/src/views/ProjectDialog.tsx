@@ -15,6 +15,7 @@ import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconCrossMedium, IconFolder1, IconFolderAddRight, IconMagnifyingGlass } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
+import type { HostFolder } from "../../../../src/shared/rpc-results.ts";
 import type { GookoClient, ProjectInfo } from "../client.ts";
 import { shortHome } from "../format.ts";
 import { useHostPlace } from "../hostPlace.ts";
@@ -40,7 +41,7 @@ export function ProjectDialog({
 }) {
   const t = useT();
   const { isLocal, host } = useHostPlace(client);
-  const [hostFolders, setHostFolders] = useState<{ path: string; name: string; git: boolean }[]>([]);
+  const [hostFolders, setHostFolders] = useState<readonly HostFolder[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [manualPath, setManualPath] = useState("");
@@ -61,7 +62,7 @@ export function ProjectDialog({
   useEffect(() => {
     let live = true;
     client
-      .request<{ folders: { path: string; name: string; git: boolean }[] }>("browse")
+      .request("browse")
       .then((answer) => live && setHostFolders(answer.folders))
       .catch((reason) => live && setError(String(reason instanceof Error ? reason.message : reason)))
       .finally(() => live && setLoading(false));
@@ -124,7 +125,7 @@ export function ProjectDialog({
         folders: selected.map((f) => ({ path: f.path })),
       };
       if (title.trim()) params.title = title.trim();
-      const answer = await client.request<{ id: string }>("save_project", params);
+      const answer = await client.request("save_project", params);
       if (mountedRef.current) onAdded(answer.id);
     } catch (reason) {
       if (mountedRef.current) setError(reason instanceof Error ? reason.message : String(reason));

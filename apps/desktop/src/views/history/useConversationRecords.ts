@@ -47,7 +47,7 @@ export function useConversationRecords(client: GookoClient, conversationId: stri
     queryKey: ["conversation-records", conversationId, search.kind, query, search.day, connected],
     queryFn: async ({ pageParam }): Promise<Page> => {
       if (!connected) return searchKeptMessages(client, conversationId, { ...search, query });
-      const page = await client.request<ConversationRecordsResponse>("conversation_records", {
+      const page = await client.request("conversation_records", {
         conversation: conversationId,
         kind: search.kind,
         ...(query ? { query } : {}),

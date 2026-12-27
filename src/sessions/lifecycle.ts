@@ -39,6 +39,7 @@ import type { ConversationPrSummary, PrInfo, SessionWorkspace, SetupProgress, Se
 import { personLanguage } from "../reply-language.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
 import { expandPath, loadSettings } from "../settings.ts";
+import type { AddedSessionWorktree } from "../shared/rpc-results.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { withSessionFolders } from "./folders.ts";
 import { defaultRetryPlannedWorktrees, firstRequest, type PlannedSessionWorktree, plannedSteps, setupItems } from "./layout.ts";
@@ -587,18 +588,6 @@ export interface AddSessionWorktreeOptions {
   readonly branch?: string;
   /** Run the folder's setup script in the background (the app); otherwise it is returned for the agent to run. */
   readonly runSetup?: boolean;
-}
-
-export interface AddedSessionWorktree {
-  readonly workspace: SessionWorkspace;
-  readonly workspaces: readonly SessionWorkspace[];
-  readonly extraDirs: readonly string[];
-  /** The folder's setup, as a shell command to run (when it has one and it was not started here). */
-  readonly setupCommand?: string;
-  /** Whether the setup script was started in the background. */
-  readonly setupStarted?: boolean;
-  /** Copying the folder's ignored files into it failed (the worktree is there regardless). */
-  readonly copyError?: string;
 }
 
 const shellQuote = (arg: string) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`);

@@ -6,6 +6,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { withoutProxy } from "./home.ts";
 import type { ProxyScope } from "./settings.ts";
+import type { ProxyCheckResult } from "./shared/rpc-results.ts";
 
 const run = promisify(execFile);
 
@@ -15,18 +16,6 @@ export const PROXY_CHECK_TARGETS = [
   { name: "Google", url: "https://generativelanguage.googleapis.com", model: true },
   { name: "GitHub", url: "https://github.com", model: false },
 ] as const;
-
-export interface ProxyCheckResult {
-  readonly name: string;
-  readonly url: string;
-  readonly ok: boolean;
-  /** The HTTP status when there was an answer. */
-  readonly status?: number;
-  readonly error?: string;
-  readonly ms: number;
-  /** Checked without the proxy although there is one: the proxy is for conversations only and this is no model provider. */
-  readonly direct?: true;
-}
 
 /**
  * Checks every target at once, through `proxy` (undefined: directly, as a conversation without one does whatever proxy the

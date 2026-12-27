@@ -1,0 +1,7 @@
+language js
+
+// A request frame is built by requestFrame (src/shared/request-frame.ts), which types its params by the contract.
+JsObjectExpression() as $frame where {
+  $frame <: r"(?s)^\{\s*t:\s*\"request\".*$",
+  register_diagnostic(span=$frame, message="Build a request with requestFrame (src/shared/request-frame.ts), or ask through client.request.")
+}

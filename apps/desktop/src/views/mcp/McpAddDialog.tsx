@@ -62,7 +62,7 @@ export function McpAddDialog({
   // The server reads what would be added, once the typing stops.
   const read = useEffectEvent(async (asked: string, live: () => boolean) => {
     try {
-      const res = await client.request<{ servers: McpImportPreview[] }>("parse_mcp_import", { text: asked, layer });
+      const res = await client.request("parse_mcp_import", { text: asked, layer });
       if (live()) setPreview({ text: asked, servers: res.servers });
     } catch (reason) {
       if (live()) setError(errorText(reason));

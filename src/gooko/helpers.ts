@@ -643,33 +643,36 @@ export function formatSettledOutcome(input: {
   return { outcome, questionNote, reply, urgent, state };
 }
 
-/** The end of an area handler's switch: it compiles only when every request of the area has its case. */
-export function unknownRequest(method: never): never {
-  throw new Error(`unknown request ${String(method)}`);
+interface FieldTypes {
+  readonly string: string;
+  readonly boolean: boolean;
+  readonly number: number;
+  readonly object: Readonly<Record<string, unknown>>;
 }
 
-export function makeParamHelpers(params: Readonly<Record<string, unknown>>) {
+/** Reads a request's or a tool's fields, each checked for its type; `N`: the names there are. */
+export function makeParamHelpers<N extends string = string>(params: { readonly [K in N]?: unknown }) {
   // A field that is given must have its type: a wrong one is refused, never read as "not given".
-  const typed = (name: string, type: "string" | "boolean" | "number" | "object") => {
-    const value = params[name];
+  const typed = <T extends keyof FieldTypes>(name: N, type: T): FieldTypes[T] | undefined => {
+    const value: unknown = params[name];
     if (value === undefined || value === null) return undefined;
     if (typeof value !== type || (type === "object" && Array.isArray(value))) throw new Error(`${name} must be a ${type}`);
-    return value;
+    return value as FieldTypes[T];
   };
-  const str = (name: string) => typed(name, "string") as string | undefined;
-  const bool = (name: string) => typed(name, "boolean") as boolean | undefined;
-  const strings = (name: string) => {
-    const value = params[name];
+  const str = (name: N) => typed(name, "string");
+  const bool = (name: N) => typed(name, "boolean");
+  const strings = (name: N) => {
+    const value: unknown = params[name];
     if (value === undefined || value === null) return undefined;
     if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) throw new Error(`${name} must be a list of strings`);
     return value as string[];
   };
-  const record = (name: string) => {
-    const value = typed(name, "object") as Record<string, unknown> | undefined;
+  const record = (name: N) => {
+    const value = typed(name, "object");
     if (value && Object.values(value).some((v) => typeof v !== "string")) throw new Error(`${name} values must be strings`);
     return value as Record<string, string> | undefined;
   };
-  const need = (name: string) => {
+  const need = (name: N) => {
     const value = str(name)?.trim();
     if (!value) throw new Error(`${name} is required`);
     return value;

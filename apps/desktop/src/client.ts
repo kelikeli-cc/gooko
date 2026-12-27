@@ -32,6 +32,8 @@ import type {
 } from "../../../src/protocol.ts";
 import { withChanged } from "../../../src/shared/changed-rows.ts";
 import { runningParts } from "../../../src/shared/draft-parts.ts";
+import { requestFrame } from "../../../src/shared/request-frame.ts";
+import type { RequestArgs, RpcParams, RpcResult, VariedMethod, VariedResult } from "../../../src/shared/rpc-contracts.ts";
 import type { SystemSettingsPane } from "../electron/ipc-contract.ts";
 import type { MacAppIcons } from "../electron/mac-app-icons.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "../electron/open-in-apps.ts";
@@ -536,18 +538,18 @@ export class GookoClient {
     void this.request("dismiss_interrupted", { conversation, keys }).catch(() => undefined);
   }
 
-  async listJobs(conversation: string): Promise<BackgroundJobInfo[]> {
-    const res = await this.request<{ jobs?: BackgroundJobInfo[] }>("list_jobs", { conversation });
+  async listJobs(conversation: string): Promise<readonly BackgroundJobInfo[]> {
+    const res = await this.request("list_jobs", { conversation });
     return res.jobs ?? [];
   }
 
-  async stopJob(conversation: string, jobId: string): Promise<BackgroundJobInfo[]> {
-    const res = await this.request<{ jobs?: BackgroundJobInfo[] }>("stop_job", { conversation, jobId });
+  async stopJob(conversation: string, jobId: string): Promise<readonly BackgroundJobInfo[]> {
+    const res = await this.request("stop_job", { conversation, jobId });
     return res.jobs ?? [];
   }
 
   listSecrets(conversation?: string): Promise<SecretsSnapshot> {
-    return this.request<SecretsSnapshot>("list_secrets", conversation ? { conversation } : {});
+    return this.request("list_secrets", conversation ? { conversation } : {});
   }
 
   submitSecret(input: {
@@ -606,13 +608,10 @@ export class GookoClient {
    * A non-streaming request (src/protocol.ts RequestMethod). Fails on the server's error, a disconnect or after
    * `timeoutMs` (default 60 s; then the outcome is unknown).
    */
-  request<T = Record<string, unknown>>(
-    method: RequestMethod,
-    params: Record<string, unknown> = {},
-    key: string = crypto.randomUUID(),
-    timeoutMs = 60_000,
-  ): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
+  request<M extends VariedMethod, P extends RpcParams<M>>(method: M, params: P, key?: string, timeoutMs?: number): Promise<VariedResult<M, P>>;
+  request<M extends RequestMethod>(method: M, ...args: RequestArgs<M>): Promise<RpcResult<M>>;
+  request<M extends RequestMethod>(method: M, ...[params = {}, key = crypto.randomUUID(), timeoutMs = 60_000]: RequestArgs<M>): Promise<RpcResult<M>> {
+    return new Promise<RpcResult<M>>((resolve, reject) => {
       const timer = setTimeout(() => fail(new Error(t("error.noAnswer"))), timeoutMs);
       let entry!: { resolve: (result: unknown) => void; reject: (error: Error) => void };
       const done = () => {
@@ -625,13 +624,13 @@ export class GookoClient {
       };
       const succeed = (result: unknown) => {
         done();
-        resolve(result as T);
+        resolve(result as RpcResult<M>);
       };
       entry = { resolve: succeed, reject: fail };
       const existing = this.#requests.get(key);
       if (existing) existing.reject(new Error(t("error.noAnswer")));
       this.#requests.set(key, entry);
-      void this.#send({ t: "request", key, method, params, language: language() })
+      void this.#send(requestFrame(key, method, params, language()))
         .then((sent) => !sent && fail(new Error(t("error.notConnected"))))
         .catch(() => fail(new Error(t("error.notConnected"))));
     });
@@ -641,7 +640,7 @@ export class GookoClient {
   async search(params: SearchRequestParams): Promise<SearchResponse & { readonly offline?: boolean }> {
     if (this.status === "connected") {
       try {
-        return await this.request<SearchResponse>("search", { ...params }, undefined, 10_000);
+        return await this.request("search", { ...params }, undefined, 10_000);
       } catch {
         // Fall through to local offline search when the connection drops mid-request.
       }
@@ -664,7 +663,7 @@ export class GookoClient {
     const gen = (this.#anchorGen.get(id) ?? 0) + 1;
     this.#anchorGen.set(id, gen);
     this.#exitingAnchor.delete(id);
-    const res = await this.request<HistoryAroundResponse>("history_around", { conversation: id, seq, before, after }, undefined, 15_000);
+    const res = await this.request("history_around", { conversation: id, seq, before, after }, undefined, 15_000);
     if (this.#disposed || this.#anchorGen.get(id) !== gen) return undefined;
     // A conversation opened at a hit asks for this page and for its snapshot at once, and either may come first. A
     // snapshot (or the local cache) that already has the hit stays: it is being gone to there.
@@ -730,7 +729,7 @@ export class GookoClient {
       | { readonly action: "reorder"; readonly itemIds: readonly string[] }
       | { readonly action: "edit"; readonly itemId: string; readonly text: string; readonly fileIds?: readonly FileInputSpec[] }
       | { readonly action: "clear_all"; readonly keepSteer?: boolean },
-  ): Promise<{ readonly ok: true; readonly alreadySent: boolean; readonly queue: QueuedMessage[]; readonly removed?: QueuedMessage[] }> {
+  ): Promise<{ readonly ok: true; readonly alreadySent: boolean; readonly queue: readonly QueuedMessage[]; readonly removed?: readonly QueuedMessage[] }> {
     return this.request("update_queue", { conversation, ...mutation });
   }
 

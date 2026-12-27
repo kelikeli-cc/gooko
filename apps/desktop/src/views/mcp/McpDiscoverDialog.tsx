@@ -27,7 +27,7 @@ export function McpDiscoverDialog({ client, onClose, onImported }: { client: Goo
   const { isLocal, host } = useHostPlace(client);
   const [discovering, setDiscovering] = useState(true);
   const [discoverError, setDiscoverError] = useState("");
-  const [candidates, setCandidates] = useState<DiscoveredMcpServer[]>([]);
+  const [candidates, setCandidates] = useState<readonly DiscoveredMcpServer[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState("");
@@ -45,7 +45,7 @@ export function McpDiscoverDialog({ client, onClose, onImported }: { client: Goo
     let live = true;
     setDiscoverError("");
     void client
-      .request<{ candidates: DiscoveredMcpServer[] }>("discover_mcp", { layer })
+      .request("discover_mcp", { layer })
       .then((res) => {
         if (!live) return;
         setCandidates(res.candidates);
@@ -69,7 +69,7 @@ export function McpDiscoverDialog({ client, onClose, onImported }: { client: Goo
     setImporting(true);
     setImportError("");
     try {
-      const res = await client.request<{ imported: McpServerConfig[] }>("import_mcp", { ids: [...selectedIds], layer });
+      const res = await client.request("import_mcp", { ids: [...selectedIds], layer });
       if (mountedRef.current) onImported(res.imported.length);
     } catch (reason) {
       if (mountedRef.current) setImportError(errorText(reason));

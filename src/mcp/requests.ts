@@ -2,7 +2,8 @@
 // on the caller's own Pi directory: every person manages their own servers and logins (docs/multi-user.md §4.5). No
 // answer holds a credential, and what the form saves is sealed as an import is (src/mcp/credentials.ts).
 import { clientError } from "../client-errors.ts";
-import { makeParamHelpers, unknownRequest } from "../gooko/helpers.ts";
+import type { Answers, RequestCall } from "../gooko/answers.ts";
+import { makeParamHelpers } from "../gooko/helpers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
 import {
   deleteMcpServer,
@@ -16,25 +17,18 @@ import {
 } from "../mcp.ts";
 import { personHome } from "../people.ts";
 import { loadProjects } from "../projects.ts";
-import type { ClientContext, McpExposure, McpOAuthConfig, McpRoleScope, McpTransport } from "../protocol.ts";
+import type { McpExposure, McpOAuthConfig, McpRoleScope, McpTransport } from "../protocol.ts";
 import { DEFAULT_MCP_SCOPE, loadPersonSettings, savePersonSettings } from "../settings.ts";
-import type { MethodsIn } from "../shared/methods.ts";
 import { mcpFileWith, normalizeNameKey, readRawMcpFile, type SaveMcpInput } from "./config.ts";
 import { forClient, restoreKept, sealCredentials } from "./credentials.ts";
 import { mcpEnv } from "./env.ts";
 import { carryMcpChoices, listLayeredMcp, type McpLayer, personalMcp, sharedMcp, writeEffectiveMcp } from "./layers.ts";
 
-export async function handleMcpRequest(
-  ctx: GookoRequestContext,
-  method: MethodsIn<"mcp">,
-  params: Readonly<Record<string, unknown>>,
-  client: ClientContext,
-): Promise<unknown> {
-  const { typed, str, bool, strings, record, need } = makeParamHelpers(params);
+export function mcpAnswers(ctx: GookoRequestContext, { params, client }: RequestCall): Answers<"mcp"> {
   const mine = personHome(ctx.home, client.userId); // with the caller's own Pi directory: their MCP sign-ins and the file Pi reads
   const ownProjects = () => loadProjects(ctx.home).filter((p) => p.userId === client.userId);
   // Which layer a change goes to: the caller's own servers, or the shared ones (the owner's; access.ts checks).
-  const layer: McpLayer = str("layer") === "shared" ? "shared" : "personal";
+  const layer: McpLayer = makeParamHelpers(params).str("layer") === "shared" ? "shared" : "personal";
   const placeOf = (of: McpLayer) => (of === "shared" ? sharedMcp(ctx.home) : personalMcp(ctx.home, client.userId));
   const source = placeOf(layer);
   const scopesNow = () => loadPersonSettings(ctx.home, client.userId).mcpScopes;
@@ -69,10 +63,9 @@ export async function handleMcpRequest(
       }),
     );
   };
-  switch (method) {
-    case "list_mcp":
-      return { servers: listed() };
-    case "save_mcp": {
+  return {
+    list_mcp: () => ({ servers: listed() }),
+    save_mcp: async ({ typed, str, bool, strings, record, need }) => {
       const name = need("name");
       const previousName = str("previousName") || undefined;
       const rawScopes = typed("scopes", "object") as Record<string, unknown> | undefined;
@@ -119,7 +112,7 @@ export async function handleMcpRequest(
         args: strings("args"),
         env: record("env"),
         cwd: str("cwd"),
-        timeout: typed("timeout", "number") as number | undefined,
+        timeout: typed("timeout", "number"),
         oauth: rawOAuth,
         toolExposure,
         scopes,
@@ -142,8 +135,8 @@ export async function handleMcpRequest(
       if (layer === "shared" && enabled !== undefined) turnSharedOn(server.name, enabled);
       rewrite(people);
       return { server: listed().find((s) => s.name === server.name) };
-    }
-    case "delete_mcp": {
+    },
+    delete_mcp: async ({ need }) => {
       const name = need("name");
       const stored = readRawMcpFile(source).mcpServers?.[name];
       if (!stored) throw clientError(`Integration not found: ${name}`, `找不到这个应用集成：${name}`);
@@ -157,8 +150,8 @@ export async function handleMcpRequest(
       rewrite(people);
       ctx.mcp.forget(people, name);
       return { deleted: name };
-    }
-    case "toggle_mcp": {
+    },
+    toggle_mcp: ({ bool, need }) => {
       const name = need("name");
       const enabled = bool("enabled");
       if (enabled === undefined) throw new Error("enabled is required");
@@ -169,16 +162,12 @@ export async function handleMcpRequest(
       rewrite([client.userId]);
       if (!enabled) ctx.mcp.forget([client.userId], name);
       return { name, enabled };
-    }
-    case "probe_mcp": {
-      return await probeMcpServers(mine, await mcpEnv(ctx.home, client.userId));
-    }
+    },
+    probe_mcp: async () => await probeMcpServers(mine, await mcpEnv(ctx.home, client.userId)),
     // The host account's own tool configs hold its owner's tokens: only the owner is shown them.
-    case "discover_mcp":
-      return { candidates: discoverExternalMcpServers(source, ownProjects(), client.role === "owner", client.language) };
-    case "parse_mcp_import":
-      return { servers: previewMcpImport(need("text"), source) };
-    case "import_mcp": {
+    discover_mcp: () => ({ candidates: discoverExternalMcpServers(source, ownProjects(), client.role === "owner", client.language) }),
+    parse_mcp_import: ({ need }) => ({ servers: previewMcpImport(need("text"), source) }),
+    import_mcp: ({ str, strings }) => {
       // Credentials are sealed in the caller's vault; a shared server reads them from there for everyone.
       const ids = strings("ids");
       const text = str("text");
@@ -200,28 +189,24 @@ export async function handleMcpRequest(
       const names = new Set(imported.map((s) => s.name));
       const servers = listed();
       return { imported: servers.filter((s) => names.has(s.name) && s.layer === layer), servers };
-    }
-    case "mcp_login_start": {
+    },
+    mcp_login_start: async ({ need }) => {
       return await ctx.mcpLogin.start(mine, need("name"), await mcpEnv(ctx.home, client.userId), {
         deviceId: client.deviceId,
         isLocal: client.isLocal,
         language: client.language,
       });
-    }
-    case "mcp_login_complete":
-      return await ctx.mcpLogin.complete(mine.piDir, need("loginId"), need("redirectUrl"), client.language);
-    case "mcp_login_status":
-      return ctx.mcpLogin.status(mine.piDir, need("loginId"), client.language);
-    case "mcp_login_cancel":
-      return { cancelled: ctx.mcpLogin.cancel(mine.piDir, need("loginId")) };
-    case "dismiss_mcp_signin":
+    },
+    mcp_login_complete: ({ need }) => ctx.mcpLogin.complete(mine.piDir, need("loginId"), need("redirectUrl"), client.language),
+    mcp_login_status: ({ need }) => ctx.mcpLogin.status(mine.piDir, need("loginId"), client.language),
+    mcp_login_cancel: ({ need }) => ({ cancelled: ctx.mcpLogin.cancel(mine.piDir, need("loginId")) }),
+    dismiss_mcp_signin: ({ need }) => {
       ctx.mcp.dismiss(need("conversation"), need("server"));
       return { dismissed: true };
-    case "mcp_logout": {
+    },
+    mcp_logout: async ({ need }) => {
       await ctx.mcpLogin.logout(mine, need("name"));
       return { loggedOut: true };
-    }
-    default:
-      return unknownRequest(method);
-  }
+    },
+  };
 }

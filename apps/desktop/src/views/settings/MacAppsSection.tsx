@@ -88,14 +88,14 @@ export function MacAppsSection({ client, only = MAC_APPS }: { client: GookoClien
   const place = useHostPlace(client);
   const { data: status, isPending } = useQuery({
     queryKey: settingsKeys.macApps,
-    queryFn: () => client.request<MacAppsStatus>("get_mac_apps"),
+    queryFn: () => client.request("get_mac_apps"),
     // Answered on the Mac, in its prompt or its System Settings: seen here without a refresh.
     refetchInterval: ({ state: { data } }) => (data ? macAppsAskAgainMs(data) : false),
   });
   const { data: icons } = useQuery({ queryKey: settingsKeys.macAppIcons, queryFn: () => client.macAppIcons(), staleTime: Number.POSITIVE_INFINITY });
   const change = useMutation({
     mutationFn: ({ method, params }: { method: "save_mac_apps" | "grant_mac_app" | "distrust_shortcut"; params: Record<string, unknown> }) =>
-      client.request<MacAppsStatus>(method, params),
+      client.request(method, params),
     onSuccess: async (next) => {
       await queryClient.cancelQueries({ queryKey: settingsKeys.macApps });
       queryClient.setQueryData(settingsKeys.macApps, next);

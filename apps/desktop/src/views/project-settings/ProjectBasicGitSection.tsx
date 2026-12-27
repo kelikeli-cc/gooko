@@ -20,6 +20,7 @@ import { sharedStyles } from "@/theme/shared.styles";
 import { RowMenu } from "@/views/settings/MenuRow";
 import { SettingsSectionHeader } from "@/views/settings/SettingsHeader";
 import { settingsStyles } from "@/views/settings/settings.styles";
+import type { HostFolder } from "../../../../../src/shared/rpc-results.ts";
 import { type GookoClient, type ProjectDetail, type ProjectFolderInfo, useClient } from "../../client.ts";
 import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
@@ -52,7 +53,7 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
   const [branchPrefix, setBranchPrefix] = useState(detail.branchPrefix);
   const [baseDraft, setBaseDraft] = useState(detail.base ?? "");
   const [addFolderOpen, setAddFolderOpen] = useState(false);
-  const [hostFolders, setHostFolders] = useState<{ path: string; name: string; git: boolean }[]>([]);
+  const [hostFolders, setHostFolders] = useState<readonly HostFolder[]>([]);
   const [loadingHostFolders, setLoadingHostFolders] = useState(false);
   const [folderQuery, setFolderQuery] = useState("");
   const [manualFolderPath, setManualFolderPath] = useState("");
@@ -91,7 +92,7 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
     setLoadingHostFolders(true);
     setBrowseError("");
     client
-      .request<{ folders: { path: string; name: string; git: boolean }[] }>("browse")
+      .request("browse")
       .then((res) => live && setHostFolders(res.folders))
       .catch((reason) => {
         if (live) setBrowseError(reason instanceof Error ? reason.message : String(reason));

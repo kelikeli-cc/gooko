@@ -43,8 +43,7 @@ export const SessionRunnerDrawer = memo(function SessionRunnerDrawer({
   const serverHost = useClient(client, () => client.serverHost);
   const queryClient = useQueryClient();
   const queryKey = ["session-runner", conversationId];
-  const ask = async (action: "status" | "start" | "stop") =>
-    (await client.request<{ runner: SessionRunnerState }>("session_run_script", { conversation: conversationId, action })).runner;
+  const ask = async (action: "status" | "start" | "stop") => (await client.request("session_run_script", { conversation: conversationId, action })).runner;
 
   const script = useMutation({
     mutationFn: (action: "start" | "stop") => ask(action),

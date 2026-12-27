@@ -7,7 +7,7 @@ import { gitAvailable } from "../git-available.ts";
 import { type GookoHome, proxyFor, withoutPassword } from "../home.ts";
 import { failingSignIns } from "../model-auth/live.ts";
 import { localizeModelTest, readModelTest } from "../model-auth/test.ts";
-import type { WorkerProvider } from "../model-auth/types.ts";
+import type { ModelProvider } from "../model-auth/types.ts";
 import { piVersion } from "../pi-cli.ts";
 import { loadProjects } from "../projects/config.ts";
 import { PROTOCOL_VERSION } from "../protocol.ts";
@@ -42,7 +42,7 @@ export interface SetupStatusInput {
   readonly home: GookoHome;
   readonly store: Store;
   /** The model sign-in worker's provider list (src/model-auth/manager.ts `providers`). */
-  readonly providers: () => Promise<readonly WorkerProvider[]>;
+  readonly providers: () => Promise<readonly ModelProvider[]>;
   readonly firstModel?: (language?: ClientLanguage) => Promise<FirstModelView>;
   readonly language?: ClientLanguage | undefined;
 }

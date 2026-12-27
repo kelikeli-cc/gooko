@@ -13,6 +13,7 @@ import { TextField } from "@/components/ui/TextField";
 import { IconFolderOpen, IconMagnifyingGlass } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors, fontSize, lineHeight } from "@/theme/tokens.stylex";
+import type { HostFolder } from "../../../../../src/shared/rpc-results.ts";
 import type { GookoClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { shortHome } from "../../format.ts";
@@ -20,12 +21,6 @@ import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { isProtectedFolder } from "./guideSteps.ts";
-
-interface HostFolder {
-  readonly path: string;
-  readonly name: string;
-  readonly git: boolean;
-}
 
 const styles = stylex.create({
   list: { overflowX: "hidden", overflowY: "hidden", padding: 0 },
@@ -57,7 +52,7 @@ export function ProjectFolderDialog({ client, onClose, onChoose }: { client: Goo
   useEffect(() => {
     let live = true;
     client
-      .request<{ folders: HostFolder[] }>("browse")
+      .request("browse")
       .then((answer) => live && setFolders(answer.folders))
       .catch((reason) => live && setError(reason instanceof Error ? reason.message : String(reason)))
       .finally(() => live && setLoading(false));

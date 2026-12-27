@@ -3,11 +3,17 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { answer } from "../src/gooko/answers.ts";
 import { handleGookoDialog } from "../src/gooko/dialog.ts";
 import { saveProject } from "../src/projects.ts";
-import { handleSecretRequest } from "../src/vault/requests.ts";
+import type { ClientContext } from "../src/protocol.ts";
+import type { MethodsIn } from "../src/shared/methods.ts";
+import { secretAnswers } from "../src/vault/requests.ts";
 import { type SealedGrantStore, type SecretBackend, SecretVault } from "../src/vault/secrets.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
+
+const handleSecretRequest = (ctx: unknown, method: MethodsIn<"secrets">, params: Record<string, unknown>, key: string, client: ClientContext): unknown =>
+  answer(secretAnswers, ctx as never, method, { params, key, client });
 
 const CLIENT = { userId: TEST_USER, role: "owner", deviceId: "d", deviceName: "Mac", isLocal: true, platform: "macos", remoteAddress: "" } as never;
 

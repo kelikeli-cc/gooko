@@ -24,7 +24,7 @@ export function McpSignInDock({ client, conversationId, notices }: { client: Goo
     if (starting) return;
     setStarting(server);
     try {
-      const res = await client.request<Omit<LoginSession, "server">>("mcp_login_start", { name: server });
+      const res = await client.request("mcp_login_start", { name: server });
       setSession({ server, ...res });
       if (res.authUrl) window.open(res.authUrl, "_blank", "noopener,noreferrer");
     } catch (reason) {

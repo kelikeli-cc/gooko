@@ -123,6 +123,10 @@
       "plugins": ["./scripts/biome/typed-ipc.grit"]
     },
     {
+      "includes": ["apps/desktop/src/**/*.{ts,tsx}", "apps/desktop/electron/**/*.ts"],
+      "plugins": ["./scripts/biome/request-frame.grit"]
+    },
+    {
       "includes": ["apps/desktop/src/**/*.{ts,tsx}"],
       "plugins": ["./scripts/biome/desktop-ui-rules.grit"]
     },

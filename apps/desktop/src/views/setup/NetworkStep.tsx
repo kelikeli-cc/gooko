@@ -10,6 +10,7 @@ import { TextField } from "@/components/ui/TextField";
 import { IconExclamationTriangle, IconGlobe2 } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { SetupStatus } from "../../../../../src/setup/types.ts";
+import type { ProxyCheckResult } from "../../../../../src/shared/rpc-results.ts";
 import type { GookoClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
@@ -17,7 +18,6 @@ import { styles } from "../Onboarding.styles.ts";
 import { OnboardingHead } from "../onboarding/OnboardingShell.tsx";
 import { proxyCheckText } from "../settings/proxyCheckText.ts";
 import { errorText } from "../settings/queries.ts";
-import type { ProxyCheckResult } from "../settings/types.ts";
 import { setupStyles as local } from "./FirstRunSetup.styles.ts";
 
 export function NetworkStep({
@@ -42,7 +42,7 @@ export function NetworkStep({
   // Conversations always take the proxy; whether Gooko's own requests do is the owner's choice.
   const [everything, setEverything] = useState(status.network.everything === true);
   const [busy, setBusy] = useState<"check" | "save" | "direct" | null>(null);
-  const [results, setResults] = useState<ProxyCheckResult[] | null>(null);
+  const [results, setResults] = useState<readonly ProxyCheckResult[] | null>(null);
   const [error, setError] = useState("");
   const userTouchedRef = useRef(false);
   const mountedRef = useRef(true);
@@ -77,7 +77,7 @@ export function NetworkStep({
     setBusy("check");
     setError("");
     try {
-      const answer = await client.request<{ results: ProxyCheckResult[] }>("check_proxy", { httpProxy: value, httpProxyScope: scope });
+      const answer = await client.request("check_proxy", { httpProxy: value, httpProxyScope: scope });
       if (mountedRef.current) setResults(answer.results);
     } catch (err) {
       if (mountedRef.current) setError(errorText(err));

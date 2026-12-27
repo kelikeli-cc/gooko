@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
 import { toast } from "@/components/ui/Toaster";
 import { IconChevronRightMedium, IconConsole, IconKey1 } from "@/icons/central";
+import type { ModelSignIns } from "../../../../../src/shared/rpc-results.ts";
 import type { GookoClient } from "../../client.ts";
 import { ProviderMark } from "../../components/ProviderMark.tsx";
 import { useT } from "../../i18n.ts";
@@ -16,7 +17,6 @@ import { Icon } from "../../icon.tsx";
 import { styles as onboarding } from "../Onboarding.styles.ts";
 import { ModelLoginDialog } from "../settings/ModelLoginDialog.tsx";
 import { ModelLoginSteps, useLoginAction, useLoginHead } from "../settings/ModelLoginSteps.tsx";
-import type { ModelAuthList } from "../settings/modelAuthTypes.ts";
 import { errorText, modelAuthQuery, settingsKeys } from "../settings/queries.ts";
 import { useModelLogin } from "../settings/useModelLogin.ts";
 import { type FeaturedPlan, type FeaturedSignIn, featuredSignIns } from "./featuredSignIns.ts";
@@ -45,9 +45,9 @@ export function SignInChoices({
   const [all, setAll] = useState(false);
   const [more, setMore] = useState(false);
   const linkPi = useMutation({
-    mutationFn: () => client.request<Partial<ModelAuthList>>("model_auth", { action: "link_pi" }),
+    mutationFn: () => client.request("model_auth", { action: "link_pi" }),
     onSuccess: (next) => {
-      queryClient.setQueryData<ModelAuthList>(settingsKeys.modelAuth, (prev) => (prev ? { ...prev, ...next } : prev));
+      queryClient.setQueryData<ModelSignIns>(settingsKeys.modelAuth, (prev) => (prev ? { ...prev, ...next } : prev));
       onChanged();
     },
     onError: (reason) => toast.error(errorText(reason)),

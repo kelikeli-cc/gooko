@@ -4,13 +4,13 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
+import type { ModelProvider } from "../../../../../src/model-auth/types.ts";
 import type { GookoClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { IntegrationPicker, type ProviderChoice } from "./IntegrationPicker.tsx";
 import type { LoginMethod } from "./loginFlow.ts";
-import { providerName, signInName } from "./loginWords.ts";
+import { planName, providerName, signInName } from "./loginWords.ts";
 import { ModelLoginSteps, useLoginAction, useLoginHead } from "./ModelLoginSteps.tsx";
-import { type ModelProvider, planName } from "./modelAuthTypes.ts";
 import { useHasOtherPeople } from "./useHasOtherPeople.ts";
 import { useModelLogin } from "./useModelLogin.ts";
 

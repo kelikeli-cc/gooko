@@ -11,6 +11,7 @@ import type { GookoHome } from "../home.ts";
 import type { PendingUpdateCard } from "../protocol.ts";
 import type { Release } from "../release.ts";
 import { loadSettings } from "../settings.ts";
+import type { ServerUpdateState, UpdateCheck, UpdateRequestView, UpdateRunView } from "../shared/rpc-results.ts";
 import { newerApp } from "./app-source.ts";
 import { describeReport, nextClockTime } from "./cli.ts";
 import { appRunner, launchUpdater, readServiceInfo, type UpdaterRunner } from "./control.ts";
@@ -21,58 +22,6 @@ import type { PlanResult, UpdateCommit, UpdateReport, UpdateRequester } from "./
 
 const REQUEST_TTL_MS = 60 * 60_000;
 const MAX_COMMITS = 50;
-
-export interface UpdateCheck {
-  readonly from: string;
-  readonly to: string;
-  /** The version of `to`, when `to` is a commit. */
-  readonly toVersion?: string;
-  readonly source: string;
-  /** How many changes to the server `to` has. 0 with another `to`: only the apps or the docs changed, nothing to update. */
-  readonly behind: number;
-  readonly commits: readonly UpdateCommit[];
-  readonly checkedAt: number;
-}
-
-export interface UpdateRunView {
-  readonly id: string;
-  readonly status: UpdateReport["status"];
-  readonly step?: string;
-  readonly from?: string;
-  readonly to?: string;
-  readonly error?: string;
-  readonly waiting?: readonly string[];
-  /** Until when it waits for idle before holding anyway (epoch ms). */
-  readonly deadline?: number;
-  readonly startedAt: number;
-  readonly finishedAt?: number;
-  readonly requester: UpdateRequester["kind"];
-}
-
-export interface ServerUpdateState {
-  /** The release this server process started from (src/release.ts): a commit, or `version+build` for a packaged copy. */
-  readonly commit?: string;
-  /** Its version, also for a commit. */
-  readonly version: string;
-  /** How it was installed: from a checkout (updates from git), as a Mac's `Gooko Server.app`, or as a Linux package. */
-  readonly mode: Release["mode"];
-  /** Where the last check looked, for a Mac's copy: a newer app on that Mac, or the release feed. */
-  readonly via?: "app" | "release";
-  readonly check?: UpdateCheck;
-  /** Why an update cannot be started or checked (no service manager, local changes, no upstream…). */
-  readonly unavailable?: string;
-  /** The latest run, running or ended. */
-  readonly run?: UpdateRunView;
-}
-
-export interface UpdateRequestView {
-  readonly request: string;
-  readonly from: string;
-  readonly to: string;
-  readonly source: string;
-  readonly behind: number;
-  readonly commits: readonly UpdateCommit[];
-}
 
 export interface UpdateServiceOptions {
   readonly home: GookoHome;

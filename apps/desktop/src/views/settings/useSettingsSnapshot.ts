@@ -3,12 +3,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "@/components/ui/Toaster";
+import type { DeviceInfo, SettingsSnapshot } from "../../../../../src/shared/rpc-results.ts";
 import type { GookoClient } from "../../client.ts";
 import type { SettingsSection } from "../Sidebar.tsx";
 import { ONBOARDING_KEY } from "../setup/useOnboarding.ts";
 import { errorText, settingsKeys, snapshotQuery } from "./queries.ts";
 import { needsSettingsSnapshot } from "./settingsRules.ts";
-import type { DeviceInfo, SettingsSnapshot } from "./types.ts";
 
 export interface SettingsSnapshotController {
   snapshot?: SettingsSnapshot;
@@ -19,7 +19,7 @@ export interface SettingsSnapshotController {
   setError: (message: string) => void;
   retry: () => void;
   applySnapshot: (data: SettingsSnapshot) => void;
-  updateDevices: (devices: DeviceInfo[], fallback?: SettingsSnapshot) => void;
+  updateDevices: (devices: readonly DeviceInfo[], fallback?: SettingsSnapshot) => void;
   enqueuePatch: (task: () => Promise<boolean>) => Promise<boolean>;
   patchServer: (patch: Record<string, unknown>, note?: string, refreshModels?: boolean) => Promise<boolean>;
   showToast: (text: string) => void;
@@ -60,7 +60,7 @@ export function useSettingsSnapshot(client: GookoClient, section: SettingsSectio
   );
 
   const updateDevices = useCallback(
-    (devices: DeviceInfo[], fallback?: SettingsSnapshot) => {
+    (devices: readonly DeviceInfo[], fallback?: SettingsSnapshot) => {
       queryClient.setQueryData<SettingsSnapshot>(settingsKeys.snapshot, (prev) => (prev ? { ...prev, devices } : fallback));
       void queryClient.cancelQueries({ queryKey: settingsKeys.snapshot });
     },
@@ -81,7 +81,7 @@ export function useSettingsSnapshot(client: GookoClient, section: SettingsSectio
     async (patch: Record<string, unknown>, note?: string, refreshModels = false) => {
       setError("");
       try {
-        const next = await client.request<SettingsSnapshot>("save_settings", patch);
+        const next = await client.request("save_settings", patch);
         applySnapshot(next);
         // The getting-started guide counts what they said about themselves.
         if ("userContext" in patch) void queryClient.invalidateQueries({ queryKey: ONBOARDING_KEY });

@@ -3,10 +3,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { loginIntro, loginStep, mayBeBlank, ownWay } from "../apps/desktop/src/views/settings/loginFlow.ts";
-import type { ModelLoginView, ModelProvider } from "../apps/desktop/src/views/settings/modelAuthTypes.ts";
 import { findNewlyPairedDeviceId } from "../apps/desktop/src/views/settings/pairDeviceDiff.ts";
 import { featuredSignIns } from "../apps/desktop/src/views/setup/featuredSignIns.ts";
 import { failureWith, modelStage, toVisibleStep, visibleSetupSteps } from "../apps/desktop/src/views/setup/modelStage.ts";
+import type { ModelLoginView, ModelProvider } from "../src/model-auth/types.ts";
 import { everydayModel, recommendedModel, recommendedModels } from "../src/shared/recommended-model.ts";
 
 test("visibleSetupSteps collapses server model + test into one Model stepper item in canonical order", () => {

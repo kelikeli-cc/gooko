@@ -13,6 +13,7 @@ import type { DropdownMenuItem } from "@/components/ui/Menu";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
 import { IconArrowRotateClockwise, IconPencil, IconPlusLarge, IconQrCode, IconStop } from "@/icons/central";
+import type { MemberInfo } from "../../../../../src/shared/rpc-results.ts";
 import type { GookoClient } from "../../client.ts";
 import { PairDeviceDialog } from "../../components/PairDeviceDialog.tsx";
 import { useT } from "../../i18n.ts";
@@ -24,16 +25,6 @@ import { SettingsPageHeader } from "./SettingsHeader.tsx";
 import { AvatarListSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 
-interface MemberInfo {
-  readonly id: string;
-  readonly name: string;
-  readonly role: "owner" | "member";
-  readonly status: "invited" | "active" | "disabled";
-  readonly createdAt: number;
-  readonly devices: number;
-  readonly lastSeenAt: number | null;
-}
-
 const fail = (reason: unknown) => toast.error(reason instanceof Error ? reason.message : String(reason));
 
 type Editing = { readonly kind: "new" } | { readonly kind: "rename"; readonly id: string };
@@ -43,7 +34,7 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
   const queryClient = useQueryClient();
   const membersQuery = useQuery({
     queryKey: settingsKeys.members,
-    queryFn: async () => (await client.request<{ members: MemberInfo[] }>("members", { op: "list" })).members,
+    queryFn: async () => (await client.request("members", { op: "list" })).members,
   });
   const members = membersQuery.data;
   const loadError = membersQuery.isError ? errorText(membersQuery.error) : undefined;
@@ -56,7 +47,7 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
   // Every change answers with the whole list.
   const run = useCallback(
     async (params: Record<string, unknown>) => {
-      const result = await client.request<{ members: MemberInfo[] }>("members", params);
+      const result = await client.request("members", params);
       queryClient.setQueryData(settingsKeys.members, result.members);
       void queryClient.cancelQueries({ queryKey: settingsKeys.members });
       return result.members;

@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { setGitAvailableForTests } from "../src/git-available.ts";
 import { ownerMeets } from "../src/gooko/launch.ts";
 import { classifyModelError, readModelTest, testModel } from "../src/model-auth/test.ts";
-import type { WorkerOutput, WorkerProvider } from "../src/model-auth/types.ts";
+import type { ModelProvider, WorkerOutput } from "../src/model-auth/types.ts";
 import { saveSettings } from "../src/settings.ts";
 import { diagnostics, doctorChecks, doctorExitCode, type OptionalTools, optionalTools, redact } from "../src/setup/doctor.ts";
 import { envProxy, setProxyHintForTests, systemProxyOn } from "../src/setup/proxy-hint.ts";
@@ -17,11 +17,11 @@ import { CUA_DRIVER_INSTALL, TESTED_CUA_DRIVER } from "../src/shared/cua-driver.
 import type { VaultStatus } from "../src/vault/status.ts";
 import { scratch, testHome, testStore } from "./helpers.ts";
 
-const provider = (id: string, configured: boolean): WorkerProvider => ({ id, name: id, configured });
+const provider = (id: string, configured: boolean): ModelProvider => ({ id, name: id, configured });
 // This machine's own proxy (the environment, macOS's settings) is no reason to ask in these tests unless one says so.
 setProxyHintForTests("none");
 
-function setup(name: string, providers: WorkerProvider[] = []) {
+function setup(name: string, providers: ModelProvider[] = []) {
   const root = scratch(name);
   const home = { ...testHome(root), httpProxy: undefined };
   const db = join(root, "app.sqlite");

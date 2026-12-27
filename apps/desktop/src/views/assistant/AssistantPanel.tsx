@@ -181,6 +181,7 @@ export function AssistantPanel({
         confirmLabel={t("assistants.deleteConfirm")}
         cancelLabel={t("common.cancel")}
         onConfirm={async () => {
+          if (assistant === undefined) return;
           await client.request("delete_assistant", { id: assistant });
           soulDrafts.delete(conversationId);
           onDeleted(conversationId);

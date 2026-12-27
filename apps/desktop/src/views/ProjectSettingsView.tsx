@@ -38,7 +38,7 @@ export function ProjectSettingsView({
 }) {
   const t = useT();
   const [detail, setDetail] = useState<ProjectDetail>();
-  const [branches, setBranches] = useState<string[]>([]);
+  const [branches, setBranches] = useState<readonly string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -77,7 +77,7 @@ export function ProjectSettingsView({
   }, []);
 
   const reload = useCallback(async () => {
-    applyDetail(await client.request<ProjectDetail>("get_project", { id: projectId }));
+    applyDetail(await client.request("get_project", { id: projectId }));
   }, [client, projectId, applyDetail]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt is the retry trigger
@@ -86,7 +86,7 @@ export function ProjectSettingsView({
     setLoading(true);
     setError("");
     client
-      .request<ProjectDetail>("get_project", { id: projectId })
+      .request("get_project", { id: projectId })
       .then((next) => {
         if (live) applyDetail(next);
       })
@@ -112,7 +112,7 @@ export function ProjectSettingsView({
     if (!branchIsGit || !branchRepo) return;
     let live = true;
     void client
-      .request<{ branches: string[] }>("project_branches", { project: projectId, repo: branchRepo })
+      .request("project_branches", { project: projectId, repo: branchRepo })
       .then((res) => {
         if (live) setBranches(res.branches);
       })

@@ -13,6 +13,7 @@ import { TextArea } from "@/components/ui/TextArea";
 import { TextField } from "@/components/ui/TextField";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors, controlHeight, focusRing, fontSize, lineHeight, radii, shadows } from "@/theme/tokens.stylex";
+import type { McpOAuthConfig } from "../../../../../src/protocol.ts";
 import type { GookoClient, McpExposure, McpRoleScope, McpServerConfig, McpTransport } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { errorText } from "../settings/queries.ts";
@@ -91,7 +92,7 @@ export function McpEditorDialog({
       setFormError(t("mcp.kvKeyRequired"));
       return;
     }
-    const nextOAuth: Record<string, unknown> = { ...(editing?.oauth ?? {}) };
+    const nextOAuth: { -readonly [K in keyof McpOAuthConfig]: McpOAuthConfig[K] } = { ...(editing?.oauth ?? {}) };
     if (oauthClientId.trim()) nextOAuth.clientId = oauthClientId.trim();
     else delete nextOAuth.clientId;
     if (oauthSecret.trim()) nextOAuth.clientSecret = oauthSecret.trim();
@@ -110,7 +111,12 @@ export function McpEditorDialog({
     else delete nextOAuth.callbackUrl;
 
     const enabled = editing?.enabled ?? true;
-    const payload: Record<string, unknown> = {
+    const args = argsText
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const given = Object.keys(kv).length > 0 ? kv : undefined;
+    const server = {
       name: name.trim(),
       layer,
       ...(editing ? { previousName: editing.name, previousLayer: savedLayer } : { create: true }),
@@ -121,23 +127,18 @@ export function McpEditorDialog({
       scopes,
       ...(editing?.toolExposure ? { toolExposure: editing.toolExposure } : {}),
       ...(transport === "http" && Object.keys(nextOAuth).length > 0 ? { oauth: nextOAuth } : {}),
+      ...(transport === "http"
+        ? { url: url.trim(), ...(given ? { headers: given } : {}) }
+        : {
+            command: command.trim(),
+            ...(args.length ? { args } : {}),
+            ...(given ? { env: given } : {}),
+            ...(cwd.trim() ? { cwd: cwd.trim() } : {}),
+          }),
     };
-    if (transport === "http") {
-      payload.url = url.trim();
-      if (Object.keys(kv).length) payload.headers = kv;
-    } else {
-      payload.command = command.trim();
-      const args = argsText
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean);
-      if (args.length) payload.args = args;
-      if (Object.keys(kv).length) payload.env = kv;
-      if (cwd.trim()) payload.cwd = cwd.trim();
-    }
     setSaving(true);
     try {
-      await client.request("save_mcp", payload);
+      await client.request("save_mcp", server);
       if (mountedRef.current) onSaved(enabled);
     } catch (reason) {
       if (mountedRef.current) setFormError(errorText(reason));

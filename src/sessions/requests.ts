@@ -3,24 +3,23 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { clientError } from "../client-errors.ts";
-import { isLiveUserList, makeParamHelpers, parseFolderWorktrees, prSummaryFromInfo, readTailLines, unknownRequest } from "../gooko/helpers.ts";
-import type { GookoRequestContext, RequestCall } from "../gooko/requests.ts";
+import type { Answers, RequestCall } from "../gooko/answers.ts";
+import { isLiveUserList, parseFolderWorktrees, prSummaryFromInfo, readTailLines } from "../gooko/helpers.ts";
+import type { GookoRequestContext } from "../gooko/requests.ts";
 import { conversationSessionDir, serverEnv } from "../home.ts";
 import { mainOf } from "../people.ts";
 import { gitFacts, loadProjects, mergeSessionPr, PORT_SPAN, sessionDiff, sessionEnv, syncSessionBase, toolPath } from "../projects.ts";
 import type { FileObject } from "../protocol.ts";
 import { parseFileInputs } from "../server-parse.ts";
-import type { MethodsIn } from "../shared/methods.ts";
 import { prToneOf } from "../shared/pr-tone.ts";
 import { sessionPrs } from "../tasks/cleanup.ts";
 import { withAutomation } from "../tools.ts";
 import { nextSteps } from "./next-steps.ts";
 import { resolveSessionWorkspace, safeRealPath } from "./workspace.ts";
 
-export async function handleSessionRequest(ctx: GookoRequestContext, method: MethodsIn<"sessions">, { params, key, client }: RequestCall): Promise<unknown> {
-  const { str, bool, strings, need } = makeParamHelpers(params);
-  switch (method) {
-    case "create_session": {
+export function sessionAnswers(ctx: GookoRequestContext, { key, client }: RequestCall): Answers<"sessions"> {
+  return {
+    create_session: ({ str, bool, strings, params }) => {
       const fileIds = parseFileInputs(params.fileIds);
       if (params.fileIds !== undefined && !fileIds) throw clientError("Invalid file IDs", "无效的文件 ID");
       const files: FileObject[] | undefined = fileIds?.length ? ctx.store.files.resolveOwned(client.userId, fileIds) : undefined;
@@ -49,8 +48,8 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
         client,
       });
       return { conversation };
-    }
-    case "rename_session": {
+    },
+    rename_session: ({ need }) => {
       // A session's name is its own to change; Gooko's and an assistant's follow their names.
       const row = ctx.store.conversation(need("conversation"));
       if (row?.kind !== "session") throw clientError("Only tasks can be renamed", "只有任务能改名");
@@ -59,8 +58,8 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
       ctx.tasks.update(row.id, { title });
       ctx.host.listChanged();
       return {};
-    }
-    case "session_info": {
+    },
+    session_info: async ({ str, need }) => {
       const row = ctx.store.conversation(need("conversation"));
       if (row?.kind !== "session") throw clientError("Task not found", "找不到这个任务");
       const project = row.project ? loadProjects(ctx.home).find((p) => p.id === row.project) : undefined;
@@ -126,8 +125,8 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
         // For the PR shown: following is chosen one PR at a time.
         prFollow: ctx.prFollow.follows(row.id, git?.pr?.url),
       };
-    }
-    case "session_pr_follow": {
+    },
+    session_pr_follow: ({ str, need, params }) => {
       const row = ctx.store.conversation(need("conversation"));
       if (row?.kind !== "session") throw clientError("Task not found", "找不到这个任务");
       // The PR shown beside the switch; a client that does not say (iOS, an older desktop app) shows the session's own.
@@ -135,8 +134,8 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
       const pr = str("pr")?.trim() || (badge?.state === "OPEN" ? badge.url : undefined);
       ctx.prFollow.setEnabled(row.id, params.enabled === true, pr);
       return { prFollow: ctx.prFollow.follows(row.id, pr) };
-    }
-    case "session_diff": {
+    },
+    session_diff: async ({ str, need, params }) => {
       const row = ctx.store.conversation(need("conversation"));
       if (row?.kind !== "session") throw clientError("Task not found", "找不到这个任务");
       if (row.status !== "ready" || !row.cwd || !existsSync(row.cwd)) throw clientError("The task’s working folder isn’t ready yet", "任务的工作目录尚未就绪");
@@ -148,8 +147,8 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
       const { activePath, effectiveBase } = resolveSessionWorkspace(row, project, str("workspace"));
       if (!activePath || !existsSync(activePath)) throw clientError("The workspace folder does not exist", "工作区目录不存在");
       return await sessionDiff(activePath, effectiveBase, scopeRaw, file, fileOnly);
-    }
-    case "session_add_worktree": {
+    },
+    session_add_worktree: async ({ str, need }) => {
       const id = need("conversation");
       return await ctx.addSessionWorktree(id, {
         repo: need("repo"),
@@ -157,14 +156,14 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
         branch: str("branch") || undefined,
         runSetup: true,
       });
-    }
-    case "session_setup_action": {
+    },
+    session_setup_action: async ({ need }) => {
       const id = need("conversation");
       const action = need("action");
       if (action !== "retry" && action !== "skip" && action !== "cancel") throw clientError(`Invalid action: ${action}`, `无效的操作：${action}`);
       return await ctx.handleSetupAction(id, action);
-    }
-    case "session_run_script": {
+    },
+    session_run_script: async ({ need }) => {
       const id = need("conversation");
       const action = need("action");
       const row = ctx.store.conversation(id);
@@ -184,8 +183,8 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
         return { runner: ctx.runner.start(ctx.home, id, project, row.cwd, env) };
       }
       throw clientError(`Invalid script action: ${action}`, `无效的脚本操作：${action}`);
-    }
-    case "session_sync_base": {
+    },
+    session_sync_base: async ({ str, need }) => {
       const id = need("conversation");
       const row = ctx.store.conversation(id);
       if (row?.kind !== "session" || row.status !== "ready") throw clientError("The task isn’t ready yet", "任务尚未就绪");
@@ -207,8 +206,8 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
       } finally {
         ctx.syncingSessions.delete(id);
       }
-    }
-    case "session_merge_pr": {
+    },
+    session_merge_pr: async ({ str, bool, need }) => {
       const id = need("conversation");
       const row = ctx.store.conversation(id);
       if (row?.kind !== "session" || row.status !== "ready") throw clientError("The task isn’t ready yet", "任务尚未就绪");
@@ -223,8 +222,6 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
       const result = await mergeSessionPr(activePath, activeBranch, effectiveBase, methodRaw, deleteRemoteBranch, serverEnv(ctx.home));
       if (!selectedWs || selectedWs.primary || selectedWs.path === row.cwd) ctx.updatePrCache(id, result.pr);
       return result;
-    }
-    default:
-      return unknownRequest(method);
-  }
+    },
+  };
 }

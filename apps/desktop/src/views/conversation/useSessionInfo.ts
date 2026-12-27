@@ -3,11 +3,11 @@
 // comes back, and every 1.2 s while its setup is preparing (not while the window is hidden).
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { SessionInfo } from "../../../../../src/shared/rpc-results.ts";
 import type { ConversationInfo, GookoClient } from "../../client.ts";
-import type { SessionInfoData } from "../session/sessionInfo.ts";
 
 export interface UseSessionInfoResult {
-  sessionInfo?: SessionInfoData;
+  sessionInfo?: SessionInfo;
   /** Changes with each answer: what depends on the session's state is read again. */
   sessionRefreshTick: number;
   /** The first answer, or one asked for by hand, is on its way. */
@@ -30,7 +30,7 @@ export function useSessionInfo(
 ): UseSessionInfoResult {
   const query = useQuery({
     queryKey: ["session-info", id, workspace ?? ""],
-    queryFn: () => client.request<SessionInfoData>("session_info", { conversation: id, ...(workspace ? { workspace } : {}) }),
+    queryFn: () => client.request("session_info", { conversation: id, ...(workspace ? { workspace } : {}) }),
     enabled: session,
     // Small, but one per session opened: a session unseen for half an hour starts over.
     gcTime: 30 * 60_000,

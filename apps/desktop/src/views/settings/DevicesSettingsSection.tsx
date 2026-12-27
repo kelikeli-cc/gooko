@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
 import { IconArrowBoxLeft, IconGlobe2, IconImac, IconMacbook, IconPencil, IconPhone, IconQrCode, IconTrashCan } from "@/icons/central";
+import type { DeviceInfo, SettingsSnapshot } from "../../../../../src/shared/rpc-results.ts";
 import { type ConnectionStatus, type GookoClient, useClient } from "../../client.ts";
 import { PairDeviceDialog } from "../../components/PairDeviceDialog.tsx";
 import { friendlyDeviceName } from "../../deviceName.ts";
@@ -29,7 +30,6 @@ import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx"
 import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 import { proxyScopeVisible } from "./settingsRules.ts";
-import type { DeviceInfo, SettingsSnapshot } from "./types.ts";
 import { useMachines } from "./useMachines.ts";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
@@ -92,7 +92,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
     void queryClient.invalidateQueries({ queryKey: settingsKeys.machines });
     if (!snapshotRef.current) return;
     void client
-      .request<SettingsSnapshot>("get_settings")
+      .request("get_settings")
       .then((snap) => mountedRef.current && updateDevices(snap.devices))
       .catch(() => undefined);
   }, [client, onlineKey, queryClient, snapshotRef, updateDevices]);
@@ -147,7 +147,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
     setError("");
     setRenamingBusy(true);
     try {
-      const res = await client.request<{ devices: DeviceInfo[] }>("rename_device", { id: device.id, name: trimmed });
+      const res = await client.request("rename_device", { id: device.id, name: trimmed });
       updateDevices(res.devices);
       if (!mountedRef.current) return;
       setRenamingId(null);
@@ -169,7 +169,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
     setError("");
     setRevokingBusy(true);
     try {
-      const res = await client.request<{ devices: DeviceInfo[] }>("revoke_device", { id: device.id });
+      const res = await client.request("revoke_device", { id: device.id });
       updateDevices(res.devices);
       if (!mountedRef.current) return;
       setRevokingId(null);
@@ -429,7 +429,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
             // Only refresh the device list (and whether other devices may connect: pairing one turns it on), so unsaved
             // drafts in other settings fields are preserved.
             void client
-              .request<SettingsSnapshot>("get_settings")
+              .request("get_settings")
               .then((next) => {
                 if (!mountedRef.current) return;
                 const cur = snapshotRef.current;

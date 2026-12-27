@@ -26,6 +26,7 @@ import {
 } from "@/icons/central";
 import { rowHoverMarker } from "@/theme/markers.stylex";
 import { sharedStyles } from "@/theme/shared.styles";
+import type { SessionInfo } from "../../../../../src/shared/rpc-results.ts";
 import { type ConversationInfo, type GookoClient, useClient } from "../../client.ts";
 import { CopyButton } from "../../components/CopyButton.tsx";
 import { PrMark } from "../../components/PrMark.tsx";
@@ -35,7 +36,7 @@ import { Icon } from "../../icon.tsx";
 import type { ModelChoices } from "../../models.ts";
 import { CommitTrail } from "./CommitTrail.tsx";
 import { sessionStyles } from "./session.styles.ts";
-import { buildSshCommand, type SessionInfoData } from "./sessionInfo.ts";
+import { buildSshCommand } from "./sessionInfo.ts";
 import { showsPorts } from "./sessionPorts.ts";
 import { runStep, STEP_LABEL, stepsLeft } from "./sessionSteps.ts";
 import { TerminalLog } from "./TerminalLog.tsx";
@@ -46,7 +47,7 @@ export interface SessionBranchTabProps {
   workspace?: string;
   controlsDisabled: boolean;
   models: ModelChoices;
-  data?: SessionInfoData;
+  data?: SessionInfo;
   loading: boolean;
   failed: boolean;
   onSelectWorkspace?: (workspace: string) => void;
@@ -82,7 +83,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
   const [syncingBase, setSyncingBase] = useState(false);
   const [addingRepo, setAddingRepo] = useState<string | null>(null);
   // Local override scoped to the current `data` snapshot; clears automatically on the next fetched session_info.
-  const [prFollowOverride, setPrFollowOverride] = useState<{ data: SessionInfoData | undefined; value: boolean } | null>(null);
+  const [prFollowOverride, setPrFollowOverride] = useState<{ data: SessionInfo | undefined; value: boolean } | null>(null);
   const [setupLogOpen, setSetupLogOpen] = useState(info.setup !== "ready");
   const activeIdRef = useRef(info.id);
   useLayoutEffect(() => {
@@ -95,7 +96,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
     setPrFollowOverride({ data, value: enabled });
     try {
       // The PR shown here: following is chosen one PR at a time.
-      await client.request<{ prFollow: boolean }>("session_pr_follow", { conversation: targetId, enabled, ...(pr?.url ? { pr: pr.url } : {}) });
+      await client.request("session_pr_follow", { conversation: targetId, enabled, ...(pr?.url ? { pr: pr.url } : {}) });
       if (activeIdRef.current === targetId) onRefresh();
     } catch (reason) {
       if (activeIdRef.current === targetId) {
@@ -111,7 +112,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
     const syncWorkspace = data?.activeWorkspace ?? workspace;
     setSyncingBase(true);
     try {
-      const res = await client.request<{ ok: boolean; summary: string }>(
+      const res = await client.request(
         "session_sync_base",
         { conversation: targetId, ...(syncWorkspace ? { workspace: syncWorkspace } : {}), mode: "rebase" },
         undefined,
@@ -134,12 +135,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
     const targetId = info.id;
     setAddingRepo(repo);
     try {
-      const res = await client.request<{ workspace: { path: string; branch?: string; name: string }; setupStarted?: boolean }>(
-        "session_add_worktree",
-        { conversation: targetId, repo, ...(base ? { base } : {}) },
-        undefined,
-        180_000,
-      );
+      const res = await client.request("session_add_worktree", { conversation: targetId, repo, ...(base ? { base } : {}) }, undefined, 180_000);
       if (activeIdRef.current !== targetId) return;
       if (onSelectWorkspace && workspace !== res.workspace.path) {
         onSelectWorkspace(res.workspace.path);

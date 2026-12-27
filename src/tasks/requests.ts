@@ -3,12 +3,12 @@
 // message (src/server.ts), never on request.
 
 import { clientError } from "../client-errors.ts";
-import { isLiveUserList, makeParamHelpers, unknownRequest } from "../gooko/helpers.ts";
-import type { GookoRequestContext, RequestCall } from "../gooko/requests.ts";
+import type { Answers, RequestCall } from "../gooko/answers.ts";
+import { isLiveUserList } from "../gooko/helpers.ts";
+import type { GookoRequestContext } from "../gooko/requests.ts";
 import { mainOf } from "../people.ts";
 import { loadProjects } from "../projects.ts";
 import type { ServerMessage, SuggestionInfo, TaskInfo } from "../protocol.ts";
-import type { MethodsIn } from "../shared/methods.ts";
 import { byPlace, taskCountsOf, taskView } from "../shared/task-view.ts";
 import { DONE_BY_SERVER } from "./state.ts";
 import type { DismissReason, SuggestionRow } from "./suggestions.ts";
@@ -139,8 +139,7 @@ export function checkSetAside(task: TaskView, until: number): void {
   if (!Number.isFinite(until) || until <= Date.now()) throw clientError("Choose a time that is still to come", "请选择一个还没到的时间");
 }
 
-export async function handleTaskRequest(ctx: GookoRequestContext, method: MethodsIn<"tasks">, { params, client }: RequestCall): Promise<unknown> {
-  const { typed, str, need } = makeParamHelpers(params);
+export function taskAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers<"tasks"> {
   const { tasks } = ctx;
   const own = (id: string): TaskView => {
     const task = tasks.get(id);
@@ -163,8 +162,8 @@ export async function handleTaskRequest(ctx: GookoRequestContext, method: Method
         "还没有可用的模型，请先在「设置 → 模型与服务商」里登录",
       );
   };
-  switch (method) {
-    case "task_done": {
+  return {
+    task_done: ({ need }) => {
       // What it said stays, to be written in again (which opens it again); its folder is put away later
       // (src/tasks/cleanup.ts). What it left running stops with it (`Tasks.close`). A turn in progress is its person's
       // to stop first.
@@ -172,30 +171,29 @@ export async function handleTaskRequest(ctx: GookoRequestContext, method: Method
       if (ctx.host.isRunning(task.id) || ctx.store.conversation(task.id)?.status === "preparing")
         throw clientError("This task is still running. Stop it before finishing it.", "任务还在运行，请先停止再完成");
       return { task: taskInfoOf(tasks.close(task.id, "person")) };
-    }
-    case "task_reopen": {
+    },
+    task_reopen: ({ need }) => {
       const { id } = own(need("id"));
       // Its folder was put away already: made again, as when it is written in. Refused, the task stays as it was.
       const refused = ctx.store.conversation(id)?.status === "archived" ? ctx.revive(id) : undefined;
       if (refused) throw clientError(refused.en, refused.zh);
       return { task: taskInfoOf(tasks.reopen(id)) };
-    }
-    case "task_history": {
-      const limit = typed("limit", "number") as number | undefined;
+    },
+    task_history: ({ typed }) => {
+      const limit = typed("limit", "number");
       const after = typed("after", "object") as { readonly doneAt?: unknown; readonly id?: unknown } | undefined;
       const from = typeof after?.doneAt === "number" && typeof after.id === "string" ? { doneAt: after.doneAt, id: after.id } : undefined;
       const page = tasks.finished(client.userId, Math.max(1, Math.min(200, Math.floor(limit ?? 50))), from);
       return { tasks: page.tasks.map(taskInfoOf), more: page.more };
-    }
-    case "task_park": {
+    },
+    task_park: ({ typed, str, need }) => {
       const task = own(need("id"));
-      const until = (typed("until", "number") as number | undefined) ?? Date.now() + PARK_DEFAULT_MS;
+      const until = typed("until", "number") ?? Date.now() + PARK_DEFAULT_MS;
       checkSetAside(task, until);
       return { task: taskInfoOf(tasks.park(task.id, until, str("note"))) };
-    }
-    case "task_unpark":
-      return { task: taskInfoOf(tasks.unpark(own(need("id")).id)) };
-    case "suggestion_accept": {
+    },
+    task_unpark: ({ need }) => ({ task: taskInfoOf(tasks.unpark(own(need("id")).id)) }),
+    suggestion_accept: async ({ need }) => {
       const id = need("id");
       waiting(id);
       await needModel();
@@ -218,8 +216,8 @@ export async function handleTaskRequest(ctx: GookoRequestContext, method: Method
       tasks.update(conversation, takenFrom(suggestion));
       ctx.store.suggestions.added(suggestion.id, conversation);
       return { conversation };
-    }
-    case "suggestion_dismiss": {
+    },
+    suggestion_dismiss: ({ str, need }) => {
       const suggestion = waiting(need("id"));
       const reason = str("reason");
       if (reason === undefined && suggestion.asked) {
@@ -229,8 +227,6 @@ export async function handleTaskRequest(ctx: GookoRequestContext, method: Method
       if (reason !== "irrelevant" && reason !== "handled" && reason !== "later") throw new Error("reason must be irrelevant, handled or later");
       ctx.store.suggestions.dismiss(suggestion.id, reason satisfies DismissReason);
       return { ok: true };
-    }
-    default:
-      return unknownRequest(method);
-  }
+    },
+  };
 }

@@ -2,8 +2,9 @@
 
 import { realpathSync } from "node:fs";
 import { clientError } from "../client-errors.ts";
-import { makeParamHelpers, unknownRequest } from "../gooko/helpers.ts";
-import type { GookoRequestContext, RequestCall } from "../gooko/requests.ts";
+import type { Answers, RequestCall } from "../gooko/answers.ts";
+import {} from "../gooko/helpers.ts";
+import type { GookoRequestContext } from "../gooko/requests.ts";
 import { serverEnv } from "../home.ts";
 import {
   browse,
@@ -20,14 +21,11 @@ import {
   saveProject,
 } from "../projects.ts";
 import { expandPath } from "../settings.ts";
-import type { MethodsIn } from "../shared/methods.ts";
 
-export async function handleProjectRequest(ctx: GookoRequestContext, method: MethodsIn<"projects">, { params, client }: RequestCall): Promise<unknown> {
-  const { str, bool, strings, record, need } = makeParamHelpers(params);
-  switch (method) {
-    case "browse":
-      return browse(ctx.home, str("path") || undefined);
-    case "project_branches": {
+export function projectAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers<"projects"> {
+  return {
+    browse: ({ str }) => browse(ctx.home, str("path") || undefined),
+    project_branches: async ({ str, need }) => {
       const project = ctx.project(need("project"));
       const requestedRepo = str("repo");
       const safeReal = (p: string) => {
@@ -42,8 +40,8 @@ export async function handleProjectRequest(ctx: GookoRequestContext, method: Met
         : project.folders.find((f) => f.git);
       if (!targetFolder) throw clientError("This project has no usable Git repository", "该项目没有可用的 Git 仓库");
       return { ...(await listBranches(targetFolder.path)), base: targetFolder.base, repo: targetFolder.path };
-    }
-    case "project_copy_preview": {
+    },
+    project_copy_preview: async ({ str, strings, need }) => {
       const project = ctx.project(need("project"));
       const folder = str("repo") ? projectFolder(project, expandPath(str("repo")!)) : project.folders[0];
       if (!folder) throw clientError("The project has no such source folder", "项目里没有这个源文件夹");
@@ -54,10 +52,9 @@ export async function handleProjectRequest(ctx: GookoRequestContext, method: Met
       return fallback.length
         ? { ...(await previewCopyFiles(folder.path, fallback, client.language)), source: "worktreeinclude" }
         : await previewCopyFiles(folder.path, []);
-    }
-    case "get_project":
-      return getProjectDetail(ctx.home, need("id"));
-    case "save_project": {
+    },
+    get_project: ({ need }) => getProjectDetail(ctx.home, need("id")),
+    save_project: async ({ str, bool, strings, record, params }) => {
       const env = record("env");
       const existingId = str("id");
       const isNew = !existingId;
@@ -122,8 +119,8 @@ export async function handleProjectRequest(ctx: GookoRequestContext, method: Met
       ctx.projectsChanged();
       if (savedProject?.warmPool) ctx.scheduleWarmRefill(id);
       return { id };
-    }
-    case "remove_project": {
+    },
+    remove_project: async ({ need }) => {
       const id = need("id");
       const prevProject = loadProjects(ctx.home).find((p) => p.id === id);
       await ctx.cancelWarmRefill(id);
@@ -134,8 +131,6 @@ export async function handleProjectRequest(ctx: GookoRequestContext, method: Met
       void commitProjectsHome(ctx.home, `app: ${id} remove project`);
       ctx.projectsChanged();
       return {};
-    }
-    default:
-      return unknownRequest(method);
-  }
+    },
+  };
 }

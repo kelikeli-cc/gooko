@@ -4,9 +4,8 @@ import { noop, type QueryClient, queryOptions, useMutation, useQueryClient } fro
 import { useEffect, useRef } from "react";
 import type { RequestMethod } from "../../../../../src/protocol.ts";
 import type { SetupStatus } from "../../../../../src/setup/types.ts";
+import type { ModelSignIns, SettingsSnapshot } from "../../../../../src/shared/rpc-results.ts";
 import type { AutomationStatusResponse, GookoClient } from "../../client.ts";
-import type { ModelAuthList } from "./modelAuthTypes.ts";
-import type { SettingsSnapshot } from "./types.ts";
 
 export const settingsKeys = {
   snapshot: ["settings", "snapshot"],
@@ -37,19 +36,19 @@ export const settingsKeys = {
 export const snapshotQuery = (client: GookoClient) =>
   queryOptions({
     queryKey: settingsKeys.snapshot,
-    queryFn: () => client.request<SettingsSnapshot>("get_settings"),
+    queryFn: () => client.request("get_settings"),
   });
 
 export const modelAuthQuery = (client: GookoClient) =>
   queryOptions({
     queryKey: settingsKeys.modelAuth,
-    queryFn: () => client.request<ModelAuthList>("model_auth", { action: "list" }),
+    queryFn: () => client.request("model_auth", { action: "list" }),
   });
 
 export const setupQuery = (client: GookoClient) =>
   queryOptions({
     queryKey: settingsKeys.setup,
-    queryFn: () => client.request<SetupStatus>("setup_status"),
+    queryFn: () => client.request("setup_status"),
   });
 
 /**
@@ -64,7 +63,7 @@ export function prefetchSettings(queryClient: QueryClient, client: GookoClient):
 export const automationQuery = (client: GookoClient) =>
   queryOptions({
     queryKey: settingsKeys.automation,
-    queryFn: () => client.request<AutomationStatusResponse>("get_automation_status"),
+    queryFn: () => client.request("get_automation_status"),
   });
 
 /** An automation request that answers with the whole status (saving a switch, opening or stopping the browser). */
@@ -74,7 +73,7 @@ export function useAutomationAction<P extends Record<string, unknown>>(
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (params: P) => client.request<AutomationStatusResponse>(method, params),
+    mutationFn: (params: P) => client.request(method, params),
     scope: { id: "automation" },
     onSuccess: (status) => {
       queryClient.setQueryData(settingsKeys.automation, status);

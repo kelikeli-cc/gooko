@@ -7,6 +7,6 @@ import { settingsKeys } from "./queries.ts";
 export function useMachines(client: GookoClient, status: ConnectionStatus): readonly MachineInfo[] | undefined {
   return useQuery({
     queryKey: settingsKeys.machines,
-    queryFn: status === "connected" ? () => client.request<{ machines: MachineInfo[] }>("list_machines").then(({ machines }) => machines) : skipToken,
+    queryFn: status === "connected" ? () => client.request("list_machines").then(({ machines }) => machines) : skipToken,
   }).data;
 }

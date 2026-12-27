@@ -15,6 +15,7 @@ import { toast } from "@/components/ui/Toaster";
 import { IconMagnifyingGlass, IconProcessor } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { recommendedModels } from "../../../../../src/shared/recommended-model.ts";
+import type { ModelInfo } from "../../../../../src/shared/rpc-results.ts";
 import { nearestThinkingLevel, USUAL_THINKING_LEVEL } from "../../../../../src/shared/thinking.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 import { ProviderMark, providerLabel } from "../../components/ProviderMark.tsx";
@@ -27,7 +28,6 @@ import { errorText, settingsKeys } from "./queries.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { CardSkeleton, ModelDefaultsSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
-import type { RawPiModel } from "./types.ts";
 import { useHasOtherPeople } from "./useHasOtherPeople.ts";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
@@ -50,7 +50,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
   // The full provider model catalog, asked for when this page opens; a list from the last visit stays on screen meanwhile.
   const modelsQuery = useQuery({
     queryKey: settingsKeys.models,
-    queryFn: async () => (await client.request<{ models: RawPiModel[] }>("list_models", { all: true })).models,
+    queryFn: async () => (await client.request("list_models", { all: true })).models,
   });
   // A new install's first sign-in picks the default model on the host, a moment after the page read it.
   const mainModel = useClient(client, () => client.conversations.find((c) => c.kind === "main")?.model);
@@ -76,7 +76,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
   const [before, setBefore] = useState<ReadonlyMap<string, boolean>>(() => new Map());
 
   const groupedModels = useMemo(() => {
-    const map = new Map<string, RawPiModel[]>();
+    const map = new Map<string, ModelInfo[]>();
     for (const m of allModels ?? []) {
       const list = map.get(m.provider) ?? [];
       list.push(m);
@@ -198,14 +198,14 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
   const visibleGroups = useMemo(() => {
     const switches = { on: enabledSet, before };
     const dated = /-\d{8}$/;
-    const rank = (m: RawPiModel) => {
+    const rank = (m: ModelInfo) => {
       const ref = refOf(m);
       if (ref === settings?.model || ref === settings?.assistantModel) return 0;
       if (stoodOn(switches, ref)) return 1;
       if (recommended.has(m)) return 2;
       return dated.test(m.id) ? 4 : 3;
     };
-    const sortModels = (list: RawPiModel[]) => [...list].sort((a, b) => rank(a) - rank(b) || (a.name ?? a.id).localeCompare(b.name ?? b.id));
+    const sortModels = (list: ModelInfo[]) => [...list].sort((a, b) => rank(a) - rank(b) || (a.name ?? a.id).localeCompare(b.name ?? b.id));
     return groupedModels
       .map((g) => {
         const found = sortModels(g.models.filter((m) => [m.id, m.name ?? "", g.provider, g.label].some((text) => text.toLowerCase().includes(query))));

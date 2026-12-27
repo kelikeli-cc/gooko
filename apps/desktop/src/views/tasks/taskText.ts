@@ -4,6 +4,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toaster";
 import type { TaskInfo } from "../../../../../src/protocol.ts";
+import type { RpcParams } from "../../../../../src/shared/rpc-contracts.ts";
 import type { AssistantInfo, GookoClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { useT } from "../../i18n.ts";
@@ -40,36 +41,36 @@ export function useSuggestionActions(client: GookoClient, onOpenConversation?: (
   const [busyIds, setBusyIds] = useState<readonly string[]>([]);
   const inFlight = useRef<Set<string>>(new Set());
 
-  const run = useCallback(
-    async <T>(id: string, method: "suggestion_accept" | "suggestion_dismiss", params: Record<string, unknown>): Promise<T | undefined> => {
-      if (inFlight.current.has(id)) return undefined;
-      inFlight.current.add(id);
-      setBusyIds((prev) => [...prev, id]);
-      try {
-        return await client.request<T>(method, params);
-      } catch (reason: unknown) {
-        toast.error(reason instanceof Error ? reason.message : String(reason));
-        return undefined;
-      } finally {
-        inFlight.current.delete(id);
-        setBusyIds((prev) => prev.filter((item) => item !== id));
-      }
-    },
-    [client],
-  );
+  const run = useCallback(async <T>(id: string, ask: () => Promise<T>): Promise<T | undefined> => {
+    if (inFlight.current.has(id)) return undefined;
+    inFlight.current.add(id);
+    setBusyIds((prev) => [...prev, id]);
+    try {
+      return await ask();
+    } catch (reason: unknown) {
+      toast.error(reason instanceof Error ? reason.message : String(reason));
+      return undefined;
+    } finally {
+      inFlight.current.delete(id);
+      setBusyIds((prev) => prev.filter((item) => item !== id));
+    }
+  }, []);
 
   /** It becomes a task and starts; the person stays where they are, with the way to it. */
   const start = useCallback(
     async (id: string): Promise<boolean> => {
-      const answer = await run<{ conversation: string }>(id, "suggestion_accept", { id });
+      const answer = await run(id, () => client.request("suggestion_accept", { id }));
       if (!answer) return false;
       toast(t("tasks.started"), onOpenConversation ? { action: { label: t("nav.open"), onClick: () => onOpenConversation(answer.conversation) } } : undefined);
       return true;
     },
-    [run, t, onOpenConversation],
+    [client, run, t, onOpenConversation],
   );
   /** `reason`: for a suggestion; what the person asked to note is only taken off. */
-  const dismiss = useCallback((id: string, reason?: DismissReason) => void run(id, "suggestion_dismiss", { id, ...(reason ? { reason } : {}) }), [run]);
+  const dismiss = useCallback(
+    (id: string, reason?: DismissReason) => void run(id, () => client.request("suggestion_dismiss", { id, ...(reason ? { reason } : {}) })),
+    [client, run],
+  );
   const isBusy = useCallback((id: string) => busyIds.includes(id), [busyIds]);
 
   return { start, dismiss, isBusy };
@@ -83,7 +84,7 @@ export function useTaskActions(client: GookoClient) {
       toast.error(reason instanceof Error ? reason.message : String(reason));
       return false;
     };
-    const ask = (method: "task_done" | "task_reopen" | "task_park" | "task_unpark", params: Record<string, unknown>) =>
+    const ask = <M extends "task_done" | "task_reopen" | "task_park" | "task_unpark">(method: M, params: RpcParams<M>) =>
       client.request(method, params).then(() => true, said);
     return {
       /** Off the open list; its conversation stays, and it can be brought back for the next few seconds. */

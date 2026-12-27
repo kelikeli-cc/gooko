@@ -4,46 +4,6 @@ import type { PrInfo, SessionCommitInfo, SessionRunnerState, SessionWorkspace, S
 
 export type SessionDetailsTab = "changes" | "branch";
 
-export interface SessionInfoData {
-  cwd: string;
-  branch?: string | null;
-  base?: string;
-  worktree: boolean;
-  extraDirs: string[];
-  workspaces?: SessionWorkspace[];
-  activeWorkspace?: string;
-  availableRepos?: { repo: string; name: string; base?: string }[];
-  error?: string | null;
-  setupLog?: string;
-  setupProgress?: SetupProgress;
-  runner?: SessionRunnerState;
-  hasSetupScript?: boolean;
-  hasStartScript?: boolean;
-  /** The session's own folder holding its worktrees (sessions made before that layout have none). */
-  sessionDir?: string;
-  /** First of the session's ports and how many it has. */
-  port?: number;
-  portSpan?: number;
-  /** PR follow-up wakes the session on new feedback (off until its person turns it on). */
-  prFollow?: boolean;
-  /** What the work can go on with, the most pressing first, and the one to put forward. */
-  steps?: SessionStep[];
-  next?: SessionStepKind;
-  git?: {
-    branch?: string;
-    head?: string;
-    lastCommit?: string;
-    dirty?: number;
-    files?: { status: string; path: string; added?: number; removed?: number }[];
-    insertions?: number;
-    deletions?: number;
-    ahead?: number;
-    behind?: number;
-    pr?: PrInfo & { tone?: PrTone };
-    commits?: SessionCommitInfo[];
-  };
-}
-
 /** POSIX single-quote escaping so copied SSH commands handle apostrophes, spaces, and `$` safely. */
 export function shQuote(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`;

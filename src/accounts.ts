@@ -6,6 +6,7 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { clientError } from "./client-errors.ts";
 import { SHORT_CODES_OPEN } from "./pairing-code.ts";
+import type { DevicePlatform } from "./protocol.ts";
 import { SHORT_CODE_DIGITS } from "./shared/pairing-text.ts";
 
 export type Role = "owner" | "member";
@@ -27,7 +28,7 @@ export interface DeviceRow {
   readonly lastSeenAt: number | null;
   readonly revokedAt: number | null;
   /** What it said it was and how it reached the server when it last connected: the list shows it while it is away. */
-  readonly lastPlatform: string | null;
+  readonly lastPlatform: DevicePlatform | null;
   readonly lastLocal: boolean | null;
 }
 
@@ -50,7 +51,7 @@ type DeviceSql = {
   created_at: number;
   last_seen_at: number | null;
   revoked_at: number | null;
-  last_platform: string | null;
+  last_platform: DevicePlatform | null;
   last_local: number | null;
 };
 const toUser = (row: UserSql): UserRow => ({

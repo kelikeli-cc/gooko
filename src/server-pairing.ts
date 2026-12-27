@@ -1,11 +1,12 @@
 // Pairing on the server (src/server.ts): the invites its people make (a link, and a short code beside it), and what a
 // connection that is no device yet may say: `pair`, `pair_code` with `pair_proof`, `pair_local`.
 import { hostDisplayName } from "./hostname.ts";
-import { createInvite, type PairingInvite } from "./members.ts";
+import { createInvite } from "./members.ts";
 import { checkLocalPair, localNameUrl, pairingUrls } from "./pairing.ts";
 import { pairingBeacon } from "./pairing-beacon.ts";
 import { pairAsServer } from "./pairing-code.ts";
 import type { ClientMessage, ServerMessage } from "./protocol.ts";
+import type { PairingInvite } from "./shared/rpc-results.ts";
 import type { PairingResult, Store } from "./store.ts";
 
 /** Pairing attempts per remote address per window, whatever the codes. */

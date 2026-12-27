@@ -4,13 +4,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { assistantConversationId } from "../src/assistant.ts";
+import { answer } from "../src/gooko/answers.ts";
 import { handleGookoDialog } from "../src/gooko/dialog.ts";
-import type { RoutineSecretNotice, ScheduleInfo } from "../src/protocol.ts";
+import type { ClientContext, RoutineSecretNotice, ScheduleInfo } from "../src/protocol.ts";
 import { type ScheduleInput, validateScheduleInput } from "../src/routines/scheduler.ts";
 import { allowRoutineSecrets, missingRoutineSecrets, routineRev, routineSecretNotices } from "../src/routines/secrets.ts";
-import { handleSecretRequest } from "../src/vault/requests.ts";
+import type { MethodsIn } from "../src/shared/methods.ts";
+import { secretAnswers } from "../src/vault/requests.ts";
 import { type SecretBackend, SecretVault } from "../src/vault/secrets.ts";
 import { TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
+
+const handleSecretRequest = (ctx: unknown, method: MethodsIn<"secrets">, params: Record<string, unknown>, key: string, client: ClientContext): unknown =>
+  answer(secretAnswers, ctx as never, method, { params, key, client });
 
 const CLIENT = { userId: TEST_USER, role: "owner", deviceId: "d", deviceName: "Mac", isLocal: true, platform: "mac", remoteAddress: "" } as never;
 

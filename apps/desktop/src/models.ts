@@ -2,6 +2,7 @@
 // the mapping between Pi's thinking levels and the picker's thinking switch + effort.
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import type { ModelInfo } from "../../../src/shared/rpc-results.ts";
 import { nearestThinkingLevel, supportedThinkingLevels } from "../../../src/shared/thinking.ts";
 import type { GookoClient } from "./client.ts";
 import { providerIcon, providerLabel } from "./components/ProviderMark.tsx";
@@ -24,20 +25,9 @@ export type PickerModel = {
   canDisableThinking?: boolean;
 };
 
-interface PiModel {
-  id: string;
-  name?: string;
-  provider: string;
-  reasoning?: boolean;
-  contextWindow?: number;
-  cost?: { input?: number; output?: number };
-  thinkingLevels?: string[];
-  thinkingLevelMap?: Record<string, string | null>;
-}
-
 const ALL_EFFORTS: readonly ModelEffort[] = ["minimal", "low", "medium", "high", "xhigh", "max"];
 
-export function resolveThinkingLevels(m: Pick<PiModel, "reasoning" | "thinkingLevels" | "thinkingLevelMap">): string[] {
+export function resolveThinkingLevels(m: Pick<ModelInfo, "reasoning" | "thinkingLevels" | "thinkingLevelMap">): readonly string[] {
   return m.thinkingLevels?.length ? m.thinkingLevels : supportedThinkingLevels(m);
 }
 
@@ -76,7 +66,7 @@ export function useModels(client: GookoClient, connected: boolean): ModelChoices
   const { data } = useQuery({
     queryKey: [...MODELS_KEY, lang],
     queryFn: async (): Promise<ModelChoices> => {
-      const answer = await client.request<{ models: PiModel[]; default: string; assistantDefault?: string; thinking?: string }>("list_models");
+      const answer = await client.request("list_models");
       return {
         models: byProvider(answer.models).map((m) => {
           const levels = resolveThinkingLevels(m);

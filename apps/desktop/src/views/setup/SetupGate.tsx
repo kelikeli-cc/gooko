@@ -70,7 +70,7 @@ export function SetupGate({
   useEffect(() => {
     if (!connected || !owner) return;
     let current = true;
-    void client.request<SetupStatus>("setup_status").then(
+    void client.request("setup_status").then(
       (next) => {
         if (!current) return;
         setStatus(next);

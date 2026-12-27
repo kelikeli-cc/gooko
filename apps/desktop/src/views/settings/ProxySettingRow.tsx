@@ -8,11 +8,11 @@ import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TextField } from "@/components/ui/TextField";
 import { sharedStyles } from "@/theme/shared.styles";
+import type { ProxyCheckResult, SettingsSnapshot } from "../../../../../src/shared/rpc-results.ts";
 import type { GookoClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { proxyCheckText } from "./proxyCheckText.ts";
 import { settingsStyles } from "./settings.styles.ts";
-import type { ProxyCheckResult, SettingsSnapshot } from "./types.ts";
 
 export interface ProxySettingRowProps {
   client: GookoClient;
@@ -30,7 +30,7 @@ export function ProxySettingRow({ client, owner, disabled = false, snapshot, app
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<"save" | "check" | null>(null);
-  const [results, setResults] = useState<ProxyCheckResult[] | null>(null);
+  const [results, setResults] = useState<readonly ProxyCheckResult[] | null>(null);
   const mountedRef = useRef(true);
   const checkSeqRef = useRef(0);
 
@@ -65,7 +65,7 @@ export function ProxySettingRow({ client, owner, disabled = false, snapshot, app
     setBusy("check");
     setError("");
     try {
-      const res = await client.request<{ results: ProxyCheckResult[] }>("check_proxy", { httpProxy: editing ? value : undefined });
+      const res = await client.request("check_proxy", { httpProxy: editing ? value : undefined });
       if (mountedRef.current && seq === checkSeqRef.current) setResults(res.results);
     } catch (reason) {
       if (mountedRef.current && seq === checkSeqRef.current) setError(reason instanceof Error ? reason.message : String(reason));
@@ -82,7 +82,7 @@ export function ProxySettingRow({ client, owner, disabled = false, snapshot, app
     try {
       await enqueuePatch(async () => {
         try {
-          const next = await client.request<SettingsSnapshot>("save_settings", { httpProxy: value.trim() });
+          const next = await client.request("save_settings", { httpProxy: value.trim() });
           applySnapshot(next);
           if (!mountedRef.current) return true;
           setEditing(false);
@@ -218,7 +218,7 @@ export function ProxyScopeRow({
     try {
       await enqueuePatch(async () => {
         try {
-          const updated = await client.request<SettingsSnapshot>("save_settings", { httpProxyScope: next });
+          const updated = await client.request("save_settings", { httpProxyScope: next });
           applySnapshot(updated);
           if (mountedRef.current) showToast(t("settings.saved"));
           return true;

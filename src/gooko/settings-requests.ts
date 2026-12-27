@@ -37,10 +37,11 @@ import {
 import { diagnostics, doctorChecks, optionalTools } from "../setup/doctor.ts";
 import { dismissOnboarding, readOnboarding } from "../setup/onboarding.ts";
 import { setupStatus, skipStep } from "../setup/status.ts";
-import type { MethodsIn } from "../shared/methods.ts";
+import type { DeviceInfo } from "../shared/rpc-results.ts";
 import type { Store } from "../store.ts";
-import { makeParamHelpers, unknownRequest } from "./helpers.ts";
-import type { GookoRequestContext, RequestCall } from "./requests.ts";
+import type { Answers, RawParams, RequestCall } from "./answers.ts";
+import { makeParamHelpers } from "./helpers.ts";
+import type { GookoRequestContext } from "./requests.ts";
 
 export const invalidProxy = () =>
   clientError(
@@ -49,7 +50,12 @@ export const invalidProxy = () =>
   );
 
 /** What Settings shows a person: the settings as they get them, their usage (the owner: everyone's), their devices. */
-export function settingsSnapshot(home: GookoRequestContext["home"], store: Store, userId: string, extra: { devices: unknown; push?: PushService }) {
+export function settingsSnapshot(
+  home: GookoRequestContext["home"],
+  store: Store,
+  userId: string,
+  extra: { devices: readonly DeviceInfo[]; push?: PushService },
+) {
   const owner = store.accounts.user(userId)?.role === "owner";
   const own = loadPersonSettings(home, userId);
   const proxy = proxyFor(home);
@@ -96,11 +102,11 @@ export function settingsSnapshot(home: GookoRequestContext["home"], store: Store
  * Saves what the caller may change (access.ts lets a member through with their profile and model defaults only). The
  * conversations that follow a default move with it, for everyone whose defaults changed.
  */
-export async function saveSettingsRequest(ctx: GookoRequestContext, params: Readonly<Record<string, unknown>>, client: ClientContext): Promise<void> {
+export async function saveSettingsRequest(ctx: GookoRequestContext, params: RawParams<"save_settings">, client: ClientContext): Promise<void> {
   const { typed, str, strings } = makeParamHelpers(params);
   const owner = client.role === "owner";
   const patch: Record<string, unknown> = {};
-  for (const name of ["branchPrefix", "worktreeRoot", ...PERSONAL_MODEL_KEYS]) if (str(name) !== undefined) patch[name] = str(name);
+  for (const name of ["branchPrefix", "worktreeRoot", ...PERSONAL_MODEL_KEYS] as const) if (str(name) !== undefined) patch[name] = str(name);
   if (typeof patch.branchPrefix === "string") patch.branchPrefix = validateBranchPrefix(patch.branchPrefix);
   for (const key of ["thinkingLevel", "mainThinkingLevel", "assistantThinkingLevel"] as const) {
     const thinking = str(key);
@@ -151,7 +157,7 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
   }
   // The network or this machine alone (the server applies it before it answers). Not while GOOKO_BIND decides it, and
   // no wider than `networkOpening` lets it.
-  const listenOnNetwork = typed("listenOnNetwork", "boolean") as boolean | undefined;
+  const listenOnNetwork = typed("listenOnNetwork", "boolean");
   if (listenOnNetwork !== undefined) {
     if (listenAddress(ctx.home).source === "env") {
       throw clientError(
@@ -182,7 +188,7 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
   }
   const userContext = str("userContext");
   if (userContext !== undefined) saveUserContext(ctx.home, client.userId, userContext);
-  const routinesPaused = typed("routinesPaused", "boolean") as boolean | undefined;
+  const routinesPaused = typed("routinesPaused", "boolean");
   if (routinesPaused !== undefined) savePersonSettings(ctx.home, client.userId, { routinesPaused });
   const quietRaw = typed("quietHours", "object") as { enabled?: unknown; start?: unknown; end?: unknown } | undefined;
   if (quietRaw !== undefined) {
@@ -195,9 +201,9 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
       quietHours: { enabled: quietRaw.enabled ?? curQuiet.enabled, start, end },
     });
   }
-  const aiTimeSensitive = typed("aiTimeSensitive", "boolean") as boolean | undefined;
+  const aiTimeSensitive = typed("aiTimeSensitive", "boolean");
   if (aiTimeSensitive !== undefined) savePersonSettings(ctx.home, client.userId, { aiTimeSensitive });
-  const autoFollowPrs = typed("autoFollowPrs", "boolean") as boolean | undefined;
+  const autoFollowPrs = typed("autoFollowPrs", "boolean");
   if (autoFollowPrs !== undefined) savePersonSettings(ctx.home, client.userId, { autoFollowPrs });
   const pushRaw = typed("push", "object") as { enabled?: unknown; alwaysPushToPhone?: unknown; sessionAskUser?: unknown } | undefined;
   if (pushRaw !== undefined) {
@@ -282,17 +288,15 @@ async function knownModels(ctx: Pick<GookoRequestContext, "host">, models: reado
 const onboardingDeps = (ctx: GookoRequestContext) => ({ home: ctx.home, store: ctx.store, taskCount: (userId: string) => ctx.tasks.list(userId).length });
 
 /** Settings, the first-run checks, model sign-ins, and the managed browser and computer control. */
-export async function handleSettingsRequest(ctx: GookoRequestContext, method: MethodsIn<"settings">, { params, client }: RequestCall): Promise<unknown> {
-  const { str, bool, need } = makeParamHelpers(params);
-  switch (method) {
-    case "get_settings":
-      return ctx.settingsSnapshot(client.userId);
-    case "save_settings":
+export function settingsAnswers(ctx: GookoRequestContext, { params, client }: RequestCall): Answers<"settings"> {
+  return {
+    get_settings: () => ctx.settingsSnapshot(client.userId),
+    save_settings: async ({ params }) => {
       await saveSettingsRequest(ctx, params, client);
       return ctx.settingsSnapshot(client.userId);
-    case "get_automation_status":
-      return ctx.automationStatus();
-    case "check_proxy": {
+    },
+    get_automation_status: () => ctx.automationStatus(),
+    check_proxy: async ({ str }) => {
       // A candidate address before it is saved ("" checks a direct connection), else what conversations use now; the
       // same for its scope (the server reaches GitHub without the proxy when that is for conversations only).
       const candidate = str("httpProxy");
@@ -300,27 +304,24 @@ export async function handleSettingsRequest(ctx: GookoRequestContext, method: Me
       if (candidate?.trim() && !proxy) throw invalidProxy();
       const scope = str("httpProxyScope") ?? loadSettings(ctx.home).httpProxyScope;
       return { results: await checkProxy(proxy, scope === "all" ? "all" : "conversations") };
-    }
-    case "model_auth":
-      return handleModelAuthRequest(ctx, params, client);
-    case "setup_status":
-      return setupState(ctx, client.language);
-    case "setup_skip":
+    },
+    model_auth: () => handleModelAuthRequest(ctx, params, client),
+    setup_status: () => setupState(ctx, client.language),
+    setup_skip: ({ need, params }) => {
       skipStep(ctx.store, need("step"), params.skip !== false);
       // Left for later with an account already there: nobody is asked which model any more.
       if (params.step === "model" && params.skip !== false) ctx.modelsReady();
       return setupState(ctx, client.language);
-    case "setup_model": {
+    },
+    setup_model: async ({ str }) => {
       const model = str("model");
       if (model) await knownModels(ctx, [model]);
       ctx.firstModel.choose(model);
       return setupState(ctx, client.language);
-    }
-    case "onboarding_status":
-      return readOnboarding(onboardingDeps(ctx), client.userId);
-    case "dismiss_onboarding":
-      return dismissOnboarding(onboardingDeps(ctx), client.userId);
-    case "setup_doctor": {
+    },
+    onboarding_status: () => readOnboarding(onboardingDeps(ctx), client.userId),
+    dismiss_onboarding: () => dismissOnboarding(onboardingDeps(ctx), client.userId),
+    setup_doctor: async ({ bool }) => {
       // The server's own view (its PATH, its environment); `export`: the diagnostics file's text too.
       const status = await setupState(ctx);
       const live = { running: true, detail: `pid ${process.pid}`, release: runningRelease().id };
@@ -329,8 +330,8 @@ export async function handleSettingsRequest(ctx: GookoRequestContext, method: Me
       // The file is for whoever helps, in English.
       const shared = () => diagnostics({ home: ctx.home, status, live, checks: doctorChecks({ home: ctx.home, status, live, tools }) });
       return { checks, ...(bool("export") ? { diagnostics: shared() } : {}) };
-    }
-    case "save_automation_settings": {
+    },
+    save_automation_settings: ({ params }) => {
       const current = loadSettings(ctx.home);
       const patch: Record<string, unknown> = {};
       if (params.browserControl !== undefined) patch.browserControl = parseAutomationControl(params.browserControl, current.browserControl);
@@ -352,22 +353,22 @@ export async function handleSettingsRequest(ctx: GookoRequestContext, method: Me
         }
       }
       return ctx.automationStatus();
-    }
-    case "browser_open_login": {
+    },
+    browser_open_login: async () => {
       await ctx.browser.openForLogin(join(ctx.home.root, "scratch", "browser-login"));
       return ctx.automationStatus();
-    }
-    case "browser_stop": {
+    },
+    browser_stop: async () => {
       await ctx.browser.stop();
       return ctx.automationStatus();
-    }
-    case "computer_install":
+    },
+    computer_install: () => {
       ctx.computer.install();
       return ctx.automationStatus();
-    case "computer_grant":
+    },
+    computer_grant: () => {
       ctx.computer.grant();
       return ctx.automationStatus();
-    default:
-      return unknownRequest(method);
-  }
+    },
+  };
 }

@@ -1,33 +1,25 @@
 // Client secret-management request handlers (`list_secrets`, `submit_secret`, `set_project_secrets`,
 // `cancel_secret_request`, `delete_secret`, `revoke_conversation_secrets`). Plaintext values never enter chat history or logs.
 import { clientError, errorText, localizer, pick } from "../client-errors.ts";
-import { makeParamHelpers, unknownRequest } from "../gooko/helpers.ts";
+import type { Answers, RequestCall } from "../gooko/answers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
 import type { ClientContext, QueuedSender, SecretOutcomeDetail } from "../protocol.ts";
 import { allowRoutineSecrets, refreshRoutineSecretNotices, routineRev } from "../routines/secrets.ts";
-import type { MethodsIn } from "../shared/methods.ts";
 import { normalizeSecretScope } from "./secrets.ts";
 
-export function handleSecretRequest(
-  ctx: GookoRequestContext,
-  method: MethodsIn<"secrets">,
-  params: Readonly<Record<string, unknown>>,
-  key: string,
-  client: ClientContext,
-): unknown {
-  const { str, bool, need } = makeParamHelpers(params);
+export function secretAnswers(ctx: GookoRequestContext, { key, client }: RequestCall): Answers<"secrets"> {
   const snapshot = (conversationId?: string) =>
     ctx.secrets.listSnapshot({
       conversationId,
       conversationTitle: (id) => ctx.store.conversation(id)?.title,
     });
 
-  switch (method) {
-    case "list_secrets": {
+  return {
+    list_secrets: ({ str }) => {
       const conversation = str("conversation")?.trim() || undefined;
       return snapshot(conversation);
-    }
-    case "submit_secret": {
+    },
+    submit_secret: ({ str, bool, need }) => {
       const conversation = str("conversation")?.trim() || undefined;
       const requestId = str("requestId")?.trim() || undefined;
       const name = need("name");
@@ -160,16 +152,16 @@ export function handleSecretRequest(
         ...(grantedProject ? { project: grantedProject.id } : {}),
         snapshot: snapshot(conversation),
       };
-    }
-    case "set_project_secrets": {
+    },
+    set_project_secrets: ({ need, params }) => {
       // The person's own choice in the project's settings; no agent tool reaches this (project.json is theirs to edit).
       const id = need("id");
       ctx.project(id);
       if (!Array.isArray(params.names) || params.names.some((n) => typeof n !== "string")) throw new Error("names must be an array of strings");
       const secrets = ctx.secrets.setProjectGrants(id, params.names as string[]);
       return { id, secrets, snapshot: snapshot() };
-    }
-    case "cancel_secret_request": {
+    },
+    cancel_secret_request: ({ str, bool, need }) => {
       const conversation = need("conversation");
       const requestId = str("requestId")?.trim() || undefined;
       const notifyAgent = bool("notifyAgent") !== false;
@@ -191,8 +183,8 @@ export function handleSecretRequest(
         ctx.store.attention?.notifyUnblockedIfClear(conversation, "cancelled");
       }
       return { ok: true, cancelled: Boolean(cleared) };
-    }
-    case "delete_secret": {
+    },
+    delete_secret: ({ str, need }) => {
       const name = need("name");
       const rawScope = str("scope") ?? "permanent";
       const conversation = str("conversation")?.trim() || undefined;
@@ -205,8 +197,8 @@ export function handleSecretRequest(
         throw clientError(`Invalid secret scope: ${rawScope}`, `无效的密钥范围：${rawScope}`);
       }
       return { ok: true, snapshot: snapshot(conversation) };
-    }
-    case "revoke_conversation_secrets": {
+    },
+    revoke_conversation_secrets: ({ str }) => {
       const conversation = str("conversation")?.trim() || undefined;
       const name = str("name")?.trim() || undefined;
       const scope = str("scope")?.trim() || undefined;
@@ -216,10 +208,8 @@ export function handleSecretRequest(
       const temporaryOnly = scope === "temporary";
       const revoked = ctx.secrets.revokeConversation(conversation, name, { temporaryOnly });
       return { ok: true, revoked, snapshot: snapshot(conversation) };
-    }
-    default:
-      return unknownRequest(method);
-  }
+    },
+  };
 }
 
 /**

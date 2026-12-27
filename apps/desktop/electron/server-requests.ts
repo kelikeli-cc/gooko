@@ -1,6 +1,7 @@
 // The two requests the main process itself makes of the server over the window's connection: revoking this device when
 // it unpairs, and asking which proxy update traffic takes.
-import type { ClientMessage, ServerMessage } from "../../../src/protocol.ts";
+import type { ServerMessage } from "../../../src/protocol.ts";
+import { requestFrame } from "../../../src/shared/request-frame.ts";
 import { say } from "./main-text.ts";
 import type { Connection, TransportStatus } from "./transport.ts";
 
@@ -29,7 +30,7 @@ export function revokeDeviceOnServer(conn: RequestConnection, deviceId: string):
     const timer = setTimeout(() => finish({ kind: "offline" }), 2500);
     conn.on("message", onMessage);
     conn.on("status", onStatus);
-    if (!conn.send({ t: "request", key, method: "revoke_device", params: { id: deviceId } })) finish({ kind: "offline" });
+    if (!conn.send(requestFrame(key, "revoke_device", { id: deviceId }))) finish({ kind: "offline" });
   });
 }
 
@@ -51,7 +52,6 @@ export function requestUpdateProxy(conn: RequestConnection, takeAnswer: (answer:
     };
     const timer = setTimeout(() => finish(() => reject(new Error(say("checkTimeout")))), 8_000);
     conn.on("message", onMessage);
-    const request: ClientMessage = { t: "request", key, method: "update_proxy", params: {} };
-    if (!conn.send(request)) finish(() => reject(new Error(say("notConnected"))));
+    if (!conn.send(requestFrame(key, "update_proxy", {}))) finish(() => reject(new Error(say("notConnected"))));
   });
 }

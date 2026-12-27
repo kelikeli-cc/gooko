@@ -12,7 +12,7 @@ import { type GookoHome, piEnv, proxyFor } from "../home.ts";
 import { jsonLines } from "../jsonl.ts";
 import { offerModels } from "./offer.ts";
 import { repairPiLink } from "./pi-link.ts";
-import type { LoginPrompt, ModelLoginView, WorkerOutput, WorkerProvider } from "./types.ts";
+import type { LoginPrompt, ModelLoginView, ModelProvider, WorkerOutput } from "./types.ts";
 
 const WORKER = fileURLToPath(new URL("./worker.ts", import.meta.url));
 /** A login nobody finishes is dropped after this long (a device code lasts about as long). */
@@ -92,8 +92,8 @@ export class ModelAuthManager {
   /** Sign-ins changed: the model list and the conversations' processes are stale. */
   readonly #changed: (change: SignInChange) => void;
   #login?: Login;
-  #providersCache?: { readonly sig: string; readonly at: number; readonly list: readonly WorkerProvider[] };
-  #providersInFlight?: { readonly sig: string; readonly promise: Promise<readonly WorkerProvider[]> };
+  #providersCache?: { readonly sig: string; readonly at: number; readonly list: readonly ModelProvider[] };
+  #providersInFlight?: { readonly sig: string; readonly promise: Promise<readonly ModelProvider[]> };
 
   constructor(home: GookoHome, changed: (change: SignInChange) => void) {
     this.#home = home;
@@ -120,7 +120,7 @@ export class ModelAuthManager {
    * What can be signed in to. A list read before is answered at once while the files it came from are the same, and read
    * again behind the answer once it is old: the worker takes half a second or more, and someone looks at an empty page.
    */
-  async providers(): Promise<readonly WorkerProvider[]> {
+  async providers(): Promise<readonly ModelProvider[]> {
     const sig = this.#providersSignature();
     const known = this.#providersCache?.sig === sig ? this.#providersCache : undefined;
     if (!known) return this.#readProviders(sig);
@@ -128,7 +128,7 @@ export class ModelAuthManager {
     return known.list;
   }
 
-  #readProviders(sig: string): Promise<readonly WorkerProvider[]> {
+  #readProviders(sig: string): Promise<readonly ModelProvider[]> {
     if (this.#providersInFlight?.sig === sig) return this.#providersInFlight.promise;
     const promise = runWorker(this.#home, ["list"])
       .then((output) => {

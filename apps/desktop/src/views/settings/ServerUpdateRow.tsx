@@ -11,6 +11,7 @@ import { AlertDialog } from "@/components/ui/Dialog";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toaster";
 import { IconArrowRotateClockwise } from "@/icons/central";
+import type { ServerUpdateState } from "../../../../../src/shared/rpc-results.ts";
 import type { GookoClient } from "../../client.ts";
 import { useClock } from "../../clock.ts";
 import { useHostPlace } from "../../hostPlace.ts";
@@ -19,30 +20,6 @@ import { Icon } from "../../icon.tsx";
 import { errorText, settingsKeys } from "./queries.ts";
 import { settingsStyles } from "./settings.styles.ts";
 import { serverUpdateCardVisible, versionLabel, versionTooltip } from "./settingsRules.ts";
-
-interface ServerUpdateRun {
-  readonly id: string;
-  readonly status: "running" | "up_to_date" | "succeeded" | "failed" | "rolled_back" | "rollback_failed" | "interrupted" | "superseded";
-  readonly step?: string;
-  readonly from?: string;
-  readonly to?: string;
-  readonly error?: string;
-  readonly waiting?: readonly string[];
-  /** Until when it waits for idle before restarting anyway (epoch ms). */
-  readonly deadline?: number;
-}
-
-export interface ServerUpdateState {
-  readonly commit?: string;
-  /** Its version, also for a commit; missing from servers before it. */
-  readonly version?: string;
-  /** How the server was installed; missing from servers before it: a checkout. */
-  readonly mode?: "app" | "standalone" | "source";
-  readonly via?: "app" | "release";
-  readonly check?: { readonly from: string; readonly to: string; readonly toVersion?: string; readonly source: string; readonly behind: number };
-  readonly unavailable?: string;
-  readonly run?: ServerUpdateRun;
-}
 
 /** A release by its version (its build too, beside another build of it), a commit shortened. */
 const short = (release: string | undefined, beside?: string) => versionLabel(release, beside) ?? release?.slice(0, 9) ?? "";
@@ -131,10 +108,7 @@ export function useServerUpdate(client: GookoClient, enabled: boolean) {
     };
   }, []);
 
-  const request = useCallback(
-    (op: "state" | "check") => client.request<ServerUpdateState>("server_update", { op }, undefined, op === "check" ? 60_000 : 10_000),
-    [client],
-  );
+  const request = useCallback((op: "state" | "check") => client.request("server_update", { op }, undefined, op === "check" ? 60_000 : 10_000), [client]);
   const setState = useCallback(
     (next: ServerUpdateState) => {
       queryClient.setQueryData(settingsKeys.serverUpdate, next);
@@ -171,7 +145,7 @@ export function useServerUpdate(client: GookoClient, enabled: boolean) {
     if (!to) return;
     setStarting(true);
     try {
-      setState(await client.request<ServerUpdateState>("server_update", { op: "start", to, ...(byDeadline ? { by: DEFAULT_BY } : {}) }));
+      setState(await client.request("server_update", { op: "start", to, ...(byDeadline ? { by: DEFAULT_BY } : {}) }));
     } catch (error) {
       toast.error(errorText(error));
     } finally {

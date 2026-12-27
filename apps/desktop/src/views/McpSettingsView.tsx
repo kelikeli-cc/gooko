@@ -43,7 +43,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
   // Shared servers are the owner's to change; a member turns one off for themselves, signs in, picks its scopes.
   const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
   const hasOthers = useHasOtherPeople(client);
-  const [servers, setServers] = useState<McpServerConfig[]>();
+  const [servers, setServers] = useState<readonly McpServerConfig[]>();
   const [probes, setProbes] = useState<Record<string, McpProbeServer>>({});
   const [probeErrors, setProbeErrors] = useState<readonly string[]>([]);
   const [probing, setProbing] = useState(false);
@@ -59,7 +59,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
   const [loginSession, setLoginSession] = useState<LoginSession>();
   const [deleting, setDeleting] = useState<McpServerConfig>();
   const mountedRef = useRef(true);
-  const serversRef = useRef<McpServerConfig[] | undefined>(servers);
+  const serversRef = useRef<readonly McpServerConfig[] | undefined>(servers);
   serversRef.current = servers;
   const serversSeqRef = useRef(0);
   const probeSeqRef = useRef(0);
@@ -86,7 +86,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
 
   const fetchServers = useCallback(async () => {
     const seq = ++serversSeqRef.current;
-    const res = await client.request<{ servers: McpServerConfig[] }>("list_mcp");
+    const res = await client.request("list_mcp");
     if (mountedRef.current && seq === serversSeqRef.current) setServers(res.servers);
     return res.servers;
   }, [client]);
@@ -96,7 +96,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
       const seq = ++probeSeqRef.current;
       setProbing(true);
       try {
-        const res = await client.request<{ servers: McpProbeServer[]; errors: string[] }>("probe_mcp", {});
+        const res = await client.request("probe_mcp", {});
         if (!mountedRef.current || seq !== probeSeqRef.current) return;
         const map: Record<string, McpProbeServer> = {};
         for (const s of res.servers) map[s.name] = s;
@@ -208,7 +208,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
       if (loginStartingRef.current) return;
       loginStartingRef.current = true;
       try {
-        const res = await client.request<Omit<LoginSession, "server">>("mcp_login_start", { name: serverName });
+        const res = await client.request("mcp_login_start", { name: serverName });
         if (!mountedRef.current) return;
         setLoginSession({ server: serverName, ...res });
         if (res.authUrl) window.open(res.authUrl, "_blank", "noopener,noreferrer");

@@ -9,7 +9,7 @@ export const USUAL_THINKING_LEVEL = "medium" satisfies ThinkingLevel;
 
 export function supportedThinkingLevels(model: {
   readonly reasoning?: boolean;
-  readonly thinkingLevelMap?: Readonly<Record<string, string | null>>;
+  readonly thinkingLevelMap?: Readonly<Record<string, string | null | undefined>>;
 }): ThinkingLevel[] {
   if (!model.reasoning) return ["off"];
   return THINKING_LEVELS.filter((level) => {

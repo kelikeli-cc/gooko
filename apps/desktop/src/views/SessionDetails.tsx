@@ -8,6 +8,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowRotateClockwise, IconCrossMedium, IconPlay } from "@/icons/central";
+import type { SessionInfo } from "../../../../src/shared/rpc-results.ts";
 import type { ConversationInfo, GookoClient } from "../client.ts";
 import { useT } from "../i18n.ts";
 import type { ModelChoices } from "../models.ts";
@@ -15,9 +16,9 @@ import { SessionBranchTab } from "./session/SessionBranchTab.tsx";
 import { SessionChangesTab } from "./session/SessionChangesTab.tsx";
 import { SessionRunnerDrawer } from "./session/SessionRunnerDrawer.tsx";
 import { sessionStyles } from "./session/session.styles.ts";
-import type { SessionDetailsTab, SessionInfoData } from "./session/sessionInfo.ts";
+import type { SessionDetailsTab } from "./session/sessionInfo.ts";
 
-export type { SessionDetailsTab, SessionInfoData };
+export type { SessionDetailsTab, SessionInfo };
 
 export interface SessionDetailsProps {
   client: GookoClient;
@@ -25,7 +26,7 @@ export interface SessionDetailsProps {
   running: boolean;
   actionBusy?: boolean;
   models: ModelChoices;
-  data?: SessionInfoData;
+  data?: SessionInfo;
   refreshTick: number;
   loading: boolean;
   failed: boolean;

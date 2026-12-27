@@ -1,8 +1,9 @@
 // What a model sign-in shows next, read from the server's view of it (`model_auth`). Pi words its questions in English
 // and for a terminal; what is known of them is worded here, and the ones with one sensible answer are not asked.
 // Framework-free so `node --test` reads it directly.
+
+import type { ModelLoginPrompt, ModelLoginView, ModelProvider } from "../../../../../src/model-auth/types.ts";
 import { providerName } from "./loginWords.ts";
-import type { ModelLoginPrompt, ModelLoginView, ModelProvider } from "./modelAuthTypes.ts";
 
 export type LoginMethod = "oauth" | "api_key";
 /**

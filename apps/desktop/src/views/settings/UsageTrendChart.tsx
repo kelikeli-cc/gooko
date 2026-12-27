@@ -3,9 +3,9 @@
 import * as stylex from "@stylexjs/stylex";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { colors, fontSize, layout, lineHeight, motion } from "@/theme/tokens.stylex";
+import type { UsageAmount, UsageDay } from "../../../../../src/shared/rpc-results.ts";
 import { useT } from "../../i18n.ts";
 import { costAmount, shortDate, tokenAmount } from "../../time.ts";
-import type { UsageAmount, UsageDay } from "./types.ts";
 
 const PLOT = 120;
 

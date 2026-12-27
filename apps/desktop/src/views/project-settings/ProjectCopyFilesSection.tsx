@@ -90,7 +90,7 @@ export function ProjectCopyFilesSection({ client, projectId, folder, patchProjec
     const timer = setTimeout(() => {
       client
         // No rules: the server previews the folder's .worktreeinclude instead.
-        .request<CopyFilesPreview>("project_copy_preview", {
+        .request("project_copy_preview", {
           project: projectId,
           repo: folder.path,
           ...(parsedCopyPatterns.length ? { patterns: parsedCopyPatterns } : {}),

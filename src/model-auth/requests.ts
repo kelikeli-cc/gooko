@@ -2,15 +2,21 @@
 // progress, sign-ins that stopped working), `start` / `status` / `answer` / `cancel` one login, `logout`, and
 // `link_pi` / `unlink_pi`; `test` sends a model (Gooko's main one unless named) one small request.
 import { clientError } from "../client-errors.ts";
+import type { RawParams } from "../gooko/answers.ts";
 import { makeParamHelpers } from "../gooko/helpers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
 import type { ClientContext } from "../protocol.ts";
 import { settingsFor } from "../settings.ts";
+import type { RpcResult } from "../shared/rpc-contracts.ts";
 import { failingSignIns } from "./live.ts";
 import { linkPiAuth, piLinkState, unlinkPiAuth } from "./pi-link.ts";
 import { localizeModelTest, testModel } from "./test.ts";
 
-export async function handleModelAuthRequest(ctx: GookoRequestContext, params: Readonly<Record<string, unknown>>, client: ClientContext): Promise<unknown> {
+export async function handleModelAuthRequest(
+  ctx: GookoRequestContext,
+  params: RawParams<"model_auth">,
+  client: ClientContext,
+): Promise<RpcResult<"model_auth">> {
   const { str, need } = makeParamHelpers(params);
   const auth = ctx.modelAuth;
   const action = need("action");

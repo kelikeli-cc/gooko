@@ -13,19 +13,12 @@ import { TextButton } from "@/components/ui/TextButton";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
 import { colors, fontSize, lineHeight, typography } from "@/theme/tokens.stylex";
 import { shortAddress, spacedCode } from "../../../../src/shared/pairing-text.ts";
+import type { PairingInvite } from "../../../../src/shared/rpc-results.ts";
 import { type GookoClient, useClient } from "../client.ts";
 import { useT } from "../i18n.ts";
 import { pairingErrorMessage, shortFingerprint } from "../pairing.ts";
 import { findNewlyPairedDeviceId } from "../views/settings/pairDeviceDiff.ts";
 import { QrCode } from "./QrCode.tsx";
-
-interface PairingOffer {
-  readonly link: string;
-  readonly shortCode: string;
-  readonly urls: readonly string[];
-  readonly fingerprint: string;
-  readonly expiresAt: number;
-}
 
 const QR_SIZE = 176;
 
@@ -53,7 +46,7 @@ export function PairDeviceDialog({
 }) {
   const t = useT();
   const onlineDevices = useClient(client, () => client.onlineDevices);
-  const [offer, setOffer] = useState<PairingOffer>();
+  const [offer, setOffer] = useState<PairingInvite>();
   const [deadline, setDeadline] = useState(0);
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<unknown>();
@@ -79,8 +72,8 @@ export function PairDeviceDialog({
     setFailure(undefined);
     try {
       const next = memberId
-        ? ((await client.request<{ invite: PairingOffer }>("members", { op: "invite", id: memberId })).invite as PairingOffer)
-        : await client.request<PairingOffer>("create_pairing");
+        ? ((await client.request("members", { op: "invite", id: memberId })).invite as PairingInvite)
+        : await client.request("create_pairing");
       if (reqId.current !== id) return;
       const receivedAt = Date.now();
       setOffer(next);

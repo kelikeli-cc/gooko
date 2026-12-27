@@ -5,10 +5,16 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { MemoryAttentionBackend } from "../src/attention/backend.ts";
 import { AttentionStore } from "../src/attention/store.ts";
+import { answer } from "../src/gooko/answers.ts";
+import type { ClientContext } from "../src/protocol.ts";
+import type { MethodsIn } from "../src/shared/methods.ts";
 import { executeCommandWithSecrets, secretShell } from "../src/vault/exec.ts";
-import { handleSecretRequest } from "../src/vault/requests.ts";
+import { secretAnswers } from "../src/vault/requests.ts";
 import { redactSecrets, type SecretBackend, SecretVault, validateSecretName, validateSecretValue } from "../src/vault/secrets.ts";
 import { zhError } from "./helpers.ts";
+
+const handleSecretRequest = (ctx: unknown, method: MethodsIn<"secrets">, params: Record<string, unknown>, key: string, client: ClientContext): unknown =>
+  answer(secretAnswers, ctx as never, method, { params, key, client });
 
 const CLIENT = { userId: "u-test", role: "owner", deviceId: "d", deviceName: "Mac", isLocal: true, platform: "mac", remoteAddress: "" } as never;
 

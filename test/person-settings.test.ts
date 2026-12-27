@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { authorize } from "../src/access.ts";
+import { answer } from "../src/gooko/answers.ts";
 import { saveSettingsRequest } from "../src/gooko/settings-requests.ts";
-import { handleSkillRequest } from "../src/gooko/skill-requests.ts";
+import { skillAnswers } from "../src/gooko/skill-requests.ts";
 import { readRawMcpFile, saveMcpServer } from "../src/mcp/config.ts";
 import { effectiveMcp, listLayeredMcp, personalMcp, sharedMcp, writeEffectiveMcp } from "../src/mcp/layers.ts";
 import { mainOf } from "../src/people.ts";
 import { loadPersonSettings, mainUses, savePersonSettings, saveSettings, settingsFor } from "../src/settings.ts";
+import type { MethodsIn } from "../src/shared/methods.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
 
 function setup() {
@@ -132,35 +134,43 @@ test("a member's own default for assistants goes before what the owner chose for
   assert.deepEqual(mainUses(settingsFor(home, TEST_USER)), { model: "a/big", thinking: "max" });
 });
 
+/** Asks about skills as someone on this host. */
+const skills =
+  ({ home, store }: ReturnType<typeof setup>) =>
+  (method: MethodsIn<"skills">, params: Record<string, unknown>, who: never): unknown =>
+    answer(skillAnswers, { home, store } as never, method, { params, key: "k", client: who });
+
 test("skills: shared ones everyone uses and only the owner changes; which are on is each person's own", () => {
-  const { home, bob } = setup();
-  const save = (who: never, scope: string, name: string) =>
-    handleSkillRequest(home, "save_skill", { scope, name, description: "d", body: "b" }, who) as { skill?: { id: string } };
+  const host = setup();
+  const { home, bob } = host;
+  const ask = skills(host);
+  const save = (who: never, scope: string, name: string) => ask("save_skill", { scope, name, description: "d", body: "b" }, who) as { skill?: { id: string } };
   save(client(TEST_USER, "owner"), "shared", "team-notes");
   save(client(bob.id, "member"), "assistant", "bob-recipes");
   assert.throws(() => save(client(bob.id, "member"), "shared", "sneaky"), zhError(/只有管理员可以修改共享技能/));
-  assert.throws(() => handleSkillRequest(home, "delete_skill", { id: "shared:team-notes" }, client(bob.id, "member")), zhError(/只有管理员可以修改共享技能/));
-  const list = (who: never) => (handleSkillRequest(home, "list_skills", {}, who) as { skills: { id: string; editable: boolean; enabled: boolean }[] }).skills;
+  assert.throws(() => ask("delete_skill", { id: "shared:team-notes" }, client(bob.id, "member")), zhError(/只有管理员可以修改共享技能/));
+  const list = (who: never) => (ask("list_skills", {}, who) as { skills: { id: string; editable: boolean; enabled: boolean }[] }).skills;
   const hers = list(client(bob.id, "member"));
   assert.equal(hers.find((s) => s.id === "shared:team-notes")?.editable, false);
   assert.ok(hers.some((s) => s.id === "assistant:bob-recipes"));
   assert.ok(!list(client(TEST_USER, "owner")).some((s) => s.id === "assistant:bob-recipes"));
-  handleSkillRequest(home, "toggle_skill", { id: "shared:team-notes", enabled: false }, client(bob.id, "member"));
+  ask("toggle_skill", { id: "shared:team-notes", enabled: false }, client(bob.id, "member"));
   assert.deepEqual(loadPersonSettings(home, bob.id).disabledSkills, ["shared:team-notes"]);
   assert.equal(list(client(TEST_USER, "owner")).find((s) => s.id === "shared:team-notes")?.enabled, true);
 });
 
 test("skills: a shared one renamed or deleted takes everyone's choice with it; a new one never replaces another", () => {
-  const { home, bob } = setup();
+  const host = setup();
+  const { home, bob } = host;
+  const ask = skills(host);
   const owner = client(TEST_USER, "owner");
-  const save = (params: object) =>
-    handleSkillRequest(home, "save_skill", { scope: "shared", description: "d", body: "b", ...params }, owner, () => [TEST_USER, bob.id]);
+  const save = (params: object) => ask("save_skill", { scope: "shared", description: "d", body: "b", ...params }, owner);
   save({ name: "team-notes" });
   assert.throws(() => save({ name: "team-notes", body: "other" }), zhError(/这里已有名为「team-notes」的技能/));
-  handleSkillRequest(home, "toggle_skill", { id: "shared:team-notes", enabled: false }, client(bob.id, "member"));
+  ask("toggle_skill", { id: "shared:team-notes", enabled: false }, client(bob.id, "member"));
   save({ name: "handbook", previousId: "shared:team-notes" });
   assert.deepEqual(loadPersonSettings(home, bob.id).disabledSkills, ["shared:handbook"]);
-  handleSkillRequest(home, "delete_skill", { id: "shared:handbook" }, owner, () => [TEST_USER, bob.id]);
+  ask("delete_skill", { id: "shared:handbook" }, owner);
   assert.deepEqual(loadPersonSettings(home, bob.id).disabledSkills, []);
 });
 

@@ -193,7 +193,7 @@ export const SessionChangesTab = memo(function SessionChangesTab({
       if (!effectiveFileOnly) fullRefreshInFlightRef.current = true;
       setErrors((prev) => ({ ...prev, [scope]: "" }));
       client
-        .request<SessionDiffResponse>("session_diff", {
+        .request("session_diff", {
           conversation: conversationId,
           ...(workspace ? { workspace } : {}),
           scope,

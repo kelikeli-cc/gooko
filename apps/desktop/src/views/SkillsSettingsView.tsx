@@ -42,7 +42,7 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
   const queryClient = useQueryClient();
   const skillsQuery = useQuery({
     queryKey: settingsKeys.skills,
-    queryFn: async () => (await client.request<{ skills: SkillInfo[] }>("list_skills")).skills,
+    queryFn: async () => (await client.request("list_skills")).skills,
   });
   const skills = skillsQuery.data;
   const loading = skillsQuery.isFetching;
@@ -126,7 +126,7 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
   const openInspect = async (item: SkillInfo) => {
     const seq = ++inspectSeqRef.current;
     try {
-      const { skill } = await client.request<{ skill: SkillDetail }>("get_skill", { id: item.id });
+      const { skill } = await client.request("get_skill", { id: item.id });
       if (!mountedRef.current || seq !== inspectSeqRef.current) return;
       setEditor({ skill, scope: skill.scope === "builtin" ? "assistant" : skill.scope });
     } catch (reason) {

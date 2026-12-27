@@ -3,24 +3,15 @@
 
 import { projectOwner } from "../access.ts";
 import { clientError } from "../client-errors.ts";
-import type { GookoHome } from "../home.ts";
 import { personGookoDir } from "../people.ts";
 import { loadProjects } from "../projects.ts";
-import type { ClientContext, SkillScope } from "../protocol.ts";
+import type { SkillScope } from "../protocol.ts";
 import { loadPersonSettings, savePersonSettings } from "../settings.ts";
-import type { MethodsIn } from "../shared/methods.ts";
 import { carrySkillChoices, deleteSkill, getSkill, listSkills, makeSkillId, parseSkillId, saveSkill } from "../skills.ts";
-import { makeParamHelpers, unknownRequest } from "./helpers.ts";
+import type { Answers, RequestCall } from "./answers.ts";
+import type { GookoRequestContext } from "./requests.ts";
 
-export function handleSkillRequest(
-  home: GookoHome,
-  method: MethodsIn<"skills">,
-  params: Readonly<Record<string, unknown>>,
-  client: ClientContext,
-  /** Everyone on the host: a shared skill moved or deleted is gone for them too. */
-  everyone: () => readonly string[] = () => [client.userId],
-): unknown {
-  const { str, bool, need } = makeParamHelpers(params);
+export function skillAnswers({ home, store }: Pick<GookoRequestContext, "home" | "store">, { client }: RequestCall): Answers<"skills"> {
   const gookoDir = personGookoDir(home, client.userId);
   const projects = loadProjects(home).filter((p) => p.userId === client.userId);
   const owner = client.role === "owner";
@@ -32,14 +23,12 @@ export function handleSkillRequest(
     if (scope === "project" && project && projectOwner(home.root, project) !== client.userId)
       throw clientError(`Project not found: ${project}`, `找不到这个项目：${project}`);
   };
-  // Who may have turned this skill off.
-  const usersOf = (id: string) => (parseSkillId(id)?.scope === "shared" ? everyone() : [client.userId]);
-  switch (method) {
-    case "list_skills":
-      return { skills: listSkills(home, gookoDir, projects, disabled(), owner) };
-    case "get_skill":
-      return { skill: getSkill(home, gookoDir, projects, disabled(), need("id"), owner) };
-    case "save_skill": {
+  // Who may have turned this skill off: a shared one moved or deleted is gone for everyone on the host.
+  const usersOf = (id: string) => (parseSkillId(id)?.scope === "shared" ? store.accounts.listUsers().map((u) => u.id) : [client.userId]);
+  return {
+    list_skills: () => ({ skills: listSkills(home, gookoDir, projects, disabled(), owner) }),
+    get_skill: ({ need }) => ({ skill: getSkill(home, gookoDir, projects, disabled(), need("id"), owner) }),
+    save_skill: ({ str, bool, need }) => {
       const scope = need("scope") as Exclude<SkillScope, "builtin">;
       if (scope !== "assistant" && scope !== "shared" && scope !== "project")
         throw clientError(`Invalid skill scope: ${String(scope)}`, `无效的技能层级：${String(scope)}`);
@@ -67,22 +56,20 @@ export function handleSkillRequest(
         carrySkillChoices(home, usersOf(previousId), previousId, scope === "shared" ? saved.id : undefined);
       }
       return { skill: listSkills(home, gookoDir, projects, disabled(), owner).find((s) => s.id === saved.id) };
-    }
-    case "delete_skill": {
+    },
+    delete_skill: ({ need }) => {
       const id = need("id");
       mayChange(parseSkillId(id)?.scope, parseSkillId(id)?.project);
       deleteSkill(home, gookoDir, id);
       carrySkillChoices(home, usersOf(id), id);
       return { deleted: id };
-    }
-    case "toggle_skill": {
+    },
+    toggle_skill: ({ bool, need }) => {
       const id = need("id");
       const enabled = bool("enabled");
       if (enabled === undefined) throw new Error("enabled is required");
       setDisabled(enabled ? disabled().filter((s) => s !== id) : [...disabled(), id]);
       return { id, enabled };
-    }
-    default:
-      return unknownRequest(method);
-  }
+    },
+  };
 }

@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { toast } from "@/components/ui/Toaster";
-import type { AssistantMemory, AssistantMemoryFile, AssistantProfile } from "../../../../../src/protocol.ts";
+import type { AssistantProfile, AvatarSpec } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
 import { errorText } from "../settings/queries.ts";
 
@@ -18,7 +18,7 @@ const keys = {
 export type ProfileChange = Partial<Pick<AssistantProfile, "name" | "description" | "soul">> & {
   /** The personality the new one was written from: refused when it is another one by now. */
   readonly soulBefore?: string;
-  readonly avatar?: unknown;
+  readonly avatar?: AvatarSpec | null;
   readonly color?: string | null;
 };
 
@@ -26,7 +26,7 @@ export function useAssistantProfile(client: GookoClient, conversation: string, r
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: keys.profile(conversation),
-    queryFn: () => client.request<AssistantProfile>("assistant_profile", { conversation }),
+    queryFn: () => client.request("assistant_profile", { conversation }),
     refetchOnMount: "always",
   });
   const wasRunning = useRef(running);
@@ -39,7 +39,7 @@ export function useAssistantProfile(client: GookoClient, conversation: string, r
   const save = useCallback(
     async (change: ProfileChange): Promise<boolean> => {
       try {
-        const saved = await client.request<AssistantProfile>("save_assistant_profile", { conversation, ...change });
+        const saved = await client.request("save_assistant_profile", { conversation, ...change });
         void queryClient.cancelQueries({ queryKey: keys.profile(conversation) });
         queryClient.setQueryData(keys.profile(conversation), saved);
         return true;
@@ -56,13 +56,13 @@ export function useAssistantProfile(client: GookoClient, conversation: string, r
 export const useAssistantMemory = (client: GookoClient, conversation: string) =>
   useQuery({
     queryKey: keys.memory(conversation),
-    queryFn: () => client.request<AssistantMemory>("assistant_memory", { conversation }),
+    queryFn: () => client.request("assistant_memory", { conversation }),
     refetchOnMount: "always",
   });
 
 export const useMemoryFile = (client: GookoClient, conversation: string, file: string, enabled: boolean) =>
   useQuery({
     queryKey: keys.file(conversation, file),
-    queryFn: () => client.request<AssistantMemoryFile>("assistant_memory", { conversation, file }),
+    queryFn: () => client.request("assistant_memory", { conversation, file }),
     enabled,
   });

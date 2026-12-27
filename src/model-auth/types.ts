@@ -1,7 +1,7 @@
 // What the model sign-in worker (worker.ts) and the server (manager.ts) say to each other, and what the app sees.
 
 /** A provider as the app lists it: how to sign in, and whether (and how) it is signed in now. */
-export interface WorkerProvider {
+export interface ModelProvider {
   readonly id: string;
   readonly name: string;
   /** Sign in with an account (OAuth); `subscription` when it uses a paid plan. */
@@ -36,7 +36,7 @@ export type LoginEvent =
   | { readonly type: "progress"; readonly message: string };
 
 export type WorkerOutput =
-  | { readonly t: "providers"; readonly providers: readonly WorkerProvider[] }
+  | { readonly t: "providers"; readonly providers: readonly ModelProvider[] }
   | { readonly t: "prompt"; readonly id: number; readonly prompt: LoginPrompt }
   | { readonly t: "prompt_closed"; readonly id: number }
   | { readonly t: "event"; readonly event: LoginEvent }
@@ -51,6 +51,8 @@ export type WorkerOutput =
 
 export type WorkerInput = { readonly t: "answer"; readonly id: number; readonly value: string } | { readonly t: "cancel" };
 
+export type ModelLoginPrompt = LoginPrompt & { readonly id: number };
+
 /** A login in progress, as the app polls it (`model_auth` `status`). */
 export interface ModelLoginView {
   readonly loginId: string;
@@ -58,7 +60,7 @@ export interface ModelLoginView {
   readonly method: "oauth" | "api_key";
   readonly state: "starting" | "waiting" | "done" | "error" | "cancelled";
   /** The question waiting for an answer. */
-  readonly prompt?: LoginPrompt & { readonly id: number };
+  readonly prompt?: ModelLoginPrompt;
   /** The page to open in a browser. */
   readonly authUrl?: string;
   readonly instructions?: string;

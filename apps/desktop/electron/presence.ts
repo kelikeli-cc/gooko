@@ -1,5 +1,6 @@
 // Tracks OS-level desktop presence (focused / present / away) via Electron powerMonitor and BrowserWindow focus
 // so the host routes iOS pushes like Slack: silent while actively at the Mac, immediate on lock/sleep/idle.
+import { requestFrame } from "../../../src/shared/request-frame.ts";
 import { handleIpc, type IpcRegistrar, type Trusted } from "./ipc-main.ts";
 
 export const IDLE_AWAY_SECONDS = 120;
@@ -210,14 +211,7 @@ export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
 
 /** Sends a `set_client_state` request frame over an Electron `Connection` if authenticated. */
 export function sendPresenceRequest(connection: { send(message: object): unknown } | null | undefined, params: PresenceState): boolean {
-  return Boolean(
-    connection?.send({
-      t: "request",
-      key: `presence-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-      method: "set_client_state",
-      params,
-    }),
-  );
+  return Boolean(connection?.send(requestFrame(`presence-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, "set_client_state", params)));
 }
 
 /** Convenience wrapper wiring Electron main globals into `createDesktopPresenceTracker`. */

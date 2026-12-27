@@ -1,6 +1,6 @@
 // A person's routines as a list shows them (Settings, an assistant's panel): asked for again while one is running,
 // with the switch and the row of each, and the dialogs a row or "New routine" opens.
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { AlertDialog } from "@/components/ui/Dialog";
 import type { ContextMenuItem } from "@/components/ui/Menu";
@@ -47,7 +47,7 @@ export function useRoutineList({
   const [startingIds, setStartingIds] = useState<ReadonlySet<string>>(() => new Set());
   const schedulesQuery = useQuery({
     queryKey: settingsKeys.routines,
-    queryFn: async () => (await client.request<{ schedules: ScheduleInfo[] }>("list_schedules")).schedules,
+    queryFn: async () => (await client.request("list_schedules")).schedules,
     // While a run is going, so its status and the open run list follow it.
     refetchInterval: ({ state }) =>
       startingIds.size > 0 || state.data?.some((s) => s.lastStatus === "running" && (of === undefined || (s.assistant ?? "") === of)) ? 2500 : false,
@@ -59,8 +59,7 @@ export function useRoutineList({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const runsQuery = useQuery({
     queryKey: [...settingsKeys.routineRuns, selectedId],
-    queryFn: async () => (await client.request<{ runs: ScheduleRunInfo[] }>("schedule_runs", { id: selectedId, limit: 30 })).runs,
-    enabled: selectedId !== null,
+    queryFn: selectedId === null ? skipToken : async () => (await client.request("schedule_runs", { id: selectedId, limit: 30 })).runs,
   });
   const [editor, setEditor] = useState<{ editing?: ScheduleInfo; assistant?: string } | null>(null);
   const [deleting, setDeleting] = useState<ScheduleInfo | undefined>();

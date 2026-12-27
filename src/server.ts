@@ -42,6 +42,8 @@ import { isString, parseFileInputs, parseMessage } from "./server-parse.ts";
 import { type ListenAddress, onlyOnItsMachine } from "./settings.ts";
 import { parseQuote } from "./shared/message-quote.ts";
 import type { MethodsIn, RequestMethod } from "./shared/methods.ts";
+import type { RpcResult } from "./shared/rpc-contracts.ts";
+import type { SettingsSnapshot } from "./shared/rpc-results.ts";
 import type { Store } from "./store.ts";
 import { taskBoardOf, tasksPayload } from "./tasks/requests.ts";
 import { notePersonTimeZone } from "./time-zone.ts";
@@ -571,7 +573,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
             const reply = (result: unknown, opts?: { compress?: boolean }) => send({ t: "response", key: message.key, result }, opts);
             authorize(options.store, options.homeRoot ?? "", clientCtx, message.method, message.params);
             options.store.methodUse.count("rpc", message.method, clientCtx.userId);
-            // The requests that need this socket. A missing entry is a compile error; `undefined` passes the request on.
+            // The requests that need this socket; the compiler holds them to their contracts.
             const params = message.params;
             const client = clientCtx;
             const connection = {
@@ -621,8 +623,8 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
                 if (saved.applied) broadcastDraft(convId, saved, socket, client.deviceId);
                 return saved;
               },
-            } satisfies Record<MethodsIn<"connection">, (() => unknown) | undefined>;
-            const onConnection: Partial<Record<RequestMethod, (() => unknown) | undefined>> = connection;
+            } satisfies { [M in MethodsIn<"connection">]: () => RpcResult<M> | Promise<RpcResult<M>> };
+            const onConnection: Partial<Record<RequestMethod, () => unknown>> = connection;
             const own = onConnection[message.method];
             if (own) {
               // A synchronous handler answers in the same tick.
@@ -655,7 +657,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
               }
             }
             // The address the server listens on now (the setting says what it is to be).
-            return reply({ ...(result as Record<string, unknown>), listenAddress: listeningAddress() });
+            return reply({ ...(result as Omit<SettingsSnapshot, "listenAddress">), listenAddress: listeningAddress() } satisfies SettingsSnapshot);
           } catch (error) {
             return send({ t: "response", key: message.key, error: errorText(error, clientCtx.language, clientCtx.role === "owner") });
           }

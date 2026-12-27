@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { BackgroundPump } from "../src/background/pump.ts";
+import { answer } from "../src/gooko/answers.ts";
 import type { GookoRequestContext } from "../src/gooko/requests.ts";
 import { WakeGate } from "../src/gooko/wake-gate.ts";
 import type { PrCheckRun, PrNote, PrSnapshot } from "../src/projects/pr-snapshot.ts";
@@ -21,7 +22,7 @@ import type { Project } from "../src/projects.ts";
 import type { ConversationPrSummary, InputDetails, PrInfo, SessionWorkspace } from "../src/protocol.ts";
 import { BADGE_REFRESH_MS, DISCOVER_MS, MAX_WAKES_PER_DAY, MIN_GAP_MS, PrFollower } from "../src/sessions/pr-follow.ts";
 import { autoFollows, loadFollowState } from "../src/sessions/pr-follow-state.ts";
-import { handleSessionRequest } from "../src/sessions/requests.ts";
+import { sessionAnswers } from "../src/sessions/requests.ts";
 import { savePersonSettings } from "../src/settings.ts";
 import { cleanupCandidates } from "../src/tasks/cleanup.ts";
 import { repoWithUpstream, scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
@@ -653,7 +654,7 @@ test("a session's details read from a folder without a branch of its own leave i
     prSummary: () => undefined,
     tasks: { get: () => undefined },
   } as unknown as GookoRequestContext;
-  const info = (await handleSessionRequest(ctx, "session_info", {
+  const info = (await answer(sessionAnswers, ctx, "session_info", {
     params: { conversation: "s1" },
     key: "k1",
     client: { userId: TEST_USER } as never,
@@ -677,7 +678,7 @@ test("a session whose own PR is merged is not put forward as finished while anot
   } as unknown as GookoRequestContext;
   const next = async () =>
     (
-      (await handleSessionRequest(ctx, "session_info", { params: { conversation: "s1" }, key: "k1", client: { userId: TEST_USER } as never })) as {
+      (await answer(sessionAnswers, ctx, "session_info", { params: { conversation: "s1" }, key: "k1", client: { userId: TEST_USER } as never })) as {
         next?: string;
       }
     ).next;

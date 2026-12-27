@@ -7,7 +7,7 @@ import { type ClientLanguage, clientError, errorText } from "../client-errors.ts
 import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { readModelTest, testModel } from "../model-auth/test.ts";
-import type { ModelTest, WorkerProvider } from "../model-auth/types.ts";
+import type { ModelProvider, ModelTest } from "../model-auth/types.ts";
 import type { AssistantInfo } from "../protocol.ts";
 import { greetingLanguage } from "../reply-language.ts";
 import { assistantUses, mainUses, settingsFor } from "../settings.ts";
@@ -159,7 +159,7 @@ export function createGreeting({
   readonly home: GookoHome;
   readonly store: Store;
   readonly host: ConversationHost;
-  readonly providers: () => Promise<readonly WorkerProvider[]>;
+  readonly providers: () => Promise<readonly ModelProvider[]>;
   readonly modelsFetched: () => Promise<void>;
   readonly assistants: () => AssistantInfo[];
   readonly stopped: () => boolean;

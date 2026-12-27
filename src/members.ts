@@ -1,30 +1,12 @@
 // The owner's `members` request: the people on this server, inviting one with a pairing link of their own, renaming,
 // disabling and enabling (docs/multi-user.md §4.1). Only the owner may call it; nobody can read a member's content here.
 import { clientError } from "./client-errors.ts";
+import type { RawParams } from "./gooko/answers.ts";
 import { buildPairingLink } from "./pairing.ts";
 import type { OnlineDeviceInfo, UserRole } from "./protocol.ts";
+import type { RpcResult } from "./shared/rpc-contracts.ts";
+import type { DeviceInfo, MemberInfo, PairingInvite } from "./shared/rpc-results.ts";
 import type { Store } from "./store.ts";
-
-export interface MemberInfo {
-  readonly id: string;
-  readonly name: string;
-  readonly role: UserRole;
-  readonly status: "invited" | "active" | "disabled";
-  readonly createdAt: number;
-  /** Devices that still work. */
-  readonly devices: number;
-  readonly lastSeenAt: number | null;
-}
-
-export interface PairingInvite {
-  readonly link: string;
-  readonly code: string;
-  /** 6 digits to type instead of the link (src/pairing-code.ts). */
-  readonly shortCode: string;
-  readonly urls: readonly string[];
-  readonly fingerprint: string;
-  readonly expiresAt: number;
-}
 
 const INVITE_TTL_MS = 10 * 60_000;
 
@@ -58,10 +40,10 @@ export function listMembers(store: Store): MemberInfo[] {
 export function handleMembers(
   store: Store,
   role: UserRole,
-  params: Readonly<Record<string, unknown>>,
+  params: RawParams<"members">,
   invite: (userId: string) => PairingInvite,
   disconnect: (userId: string) => void,
-): { members: MemberInfo[]; invite?: PairingInvite } {
+): RpcResult<"members"> {
   if (role !== "owner") throw clientError("Only the admin can manage members", "只有管理员可以管理成员");
   const op = typeof params.op === "string" ? params.op : "list";
   const id = typeof params.id === "string" ? params.id : "";
@@ -97,7 +79,7 @@ export function handleMembers(
 }
 
 /** Devices that still work, with whether each is online now (Settings › Computer & devices; the server keeps each person's own). */
-export function devicesSnapshot(store: Store, online: readonly OnlineDeviceInfo[]) {
+export function devicesSnapshot(store: Store, online: readonly OnlineDeviceInfo[]): DeviceInfo[] {
   const onlineById = new Map(online.map((d) => [d.deviceId, d]));
   return store
     .listDevices()

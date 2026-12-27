@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { answer } from "../src/gooko/answers.ts";
 import type { GookoRequestContext } from "../src/gooko/requests.ts";
 import { readRawMcpFile, saveMcpServer } from "../src/mcp/config.ts";
 import { effectiveMcp, personalMcp, settleSharedOff, sharedMcp, writeEffectiveMcp } from "../src/mcp/layers.ts";
-import { handleMcpRequest } from "../src/mcp/requests.ts";
+import { mcpAnswers } from "../src/mcp/requests.ts";
 import { personPiDir } from "../src/people.ts";
 import { type ClientContext, MCP_VALUE_KEPT, type McpServerConfig } from "../src/protocol.ts";
 import { loadPersonSettings, savePersonSettings } from "../src/settings.ts";
@@ -41,8 +42,8 @@ function setup() {
   } as unknown as GookoRequestContext;
   const as =
     (userId: string, role: "owner" | "member") =>
-    (method: MethodsIn<"mcp">, params: Record<string, unknown> = {}) =>
-      handleMcpRequest(ctx, method, params, { userId, role, deviceId: "d", isLocal: true } as ClientContext);
+    async (method: MethodsIn<"mcp">, params: Record<string, unknown> = {}) =>
+      await answer(mcpAnswers, ctx, method, { params, key: "k", client: { userId, role, deviceId: "d", isLocal: true } as ClientContext });
   const signIn = (userId: string, name: string, url: string) => {
     writeEffectiveMcp(home, userId);
     writeFileSync(join(personPiDir(home, userId), "mcp-auth.json"), JSON.stringify({ [`mcp__${name}|${url}`]: { tokens: { access_token: "t" } } }));

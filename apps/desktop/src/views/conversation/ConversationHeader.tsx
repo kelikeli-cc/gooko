@@ -23,6 +23,7 @@ import {
 } from "@/icons/central";
 import { colors, controlHeight, fontSize, layout, lineHeight, motion, radii, typography } from "@/theme/tokens.stylex";
 import { isLongTermId, isMainId } from "../../../../../src/shared/conversation-ids.ts";
+import type { SessionInfo } from "../../../../../src/shared/rpc-results.ts";
 import { type AssistantInfo, type ConnectionStatus, type ConversationInfo, type GookoClient, useClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { AssistantAvatar, SpecialistAvatar } from "../../components/StatusMark.tsx";
@@ -30,7 +31,7 @@ import { connectionStatusKey, connectionTone } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import type { SettingsSection } from "../Sidebar.tsx";
-import { buildSshCommand, type SessionDetailsTab, type SessionInfoData } from "../session/sessionInfo.ts";
+import { buildSshCommand, type SessionDetailsTab } from "../session/sessionInfo.ts";
 import { runStep, STEP_LABEL, stepsLeft } from "../session/sessionSteps.ts";
 import { shellStyles } from "../shell.styles.ts";
 import { useTaskListName, useTaskText } from "../tasks/taskText.ts";
@@ -160,7 +161,7 @@ export interface ConversationHeaderProps {
   readOnly: boolean;
   specialist?: AssistantInfo;
   projectTitle: string;
-  sessionInfo?: SessionInfoData;
+  sessionInfo?: SessionInfo;
   /** The selected workspace changed and its info has not arrived yet: links to its PR would point at the old one. */
   sessionInfoStale?: boolean;
   /** True when viewing the primary workspace (safe to hydrate PR pill instantly from `info.pr`). */

@@ -48,7 +48,7 @@ export function McpLoginDialog({
   // Asked every 2 s until it ends, also while the window is hidden: the person is in the browser then.
   const { data: status } = useQuery({
     queryKey,
-    queryFn: () => client.request<LoginStatus>("mcp_login_status", { loginId }),
+    queryFn: () => client.request("mcp_login_status", { loginId }),
     enabled: ({ state }) => !isFinished(state.data ?? initial),
     refetchInterval: 2000,
     refetchIntervalInBackground: true,
@@ -64,7 +64,7 @@ export function McpLoginDialog({
   }, [signedIn]);
 
   const complete = useMutation({
-    mutationFn: () => client.request<LoginStatus>("mcp_login_complete", { loginId, redirectUrl: redirectUrl.trim() }),
+    mutationFn: () => client.request("mcp_login_complete", { loginId, redirectUrl: redirectUrl.trim() }),
     onSuccess: async (next) => {
       // A status asked for before this must not land after it.
       await queryClient.cancelQueries({ queryKey });
