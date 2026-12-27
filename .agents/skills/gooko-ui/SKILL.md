@@ -66,6 +66,7 @@ The look and the rules are in `docs/design-system.md`; this is how to write the 
 - A text area grows with `field-sizing: content` between a `min-height` and `max-height` in `lh`; no measuring in JS.
 - The focus ring comes from `base.css`: write no `outline` for it. A full-width row, and anything a parent cuts off (a `Card
   flush`), only sets `outlineOffset: focusRing.inside`. Tokens are strings: `-token` compiles to `NaN`.
+- A part of a conversation has no margin around itself: its parent decides the room (`docs/design-system.md` §4).
 - Text takes `fontSize.x` with `lineHeight.x`, a control's height comes from `controlHeight`. Lists in a card are `Card flush`
   with `CardRow`; a label and a hint around a control without its own are `Field` (`docs/design-system.md` §8).
 - Borders use longhands (`borderWidth`, `borderStyle`, `borderColor`; enforced by `scripts/guard.mjs`).

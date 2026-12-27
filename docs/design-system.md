@@ -156,6 +156,13 @@ small 12/16, code 12/20, body 13/20, title 14/20, input 14/22 (what the person w
 **The reading rhythm** of Markdown (between paragraphs and list items, around a heading, a table or code, the indent of a
 list) is the `--gooko-prose-…` values at the top of `styles/markdown.css`, on the steps below. A denser text, as in a panel
 or a hover card, sets some of them again and repeats no rules.
+A conversation, what is docked under it and the composer share one column of 680 px (`layout.columnInset`).
+
+**The room between the parts of a conversation** is their parent's to say, so it adds up once: `rhythm.ts` between
+messages, the `gap` of `msgAssistant` inside a reply. A part (`NotesLine`, `TurnProcess`, `TurnEndLine`, `MessageCopy`,
+`Markdown`) has no margin around itself; where one needs more room, the parent hands it down (`repliesXstyle`). The words
+that open a part ("Worked for 52s ›") are as high as their line, not as a control, with the 24 px to press laid over
+them. They stand together under Conversation on the page of tokens and controls.
 
 **Spacing.** Padding, margin and gap are one of ten steps; the guard refuses other numbers, except in files that predate
 the scale, whose count may only shrink.

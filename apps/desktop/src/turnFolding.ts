@@ -82,8 +82,11 @@ type DurationFormatConstructor = new (locale: string, options: { style: "narrow"
 const DurationFormatImpl: DurationFormatConstructor | undefined = Reflect.get(Intl, "DurationFormat");
 const durationFormats = new Map<string, DurationFormat>();
 
+/** Chinese in the app's own words, as iOS has them (`duration.*`): `Intl` writes "5分钟48秒", without the spaces around numbers. */
+const CHINESE_UNITS = { hours: "小时", minutes: "分", seconds: "秒" } as const;
+
 /**
- * Whole seconds as a short duration in `lang`'s words: "5m 48s", "5分钟48秒", "1h 2m", "0s". Hours drop the seconds;
+ * Whole seconds as a short duration in `lang`'s words: "5m 48s", "5 分 48 秒", "1h 2m", "0s". Hours drop the seconds;
  * units that are 0 are left out.
  */
 export function formatSeconds(totalSec: number, lang: string): string {
@@ -92,9 +95,10 @@ export function formatSeconds(totalSec: number, lang: string): string {
   const minutes = Math.floor((sec % 3600) / 60);
   const seconds = sec % 60;
   const parts = hours > 0 ? { hours, minutes } : minutes > 0 ? { minutes, seconds } : { seconds };
+  const units = Object.entries(parts).filter(([, value], i) => i === 0 || value > 0);
+  if (lang.startsWith("zh")) return units.map(([unit, value]) => `${value} ${CHINESE_UNITS[unit as keyof typeof CHINESE_UNITS]}`).join(" ");
   if (!DurationFormatImpl) {
     // Not in this runtime: the narrow English form.
-    const units = Object.entries(parts).filter(([, value], i) => i === 0 || value > 0);
     return units.map(([unit, value]) => `${value}${unit[0]}`).join(" ");
   }
   // Units that are 0 are left out, which would leave nothing of 0 seconds: that one writes its 0.
@@ -108,7 +112,7 @@ export function formatSeconds(totalSec: number, lang: string): string {
   return format.format(parts);
 }
 
-/** Elapsed work as a short duration in `lang`'s words ("5m 48s", "5分钟48秒"), at least a second. */
+/** Elapsed work as a short duration in `lang`'s words ("5m 48s", "5 分 48 秒"), at least a second. */
 export function formatTurnDuration(ms: number, lang: string): string {
   return formatSeconds(Math.max(1, Math.round(ms / 1000)), lang);
 }

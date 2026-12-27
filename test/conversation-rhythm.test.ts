@@ -4,8 +4,8 @@ import { test } from "node:test";
 import { gapAbove, rhythmChain } from "../apps/desktop/src/views/conversation/rhythm.ts";
 
 test("a quiet line sits close to the reply it led to and to the lines beside it", () => {
-  assert.equal(gapAbove("line", "assistant"), 6);
-  assert.equal(gapAbove("line", "line"), 6);
+  assert.equal(gapAbove("line", "assistant"), 4);
+  assert.equal(gapAbove("line", "line"), 4);
   assert.ok(gapAbove("assistant", "line") > gapAbove("line", "assistant"));
 });
 
@@ -23,10 +23,10 @@ test("pure decision receipts bridge tightly into their continuation turn without
   assert.equal(gapAbove("decision", "decision"), 12);
   assert.equal(gapAbove("decision", "line"), 14);
   assert.equal(gapAbove("decision", "user"), 34);
-  assert.equal(gapAbove("line", "decision"), 6);
+  assert.equal(gapAbove("line", "decision"), 4);
 });
 
 test("a chain goes on from whatever was last", () => {
   const next = rhythmChain("line");
-  assert.deepEqual([next("assistant"), next("user"), next("user"), next("decision"), next("assistant")], [6, 42, 26, 28, 16]);
+  assert.deepEqual([next("assistant"), next("user"), next("user"), next("decision"), next("assistant")], [4, 42, 26, 28, 16]);
 });

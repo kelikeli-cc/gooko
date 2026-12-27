@@ -222,8 +222,8 @@ export const layout = stylex.defineConsts({
   headHeight: "var(--gooko-head-height)",
   gap: "var(--gooko-gap)",
   ease: "var(--gooko-ease)",
-  /** At the sides of a conversation, its docks and its composer: one column of 720 px in the middle, 24 px clear of the edges when there is less. */
-  columnInset: "max(24px, calc((100% - 720px) / 2))",
+  /** At the sides of a conversation, its docks and its composer: one column of 680 px in the middle, 24 px clear of the edges when there is less. */
+  columnInset: "max(24px, calc((100% - 680px) / 2))",
 });
 
 /** Durations (docs/design-system.md §5): `fast` for what is done often, `base` and `panel` for what opens, `slow` for what crosses the window. */

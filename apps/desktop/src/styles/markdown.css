@@ -2,12 +2,15 @@
 /* The reading rhythm of a text. Space says what belongs together: least inside a list, more between paragraphs, most
    above a heading, which stands close to the text it names. In whole pixels, line heights too: a fraction in a
    message's height moves some of the lines below it by a pixel when something above changes (scroll lab:
-   olderPageArrives). A denser text (at the end of this file) sets these again. */
+   olderPageArrives). A denser text (at the end of this file) sets these again.
+   These are margins, not what the eye sees: a 14 px line 24 px high has 5 px of its own above and below the words. So
+   the lines of one paragraph stand 10 px apart, two list items 14, two paragraphs 20. An item's margin much under 4 and
+   an item of two lines runs into the next. */
 .gooko-prose {
   --gooko-prose-item: 4px;
-  --gooko-prose-paragraph: 8px;
+  --gooko-prose-paragraph: 10px;
   /* Around code, a table, a diagram, a quote. */
-  --gooko-prose-block: 10px;
+  --gooko-prose-block: 12px;
   --gooko-prose-heading-above: 20px;
   --gooko-prose-subheading-above: 16px;
   --gooko-prose-heading-below: 6px;
@@ -29,9 +32,11 @@
   white-space: nowrap;
   border: 0;
 }
-/* A thin space between Chinese and Latin letters or digits where the text has none. */
+/* A thin space between Chinese and Latin letters or digits where the text has none; 《, 「 and （ at the start of a line
+   stand on its edge, without the empty half of their square. */
 .gooko-prose {
   text-autospace: normal;
+  text-spacing-trim: trim-start;
 }
 /* No lone last word on a line; not while streaming, where it would move words back and forth as text arrives. */
 .gooko-prose:not([data-streaming]) :is(p, li, td, blockquote) {
@@ -41,6 +46,7 @@
 .gooko-prose code {
   font-family: var(--gooko-mono);
   text-autospace: no-autospace;
+  text-spacing-trim: space-all;
 }
 .gooko-prose :is(p, ul, ol) {
   margin: var(--gooko-prose-paragraph) 0;
@@ -392,7 +398,7 @@
   top: 0;
   z-index: 1;
   background: var(--gooko-tray);
-  padding: 8px var(--gooko-prose-inset);
+  padding: 6px var(--gooko-prose-inset);
   text-align: start;
   font-weight: 500;
   color: var(--gooko-text);
@@ -405,7 +411,7 @@
   min-width: calc(5em + 2 * var(--gooko-prose-inset));
 }
 .gooko-prose [data-streamdown="table-cell"] {
-  padding: 8px var(--gooko-prose-inset);
+  padding: 6px var(--gooko-prose-inset);
   border: 0;
   border-bottom: 1px solid var(--gooko-line);
   vertical-align: top;
@@ -443,7 +449,7 @@
 }
 .gooko-prose blockquote {
   margin: var(--gooko-prose-block) 0;
-  padding: 2px 0 2px var(--gooko-prose-inset);
+  padding: 0 0 0 var(--gooko-prose-inset);
   border-left: 2px solid var(--gooko-line-strong);
   color: var(--gooko-text);
 }
@@ -540,11 +546,14 @@
 /* Denser texts, in 13 px with headings no larger: an assistant's own (its personality, a memory file) in its panel, quieter
    than the panel's titles, and the preview on a receipt. */
 .gooko-panel-prose .gooko-prose {
+  --gooko-prose-paragraph: 8px;
+  --gooko-prose-block: 10px;
   --gooko-prose-heading-above: 16px;
   --gooko-prose-heading-below: 4px;
 }
 .gooko-prose--compact .gooko-prose {
   --gooko-prose-paragraph: 4px;
+  --gooko-prose-block: 10px;
   --gooko-prose-heading-above: 6px;
   --gooko-prose-subheading-above: 6px;
   --gooko-prose-heading-below: 4px;

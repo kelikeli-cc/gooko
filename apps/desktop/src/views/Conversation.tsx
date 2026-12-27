@@ -434,6 +434,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           todo={todo}
           latest={isLatest}
           replies={next?.replies}
+          repliesXstyle={styles.msgReplies}
           onReply={next && onQuickReply ? (label) => onQuickReply(label, next.callId) : undefined}
           hasProcess={folded.folded && foldedSteps.length > 0}
           onOpenSettings={client.selfInfo?.user.role !== "member" ? onOpenSettings : undefined}

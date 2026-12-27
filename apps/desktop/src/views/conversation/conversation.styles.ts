@@ -158,7 +158,6 @@ export const conversationStyles = stylex.create({
   },
   msgPendingNote: {
     alignSelf: "flex-end",
-    marginTop: 4,
     fontSize: fontSize.small,
     lineHeight: lineHeight.small,
     color: colors.muted,
@@ -320,11 +319,13 @@ export const conversationStyles = stylex.create({
     scrollMarginTop: 56,
     display: "flex",
     flexDirection: "column",
-    gap: 8,
+    gap: 6,
     color: colors.ink,
     fontSize: fontSize.message,
     lineHeight: lineHeight.message,
   },
+  // With the gap, as far from the words as one paragraph from the next: any closer, the buttons hang on the last line.
+  msgReplies: { marginTop: 4 },
 
   // Hover footer rows (copy + timestamp beneath user and assistant messages)
   msgUserFooter: {
@@ -335,7 +336,7 @@ export const conversationStyles = stylex.create({
     display: "inline-flex",
     alignItems: "center",
     gap: 4,
-    paddingTop: 4,
+    paddingTop: 2,
     whiteSpace: "nowrap",
     opacity: {
       default: 0,
@@ -359,7 +360,7 @@ export const conversationStyles = stylex.create({
     display: "inline-flex",
     alignItems: "center",
     gap: 6,
-    paddingTop: 4,
+    paddingTop: 2,
     whiteSpace: "nowrap",
     opacity: {
       default: 0,
@@ -379,7 +380,6 @@ export const conversationStyles = stylex.create({
     display: "inline-flex",
     alignItems: "center",
     gap: 6,
-    marginTop: 4,
     marginLeft: -4,
     width: "fit-content",
     whiteSpace: "nowrap",
@@ -387,7 +387,7 @@ export const conversationStyles = stylex.create({
   msgTime: {
     fontSize: fontSize.small,
     // As high as the buttons beside it.
-    lineHeight: "22px",
+    lineHeight: controlHeight.sm,
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
     userSelect: "none",

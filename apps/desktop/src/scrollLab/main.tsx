@@ -10,23 +10,14 @@ import "../index.css";
 import type { DraftToolCall, FileObject, MessageQuote, ProjectedEntry, QueuedMessage } from "../../../../src/protocol.ts";
 import { GookoClient } from "../client.ts";
 import type { ConversationView } from "../clientTypes.ts";
-import { fileResolver } from "../files/resolver.ts";
 import { Conversation, type ConversationHandle } from "../views/Conversation.tsx";
 import { QuoteActionsContext } from "../views/conversation/quoting.ts";
 import type { SendingMessage } from "../views/conversation/sendingEcho.ts";
 import { controlScenarios } from "./controls.tsx";
 import { labConversation } from "./fixture.ts";
+import "./pictures.ts";
 import { leavingScenarios, replyIn } from "./leaving.ts";
-
-// Deterministic mock FileTransport for scrollLab so `gooko://files/<id>` images decode instantaneously in Chromium.
-const LAB_IMG_SVG = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="steelblue"/><text x="40" y="80" fill="white" font-size="36">Lab Image</text></svg>',
-)}`;
-fileResolver.setTransport({
-  fileUrl: () => LAB_IMG_SVG,
-  fsUrl: () => LAB_IMG_SVG,
-  conversationFilesUrl: () => "",
-});
+import { rhythmScenarios } from "./rhythm.ts";
 
 type Entry = ProjectedEntry;
 type V = ConversationView;
@@ -716,6 +707,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
   },
 
   ...controlScenarios({ root, client, sleep, truthy, atMost }),
+  ...rhythmScenarios({ mount, atMost }),
   ...leavingScenarios({
     open: () => mount(LAB.history),
     lastReply: () => replyIn(lastRow(), boxTop),

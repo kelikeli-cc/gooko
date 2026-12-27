@@ -1,5 +1,5 @@
 // A made-up conversation for the scroll lab (scripts/scroll-lab.mjs): turns of an agent at work (thoughts, tool calls
-// and their output, a Markdown answer with a list, a code block and a table), built the same way every run.
+// and their output, a Markdown answer with a list, a code block and a table, some of it in Chinese), built the same way every run.
 import type { ProjectedEntry } from "../../../../src/protocol.ts";
 import { toolStepOf } from "../../../../src/shared/tool-step.ts";
 import { tallyEntries } from "../../../../src/shared/turn-tally.ts";
@@ -32,6 +32,13 @@ function answer(i: number, long: boolean): string {
     "```ts\nexport function keep(box: HTMLElement, row: HTMLElement, top: number): void {\n  const shift = row.getBoundingClientRect().top - top;\n  if (Math.abs(shift) >= 0.5) box.scrollTop += shift;\n}\n```",
     "| Case | Before | After |\n| --- | --- | --- |\n| Prepend | moved | kept |\n| Settle | moved | kept |\n| Resize | kept | kept |",
   ];
+  // Chinese wraps, spaces and trims its punctuation by rules of its own.
+  if (i % 4 === 1)
+    parts.push(
+      "《滚动》一节：正在读的那一行保持不动，更早的消息在 Chromium 里从上面加载。「跟随」和「阅读」是两种状态，（见上文）切换时不会跳。",
+      "- **跟随**：新内容把列表留在底部，图片得到尺寸、代码块变高时也一样，不需要读的人自己再滚一次，这一项会折成两行。\n- 「阅读」：看着的那一行留在原处。",
+      "> 「先量，再改。」",
+    );
   if (long)
     parts.push(
       "---\n\n##### In short",

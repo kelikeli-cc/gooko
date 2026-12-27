@@ -72,22 +72,22 @@ describe("Codex-style turn folding and duration helpers", () => {
   });
 
   it("words a turn's duration cleanly across Chinese and English", () => {
-    assert.equal(formatTurnDuration(348_000, "zh-CN"), "5分钟48秒");
+    assert.equal(formatTurnDuration(348_000, "zh-CN"), "5 分 48 秒");
     assert.equal(formatTurnDuration(348_000, "en"), "5m 48s");
     // Any other language in its own words (Intl.DurationFormat), not English's.
     assert.equal(formatTurnDuration(348_000, "ja"), "5m48s");
 
-    assert.equal(formatTurnDuration(42_000, "zh-CN"), "42秒");
+    assert.equal(formatTurnDuration(42_000, "zh-CN"), "42 秒");
     assert.equal(formatTurnDuration(42_000, "en"), "42s");
-    assert.equal(formatTurnDuration(3_720_000, "zh-CN"), "1小时2分钟");
+    assert.equal(formatTurnDuration(3_720_000, "zh-CN"), "1 小时 2 分");
     assert.equal(formatTurnDuration(3_720_000, "en"), "1h 2m");
   });
 
   it("writes whole seconds in the language's words: units that are 0 left out, 0 seconds alone kept", () => {
     assert.equal(formatSeconds(0, "en"), "0s");
-    assert.equal(formatSeconds(0, "zh-CN"), "0秒");
+    assert.equal(formatSeconds(0, "zh-CN"), "0 秒");
     assert.equal(formatSeconds(300, "en"), "5m");
-    assert.equal(formatSeconds(3600, "zh-CN"), "1小时");
+    assert.equal(formatSeconds(3600, "zh-CN"), "1 小时");
     // Hours drop the seconds.
     assert.equal(formatSeconds(7322, "en"), "2h 2m");
     assert.equal(formatTurnDuration(200, "en"), "1s");

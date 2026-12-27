@@ -7,7 +7,7 @@ import { type ReactNode, useState } from "react";
 import { Dot } from "@/components/ui/Dot";
 import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { turnHeadMarker } from "@/theme/markers.stylex";
-import { colors, controlHeight, fontSize, lineHeight, motion, radii } from "@/theme/tokens.stylex";
+import { colors, fontSize, lineHeight, motion, radii } from "@/theme/tokens.stylex";
 import type { PendingNoteSummary, ProjectedNotesHeadline } from "../../../../../src/protocol.ts";
 import { useT } from "../../i18n.ts";
 import { conversationStyles } from "./conversation.styles.ts";
@@ -110,7 +110,10 @@ const styles = stylex.create({
     gap: 6,
     maxWidth: "100%",
     minWidth: 0,
-    height: controlHeight.sm,
+    // As high as its words, so what is around it decides the room; a press a little beside them counts too, 24 px high.
+    position: "relative",
+    height: lineHeight.body,
+    "::after": { content: '""', position: "absolute", insetInline: 0, insetBlock: -2 },
     paddingBlock: 0,
     paddingLeft: 0,
     paddingRight: 6,

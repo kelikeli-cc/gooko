@@ -7,13 +7,13 @@ import type { ProjectedEntry } from "../../../../../src/protocol.ts";
 /** What a piece of the conversation is, as far as spacing goes. A routine's report reads like a reply; a pure decision receipt has no hover footer below it. */
 export type Rhythm = "user" | "assistant" | "decision" | "line";
 
-/** Between turns: room for the 26px hover footer (4px top padding + 22px controls/time) plus 2px breathing room. */
+/** Between turns: room for the 26px hover footer (2px top padding + 24px controls/time) plus 2px breathing room. */
 const TURN = 28;
 
 export function gapAbove(prev: Rhythm | undefined, current: Rhythm): number {
   if (!prev) return 0;
   // A quiet line (background notes, earlier context organized) belongs to what it led to, and to the lines beside it.
-  if (prev === "line") return current === "user" ? 16 : 6;
+  if (prev === "line") return current === "user" ? 16 : 4;
   // A pure decision receipt (no prose/copy footer) bridges directly into the continuation turn it unlocked.
   if (prev === "decision") {
     if (current === "user") return 34;

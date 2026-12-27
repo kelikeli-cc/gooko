@@ -11,6 +11,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dot } from "@/components/ui/Dot";
 import { FoldChevron } from "@/components/ui/Fold";
+import type { XStyle } from "@/components/ui/sx";
 import { turnHeadMarker } from "@/theme/markers.stylex";
 import { colors, fontSize, lineHeight, typography } from "@/theme/tokens.stylex";
 import type { ModelErrorKind } from "../../../../src/protocol.ts";
@@ -36,6 +37,7 @@ export function TurnEndLine({
   latest,
   replies,
   onReply,
+  repliesXstyle,
   hasProcess = false,
   onOpenSettings,
 }: {
@@ -46,6 +48,8 @@ export function TurnEndLine({
   replies?: readonly string[];
   /** Sends a reply's label; resolves false when it was not sent, which makes the buttons usable again. */
   onReply?: (label: string) => Promise<boolean>;
+  /** The turn's say in how far the replies stand from what is above them. */
+  repliesXstyle?: XStyle;
   /** True when the turn has a visible TurnProcess header that already carries historical stopped/cut/truncated labels. */
   hasProcess?: boolean;
   /** The owner's way to the proxy setting (Computer & devices) or the sign-ins (Models); none for a member. */
@@ -87,7 +91,7 @@ export function TurnEndLine({
   };
   if (offered) {
     return (
-      <div {...stylex.props(styles.wrap, styles.replies)}>
+      <div {...stylex.props(styles.replies, repliesXstyle)}>
         {offered.map((label, i) => (
           <Button
             key={label}
@@ -113,7 +117,7 @@ export function TurnEndLine({
     </>
   );
   return (
-    <div {...stylex.props(styles.wrap)}>
+    <div>
       {details ? (
         <button type="button" {...stylex.props(styles.line, styles.lineButton, turnHeadMarker)} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {body}
@@ -134,9 +138,6 @@ export function TurnEndLine({
 }
 
 const styles = stylex.create({
-  wrap: {
-    marginTop: 6,
-  },
   line: {
     display: "flex",
     alignItems: "baseline",
@@ -153,7 +154,6 @@ const styles = stylex.create({
     flexWrap: "wrap",
     alignItems: "center",
     gap: 6,
-    marginTop: 10,
   },
   // The reply the agent does not recommend: a ghost button with a hairline edge, so it still reads as a button.
   outline: {
