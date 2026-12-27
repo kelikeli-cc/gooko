@@ -119,7 +119,8 @@ export function ProxySettingRow({ client, owner, disabled = false, snapshot, app
               {t("settings.httpProxyChange")}
             </Button>
           )}
-          {owner && !editing && (
+          {/* An address set here is tested in its form. */}
+          {owner && fromEnv && (
             <Button size="sm" variant="secondary" loading={busy === "check"} disabled={disabled || busy !== null} onClick={() => void check()}>
               {t("settings.httpProxyCheck")}
             </Button>
@@ -173,7 +174,12 @@ export function ProxySettingRow({ client, owner, disabled = false, snapshot, app
       )}
       {results && (
         <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-          <small {...stylex.props(settingsStyles.labelDesc)}>{results.map((r) => proxyCheckText(t, r)).join(" · ")}</small>
+          <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.facts)}>
+            {results.map((r) => {
+              const text = proxyCheckText(t, r);
+              return <span key={text}>{text}</span>;
+            })}
+          </small>
         </div>
       )}
     </>

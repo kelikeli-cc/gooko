@@ -101,6 +101,7 @@ export function SettingsPage({
                 assistants={assistants}
                 models={models}
                 onAddAssistant={onAddAssistant}
+                onOpenConversation={onOpenConversation}
                 onEditAssistant={onEditAssistant}
                 onOpenModels={() => onSelectSection("models")}
               />

@@ -19,6 +19,7 @@ import { Icon, type IconComponent } from "../../icon.tsx";
 import { DrawerRow, DrawerSetting } from "./DrawerRow.tsx";
 import { errorText, settingsKeys } from "./queries.ts";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
+import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 import { macAppsAskAgainMs } from "./settingsRules.ts";
 
@@ -85,7 +86,7 @@ export function MacAppsSection({ client, only = MAC_APPS }: { client: GookoClien
   const t = useT();
   const queryClient = useQueryClient();
   const place = useHostPlace(client);
-  const { data: status } = useQuery({
+  const { data: status, isPending } = useQuery({
     queryKey: settingsKeys.macApps,
     queryFn: () => client.request<MacAppsStatus>("get_mac_apps"),
     // Answered on the Mac, in its prompt or its System Settings: seen here without a refresh.
@@ -101,12 +102,23 @@ export function MacAppsSection({ client, only = MAC_APPS }: { client: GookoClien
     },
     onError: (error) => client.showError(errorText(error)),
   });
-  // Nothing while it loads, and nothing on a server from before it.
-  if (!status || only.length === 0) return null;
+  if (only.length === 0) return null;
+  if (isPending) {
+    return (
+      <>
+        <SettingsSectionHeader title={t("macApps.title")} first />
+        <CardSkeleton rows={3} variant="list" label={t("chat.loading")} />
+      </>
+    );
+  }
+  // A server from before it.
+  if (!status) return null;
 
   const { isLocal } = place;
   const host = friendlyDeviceName(status.host) || place.host;
-  const header = <SettingsSectionHeader title={t("macApps.title")} description={isLocal || status.unavailable ? undefined : t("macApps.desc", { host })} />;
+  const header = (
+    <SettingsSectionHeader first title={t("macApps.title")} description={isLocal || status.unavailable ? undefined : t("macApps.desc", { host })} />
+  );
 
   if (status.unavailable) {
     return (

@@ -49,6 +49,10 @@ it, `pill` for capsules. An inner corner is no rounder than its container's. Cir
 hairline mark (a progress segment, a highlight) needs no token. The controls in `components/ui` have their
 own: a button and a field 6, a text area 8, a menu 12 with 8 on its rows, the list of a select 10 with 6.
 
+**The end of a settings row** (`views/settings/MenuRow.tsx`): a switch, a repair, a sign-in and a confirmation stand there
+as controls. Renaming, removing and the like go behind one "···", faint until the pointer is on the row, and under a right
+click anywhere on it. A row that leads somewhere has a chevron instead of the "···" and keeps the right click.
+
 ## 3. Color and status
 
 - Every color comes from `apps/desktop/src/theme/tokens.stylex.ts`; the guard counts color literals elsewhere

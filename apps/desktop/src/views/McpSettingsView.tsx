@@ -7,11 +7,12 @@ import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
+import { DropdownMenu } from "@/components/ui/Menu";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useHostPlace } from "@/hostPlace.ts";
-import { IconArrowDownWall, IconArrowRotateClockwise, IconMagnifyingGlass, IconPlugin1, IconPlusLarge } from "@/icons/central";
+import { IconArrowDownWall, IconArrowRotateClockwise, IconDotGrid1x3Horizontal, IconMagnifyingGlass, IconPlugin1, IconPlusLarge } from "@/icons/central";
 import { type GookoClient, type McpProbeServer, type McpRoleScope, type McpServerConfig, useClient } from "../client.ts";
 import { type Translate, useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
@@ -279,18 +280,19 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
         action={
           hasServers ? (
             <>
-              <Tooltip content={t("mcp.probe")} side="bottom">
-                <IconButton
-                  icon={<Icon icon={IconArrowRotateClockwise} className={stylex.props(probing && settingsStyles.spinIcon).className} />}
-                  label={t("mcp.probe")}
-                  title=""
-                  disabled={probing}
-                  onClick={() => void runProbe(false)}
-                />
-              </Tooltip>
-              <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowDownWall} />} onClick={() => setDiscoverOpen(true)}>
-                {t("mcp.discover")}
-              </Button>
+              <DropdownMenu
+                align="end"
+                aria-label={t("mcp.title")}
+                items={[
+                  { label: t("mcp.probe"), icon: IconArrowRotateClockwise, disabled: probing, onSelect: () => void runProbe(false) },
+                  { label: t("mcp.discover"), icon: IconArrowDownWall, onSelect: () => setDiscoverOpen(true) },
+                ]}
+                trigger={({ triggerProps }) => (
+                  <Tooltip content={t("session.more")} side="bottom">
+                    <IconButton icon={IconDotGrid1x3Horizontal} label={t("session.more")} title="" {...triggerProps} />
+                  </Tooltip>
+                )}
+              />
               <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} />} onClick={() => setAdding("")}>
                 {t("mcp.add")}
               </Button>
@@ -313,6 +315,8 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
           />
         </div>
       )}
+
+      {owner && <MacAppsSection client={client} only={macApps} />}
 
       {probeErrors.map((text) => (
         <p key={text} role="status" {...stylex.props(settingsStyles.noteBox)}>
@@ -368,14 +372,16 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
       ) : (
         mcpGroups(filtered, hasOthers).map((group, index) => (
           <section key={group.key} aria-label={group.key === "all" ? t("settings.mcp") : t(group.key === "shared" ? "mcp.layerShared" : "mcp.layerPersonal")}>
-            {group.key !== "all" && (
+            {group.key === "all" ? (
+              macApps.length > 0 && <SettingsSectionHeader title={t("mcp.servicesSection")} />
+            ) : (
               <SettingsSectionHeader
-                first={index === 0}
+                first={index === 0 && macApps.length === 0}
                 title={t(group.key === "shared" ? "mcp.layerShared" : "mcp.layerPersonal")}
                 description={t(group.key === "personal" ? "mcp.personalSub" : owner ? "mcp.sharedSubOwner" : "mcp.sharedSub")}
               />
             )}
-            <div {...stylex.props(settingsStyles.card, group.key === "all" && mcpStyles.list)}>
+            <div {...stylex.props(settingsStyles.card, group.key === "all" && macApps.length === 0 && mcpStyles.list)}>
               {group.items.map((item, index) => (
                 <McpServerCard
                   key={item.name}
@@ -399,8 +405,6 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
           </section>
         ))
       )}
-
-      {owner && <MacAppsSection client={client} only={macApps} />}
 
       {adding !== undefined && servers && (
         <McpAddDialog

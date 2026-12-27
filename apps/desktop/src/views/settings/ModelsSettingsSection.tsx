@@ -110,7 +110,9 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
     const opts = enabled.map((m) => ({
       value: refOf(m),
       label: m.name ?? m.id,
-      description: `${providerLabel(m.provider)}${m.contextWindow ? ` · ${t("picker.context", { size: contextSize(m.contextWindow) })}` : ""}`,
+      description: m.contextWindow
+        ? t("picker.providerContext", { provider: providerLabel(m.provider), size: contextSize(m.contextWindow) })
+        : providerLabel(m.provider),
       icon: (
         <span {...stylex.props(settingsStyles.mark)}>
           <ProviderMark provider={m.provider} />
@@ -287,7 +289,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
                   assistantThinkingOptions,
                   assistantThinking,
                   (next) => ({ assistantThinkingLevel: next }),
-                  `${t("settings.assistantDefault")} · ${t("settings.defaultThinking")}`,
+                  `${t("settings.assistantDefault")}, ${t("settings.defaultThinking")}`,
                 )}
               </span>
             </div>
@@ -312,7 +314,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
                   sessionThinkingOptions,
                   settings.thinkingLevel ?? "",
                   (next) => ({ thinkingLevel: next }),
-                  `${t("settings.sessionDefault")} · ${t("settings.defaultThinking")}`,
+                  `${t("settings.sessionDefault")}, ${t("settings.defaultThinking")}`,
                 )}
               </span>
             </div>
@@ -399,23 +401,19 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
                         const on = enabledSet.has(ref);
                         const isDefault = ref === settings.model;
                         const isAssistantDefault = ref === settings.assistantModel;
-                        const metaParts = [m.id];
-                        if (m.contextWindow) metaParts.push(t("picker.context", { size: contextSize(m.contextWindow) }));
-                        if (m.reasoning) metaParts.push(t("settings.modelReasoning"));
                         return (
                           <div key={ref} {...stylex.props(settingsStyles.row, settingsStyles.rowDivider, settingsStyles.modelRow)} data-off={!on || undefined}>
                             <span {...stylex.props(settingsStyles.label)}>
                               <b {...stylex.props(settingsStyles.labelTitle, !on && settingsStyles.labelTitleOff)}>
                                 {m.name ?? m.id}
-                                {(isDefault || isAssistantDefault) && (
-                                  <StatusText dot={false}>
-                                    {[isDefault && t("settings.modelDefaultBadge"), isAssistantDefault && t("settings.modelAssistantBadge")]
-                                      .filter(Boolean)
-                                      .join(" · ")}
-                                  </StatusText>
-                                )}
+                                {isDefault && <StatusText dot={false}>{t("settings.modelDefaultBadge")}</StatusText>}
+                                {isAssistantDefault && <StatusText dot={false}>{t("settings.modelAssistantBadge")}</StatusText>}
                               </b>
-                              <small {...stylex.props(settingsStyles.labelDesc, sharedStyles.mono)}>{metaParts.join(" · ")}</small>
+                              <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.facts)}>
+                                <span {...stylex.props(sharedStyles.mono)}>{m.id}</span>
+                                {m.contextWindow ? <span>{t("picker.context", { size: contextSize(m.contextWindow) })}</span> : null}
+                                {m.reasoning && <span>{t("settings.modelReasoning")}</span>}
+                              </small>
                             </span>
                             <Switch aria-label={m.name ?? m.id} checked={on} disabled={member || !modelsFresh} onCheckedChange={() => void toggleModel(ref)} />
                           </div>

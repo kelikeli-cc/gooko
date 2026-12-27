@@ -47,7 +47,7 @@ export function ProjectFolderScripts({ client, detail, patchProject }: ProjectFo
             aria-label={t("project.sourceFolders")}
             value={folder.path}
             onChange={setSelected}
-            options={gitFolders.map((f) => ({ value: f.path, label: f.primary ? `${f.name} · ${t("project.primary")}` : f.name }))}
+            options={gitFolders.map((f) => ({ value: f.path, label: f.primary ? t("project.primaryNamed", { name: f.name }) : f.name }))}
           />
           <span {...stylex.props(styles.varHint)}>
             {t("project.folderVar")} <code {...stylex.props(sharedStyles.mono)}>{`$GOOKO_DIR_${folder.key}`}</code>

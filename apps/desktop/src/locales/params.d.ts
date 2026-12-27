@@ -422,4 +422,6 @@ export interface MessageParams {
   "routines.lastDays": { readonly count: string | number };
   "routines.runCount": { readonly count: number };
   "routines.unfinished": { readonly count: string | number };
+  "picker.providerContext": { readonly provider: string | number; readonly size: string | number };
+  "project.primaryNamed": { readonly name: string | number };
 }

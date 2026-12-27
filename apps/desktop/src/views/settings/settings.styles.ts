@@ -151,6 +151,8 @@ export const settingsStyles = stylex.create({
     color: colors.muted,
     overflowWrap: "anywhere",
   },
+  /** Several facts on one line, set apart by space. */
+  facts: { display: "flex", flexWrap: "wrap", columnGap: 12 },
   control: {
     display: "flex",
     flexShrink: 0,

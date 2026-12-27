@@ -64,15 +64,12 @@ export function ScheduleRow({
         <Tooltip
           disabled={menuOpen}
           content={
-            more.length > 0 && (
-              <>
-                {more.map((line) => (
-                  <span key={String(line)} {...stylex.props(styles.more)}>
-                    {line}
-                  </span>
-                ))}
-              </>
-            )
+            more.length > 0 &&
+            more.map((line) => (
+              <span key={String(line)} {...stylex.props(styles.more)}>
+                {line}
+              </span>
+            ))
           }
         >
           <button type="button" aria-current={selected || undefined} onClick={onOpen} {...stylex.props(styles.main)}>
@@ -82,9 +79,9 @@ export function ScheduleRow({
               </span>
               <span dir="auto" {...stylex.props(styles.cadence)}>
                 {schedule.cadence}
-                {whose && ` · ${whose}`}
-                {running && ` · ${outcome("running")}`}
-                {amiss && <span {...stylex.props(styles.amiss)}> · {amiss}</span>}
+                {whose && <span {...stylex.props(styles.fact)}>{whose}</span>}
+                {running && <span {...stylex.props(styles.fact)}>{outcome("running")}</span>}
+                {amiss && <span {...stylex.props(styles.fact, styles.amiss)}>{amiss}</span>}
               </span>
             </span>
             {next !== undefined && <span {...stylex.props(styles.next)}>{rel(next, now)}</span>}
@@ -154,6 +151,7 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
+  fact: { marginInlineStart: 12 },
   amiss: { color: colors.warn },
   next: {
     flex: "none",

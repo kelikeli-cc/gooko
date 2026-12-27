@@ -8,3 +8,4 @@ export const folderHoverMarker = stylex.defineMarker();
 export const sessionRowMarker = stylex.defineMarker();
 export const projectsSectionMarker = stylex.defineMarker();
 export const turnHeadMarker = stylex.defineMarker();
+export const menuRowMarker = stylex.defineMarker();

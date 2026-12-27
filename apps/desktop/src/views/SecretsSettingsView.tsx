@@ -7,10 +7,8 @@ import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { IconButton } from "@/components/ui/IconButton";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
-import { Tooltip } from "@/components/ui/Tooltip";
 import { IconKey1, IconMagnifyingGlass, IconPencil, IconPlusLarge, IconTrashCan } from "@/icons/central";
 import { colors, fontSize, lineHeight, typography } from "@/theme/tokens.stylex";
 import { type GookoClient, type PermanentSecretInfo, type SecretsSnapshot, type TemporarySecretInfo, useClient } from "../client.ts";
@@ -18,6 +16,7 @@ import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { ago } from "../time.ts";
 import { SecretInjectDialog } from "./conversation/SecretInjectDialog.tsx";
+import { MenuRow } from "./settings/MenuRow.tsx";
 import { errorText, settingsKeys } from "./settings/queries.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
 import { CardSkeleton } from "./settings/SettingsSkeletons.tsx";
@@ -53,6 +52,15 @@ export function SecretsSettingsView({ client }: { client: GookoClient }) {
   // Projects whose sessions may use a secret, by title (a removed one's id as it is).
   const projects = useClient(client, () => client.projects);
   const projectTitle = (id: string) => projects.find((p) => p.id === id)?.title ?? id;
+
+  /** When it was last used and by which projects; for one not used yet, when it was saved. */
+  const usedWhere = (item: PermanentSecretInfo) =>
+    [
+      item.lastUsedAt && t("secrets.lastUsedAt", { time: ago(item.lastUsedAt) }),
+      item.projects?.length && t("secrets.inProjects", { names: item.projects.map(projectTitle).join(", ") }),
+    ]
+      .filter(Boolean)
+      .join(" · ") || t("secrets.updatedAt", { time: ago(item.updatedAt) });
 
   const handleRevokeTemp = async (item: TemporarySecretInfo) => {
     const key = `temp:${item.conversationId}:${item.name}`;
@@ -177,11 +185,11 @@ export function SecretsSettingsView({ client }: { client: GookoClient }) {
                         <span {...stylex.props(settingsStyles.label)}>
                           <b {...stylex.props(settingsStyles.labelTitle)}>
                             <code {...stylex.props(styles.codeName)}>{item.name}</code>
+                            {item.label && <span {...stylex.props(styles.itemLabel)}>{item.label}</span>}
                             <StatusText dot={false}>{item.scope === "hour" ? t("secrets.scopeHour") : t("secrets.scopeSession")}</StatusText>
                           </b>
                           <small {...stylex.props(settingsStyles.labelDesc)}>
                             {item.conversationTitle || item.conversationId}
-                            {item.label ? ` · ${item.label}` : ""}
                             {` · ${ago(item.createdAt)}`}
                           </small>
                         </span>
@@ -220,7 +228,28 @@ export function SecretsSettingsView({ client }: { client: GookoClient }) {
               ) : (
                 <section {...stylex.props(settingsStyles.card)} aria-label={t("secrets.permSection")}>
                   {filteredPermanent.map((item, index) => (
-                    <div key={item.name} {...stylex.props(settingsStyles.row, index > 0 && settingsStyles.rowDivider)}>
+                    <MenuRow
+                      key={item.name}
+                      name={item.name}
+                      divided={index > 0}
+                      items={[
+                        {
+                          label: t("secrets.updateValue"),
+                          icon: IconPencil,
+                          onSelect: () => setEditor({ open: true, name: item.name, label: item.label, lockName: true }),
+                        },
+                        {
+                          label: t("secrets.delete"),
+                          icon: IconTrashCan,
+                          danger: true,
+                          divider: true,
+                          onSelect: () => {
+                            setPendingDelete(item);
+                            setDeleteOpen(true);
+                          },
+                        },
+                      ]}
+                    >
                       <span {...stylex.props(settingsStyles.rowMain)}>
                         <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
                           <Icon icon={IconKey1} />
@@ -230,37 +259,12 @@ export function SecretsSettingsView({ client }: { client: GookoClient }) {
                             <code {...stylex.props(styles.codeName)}>{item.name}</code>
                             {item.label && <span {...stylex.props(styles.itemLabel)}>{item.label}</span>}
                           </b>
-                          <small {...stylex.props(settingsStyles.labelDesc)}>
-                            {t("secrets.updatedAt", { time: ago(item.updatedAt) })}
-                            {item.lastUsedAt ? ` · ${t("secrets.lastUsedAt", { time: ago(item.lastUsedAt) })}` : ""}
-                            {item.projects?.length ? ` · ${t("secrets.inProjects", { names: item.projects.map(projectTitle).join(", ") })}` : ""}
+                          <small {...stylex.props(settingsStyles.labelDesc)} title={t("secrets.updatedAt", { time: ago(item.updatedAt) })}>
+                            {usedWhere(item)}
                           </small>
                         </span>
                       </span>
-                      <span {...stylex.props(settingsStyles.control)}>
-                        <Tooltip content={t("secrets.updateValue")} side="bottom">
-                          <IconButton
-                            icon={IconPencil}
-                            size="sm"
-                            label={t("secrets.updateValue")}
-                            title=""
-                            onClick={() => setEditor({ open: true, name: item.name, label: item.label, lockName: true })}
-                          />
-                        </Tooltip>
-                        <Tooltip content={t("secrets.delete")} side="bottom">
-                          <IconButton
-                            icon={IconTrashCan}
-                            size="sm"
-                            label={t("secrets.delete")}
-                            title=""
-                            onClick={() => {
-                              setPendingDelete(item);
-                              setDeleteOpen(true);
-                            }}
-                          />
-                        </Tooltip>
-                      </span>
-                    </div>
+                    </MenuRow>
                   ))}
                 </section>
               )}

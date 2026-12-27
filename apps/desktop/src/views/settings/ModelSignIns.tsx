@@ -6,19 +6,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
-import { IconButton } from "@/components/ui/IconButton";
-import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/Menu";
+import type { DropdownMenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
 import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
-import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowBoxLeft, IconArrowRotateClockwise, IconDotGrid1x3Horizontal, IconPlusLarge } from "@/icons/central";
+import { IconArrowBoxLeft, IconArrowRotateClockwise, IconPlusLarge } from "@/icons/central";
 import type { GookoClient } from "../../client.ts";
 import { ProviderMark } from "../../components/ProviderMark.tsx";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { providerName } from "./loginWords.ts";
+import { MenuRow } from "./MenuRow.tsx";
 import { ModelLoginDialog } from "./ModelLoginDialog.tsx";
 import { type ModelAuthList, type ModelProvider, planName } from "./modelAuthTypes.ts";
 import { errorText, settingsKeys } from "./queries.ts";
@@ -181,7 +180,22 @@ export function ModelSignIns({
             </div>
           )}
           {signedIn.map((p, i) => (
-            <div key={p.id} {...stylex.props(settingsStyles.row, embedded && embeddedStyles.row, i > 0 && settingsStyles.rowDivider)}>
+            <MenuRow
+              key={p.id}
+              name={providerName(p)}
+              divided={i > 0}
+              disabled={action.isPending}
+              items={menu(p)}
+              xstyle={embedded && embeddedStyles.row}
+              controls={
+                broken(p) &&
+                (p.oauth || p.apiKey) && (
+                  <Button size="sm" variant="secondary" disabled={action.isPending} onClick={() => setDialog({ provider: p })}>
+                    {t("modelAuth.again")}
+                  </Button>
+                )
+              }
+            >
               <span {...stylex.props(settingsStyles.rowMain)}>
                 <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
                   <ProviderMark provider={p.id} />
@@ -191,27 +205,7 @@ export function ModelSignIns({
                   <small {...stylex.props(settingsStyles.labelDesc, broken(p) && settingsStyles.errorText)}>{describe(p)}</small>
                 </span>
               </span>
-              <span {...stylex.props(settingsStyles.control, settingsStyles.controlWrap)}>
-                {broken(p) && (p.oauth || p.apiKey) && (
-                  <Button size="sm" variant="secondary" disabled={action.isPending} onClick={() => setDialog({ provider: p })}>
-                    {t("modelAuth.again")}
-                  </Button>
-                )}
-                {menu(p).length > 0 && (
-                  <DropdownMenu
-                    aria-label={t("session.more")}
-                    align="end"
-                    disabled={action.isPending}
-                    items={menu(p)}
-                    trigger={({ triggerProps }) => (
-                      <Tooltip content={t("session.more")} side="bottom">
-                        <IconButton icon={IconDotGrid1x3Horizontal} size="sm" label={t("session.more")} title="" {...triggerProps} />
-                      </Tooltip>
-                    )}
-                  />
-                )}
-              </span>
-            </div>
+            </MenuRow>
           ))}
           {embedded && signedIn.length > 0 && <div {...stylex.props(embeddedStyles.footerRow, settingsStyles.rowDivider)}>{addBtn}</div>}
         </section>

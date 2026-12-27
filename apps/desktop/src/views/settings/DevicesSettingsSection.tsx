@@ -9,11 +9,9 @@ import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { IconButton } from "@/components/ui/IconButton";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
-import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowBoxLeft, IconGlobe2, IconImac, IconMacbook, IconPencil, IconPhone, IconQrCode } from "@/icons/central";
+import { IconArrowBoxLeft, IconGlobe2, IconImac, IconMacbook, IconPencil, IconPhone, IconQrCode, IconTrashCan } from "@/icons/central";
 import { type ConnectionStatus, type GookoClient, useClient } from "../../client.ts";
 import { PairDeviceDialog } from "../../components/PairDeviceDialog.tsx";
 import { friendlyDeviceName } from "../../deviceName.ts";
@@ -22,6 +20,7 @@ import { Icon } from "../../icon.tsx";
 import { ago, shortDate } from "../../time.ts";
 import { HostSection } from "./HostSection.tsx";
 import { MachineAccessRow } from "./MachineAccessRow.tsx";
+import { MenuRow } from "./MenuRow.tsx";
 import { ProxyScopeRow } from "./ProxySettingRow.tsx";
 import { PublicUrlsSection } from "./PublicUrlsSection.tsx";
 import { settingsKeys } from "./queries.ts";
@@ -272,7 +271,64 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
               }
               return (
                 <Fragment key={device.id}>
-                  <div {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
+                  <MenuRow
+                    name={friendlyDeviceName(device.name)}
+                    divided={i > 0}
+                    disabled={status !== "connected"}
+                    items={
+                      confirming
+                        ? []
+                        : [
+                            { label: t("devices.rename"), icon: IconPencil, onSelect: () => startRenameDevice(device) },
+                            ...(isSelf
+                              ? []
+                              : [
+                                  {
+                                    label: t("settings.deviceRevoke"),
+                                    icon: IconTrashCan,
+                                    danger: true,
+                                    divider: true,
+                                    onSelect: () => setRevokingId(device.id),
+                                  },
+                                ]),
+                          ]
+                    }
+                    controls={
+                      confirming && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            autoFocus
+                            disabled={revokingBusy}
+                            onClick={() => setRevokingId(null)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Escape" && !revokingBusy) {
+                                e.preventDefault();
+                                setRevokingId(null);
+                              }
+                            }}
+                          >
+                            {t("common.cancel")}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            loading={revokingBusy}
+                            onClick={() => void revokeDevice(device)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Escape" && !revokingBusy) {
+                                e.preventDefault();
+                                setRevokingId(null);
+                              }
+                            }}
+                          >
+                            {t("settings.deviceRevokeConfirm")}
+                          </Button>
+                        </>
+                      )
+                    }
+                  >
                     <span {...stylex.props(settingsStyles.rowMain)}>
                       <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
                         <Icon icon={deviceIcon} />
@@ -286,58 +342,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
                         <small {...stylex.props(settingsStyles.labelDesc)}>{usable ? t("machines.usable", { device: seen }) : seen}</small>
                       </span>
                     </span>
-                    <span {...stylex.props(settingsStyles.control)}>
-                      {!confirming && (
-                        <Tooltip content={t("devices.rename")}>
-                          <IconButton
-                            icon={IconPencil}
-                            size="sm"
-                            label={t("devices.rename")}
-                            title=""
-                            disabled={status !== "connected"}
-                            onClick={() => startRenameDevice(device)}
-                          />
-                        </Tooltip>
-                      )}
-                      {!isSelf &&
-                        (confirming ? (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled={revokingBusy}
-                              onClick={() => setRevokingId(null)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Escape" && !revokingBusy) {
-                                  e.preventDefault();
-                                  setRevokingId(null);
-                                }
-                              }}
-                            >
-                              {t("common.cancel")}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              loading={revokingBusy}
-                              onClick={() => void revokeDevice(device)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Escape" && !revokingBusy) {
-                                  e.preventDefault();
-                                  setRevokingId(null);
-                                }
-                              }}
-                            >
-                              {t("settings.deviceRevokeConfirm")}
-                            </Button>
-                          </>
-                        ) : (
-                          <Button size="sm" variant="secondary" disabled={status !== "connected"} onClick={() => setRevokingId(device.id)}>
-                            {t("settings.deviceRevoke")}
-                          </Button>
-                        ))}
-                    </span>
-                  </div>
+                  </MenuRow>
                   {isSelf && machines && <MachineAccessRow client={client} />}
                 </Fragment>
               );

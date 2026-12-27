@@ -6,9 +6,11 @@ import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
+import { ContextMenu } from "@/components/ui/Menu";
 import { TextField } from "@/components/ui/TextField";
+import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconChevronRightMedium, IconCrossMedium, IconFolder1, IconPlusLarge } from "@/icons/central";
+import { IconChevronRightMedium, IconCrossMedium, IconFolder1, IconPlusLarge, IconSettingsGear2, IconSquareBehindSquare1 } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { type GookoClient, type ProjectInfo, useClient } from "../../client.ts";
 import { shortHome } from "../../format.ts";
@@ -148,6 +150,12 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
     }
   };
 
+  const copyPath = (path: string) =>
+    void navigator.clipboard.writeText(path).then(
+      () => toast.success(t("session.copied")),
+      () => toast.error(t("error.generic")),
+    );
+
   const [removingRoot, setRemovingRoot] = useState<string | null>(null);
   const removeBrowseRoot = async (target: string) => {
     if (removingRoot) return;
@@ -191,26 +199,34 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
       ) : (
         <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.projectListSection")}>
           {projects.map((p, i) => (
-            <button
+            <ContextMenu
               key={p.id}
-              type="button"
-              {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider, settingsStyles.rowBtn)}
-              onClick={() => onSelectSection(`project:${p.id}`)}
+              aria-label={p.title}
+              items={[
+                { label: t("nav.projectSettings"), icon: IconSettingsGear2, onSelect: () => onSelectSection(`project:${p.id}`) },
+                { label: t("session.copyPath"), icon: IconSquareBehindSquare1, onSelect: () => copyPath(p.path) },
+              ]}
             >
-              <span {...stylex.props(settingsStyles.rowMain)}>
-                <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                  <Icon icon={IconFolder1} />
+              <button
+                type="button"
+                {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider, settingsStyles.rowBtn)}
+                onClick={() => onSelectSection(`project:${p.id}`)}
+              >
+                <span {...stylex.props(settingsStyles.rowMain)}>
+                  <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
+                    <Icon icon={IconFolder1} />
+                  </span>
+                  <span {...stylex.props(settingsStyles.label)}>
+                    <b {...stylex.props(settingsStyles.labelTitle)}>{p.title}</b>
+                    <small {...stylex.props(settingsStyles.labelDesc, sharedStyles.mono)}>{shortHome(p.path)}</small>
+                  </span>
                 </span>
-                <span {...stylex.props(settingsStyles.label)}>
-                  <b {...stylex.props(settingsStyles.labelTitle)}>{p.title}</b>
-                  <small {...stylex.props(settingsStyles.labelDesc, sharedStyles.mono)}>{shortHome(p.path)}</small>
+                <span {...stylex.props(settingsStyles.control)}>
+                  {!p.git && <StatusText dot={false}>{t("project.folder")}</StatusText>}
+                  <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(settingsStyles.rowChevron).className} />
                 </span>
-              </span>
-              <span {...stylex.props(settingsStyles.control)}>
-                {!p.git && <StatusText dot={false}>{t("project.folder")}</StatusText>}
-                <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(settingsStyles.rowChevron).className} />
-              </span>
-            </button>
+              </button>
+            </ContextMenu>
           ))}
         </section>
       )}

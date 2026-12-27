@@ -145,9 +145,7 @@ export function RoutineDetail({
     scriptOnly ? t("routines.metaScript") : undefined,
     t("routines.metaTimeout", { minutes: schedule.timeoutMinutes }),
     schedule.secrets?.length ? t("routines.secretsCount", { count: schedule.secrets.length }) : undefined,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  ].filter((fact): fact is string => Boolean(fact));
 
   const nextAt = schedule.kind === "manual" ? undefined : schedule.upcoming?.[0];
   const nextRun =
@@ -176,7 +174,7 @@ export function RoutineDetail({
             ) : null}
             <span dir="auto" {...stylex.props(styles.sub)}>
               <span aria-hidden="true" {...stylex.props(styles.mark, markTone[markOf(item)])} />
-              {[item.cadence, item.owner, item.project, nextRun].filter(Boolean).join(" · ")}
+              <Facts of={[item.cadence, item.owner, item.project, nextRun]} />
             </span>
             {schedule.description && (
               <span dir="auto" title={schedule.description} {...stylex.props(styles.desc)}>
@@ -232,7 +230,9 @@ export function RoutineDetail({
             <div {...stylex.props(styles.inner)}>
               {tab === "prompt" ? (
                 <>
-                  <p {...stylex.props(styles.meta)}>{meta}</p>
+                  <p {...stylex.props(styles.meta)}>
+                    <Facts of={meta} />
+                  </p>
                   {scriptOnly ? (
                     promptContent
                   ) : (
@@ -249,7 +249,9 @@ export function RoutineDetail({
                         <span dir="auto" {...stylex.props(styles.summary)}>
                           {run.summary || outcome(run.outcome)}
                         </span>
-                        <span {...stylex.props(styles.faint)}>{[when(run.at, now), run.duration, run.note].filter(Boolean).join(" · ")}</span>
+                        <span {...stylex.props(styles.faint)}>
+                          <Facts of={[when(run.at, now), run.duration, run.note]} />
+                        </span>
                       </RunLine>
                     </CardRow>
                   ))}
@@ -271,6 +273,11 @@ export function RoutineDetail({
       </Dialog>
     </>
   );
+}
+
+/** Facts on one line, set apart by space; the line breaks between them. */
+function Facts({ of }: { of: readonly (string | false | undefined)[] }) {
+  return <span {...stylex.props(styles.facts)}>{of.map((fact) => fact && <span key={fact}>{fact}</span>)}</span>;
 }
 
 function RunLine({ run, label, children }: { run: RunEntry; label: string; children: ReactNode }) {
@@ -304,6 +311,7 @@ const styles = stylex.create({
     lineHeight: lineHeight.body,
     fontVariantNumeric: "tabular-nums",
   },
+  facts: { display: "flex", flexWrap: "wrap", columnGap: 12, minWidth: 0 },
   mark: { flex: "none", width: 8, height: 8, borderRadius: 2 },
   desc: {
     display: "-webkit-box",

@@ -98,7 +98,7 @@ const shapeStyles = stylex.create({
     alignContent: "start",
     gap: 10,
     boxSizing: "border-box",
-    height: 114,
+    height: 74,
     paddingBlock: 6,
     paddingInline: 10,
   },

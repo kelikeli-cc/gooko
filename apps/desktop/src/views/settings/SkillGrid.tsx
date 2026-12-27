@@ -3,6 +3,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { type DragEvent, type ReactNode, useRef, useState } from "react";
+import { ContextMenu, type MenuItem } from "@/components/ui/Menu";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -35,6 +36,7 @@ export function SkillTile({
   tags,
   enabled,
   fresh,
+  menu,
   onOpen,
   onToggle,
 }: {
@@ -46,37 +48,41 @@ export function SkillTile({
   enabled?: boolean;
   /** Just added: the card lights up for a moment. */
   fresh?: boolean;
+  /** Under a right click. */
+  menu: MenuItem[];
   onOpen: () => void;
   onToggle: (on: boolean) => void;
 }) {
   return (
-    <li {...stylex.props(styles.card, fresh && styles.fresh)}>
-      <button type="button" {...stylex.props(stylex.defaultMarker(), styles.open)} onClick={onOpen}>
-        <span {...stylex.props(styles.head)}>
-          <span {...stylex.props(styles.name, enabled === false && styles.nameOff)}>{name}</span>
-        </span>
-        <span {...stylex.props(styles.desc, problem !== undefined && styles.problem)}>{problem ?? description}</span>
-      </button>
-      {tags.length > 0 && (
-        <span {...stylex.props(styles.tags)}>
-          {tags.map((tag) => {
-            const chip = (
-              <span key={tag.label} {...stylex.props(styles.tag, tag.title != null && styles.tagHover)}>
-                {tag.label}
-              </span>
-            );
-            return tag.title ? (
-              <Tooltip key={tag.label} content={tag.title}>
-                {chip}
-              </Tooltip>
-            ) : (
-              chip
-            );
-          })}
-        </span>
-      )}
-      {enabled !== undefined && <Switch size="sm" checked={enabled} onCheckedChange={onToggle} aria-label={name} xstyle={styles.corner} />}
-    </li>
+    <ContextMenu aria-label={name} items={menu}>
+      <li {...stylex.props(styles.card, fresh && styles.fresh)}>
+        <button type="button" {...stylex.props(stylex.defaultMarker(), styles.open)} onClick={onOpen}>
+          <span {...stylex.props(styles.head)}>
+            <span {...stylex.props(styles.name, enabled === false && styles.nameOff)}>{name}</span>
+          </span>
+          <span {...stylex.props(styles.desc, problem !== undefined && styles.problem)}>{problem ?? description}</span>
+        </button>
+        {tags.length > 0 && (
+          <span {...stylex.props(styles.tags)}>
+            {tags.map((tag) => {
+              const chip = (
+                <span key={tag.label} {...stylex.props(styles.tag, tag.title != null && styles.tagHover)}>
+                  {tag.label}
+                </span>
+              );
+              return tag.title ? (
+                <Tooltip key={tag.label} content={tag.title}>
+                  {chip}
+                </Tooltip>
+              ) : (
+                chip
+              );
+            })}
+          </span>
+        )}
+        {enabled !== undefined && <Switch size="sm" checked={enabled} onCheckedChange={onToggle} aria-label={name} xstyle={styles.corner} />}
+      </li>
+    </ContextMenu>
   );
 }
 

@@ -58,20 +58,13 @@ export function SkillsSkeleton({ label, withHead = false, gridLabel }: { readonl
   );
 }
 
-/** The person's own assistant (its row and its model), then one more assistant under its heading. */
+/** The assistants, then the row of their default model. */
 export function AssistantsSkeleton({ label }: { readonly label: string }) {
   return (
     <Loading label={label}>
-      <HeadSkeleton button={false} />
-      <header {...stylex.props(settingsStyles.head, settingsStyles.headFirst)}>
-        <Skeleton width={88} height={13} line={20} />
-      </header>
-      <CardSkeleton rows={2} variant="list" label={label} bare />
-      <header {...stylex.props(settingsStyles.head, settingsStyles.headRow)}>
-        <Skeleton width={104} height={13} line={20} />
-        <Skeleton width={72} height={24} radius={6} />
-      </header>
-      <CardSkeleton rows={2} variant="list" label={label} bare />
+      <HeadSkeleton />
+      <CardSkeleton rows={2} variant="list" label={label} bare xstyle={settingsStyles.headFirst} />
+      <CardSkeleton rows={1} label={label} bare xstyle={settingsStyles.headFirst} />
     </Loading>
   );
 }

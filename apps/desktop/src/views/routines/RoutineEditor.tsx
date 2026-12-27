@@ -109,7 +109,16 @@ export function RoutineEditor({
   const [timezone, setTimezone] = useState(editing?.timezone ?? DEVICE_TIMEZONE);
   // Opened when there is something set in it already.
   const [showAdvanced, setShowAdvanced] = useState(
-    Boolean(editing && (editing.precheckScript || editing.project || editing.model || editing.thinking || editing.secrets?.length || editing.notifyLimit)),
+    Boolean(
+      editing &&
+        (editing.precheckScript ||
+          editing.project ||
+          editing.model ||
+          editing.thinking ||
+          editing.secrets?.length ||
+          editing.timeSensitive ||
+          editing.notifyLimit),
+    ),
   );
   const [keychain, setKeychain] = useState<readonly string[]>();
   const [error, setError] = useState("");
@@ -406,12 +415,6 @@ export function RoutineEditor({
               </div>
             </Row>
           )}
-          {(watching || delivery !== "record") && (
-            <Row label={t("routines.timeSensitive")}>
-              <Switch aria-label={t("routines.timeSensitive")} checked={timeSensitive} onCheckedChange={setTimeSensitive} />
-              <small {...stylex.props(styles.fieldHint)}>{t("routines.timeSensitiveHint")}</small>
-            </Row>
-          )}
         </div>
 
         <div {...stylex.props(styles.formField)}>
@@ -509,6 +512,12 @@ export function RoutineEditor({
               />
             </div>
           </Row>
+          {(watching || delivery !== "record") && (
+            <Row label={t("routines.timeSensitive")}>
+              <Switch aria-label={t("routines.timeSensitive")} checked={timeSensitive} onCheckedChange={setTimeSensitive} />
+              <small {...stylex.props(styles.fieldHint)}>{t("routines.timeSensitiveHint")}</small>
+            </Row>
+          )}
           {(watching || delivery !== "record") && (
             <Row label={t("routines.notifyLimit")}>
               <div {...stylex.props(styles.fieldNarrow)}>

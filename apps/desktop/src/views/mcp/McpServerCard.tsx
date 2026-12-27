@@ -6,15 +6,14 @@ import { memo, useMemo, useState } from "react";
 import { ScopeToggle } from "@/components/ScopeToggle";
 import { Button } from "@/components/ui/Button";
 import { CardRow } from "@/components/ui/Card";
-import { IconButton } from "@/components/ui/IconButton";
-import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/Menu";
+import type { DropdownMenuItem } from "@/components/ui/Menu";
 import { ScrollArea } from "@/components/ui/ScrollArea";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
-import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowBoxLeft, IconDotGrid1x3Horizontal, IconKey1, IconMagnifyingGlass, IconPencil, IconSquareArrowTopRight, IconTrashCan } from "@/icons/central";
+import { IconArrowBoxLeft, IconKey1, IconMagnifyingGlass, IconPencil, IconSquareArrowTopRight, IconTrashCan } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors, fontSize, lineHeight, radii, shadows, typography } from "@/theme/tokens.stylex";
+import { RowMenu } from "@/views/settings/MenuRow";
 import type { McpProbeServer, McpProblem, McpRoleScope, McpServerConfig } from "../../client.ts";
 import { CopyButton } from "../../components/CopyButton.tsx";
 import { type Translate, useT } from "../../i18n.ts";
@@ -126,7 +125,7 @@ export const McpServerCard = memo(function McpServerCard({
   // Two lines and no badge: the second says what is wrong when something is, and a sign-in to do is a button. How it
   // loads and where it is allowed are details, unless it is allowed nowhere.
   const nowhere = !item.scopes.main && !item.scopes.session && !item.scopes.run;
-  const subtitle = [item.description.trim() || summary, item.replacesShared && t("mcp.replacesShared"), nowhere && t("mcp.scopeNone")]
+  const subtitle = [nowhere ? t("mcp.scopeNone") : item.description.trim() || summary, item.replacesShared && t("mcp.replacesShared")]
     .filter(Boolean)
     .join(" · ");
   const toolCount =
@@ -189,6 +188,7 @@ export const McpServerCard = memo(function McpServerCard({
         </span>
       }
       meta={toolCount}
+      menu={{ name: item.name, items: menuItems }}
       controls={
         <>
           {state === "sign-in" && (
@@ -217,18 +217,7 @@ export const McpServerCard = memo(function McpServerCard({
               </Button>
             )
           )}
-          {menuItems.length > 0 && (
-            <DropdownMenu
-              aria-label={t("session.more")}
-              align="end"
-              items={menuItems}
-              trigger={({ triggerProps }) => (
-                <Tooltip content={t("session.more")} side="bottom">
-                  <IconButton icon={IconDotGrid1x3Horizontal} size="sm" label={t("session.more")} title="" {...triggerProps} />
-                </Tooltip>
-              )}
-            />
-          )}
+          <RowMenu name={item.name} items={menuItems} />
           <Switch aria-label={item.name} checked={item.enabled} onCheckedChange={(next) => onToggleEnabled(item, next)} />
         </>
       }

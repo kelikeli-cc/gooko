@@ -4,7 +4,8 @@
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useId, useState } from "react";
 import { Fold, FoldChevron } from "@/components/ui/Fold";
-import { rowHoverMarker } from "@/theme/markers.stylex";
+import { ContextMenu, type DropdownMenuItem } from "@/components/ui/Menu";
+import { menuRowMarker, rowHoverMarker } from "@/theme/markers.stylex";
 import { colors, focusRing, fontSize, lineHeight } from "@/theme/tokens.stylex";
 import { settingsStyles } from "./settings.styles.ts";
 
@@ -15,39 +16,51 @@ interface DrawerRowProps {
   /** Said beside the chevron. */
   meta?: ReactNode;
   controls?: ReactNode;
+  /** Under a right click too; its “···” (`RowMenu`) is among the controls. */
+  menu?: { name: string; items: DropdownMenuItem[] };
   divided?: boolean;
   /** The drawer. */
   children?: ReactNode;
 }
 
-export function DrawerRow({ icon, label, meta, controls, divided, children }: DrawerRowProps) {
+export function DrawerRow({ icon, label, meta, controls, menu, divided, children }: DrawerRowProps) {
   const [open, setOpen] = useState(false);
+  const [held, setHeld] = useState(false);
   const drawerId = useId();
   const text = <span {...stylex.props(styles.label)}>{label}</span>;
+  const head = (
+    <div {...stylex.props(menuRowMarker, styles.head, held && styles.held)}>
+      {children ? (
+        <button
+          type="button"
+          {...stylex.props(styles.trigger, rowHoverMarker)}
+          aria-expanded={open}
+          aria-controls={drawerId}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {icon}
+          {text}
+          {meta && <span {...stylex.props(styles.meta)}>{meta}</span>}
+          <FoldChevron open={open} down xstyle={styles.chevron} />
+        </button>
+      ) : (
+        <div {...stylex.props(styles.trigger)}>
+          {icon}
+          {text}
+        </div>
+      )}
+      {controls && <span {...stylex.props(settingsStyles.control)}>{controls}</span>}
+    </div>
+  );
   return (
     <div {...stylex.props(divided && settingsStyles.rowDivider)}>
-      <div {...stylex.props(styles.head)}>
-        {children ? (
-          <button
-            type="button"
-            {...stylex.props(styles.trigger, rowHoverMarker)}
-            aria-expanded={open}
-            aria-controls={drawerId}
-            onClick={() => setOpen((v) => !v)}
-          >
-            {icon}
-            {text}
-            {meta && <span {...stylex.props(styles.meta)}>{meta}</span>}
-            <FoldChevron open={open} down xstyle={styles.chevron} />
-          </button>
-        ) : (
-          <div {...stylex.props(styles.trigger)}>
-            {icon}
-            {text}
-          </div>
-        )}
-        {controls && <span {...stylex.props(settingsStyles.control)}>{controls}</span>}
-      </div>
+      {menu && menu.items.length > 0 ? (
+        <ContextMenu aria-label={menu.name} items={menu.items} onOpenChange={setHeld}>
+          {head}
+        </ContextMenu>
+      ) : (
+        head
+      )}
       {children && (
         <Fold id={drawerId} open={open}>
           <div {...stylex.props(styles.drawer)}>{children}</div>
@@ -79,6 +92,7 @@ const styles = stylex.create({
     paddingBottom: 0,
     paddingLeft: 0,
   },
+  held: { backgroundColor: colors.hover },
   trigger: {
     flex: 1,
     minWidth: 0,

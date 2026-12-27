@@ -77,14 +77,14 @@ export function PersonalizationSettingsSection({ client, controller, loadError }
         <div {...stylex.props(settingsStyles.standaloneField)}>
           <TextArea
             aria-label={t("settings.contextSection")}
-            minRows={5}
+            minRows={3}
             maxRows={14}
             expandable
             expandedRows={16}
             expanded={contextWide}
             onExpandedChange={setContextWide}
             maxLength={20000}
-            counter
+            counter={userContext.length > 0}
             hint={contextDirty ? t("settings.contextUnsaved") : t("settings.contextAutoHint")}
             value={userContext}
             placeholder={t("settings.contextPlaceholder")}

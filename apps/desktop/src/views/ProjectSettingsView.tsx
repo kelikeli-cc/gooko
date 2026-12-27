@@ -216,7 +216,7 @@ export function ProjectSettingsView({
             <div {...stylex.props(settingsStyles.standaloneField)}>
               <TextArea
                 aria-label={t("project.instructions")}
-                minRows={4}
+                minRows={3}
                 maxRows={14}
                 expandable
                 expandedRows={16}

@@ -7,10 +7,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
+import type { MenuItem } from "@/components/ui/Menu";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
-import { IconBook, IconMagnifyingGlass, IconPlusLarge } from "@/icons/central";
+import { IconBook, IconFileText, IconMagnifyingGlass, IconPencil, IconPlusLarge, IconTrashCan } from "@/icons/central";
 import { type GookoClient, type ProjectInfo, type SkillDetail, type SkillInfo, type SkillScope, useClient } from "../client.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { useT } from "../i18n.ts";
@@ -107,6 +108,14 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
     const winner = item.shadowedBy && skills?.find((s) => s.id === item.shadowedBy);
     if (winner) tags.push({ label: t("skills.shadowed"), title: t("skills.shadowedTip", { scope: t(SCOPE_LABEL[winner.scope]) }) });
     return tags;
+  };
+
+  const menuOf = (item: SkillInfo): MenuItem[] => {
+    const mine = item.scope !== "builtin" && !(item.scope === "shared" && member);
+    return [
+      { label: t(mine ? "skills.edit" : "skills.view"), icon: mine ? IconPencil : IconFileText, onSelect: () => void openInspect(item) },
+      ...(mine ? [{ label: t("skills.delete"), icon: IconTrashCan, danger: true, divider: true, onSelect: () => setDeleting(item) }] : []),
+    ];
   };
 
   const openCreate = () => {
@@ -235,6 +244,7 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
                     tags={tagsOf(item)}
                     enabled={item.problem ? undefined : item.enabled}
                     fresh={freshName === item.name}
+                    menu={menuOf(item)}
                     onOpen={() => void openInspect(item)}
                     onToggle={(on) => void toggleSkill(item, on)}
                   />

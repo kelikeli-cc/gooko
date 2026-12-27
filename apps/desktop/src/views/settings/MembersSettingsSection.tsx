@@ -9,17 +9,16 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
-import { IconButton } from "@/components/ui/IconButton";
-import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/Menu";
+import type { DropdownMenuItem } from "@/components/ui/Menu";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
-import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowRotateClockwise, IconDotGrid1x3Horizontal, IconPencil, IconPlusLarge, IconQrCode, IconStop } from "@/icons/central";
+import { IconArrowRotateClockwise, IconPencil, IconPlusLarge, IconQrCode, IconStop } from "@/icons/central";
 import type { GookoClient } from "../../client.ts";
 import { PairDeviceDialog } from "../../components/PairDeviceDialog.tsx";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { ago } from "../../time.ts";
+import { MenuRow } from "./MenuRow.tsx";
 import { errorText, settingsKeys } from "./queries.ts";
 import { SettingsPageHeader } from "./SettingsHeader.tsx";
 import { AvatarListSkeleton } from "./SettingsSkeletons.tsx";
@@ -106,11 +105,16 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
         ? t("members.meta", { count: member.devices, seen: ago(member.lastSeenAt) })
         : t("members.metaDevices", { count: member.devices });
 
-  const menu = (member: MemberInfo): DropdownMenuItem[] => [
-    { label: t("members.pairDevice"), icon: <Icon icon={IconQrCode} />, onSelect: () => setInviting(member) },
-    { label: t("members.rename"), icon: <Icon icon={IconPencil} />, onSelect: () => startRename(member) },
-    { label: t("members.disable"), icon: <Icon icon={IconStop} />, danger: true, divider: true, onSelect: () => setDisabling(member) },
-  ];
+  const menu = (member: MemberInfo): DropdownMenuItem[] => {
+    const rename: DropdownMenuItem = { label: t("members.rename"), icon: IconPencil, onSelect: () => startRename(member) };
+    if (member.role === "owner") return [rename];
+    if (member.status === "disabled") return [];
+    return [
+      { label: t("members.pairDevice"), icon: IconQrCode, onSelect: () => setInviting(member) },
+      rename,
+      { label: t("members.disable"), icon: IconStop, danger: true, divider: true, onSelect: () => setDisabling(member) },
+    ];
+  };
 
   const startRename = (member: MemberInfo) => {
     setEditing({ kind: "rename", id: member.id });
@@ -190,7 +194,30 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
             editing?.kind === "rename" && editing.id === member.id ? (
               nameForm(member.id, i > 0)
             ) : (
-              <div key={member.id} {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
+              <MenuRow
+                key={member.id}
+                name={member.name}
+                divided={i > 0}
+                items={menu(member)}
+                controls={
+                  member.status === "disabled" ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={<Icon icon={IconArrowRotateClockwise} />}
+                      onClick={() => void run({ op: "enable", id: member.id }).catch(fail)}
+                    >
+                      {t("members.enable")}
+                    </Button>
+                  ) : (
+                    member.status === "invited" && (
+                      <Button size="sm" variant="secondary" icon={<Icon icon={IconQrCode} />} onClick={() => setInviting(member)}>
+                        {t("members.inviteLink")}
+                      </Button>
+                    )
+                  )
+                }
+              >
                 <span {...stylex.props(settingsStyles.rowMain)}>
                   <Avatar name={member.name} seed={member.id} size={24} />
                   <span {...stylex.props(settingsStyles.label)}>
@@ -201,41 +228,7 @@ export function MembersSettingsSection({ client }: { client: GookoClient }) {
                     <small {...stylex.props(settingsStyles.labelDesc)}>{meta(member)}</small>
                   </span>
                 </span>
-                <span {...stylex.props(settingsStyles.control)}>
-                  {member.role === "owner" ? (
-                    <Tooltip content={t("members.rename")}>
-                      <IconButton icon={IconPencil} size="sm" label={t("members.rename")} title="" onClick={() => startRename(member)} />
-                    </Tooltip>
-                  ) : member.status === "disabled" ? (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      icon={<Icon icon={IconArrowRotateClockwise} />}
-                      onClick={() => void run({ op: "enable", id: member.id }).catch(fail)}
-                    >
-                      {t("members.enable")}
-                    </Button>
-                  ) : (
-                    <>
-                      {member.status === "invited" && (
-                        <Button size="sm" variant="secondary" icon={<Icon icon={IconQrCode} />} onClick={() => setInviting(member)}>
-                          {t("members.inviteLink")}
-                        </Button>
-                      )}
-                      <DropdownMenu
-                        aria-label={t("session.more")}
-                        align="end"
-                        items={menu(member)}
-                        trigger={({ triggerProps }) => (
-                          <Tooltip content={t("session.more")} side="bottom">
-                            <IconButton icon={IconDotGrid1x3Horizontal} size="sm" label={t("session.more")} title="" {...triggerProps} />
-                          </Tooltip>
-                        )}
-                      />
-                    </>
-                  )}
-                </span>
-              </div>
+              </MenuRow>
             ),
           )}
           {editing?.kind === "new" && nameForm("new", members.length > 0)}

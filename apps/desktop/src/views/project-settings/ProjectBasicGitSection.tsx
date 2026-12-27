@@ -7,24 +7,17 @@ import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { cardLine } from "@/components/ui/card.styles";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { IconButton } from "@/components/ui/IconButton";
+import { ContextMenu, type MenuItem } from "@/components/ui/Menu";
 import { ScrollArea } from "@/components/ui/ScrollArea";
 import { Select } from "@/components/ui/Select";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
-import { Tooltip } from "@/components/ui/Tooltip";
-import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
-import {
-  IconCheckmark2,
-  IconCircleInfo,
-  IconCrossMedium,
-  IconFolder1,
-  IconFolderAddRight,
-  IconMagnifyingGlass,
-  IconSquareBehindSquare1,
-} from "@/icons/central";
+import { toast } from "@/components/ui/Toaster";
+import { IconBranch, IconCircleInfo, IconCrossMedium, IconFolder1, IconFolderAddRight, IconMagnifyingGlass, IconSquareBehindSquare1 } from "@/icons/central";
+import { menuRowMarker } from "@/theme/markers.stylex";
 import { sharedStyles } from "@/theme/shared.styles";
+import { RowMenu } from "@/views/settings/MenuRow";
 import { SettingsSectionHeader } from "@/views/settings/SettingsHeader";
 import { settingsStyles } from "@/views/settings/settings.styles";
 import { type GookoClient, type ProjectDetail, type ProjectFolderInfo, useClient } from "../../client.ts";
@@ -207,6 +200,12 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
     return list.map((b) => ({ value: b, label: b }));
   }, [branches, detail.base]);
 
+  const copyPath = (path: string) =>
+    void navigator.clipboard.writeText(path).then(
+      () => toast.success(t("session.copied")),
+      () => toast.error(t("error.generic")),
+    );
+
   const worktreeInherited = detail.worktrees.startsWith(`${detail.inherited.worktreeRoot}/`);
 
   return (
@@ -232,54 +231,49 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
 
       <SettingsSectionHeader title={t("project.sourceFolders")} description={t("project.sourceFoldersHint")} />
       <section {...stylex.props(settingsStyles.card)} aria-label={t("project.sourceFolders")}>
-        {detail.folders.map((folder) => (
-          <div key={folder.path} {...stylex.props(sharedStyles.sourceFolderRow, cardLine.row, cardLine.roomy, styles.folderRow)}>
-            <Icon icon={IconFolder1} className={stylex.props(sharedStyles.sourceFolderRowIcon).className} />
-            <span {...stylex.props(sharedStyles.sourceFolderRowInfo)}>
-              <span {...stylex.props(sharedStyles.sourceFolderRowName)} title={folder.path}>
-                <span {...stylex.props(sharedStyles.sourceFolderRowLabel)}>{folder.name}</span>
-                {folder.git && <StatusText dot={false}>{folder.base ? `${t("project.git")} · ${folder.base}` : t("project.git")}</StatusText>}
-              </span>
-              <span {...stylex.props(sharedStyles.mono, sharedStyles.sourceFolderRowPath)}>{shortHome(folder.path)}</span>
-            </span>
-            <span {...stylex.props(sharedStyles.sourceFolderRowActions)}>
-              {folder.primary ? (
-                <StatusText dot={false}>{t("project.primary")}</StatusText>
-              ) : (
-                <>
-                  {folder.git && (
-                    <Tooltip content={t("project.secondaryModeHint")} side="top">
-                      <Button
-                        size="sm"
-                        disabled={folderBusy}
-                        variant={folder.defaultWorktree ? "secondary" : "ghost"}
-                        onClick={() => void toggleSecondaryWorktree(folder.path, !folder.defaultWorktree)}
-                      >
-                        {folder.defaultWorktree ? t("project.secondaryWorktree") : t("project.secondaryReference")}
-                      </Button>
-                    </Tooltip>
-                  )}
-                  <Button size="sm" variant="ghost" disabled={folderBusy} onClick={() => void promotePrimaryFolder(folder.path)}>
-                    {t("project.makePrimary")}
-                  </Button>
-                </>
-              )}
-              <CopyPathButton path={folder.path} />
-              {detail.folders.length > 1 && (
-                <Tooltip content={t("project.removeFolder")}>
-                  <IconButton
-                    icon={IconCrossMedium}
-                    size="sm"
-                    disabled={folderBusy}
-                    label={t("project.removeFolder")}
-                    title=""
-                    onClick={() => void removeSourceFolder(folder.path)}
-                  />
-                </Tooltip>
-              )}
-            </span>
-          </div>
-        ))}
+        {detail.folders.map((folder) => {
+          const several = detail.folders.length > 1;
+          const items: MenuItem[] = [
+            { label: t("session.copyPath"), icon: IconSquareBehindSquare1, onSelect: () => copyPath(folder.path) },
+            ...(folder.primary
+              ? []
+              : [
+                  { label: t("project.makePrimary"), icon: IconFolder1, onSelect: () => void promotePrimaryFolder(folder.path) },
+                  ...(folder.git
+                    ? [
+                        {
+                          label: t("project.secondaryWorktree"),
+                          icon: IconBranch,
+                          type: "checkbox" as const,
+                          checked: folder.defaultWorktree,
+                          onSelect: () => void toggleSecondaryWorktree(folder.path, !folder.defaultWorktree),
+                        },
+                      ]
+                    : []),
+                ]),
+            ...(several
+              ? [{ label: t("project.removeFolder"), icon: IconCrossMedium, danger: true, divider: true, onSelect: () => void removeSourceFolder(folder.path) }]
+              : []),
+          ];
+          const use = folder.primary ? "project.primary" : folder.defaultWorktree ? "project.secondaryWorktree" : "project.secondaryReference";
+          return (
+            <ContextMenu key={folder.path} aria-label={folder.name} items={folderBusy ? [] : items}>
+              <div {...stylex.props(menuRowMarker, sharedStyles.sourceFolderRow, cardLine.row, cardLine.roomy, styles.folderRow)}>
+                <Icon icon={IconFolder1} className={stylex.props(sharedStyles.sourceFolderRowIcon).className} />
+                <span {...stylex.props(sharedStyles.sourceFolderRowInfo)}>
+                  <span {...stylex.props(sharedStyles.sourceFolderRowName)} title={folder.path}>
+                    <span {...stylex.props(sharedStyles.sourceFolderRowLabel)}>{folder.name}</span>
+                  </span>
+                  <span {...stylex.props(sharedStyles.mono, sharedStyles.sourceFolderRowPath)}>{shortHome(folder.path)}</span>
+                </span>
+                <span {...stylex.props(sharedStyles.sourceFolderRowActions)}>
+                  {several && <StatusText dot={false}>{t(use)}</StatusText>}
+                  <RowMenu name={folder.name} items={items} disabled={folderBusy} />
+                </span>
+              </div>
+            </ContextMenu>
+          );
+        })}
         <button
           type="button"
           {...stylex.props(sharedStyles.sourceFolderAddRow, cardLine.row, cardLine.roomy, styles.folderRow)}
@@ -508,13 +502,3 @@ const styles = stylex.create({
 });
 
 /** Copies a folder's path; its icon turns into a check for a moment. */
-function CopyPathButton({ path }: { path: string }) {
-  const t = useT();
-  const { copied, copy } = useCopyFeedback();
-  const label = copied ? t("session.copied") : t("session.copyPath");
-  return (
-    <Tooltip content={label}>
-      <IconButton icon={copied ? IconCheckmark2 : IconSquareBehindSquare1} size="sm" label={label} title="" onClick={() => void copy(path)} />
-    </Tooltip>
-  );
-}
