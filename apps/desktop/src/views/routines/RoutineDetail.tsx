@@ -176,7 +176,7 @@ export function RoutineDetail({
             ) : null}
             <span dir="auto" {...stylex.props(styles.sub)}>
               <span aria-hidden="true" {...stylex.props(styles.mark, markTone[markOf(item)])} />
-              {[item.cadence, item.owner, nextRun].filter(Boolean).join(" · ")}
+              {[item.cadence, item.owner, item.project, nextRun].filter(Boolean).join(" · ")}
             </span>
             {schedule.description && (
               <span dir="auto" title={schedule.description} {...stylex.props(styles.desc)}>

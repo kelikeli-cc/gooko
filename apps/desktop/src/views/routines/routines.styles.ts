@@ -8,26 +8,6 @@ export const routineStyles = stylex.create({
     gap: 20,
     marginTop: 12,
   },
-  skelRows: {
-    display: "grid",
-    gap: 2,
-  },
-  skelRow: {
-    display: "flex",
-    alignItems: "center",
-    gap: 12,
-    minHeight: 44,
-    paddingTop: 4,
-    paddingRight: 10,
-    paddingBottom: 4,
-    paddingLeft: 2,
-  },
-  skelRowEnd: {
-    display: "flex",
-    alignItems: "center",
-    gap: 16,
-    marginLeft: "auto",
-  },
   formRow: {
     display: "flex",
     alignItems: "flex-start",
@@ -170,9 +150,7 @@ export const routineStyles = stylex.create({
     flexDirection: "column",
   },
   // Ended one-time routines, folded under the list.
-  endedWrap: {
-    marginTop: 12,
-  },
+  owners: { alignSelf: "flex-start", maxWidth: "100%" },
   endedToggle: {
     display: "flex",
     alignItems: "center",

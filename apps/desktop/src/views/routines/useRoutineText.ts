@@ -22,6 +22,8 @@ export function useRoutineText() {
       watch: (until) => t("routines.watchUntilAt", { until }),
       manual: t("routines.cadenceManual"),
       list: (items) => items.join(t("routines.listSep")),
+      every: (minutes) => (minutes % 60 ? t("routines.everyMinutes", { count: minutes }) : t("routines.everyHours", { count: minutes / 60 })),
+      between: (from, to, every) => t("routines.everyBetween", { from, to, every }),
     }),
     [t],
   );
@@ -30,33 +32,33 @@ export function useRoutineText() {
   const time = useMemo(() => {
     const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" });
     const monthDay = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" });
-    const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" });
+    const short = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" });
+    // "2小时后" as the rest of the interface writes it: "2 小时后".
+    const relative = (value: number, unit: Intl.RelativeTimeFormatUnit) => short.format(value, unit).replace(/(\d)(?=\p{Script=Han})/u, "$1 ");
     const dayStart = (at: number) => new Date(at).setHours(0, 0, 0, 0);
+    const dayWord = (at: number, now: number) => {
+      const days = Math.round((dayStart(at) - dayStart(now)) / DAY);
+      return days === 0 ? t("routines.today") : days === 1 ? t("routines.tomorrow") : days === -1 ? t("routines.yesterday") : undefined;
+    };
     return {
       clock: system.time,
+      /** "Today", "Yesterday", "Dec 14". */
+      day: (at: number) => dayWord(at, Date.now()) ?? monthDay.format(at),
       /** "Today 09:45", "Tomorrow 09:45", "Sat 09:45", "Dec 28 10:00". */
       when: (at: number, now: number) => {
         const days = Math.round((dayStart(at) - dayStart(now)) / DAY);
-        const day =
-          days === 0
-            ? t("routines.today")
-            : days === 1
-              ? t("routines.tomorrow")
-              : days === -1
-                ? t("routines.yesterday")
-                : Math.abs(days) < 7
-                  ? weekday.format(at)
-                  : monthDay.format(at);
+        const day = dayWord(at, now) ?? (Math.abs(days) < 7 ? weekday : monthDay).format(at);
         return `${day} ${system.time(at)}`;
       },
-      /** "in 19 hr", "3 days ago"; under a minute either way reads as a word. */
+      /** "in 4 hr", "tomorrow", "3 days ago"; under a minute either way reads as a word. */
       rel: (at: number, now: number) => {
         const minutes = Math.round((at - now) / 60_000);
         if (Math.abs(minutes) < 1) return at > now ? t("routines.inAMoment") : t("routines.justNow");
-        if (Math.abs(minutes) < 60) return relative.format(minutes, "minute");
+        if (Math.abs(minutes) < 60) return relative(minutes, "minute");
         const hours = Math.round(minutes / 60);
-        if (Math.abs(hours) < 48) return relative.format(hours, "hour");
-        return relative.format(Math.round(minutes / 1440), "day");
+        const days = Math.round((dayStart(at) - dayStart(now)) / DAY);
+        // "Tomorrow" says more than "in 25 hr"; in the evening the hours to the next morning are still the shorter way.
+        return days === 0 || Math.abs(hours) < 12 ? relative(hours, "hour") : relative(days, "day");
       },
     };
   }, [locale, system, t]);

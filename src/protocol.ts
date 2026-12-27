@@ -1073,6 +1073,14 @@ export interface ScheduleRunInfo {
   readonly result?: string;
 }
 
+/** One finished run of any of a person's routines (`schedule_history`). */
+export interface ScheduleHistoryRun {
+  readonly schedule: string;
+  readonly at: number;
+  /** It failed or was blocked. */
+  readonly amiss?: true;
+}
+
 export type SkillScope = "assistant" | "shared" | "project" | "builtin";
 
 export interface SkillInfo {

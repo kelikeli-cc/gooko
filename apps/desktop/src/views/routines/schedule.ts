@@ -1,4 +1,4 @@
-// What the routine list, the timeline and the detail dialog show of a routine, apart from the server's ScheduleInfo.
+// What the routine list and the detail dialog show of a routine, apart from the server's ScheduleInfo.
 import * as stylex from "@stylexjs/stylex";
 import type { BadgeTone } from "@/components/ui/Badge";
 import { colors } from "@/theme/tokens.stylex";
@@ -22,14 +22,12 @@ export type ScheduleItem = {
   name: string;
   /** "Every day 09:45". */
   cadence: string;
-  /** The assistant and project it works for. */
+  /** The assistant it works for, unless the list is of one or it is the person's own Gooko. */
   owner?: string;
-  /** Its last run and its next ones, as times. */
-  runs: number[];
+  project?: string;
   paused: boolean;
   /** A run is going now (or was just started here). */
   running: boolean;
-  builtin: boolean;
   last?: RunEntry;
 };
 

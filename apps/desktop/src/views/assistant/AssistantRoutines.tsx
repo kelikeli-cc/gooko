@@ -45,6 +45,7 @@ export function AssistantRoutines({
       />
     );
   }
+  const lasting = [...list.active, ...list.paused];
   if (list.loading) return null;
   if (list.items.length === 0)
     return (
@@ -64,7 +65,7 @@ export function AssistantRoutines({
   return (
     <div {...stylex.props(styles.group)}>
       {allPaused && <p {...stylex.props(styles.quiet)}>{t("routines.allPaused")}</p>}
-      {list.active.map(({ raw }) =>
+      {lasting.map(({ raw }) =>
         raw.missingSecrets?.length ? (
           <div key={raw.id} {...stylex.props(styles.outset)}>
             <RoutineSecretWarning client={client} routine={raw.id} name={raw.name} secrets={raw.missingSecrets} onAllowed={list.fetchSchedules} />
@@ -72,11 +73,7 @@ export function AssistantRoutines({
         ) : null,
       )}
       <Card flush xstyle={styles.outset}>
-        {list.active.length > 0 && (
-          <ScheduleList brief label={t("routines.title")}>
-            {list.active.map((item) => list.row(item, true))}
-          </ScheduleList>
-        )}
+        {lasting.length > 0 && <ScheduleList label={t("routines.title")}>{lasting.map((item) => list.row(item, true))}</ScheduleList>}
         <CardRow xstyle={styles.add} onClick={onAdd}>
           <Icon icon={IconPlusMedium} />
           {t("routines.add")}
@@ -96,9 +93,7 @@ export function AssistantRoutines({
           </button>
           {endedOpen && (
             <Card flush xstyle={styles.outset}>
-              <ScheduleList brief label={t("routines.ended")}>
-                {list.ended.map((item) => list.row(item, false))}
-              </ScheduleList>
+              <ScheduleList label={t("routines.ended")}>{list.ended.map((item) => list.row(item, false))}</ScheduleList>
             </Card>
           )}
         </div>

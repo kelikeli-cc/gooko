@@ -1,6 +1,7 @@
 // A routine's schedule as people pick and read it (every day at 9:45, weekdays, Mondays…), to and from the server's
 // cron / once / manual / watch (a follow-up). Cron the picker cannot express stays as written under "custom".
 import type { ScheduleInfo } from "../../../src/protocol.ts";
+import { type CronWords, cronWords } from "./cronWords.ts";
 import { dayOf, parseDay } from "./days.ts";
 import { formatClock, formatClockValue, type SystemClock, weekDays } from "./systemClock.ts";
 
@@ -153,10 +154,14 @@ export interface CadenceLabels {
   readonly daily: (time: string) => string;
   readonly weekdays: (time: string) => string;
   readonly weekly: (days: string, time: string) => string;
-  readonly monthly: (day: number, time: string) => string;
+  readonly monthly: (day: string, time: string) => string;
   readonly once: (time: string) => string;
   readonly watch: (until: string) => string;
   readonly manual: string;
+  /** "Every 15 min", "Every hour". */
+  readonly every: (minutes: number) => string;
+  /** "10:00–18:45, every 15 min". */
+  readonly between: (from: string, to: string, every: string) => string;
   /** Several days or times of day, one after another. */
   readonly list: (items: readonly string[]) => string;
 }
@@ -169,8 +174,8 @@ export const weekdayNames = (locale: string): string[] =>
 const monthDay = (at: Date, locale: string) => new Intl.DateTimeFormat(locale, { month: "2-digit", day: "2-digit" }).format(at);
 
 /**
- * How a routine's schedule reads: "工作日 10:00", "每天 11:10、15:10", "每周一、周三 09:00", "Weekdays 10:00 AM"; unusual
- * cron as written.
+ * How a routine's schedule reads: "工作日 10:00", "每天 11:10、15:10", "每周一、周三 09:00", "Weekdays 10:00 AM", "每天
+ * 10:00–18:45，每 15 分钟"; cron without such words as written.
  * Its clock and the order of its days are this Mac's.
  */
 export function describeCadence(schedule: CadenceFields, labels: CadenceLabels, locale: string, clock: SystemClock): string {
@@ -183,15 +188,19 @@ export function describeCadence(schedule: CadenceFields, labels: CadenceLabels, 
     const until = schedule.untilAt ? new Date(schedule.untilAt) : undefined;
     return labels.watch(until ? monthDay(until, locale) : "");
   }
-  const read = schedule.cronExpr ? readCron(schedule.cronExpr) : undefined;
+  const read: CronWords | undefined = cronWords(schedule.cronExpr ?? "");
   if (!read) return schedule.cronExpr ?? "";
-  const time = labels.list(read.times.map((at) => formatClockValue(at, locale, clock.hourCycle)));
-  if (read.frequency === "daily") return labels.daily(time);
-  if (read.frequency === "weekdays") return labels.weekdays(time);
-  if (read.frequency === "monthly") return labels.monthly(read.monthDay, time);
+  const { every, times = [], weekDays: days, monthDays } = read;
+  const at = (value: string) => formatClockValue(value, locale, clock.hourCycle);
+  const rhythm = every && labels.every(every.minutes);
+  const time = rhythm === undefined ? labels.list(times.map(at)) : every?.from && every.to ? labels.between(at(every.from), at(every.to), rhythm) : rhythm;
+  if (monthDays) return labels.monthly(labels.list(monthDays), time);
+  // "Every 15 min" says every day already.
+  if (!days || days.length === 7) return time === rhythm ? time.charAt(0).toUpperCase() + time.slice(1) : labels.daily(time);
+  if (days.join() === "1,2,3,4,5") return labels.weekdays(time);
   const names = weekdayNames(locale);
   // In the order this Mac's week runs.
-  const ordered = weekDays(clock.firstDay).filter((day) => read.days.includes(day));
+  const ordered = weekDays(clock.firstDay).filter((day) => days.includes(day));
   return labels.weekly(labels.list(ordered.map((d) => names[d]!)), time);
 }
 

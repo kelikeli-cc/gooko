@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { DAYS, runDays } from "../apps/desktop/src/views/routines/runDays.ts";
 import type { ScheduleInfo } from "../src/protocol.ts";
 import { BUILTIN_SCHEDULES } from "../src/routines/builtins.ts";
 import { routinePrecheckEnv, saveRoutineSchedule } from "../src/routines/run.ts";
@@ -876,6 +877,46 @@ test("a routine held after it was queued stays due, and runs once when it is let
     await scheduler.tick();
     assert.deepEqual(ran, ["first-held", "second-held"]);
     await scheduler.stop();
+  } finally {
+    cleanup();
+  }
+});
+
+test("the history of routines is a person's own, without what a precheck skipped, and falls on the days it ran", () => {
+  const { store, cleanup } = tempStore();
+  try {
+    const now = new Date(2026, 3, 17, 12).getTime();
+    const at = (day: number, hour: number) => new Date(2026, 3, day, hour).getTime();
+    const other = store.accounts.createMember("Alice").id;
+    const routine = (id: string, userId: string) =>
+      store.upsertSchedule(validateScheduleInput({ id, name: id, kind: "cron", cronExpr: "0 9 * * *", prompt: "Look", userId }, now));
+    routine("mine", TEST_USER);
+    routine("theirs", other);
+    const ran = (id: string, startedAt: number, status: "ok" | "error" | "blocked" | "skipped") =>
+      store.finishScheduleRun(store.insertScheduleRun(id, startedAt), { status, finishedAt: startedAt + 1 });
+    ran("mine", at(1, 9), "ok");
+    ran("mine", at(16, 0), "ok");
+    ran("mine", at(16, 23), "error");
+    ran("mine", at(17, 9), "blocked");
+    ran("mine", at(17, 10), "skipped");
+    ran("theirs", at(17, 9), "ok");
+
+    const runs = store.scheduleHistory(TEST_USER, at(4, 0));
+    assert.deepEqual(runs, [
+      { schedule: "mine", at: at(16, 0) },
+      { schedule: "mine", at: at(16, 23), amiss: true },
+      { schedule: "mine", at: at(17, 9), amiss: true },
+    ]);
+    const days = runDays(runs, now);
+    assert.equal(days.length, DAYS);
+    assert.deepEqual(
+      days.slice(-3).map((day) => [day.start, day.runs, day.amiss.length]),
+      [
+        [at(15, 0), 0, 0],
+        [at(16, 0), 2, 1],
+        [at(17, 0), 1, 1],
+      ],
+    );
   } finally {
     cleanup();
   }

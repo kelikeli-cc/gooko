@@ -86,6 +86,8 @@ export async function handleRoutineRequest(ctx: GookoRequestContext, method: Met
       const limit = typed("limit", "number") as number | undefined;
       return { runs: ctx.store.listScheduleRuns(id, limit ?? 20) };
     }
+    case "schedule_history":
+      return { runs: ctx.store.scheduleHistory(client.userId, (typed("since", "number") as number | undefined) ?? 0) };
     case "schedule_run": {
       const run = ctx.store.getScheduleRun(typed("run", "number") as number);
       if (!run) throw clientError("Run record not found", "找不到这条运行记录");

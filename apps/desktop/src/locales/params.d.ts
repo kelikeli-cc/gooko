@@ -280,7 +280,6 @@ export interface MessageParams {
   "routines.metaConversation": { readonly name: string | number };
   "routines.metaTimeout": { readonly minutes: string | number };
   "routines.skippedTimes": { readonly count: number };
-  "routines.runsInWindow": { readonly count: number };
   "skills.viewTitle": { readonly name: string | number };
   "skills.noMatch": { readonly query: string | number };
   "skills.emptyHint": { readonly name: string | number };
@@ -417,4 +416,10 @@ export interface MessageParams {
   "automation.permsReadyVersion": { readonly version: string | number };
   "mcp.problemCommandMissingRemote": { readonly host: string | number; readonly name: string | number };
   "mcp.toolsNoMatch": { readonly query: string | number };
+  "routines.everyMinutes": { readonly count: number };
+  "routines.everyHours": { readonly count: number };
+  "routines.everyBetween": { readonly every: string | number; readonly from: string | number; readonly to: string | number };
+  "routines.lastDays": { readonly count: string | number };
+  "routines.runCount": { readonly count: number };
+  "routines.unfinished": { readonly count: string | number };
 }

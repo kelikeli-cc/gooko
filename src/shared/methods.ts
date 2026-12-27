@@ -51,6 +51,7 @@ export const METHODS = {
   delete_schedule: { area: "routines", access: "schedule", mutating: true },
   run_schedule: { area: "routines", access: "schedule", mutating: true },
   schedule_runs: { area: "routines", access: "schedule" },
+  schedule_history: { area: "routines", access: "self" },
   schedule_run: { area: "routines", access: "schedule" },
   set_schedule_enabled: { area: "routines", access: "schedule", mutating: true },
   // Tasks: the list itself comes with `welcome` and `tasks`; these are what a person does to one.

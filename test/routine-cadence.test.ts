@@ -7,17 +7,19 @@ const labels = {
   daily: (time: string) => `每天 ${time}`,
   weekdays: (time: string) => `工作日 ${time}`,
   weekly: (days: string, time: string) => `每${days} ${time}`,
-  monthly: (day: number, time: string) => `每月 ${day} 日 ${time}`,
+  monthly: (day: string, time: string) => `每月 ${day} 日 ${time}`,
   once: (time: string) => `一次 ${time}`,
   watch: (until: string) => `跟进到 ${until}`,
   manual: "手动",
+  every: (minutes: number) => (minutes % 60 ? `每 ${minutes} 分钟` : `每 ${minutes / 60} 小时`),
+  between: (from: string, to: string, every: string) => `${from}–${to}，${every}`,
   list: (items: readonly string[]) => items.join("、"),
 };
 const cron = (cronExpr: string) => ({ kind: "cron" as const, cronExpr });
 /** A Mac that writes 24 hours and starts its week on Monday. */
 const h23Monday = { hourCycle: "h23" as const, firstDay: 1 };
 
-test("simple cron reads as words; anything else stays as written", () => {
+test("cron reads as words; what has no short words stays as written", () => {
   assert.equal(describeCadence(cron("45 9 * * *"), labels, "zh-CN", h23Monday), "每天 09:45");
   assert.equal(describeCadence(cron("0 10 * * 1-5"), labels, "zh-CN", h23Monday), "工作日 10:00");
   assert.equal(describeCadence(cron("0 20 * * 0,3"), labels, "zh-CN", h23Monday), "每周三、周日 20:00");
@@ -25,7 +27,15 @@ test("simple cron reads as words; anything else stays as written", () => {
   // The built-in daytime check runs at three hours of the day.
   assert.equal(describeCadence(cron("10 19,11,15 * * *"), labels, "zh-CN", h23Monday), "每天 11:10、15:10、19:10");
   assert.equal(describeCadence(cron("0 9,18 * * 0,3"), labels, "zh-CN", h23Monday), "每周三、周日 09:00、18:00");
-  assert.equal(describeCadence(cron("*/15 9-18 * * 1-5"), labels, "zh-CN", h23Monday), "*/15 9-18 * * 1-5");
+  const reads = (expr: string) => describeCadence(cron(expr), labels, "zh-CN", h23Monday);
+  assert.equal(reads("*/15 9-18 * * 1-5"), "工作日 09:00–18:45，每 15 分钟");
+  assert.equal(reads("0 10 28-31 * *"), "每月 28–31 日 10:00");
+  assert.equal(reads("0 9 1,15 * *"), "每月 1、15 日 09:00");
+  assert.equal(reads("30 8-20/2 * * 0-6"), "每天 08:30–20:30，每 2 小时");
+  assert.equal(reads("*/20 * * * *"), "每 20 分钟");
+  assert.equal(reads("0 9 * * 1-3"), "每周一、周二、周三 09:00");
+  // Uneven gaps, a day of the month or of the week, certain months, and no cron at all.
+  for (const expr of ["*/25 * * * *", "0 9 1 * 1", "0 9 1 1 *", "0 9 L * *", "0 9 * * MON", "99 9 * * *"]) assert.equal(reads(expr), expr);
   assert.equal(describeCadence({ kind: "manual" }, labels, "zh-CN", h23Monday), "手动");
 });
 

@@ -352,7 +352,6 @@ const SPACING_BUDGETS = {
   "apps/desktop/src/views/onboarding/WorkspacePreview.styles.ts": 9,
   "apps/desktop/src/views/routines/RoutineDetail.tsx": 1,
   "apps/desktop/src/views/routines/ScheduleRow.tsx": 2,
-  "apps/desktop/src/views/routines/ScheduleTimeline.tsx": 2,
   "apps/desktop/src/views/session/session.styles.ts": 1,
   "apps/desktop/src/views/settings/MacAppsSection.tsx": 1,
   "apps/desktop/src/views/settings/MachineAccessRow.tsx": 1,

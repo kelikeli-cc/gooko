@@ -48,7 +48,7 @@ export function useRoutineList({
   const schedulesQuery = useQuery({
     queryKey: settingsKeys.routines,
     queryFn: async () => (await client.request<{ schedules: ScheduleInfo[] }>("list_schedules")).schedules,
-    // While a run is going, so its status, the timeline and the open run list follow it.
+    // While a run is going, so its status and the open run list follow it.
     refetchInterval: ({ state }) =>
       startingIds.size > 0 || state.data?.some((s) => s.lastStatus === "running" && (of === undefined || (s.assistant ?? "") === of)) ? 2500 : false,
   });
@@ -142,23 +142,33 @@ export function useRoutineList({
           const ui: ScheduleItem = {
             id: raw.id,
             name: raw.name,
-            owner: [of === undefined ? assistantName(raw.assistant) : undefined, projectTitle(raw.project)].filter(Boolean).join(" · ") || undefined,
+            owner: of === undefined ? assistantName(raw.assistant) : undefined,
+            project: projectTitle(raw.project),
             cadence: cadence(raw),
-            runs: [...(last ? [last.at] : []), ...(raw.enabled ? (raw.upcoming ?? []) : [])],
             paused: !raw.enabled,
             running,
-            builtin: Boolean(raw.builtin),
             last,
           };
           return { raw, ui, running };
         }),
     [schedules, of, startingIds, cadence, assistantName, projectTitle],
   );
+  // What runs next comes first. A routine switched here keeps its place while the list is open.
+  const wasOn = useRef(new Map<string, boolean>()).current;
+  for (const { raw } of items) if (!wasOn.has(raw.id)) wasOn.set(raw.id, raw.enabled);
+  const place = (raw: ScheduleInfo) => raw.upcoming?.[0] ?? raw.nextRunAt ?? Number.MAX_SAFE_INTEGER;
   const selected = items.find((item) => item.raw.id === selectedId);
   // Those that will not run again are folded away below the others, so they do not pile up.
   const isEnded = ({ raw, running }: RoutineItem) => raw.ended === true && !running;
-  const active = items.filter((item) => !isEnded(item));
+  const lasting = items.filter((item) => !isEnded(item)).sort((a, b) => place(a.raw) - place(b.raw));
+  const active = lasting.filter(({ raw }) => wasOn.get(raw.id));
+  const paused = lasting.filter(({ raw }) => !wasOn.get(raw.id));
   const ended = items.filter(isEnded);
+  // Whose they are, the person's own Gooko ("") first; one that is gone goes by its id.
+  const used = new Set(items.map(({ raw }) => raw.assistant ?? ""));
+  const owners = ["", ...assistants.map((a) => a.id), ...used]
+    .filter((id, i, all) => used.has(id) && all.indexOf(id) === i)
+    .map((id) => ({ id, name: assistantName(id) ?? own.name }));
   const edit = (raw: ScheduleInfo) => {
     setSelectedId(null);
     setEditor({ editing: raw });
@@ -177,16 +187,17 @@ export function useRoutineList({
       : []),
     { label: t("routines.delete"), icon: IconTrashCan, danger: true, divider: true, onSelect: () => setDeleting(raw) },
   ];
-  const row = (item: RoutineItem, canPause: boolean) => {
+  /** `whose`: with the name of the assistant it belongs to, where the list mixes them. */
+  const row = (item: RoutineItem, canPause: boolean, whose = false) => {
     const { raw, ui } = item;
     return (
       <ScheduleRow
         key={raw.id}
         schedule={ui}
+        whose={whose ? (assistantName(raw.assistant) ?? own.name) : undefined}
         next={raw.enabled && !allPaused ? (raw.nextRunAt ?? undefined) : undefined}
         now={now}
         selected={selectedId === raw.id}
-        brief={of !== undefined}
         menu={menu(item, canPause)}
         onOpen={() => setSelectedId(raw.id)}
         onPause={canPause && raw.kind !== "manual" ? (paused) => void toggle(raw, !paused) : undefined}
@@ -245,7 +256,9 @@ export function useRoutineList({
   return {
     items,
     active,
+    paused,
     ended,
+    owners,
     now,
     loading: loading && !schedules,
     error: schedules ? "" : error,

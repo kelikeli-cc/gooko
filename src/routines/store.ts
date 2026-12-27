@@ -1,6 +1,6 @@
 // Schedule and run writes of the Store that need more than one line of SQL.
 import type { DatabaseSync } from "node:sqlite";
-import type { ScheduleInfo, ScheduleRunInfo, ScheduleRunStatus } from "../protocol.ts";
+import type { ScheduleHistoryRun, ScheduleInfo, ScheduleRunInfo, ScheduleRunStatus } from "../protocol.ts";
 import { asRows, type ScheduleRunSql, toScheduleRun } from "../store-format.ts";
 
 export type ScheduleRow = Omit<ScheduleInfo, "createdAt" | "updatedAt" | "lastRunAt" | "lastStatus" | "lastSummary" | "upcoming" | "ended">;
@@ -102,6 +102,23 @@ export function finishScheduleRunRow(
       ).run(row.schedule_id, row.schedule_id, MAX_SKIPPED_RUNS_PER_SCHEDULE);
     }
   }
+}
+
+/**
+ * What a person's routines ran since then, oldest first. Without the runs their precheck skipped: only the last of
+ * those are kept, so counting them would say less than was so.
+ */
+export function scheduleHistoryRows(db: DatabaseSync, userId: string, since: number): ScheduleHistoryRun[] {
+  const rows = asRows<{ schedule: string; at: number; status: ScheduleRunStatus }>(
+    db
+      .prepare(
+        `SELECT r.schedule_id AS schedule, r.started_at AS at, r.status AS status
+       FROM schedules s JOIN schedule_runs r ON r.schedule_id = s.id AND r.started_at >= ?
+       WHERE s.user_id = ? AND r.status NOT IN ('skipped', 'running') ORDER BY r.started_at`,
+      )
+      .all(since, userId),
+  );
+  return rows.map(({ schedule, at, status }) => ({ schedule, at, ...(status === "error" || status === "blocked" ? { amiss: true as const } : {}) }));
 }
 
 /**

@@ -29,6 +29,7 @@ import type {
   PrBadge,
   PrInfo,
   QueuedMessage,
+  ScheduleHistoryRun,
   ScheduleInfo,
   ScheduleRunInfo,
   ScheduleRunStatus,
@@ -36,7 +37,7 @@ import type {
   SessionWorkspace,
 } from "./protocol.ts";
 import { PushStore } from "./push/store.ts";
-import { finishScheduleRunRow, type ScheduleRow, takeScheduleRunDeliveryRows, writeSchedule } from "./routines/store.ts";
+import { finishScheduleRunRow, type ScheduleRow, scheduleHistoryRows, takeScheduleRunDeliveryRows, writeSchedule } from "./routines/store.ts";
 import { SearchIndex, type SearchQueryInput } from "./search.ts";
 import { isConversationId } from "./shared/conversation-ids.ts";
 import {
@@ -1207,6 +1208,10 @@ export class Store {
         )
         .all(scheduleId, Math.max(1, Math.min(100, limit))),
     ).map(toScheduleRun);
+  }
+
+  scheduleHistory(userId: string, since: number): ScheduleHistoryRun[] {
+    return scheduleHistoryRows(this.#db, userId, since);
   }
 
   getScheduleRun(runId: number): ScheduleRunInfo | undefined {
