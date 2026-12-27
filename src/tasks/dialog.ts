@@ -220,7 +220,7 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
   const { tasks } = ctx;
   const own = (id: string): TaskView => {
     const task = tasks.get(id);
-    if (!task || task.userId !== row.userId) throw clientError(`No such task: ${id}`, `没有这个任务：${id}`);
+    if (!task || task.userId !== row.userId) throw clientError(`No such task: ${id}`, `没有这个任务：${id}`, "not_found");
     return task;
   };
   /** A task an assistant may change: one on its own list; a person's Gooko reaches the lists of their other assistants too. */
@@ -276,7 +276,7 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
     }
     case "suggest_task": {
       const project = text("project");
-      if (project && !ctx.ownsProject(row, project)) throw clientError(`Project not found: ${project}`, `找不到这个项目：${project}`);
+      if (project && !ctx.ownsProject(row, project)) throw clientError(`Project not found: ${project}`, `找不到这个项目：${project}`, "not_found");
       // A routine's words are never its person's.
       const asked = input.asked_by_person === true && row.kind !== "run" ? { ...(project ? { project } : {}) } : undefined;
       return hangSuggestion(ctx.suggestions, row, ctx.routineOf(row), input, (assistant) => ctx.listOf(row, assistant), asked);
@@ -285,7 +285,7 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       const suggestion = ctx.suggestions.get(text("id") ?? "");
       const mine = row.kind === "run" ? row.ownerConversation : row.id;
       if (!suggestion || suggestion.userId !== row.userId || (suggestion.list !== mine && !isMainId(mine)))
-        throw clientError(`No such suggestion: ${text("id") ?? ""}`, `没有这条建议：${text("id") ?? ""}`);
+        throw clientError(`No such suggestion: ${text("id") ?? ""}`, `没有这条建议：${text("id") ?? ""}`, "not_found");
       if (suggestion.state !== "waiting") return { withdrawn: false, note: `It is no longer waiting (${suggestion.state}).` };
       if (suggestion.asked && !ctx.personStartedTurn(row.id))
         return { withdrawn: false, note: "Your person asked to have this noted: it goes when they start it, remove it or tell you to." };

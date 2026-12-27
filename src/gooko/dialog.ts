@@ -128,7 +128,7 @@ async function handleAutomationDialog(ctx: GookoDialogContext, row: Conversation
 }
 
 const missingList = (assistant: string): never => {
-  throw clientError(`No such assistant: ${assistant}`, `没有这个助手：${assistant}`);
+  throw clientError(`No such assistant: ${assistant}`, `没有这个助手：${assistant}`, "not_found");
 };
 
 export async function handleGookoDialog(

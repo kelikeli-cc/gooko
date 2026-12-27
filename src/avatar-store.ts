@@ -28,13 +28,13 @@ export async function ingestAvatarImage(
   try {
     stat = statSync(file);
   } catch {
-    throw clientError("Image not found", "找不到这张图片");
+    throw clientError("Image not found", "找不到这张图片", "not_found");
   }
-  if (!stat.isFile() || stat.size === 0) throw clientError("The image is empty", "图片为空");
+  if (!stat.isFile() || stat.size === 0) throw clientError("The image is empty", "图片为空", "invalid_params");
   if (stat.size > MAX_AVATAR_SOURCE_BYTES) throw new FileTooLargeError(MAX_AVATAR_SOURCE_BYTES);
   const raw = readFileSync(file);
   if (!sniffRasterImageMime(raw) && !isHeicBytes(raw)) {
-    throw clientError("Choose a PNG, JPEG, HEIC or WebP picture", "请选 PNG、JPEG、HEIC 或 WebP 图片");
+    throw clientError("Choose a PNG, JPEG, HEIC or WebP picture", "请选 PNG、JPEG、HEIC 或 WebP 图片", "invalid_params");
   }
   const fits = (buf: Buffer) => {
     const dims = imageSize(buf);
@@ -42,7 +42,7 @@ export async function ingestAvatarImage(
   };
   const png = fits(raw) ? raw : await convert(file);
   const dims = fits(png);
-  if (!dims) throw clientError("This image can’t be used as an avatar", "这张图片无法用作头像");
+  if (!dims) throw clientError("This image can’t be used as an avatar", "这张图片无法用作头像", "invalid_params");
   const blob = writeBlobBufferSync(home, png);
   return { fileId: blob.id, size: blob.size, ...dims };
 }
@@ -62,7 +62,7 @@ export async function resolveAvatarInput(
   if (raw === undefined) return undefined;
   const value = raw as { kind?: unknown; path?: unknown; fileId?: unknown } | null;
   if (value?.kind === "image" && typeof value.path === "string") {
-    if (options.allowHostPath === false) throw clientError("Image not found", "找不到这张图片");
+    if (options.allowHostPath === false) throw clientError("Image not found", "找不到这张图片", "not_found");
     const path = normalizeHostPath(value.path);
     let real: string | undefined;
     if (path && existsSync(path)) {
@@ -73,7 +73,7 @@ export async function resolveAvatarInput(
       }
     }
     if (!real || isDeniedGookoInternalPath(home, real) || !mayReadPath(store, home.root, userId, real)) {
-      throw clientError("Image not found", "找不到这张图片");
+      throw clientError("Image not found", "找不到这张图片", "not_found");
     }
     const ingested = await ingestAvatarImage(home, real);
     store.files.upsertFile({ id: ingested.fileId, sniffedType: "image/png", size: ingested.size, width: ingested.width, height: ingested.height });
@@ -84,7 +84,7 @@ export async function resolveAvatarInput(
   // Enforce ownership via `file_refs` so one user cannot bind another user's fileId as an avatar.
   const owned = store.files.resolveOwned(userId, [{ id: spec.fileId }])[0];
   const blob = owned ? storedBlobPath(home, owned.id) : undefined;
-  if (!blob) throw clientError("Image not found", "找不到这张图片");
+  if (!blob) throw clientError("Image not found", "找不到这张图片", "not_found");
   const ingested = await ingestAvatarImage(home, blob);
   store.files.upsertFile({ id: ingested.fileId, sniffedType: "image/png", size: ingested.size, width: ingested.width, height: ingested.height });
   return { kind: "image", fileId: ingested.fileId };

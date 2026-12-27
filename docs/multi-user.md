@@ -128,10 +128,11 @@ default is chosen there again; its routines without a model of their own follow 
 
 ### 4.3 Access control: one place
 
-- **Requests:** `METHOD_ACCESS: Record<RequestMethod, Access>` (`src/shared/methods.ts`; `owner`, `self`,
-  `conversation`, `project`, `schedule`, `device`) gives every method its access, and a method without one does not
-  type-check. `authorize` (`src/access.ts`) checks that every id in the parameters (conversation, project, routine,
-  run, extra folder) is the caller's; someone else's thing is answered as "not found".
+- **Requests:** the table of requests (`METHODS` in `src/shared/methods.ts`) says for each who may make it (`self`, or
+  `owner` for the admin's) and what every id in its parameters names; a request or an id without that does not
+  type-check. `authorize` (`src/access.ts`) checks them before anything runs: a missing id is refused, someone else's
+  is answered as "not found", like one that does not exist. An id marked `handler` is looked up among the caller's by
+  the request's own code, which `test/access-table.test.ts` goes through one by one.
 - **Broadcasts and lists:** conversations, projects, assistants, drafts, online devices and the settings snapshot are
   sent per person; search filters by `user_id` in SQL.
 - **Files:** `GET /v1/fs?path=` (files and folder listings) reads, by path, only files and folders in these places:

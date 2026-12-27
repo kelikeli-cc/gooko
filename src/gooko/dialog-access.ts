@@ -46,7 +46,7 @@ export function identitySaved(
 export function findPerson(store: Store, userId: string, raw: string): { readonly id: string; readonly name: string } {
   const wanted = raw.trim().toLowerCase();
   const found = otherPeople(store, userId).find((p) => p.id === raw.trim() || p.name.toLowerCase() === wanted);
-  if (!found) throw clientError(`There is no ${raw} on this Gooko`, `这台 Gooko 上没有 ${raw}`);
+  if (!found) throw clientError(`There is no ${raw} on this Gooko`, `这台 Gooko 上没有 ${raw}`, "not_found");
   return found;
 }
 
@@ -64,7 +64,7 @@ export function gatePersonDialog(
   // env, instructions and worktrees in. A session names none: it means its own (scopeToOwnProject).
   const project = (typeof input.project === "string" ? input.project.trim() : "") || (row.kind === "session" ? (row.project ?? "") : "");
   if (spec.namesProject && project && (projectOwner(homeRoot, project) ?? row.userId) !== row.userId) {
-    throw clientError(`No such project: ${project}`, `没有这个项目：${project}`);
+    throw clientError(`No such project: ${project}`, `没有这个项目：${project}`, "not_found");
   }
   if (store.accounts.user(row.userId)?.role === "owner") return;
   if (spec.ownerOnly) throw new Error(`${method} is the owner's`);

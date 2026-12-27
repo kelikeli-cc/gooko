@@ -614,7 +614,7 @@ export class DreamRunner {
       await this.#whenQuiet(id);
       // From here to the writes synchronous: no turn of the conversation can start (and write to memory/) in between.
       const current = store.conversation(id);
-      if (!current || current.status === "archived" || current.cwd !== home) throw clientError("The conversation is gone", "对话已经不在了");
+      if (!current || current.status === "archived" || current.cwd !== home) throw clientError("The conversation is gone", "对话已经不在了", "not_found");
       const originals = new Map<string, string | undefined>();
       for (const path of [...files.keys(), NOTES_REL, SEEN_REL]) originals.set(path, readTarget(home, path));
       for (const path of files.keys())

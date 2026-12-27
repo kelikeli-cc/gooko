@@ -44,8 +44,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(v
  * children know as GOOKO_HOME (src/home.ts piEnv). The prefix is quoted; its characters cannot leave the quotes.
  */
 export function secretCommand(userId: string, ref: SecretRef): string {
-  if (!USER_ID.test(userId)) throw clientError("Invalid member ID", "成员 ID 无效");
-  if (!VALID_SECRET_NAME.test(ref.secret)) throw clientError(`Invalid secret name: ${ref.secret}`, `密钥名无效：${ref.secret}`);
+  if (!USER_ID.test(userId)) throw clientError("Invalid member ID", "成员 ID 无效", "invalid_params");
+  if (!VALID_SECRET_NAME.test(ref.secret)) throw clientError(`Invalid secret name: ${ref.secret}`, `密钥名无效：${ref.secret}`, "invalid_params");
   const prefix = ref.prefix ?? "";
   if (!PREFIX.test(prefix))
     throw clientError("prefix can only use letters, digits, spaces, and _.:- (e.g. “Bearer ”)", "prefix 只能包含字母、数字、空格和 _.:-（例如「Bearer 」）");

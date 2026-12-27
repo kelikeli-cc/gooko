@@ -2,7 +2,7 @@
 // finished ones, and start or drop what waits to be started. The open tasks reach the apps with `welcome` and the `tasks`
 // message (src/server.ts), never on request.
 
-import { clientError } from "../client-errors.ts";
+import { clientError, invalidParams } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
 import { isLiveUserList } from "../gooko/helpers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
@@ -131,11 +131,11 @@ export function takenFrom(s: SuggestionRow): TaskFieldsInput {
 
 /** Refuses to set a task aside where that makes no sense: from an app, or told to an assistant (src/tasks/dialog.ts). */
 export function checkSetAside(task: TaskView, until: number): void {
-  if (task.doneAt) throw clientError("This task is done. Reopen it first.", "这个任务已完成，请先重新打开");
+  if (task.doneAt) throw clientError("This task is done. Reopen it first.", "这个任务已完成，请先重新打开", "conflict");
   // Something needs them on it now (a question, a failure): setting it aside would not hide that, it would only
   // end at once.
   if (task.status.attention === "blocked")
-    throw clientError("This task needs you now. Answer it or deal with what went wrong first.", "这个任务卡住了，请先回答或处理出错");
+    throw clientError("This task needs you now. Answer it or deal with what went wrong first.", "这个任务卡住了，请先回答或处理出错", "conflict");
   if (!Number.isFinite(until) || until <= Date.now()) throw clientError("Choose a time that is still to come", "请选择一个还没到的时间");
 }
 
@@ -143,14 +143,14 @@ export function taskAnswers(ctx: GookoRequestContext, { client }: RequestCall): 
   const { tasks } = ctx;
   const own = (id: string): TaskView => {
     const task = tasks.get(id);
-    if (!task || task.userId !== client.userId) throw clientError("This task no longer exists", "这个任务已不存在");
+    if (!task || task.userId !== client.userId) throw clientError("This task no longer exists", "这个任务已不存在", "not_found");
     return task;
   };
   /** A suggestion of the caller's that still waits. */
   const waiting = (id: string): SuggestionRow => {
     const suggestion = ctx.store.suggestions.get(id);
     if (!suggestion || suggestion.userId !== client.userId || suggestion.state !== "waiting")
-      throw clientError("This suggestion no longer exists", "这条建议已不存在");
+      throw clientError("This suggestion no longer exists", "这条建议已不存在", "not_found");
     return suggestion;
   };
   /** Nothing can be started before a model is signed in: said before anything is made. */
@@ -160,6 +160,7 @@ export function taskAnswers(ctx: GookoRequestContext, { client }: RequestCall): 
       throw clientError(
         "No model is available yet. Sign in to a provider in Settings → Models & providers.",
         "还没有可用的模型，请先在「设置 → 模型与服务商」里登录",
+        "not_configured",
       );
   };
   return {
@@ -169,7 +170,7 @@ export function taskAnswers(ctx: GookoRequestContext, { client }: RequestCall): 
       // to stop first.
       const task = own(need("id"));
       if (ctx.host.isRunning(task.id) || ctx.store.conversation(task.id)?.status === "preparing")
-        throw clientError("This task is still running. Stop it before finishing it.", "任务还在运行，请先停止再完成");
+        throw clientError("This task is still running. Stop it before finishing it.", "任务还在运行，请先停止再完成", "conflict");
       return { task: taskInfoOf(tasks.close(task.id, "person")) };
     },
     task_reopen: ({ need }) => {
@@ -224,7 +225,7 @@ export function taskAnswers(ctx: GookoRequestContext, { client }: RequestCall): 
         ctx.store.suggestions.dismiss(suggestion.id);
         return { ok: true };
       }
-      if (reason !== "irrelevant" && reason !== "handled" && reason !== "later") throw new Error("reason must be irrelevant, handled or later");
+      if (reason !== "irrelevant" && reason !== "handled" && reason !== "later") throw invalidParams("reason must be irrelevant, handled or later");
       ctx.store.suggestions.dismiss(suggestion.id, reason satisfies DismissReason);
       return { ok: true };
     },

@@ -1,7 +1,7 @@
 // What the apps ask about projects: browsing for a folder, reading and saving one, its branches and copied files.
 
 import { realpathSync } from "node:fs";
-import { clientError } from "../client-errors.ts";
+import { clientError, invalidParams } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
 import {} from "../gooko/helpers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
@@ -38,13 +38,13 @@ export function projectAnswers(ctx: GookoRequestContext, { client }: RequestCall
       const targetFolder = requestedRepo
         ? project.folders.find((f) => f.git && safeReal(f.path) === safeReal(requestedRepo))
         : project.folders.find((f) => f.git);
-      if (!targetFolder) throw clientError("This project has no usable Git repository", "该项目没有可用的 Git 仓库");
+      if (!targetFolder) throw clientError("This project has no usable Git repository", "该项目没有可用的 Git 仓库", "not_configured");
       return { ...(await listBranches(targetFolder.path)), base: targetFolder.base, repo: targetFolder.path };
     },
     project_copy_preview: async ({ str, strings, need }) => {
       const project = ctx.project(need("project"));
       const folder = str("repo") ? projectFolder(project, expandPath(str("repo")!)) : project.folders[0];
-      if (!folder) throw clientError("The project has no such source folder", "项目里没有这个源文件夹");
+      if (!folder) throw clientError("The project has no such source folder", "项目里没有这个源文件夹", "not_found");
       const patterns = strings("patterns");
       if (patterns?.length) return await previewCopyFiles(folder.path, patterns, client.language);
       // No rules of its own: what its .worktreeinclude would copy.
@@ -61,11 +61,11 @@ export function projectAnswers(ctx: GookoRequestContext, { client }: RequestCall
       const prevProject = existingId ? loadProjects(ctx.home).find((p) => p.id === existingId) : undefined;
       let folders: (string | ProjectFolderInput)[] | undefined;
       if (params.folders !== undefined && params.folders !== null) {
-        if (!Array.isArray(params.folders)) throw new Error("folders must be an array");
+        if (!Array.isArray(params.folders)) throw invalidParams("folders must be an array");
         folders = params.folders.map((item) => {
           if (typeof item === "string") return item;
           if (!item || typeof item !== "object" || Array.isArray(item) || typeof (item as { path?: unknown }).path !== "string") {
-            throw new Error("each folder must be a path string or { path, base?, worktree? }");
+            throw invalidParams("each folder must be a path string or { path, base?, worktree? }");
           }
           const obj = item as Record<string, unknown>;
           return {

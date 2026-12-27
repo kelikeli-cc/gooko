@@ -14,7 +14,7 @@ import type { AgentEvent } from "./agent/channel.ts";
 import { type Accepted, AgentProcess, NoAnswer } from "./agent/process.ts";
 import { applyInputToAttention, applyPersistedEntriesToAttention, markAttentionKeyApplied } from "./attention/rules.ts";
 import { clientError, errorText, type LocalText, pick } from "./client-errors.ts";
-import { failedAck, REFUSALS, RoomFull, refusalError } from "./command-refusals.ts";
+import { failedAck, REFUSALS, RoomFull, refusalError, restartingError } from "./command-refusals.ts";
 import { type AskOutcome, answeredCall, goesOnFrom, InTurnAsks, personWrites, waitsForAnswer } from "./conversation-asks.ts";
 import {
   type CommandActor,
@@ -209,13 +209,13 @@ export class ConversationHost {
    * its queue), else when it next starts.
    */
   async setModel(id: string, model: string, thinking?: string): Promise<void> {
-    if (this.#draining) throw refusalError(REFUSALS.restarting);
+    if (this.#draining) throw restartingError();
     const row = this.#store.conversation(id);
-    if (!row || (row.status === "archived" && row.kind !== "session")) throw refusalError(REFUSALS.noConversation(id));
+    if (!row || (row.status === "archived" && row.kind !== "session")) throw refusalError(REFUSALS.noConversation(id), "not_found");
     const [provider, ...rest] = model.split("/");
     if (!provider || rest.length === 0) throw clientError(`Model must be in provider/id format: ${model}`, `模型格式应为「服务商/模型名」：${model}`);
     const runtime = this.#runtime(id);
-    if (runtime.retired && row.status !== "archived") throw refusalError(REFUSALS.archiving);
+    if (runtime.retired && row.status !== "archived") throw refusalError(REFUSALS.archiving, "conflict");
     runtime.pending += 1;
     // In the conversation's queue, after a start in progress: never skipped, never between a prompt and its hand-off.
     const job = runtime.dispatch
@@ -236,7 +236,8 @@ export class ConversationHost {
         } else {
           // Asking for the list may start a Pi: not to change only how much it thinks.
           const known = model === row.model ? undefined : await this.availableModels();
-          if (known && !known.some((m) => `${m.provider}/${m.id}` === model)) throw clientError(`Model not found: ${model}`, `找不到这个模型：${model}`);
+          if (known && !known.some((m) => `${m.provider}/${m.id}` === model))
+            throw clientError(`Model not found: ${model}`, `找不到这个模型：${model}`, "not_found");
           this.#store.setModel(id, model, chosen ?? null);
           // Listing the models may have started this very conversation (main): apply it now; otherwise show it.
           const started = runtime.agent;
@@ -437,9 +438,9 @@ export class ConversationHost {
   }
 
   async updateQueue(id: string, mutation: QueueMutation): Promise<{ ok: true; alreadySent: boolean; queue: QueuedMessage[]; removed?: QueuedMessage[] }> {
-    if (this.#draining) throw refusalError(REFUSALS.restarting);
+    if (this.#draining) throw restartingError();
     const runtime = this.#runtime(id);
-    if (runtime.retired) throw refusalError(REFUSALS.archiving);
+    if (runtime.retired) throw refusalError(REFUSALS.archiving, "conflict");
     const resolvedMutation = rt.resolveQueueMutationFiles(this.#store, id, mutation);
     runtime.pending += 1;
     const job = runtime.dispatch
@@ -469,7 +470,7 @@ export class ConversationHost {
 
   historyAround(id: string, anchorSeq: number, before = 25, after = 25): HistoryAroundResponse {
     const row = this.#store.conversation(id);
-    if (!row) throw refusalError(REFUSALS.noConversation(id));
+    if (!row) throw refusalError(REFUSALS.noConversation(id), "not_found");
     const project = (rows: readonly EntryRow[], fit: (entries: ProjectedEntry[]) => ProjectedEntry[]) => this.#project(id, rows, fit);
     return rt.buildHistoryAround(this.#store, this.#runtimes.get(id), row, { anchorSeq, before, after }, project, this.#toConversationInfo(row));
   }
@@ -992,7 +993,7 @@ export class ConversationHost {
     const runtime = this.#runtime(id);
     if (refresh && rt.isOutdated(runtime)) return rt.stopOutdated(runtime).then((stopped) => this.#ensure(id, stopped));
     if (runState.isProcessReady(runtime.process) && runtime.agent?.running) return Promise.resolve(runtime.agent);
-    if (this.#draining) return Promise.reject(refusalError(REFUSALS.restarting));
+    if (this.#draining) return Promise.reject(restartingError());
     // The old process is still stopping: never two children for one conversation.
     if (runtime.closing !== undefined) return runtime.closing.then(() => this.#ensure(id));
     runtime.starting ??= this.#start(id).finally(() => {
@@ -1066,7 +1067,7 @@ export class ConversationHost {
 
   async #start(id: string): Promise<AgentProcess> {
     const row = this.#store.conversation(id);
-    if (!row) throw refusalError(REFUSALS.noConversation(id));
+    if (!row) throw refusalError(REFUSALS.noConversation(id), "not_found");
     const runtime = this.#runtime(id);
     await this.#makeRoom(id);
     const prevProcess = runtime.process;
@@ -1074,7 +1075,7 @@ export class ConversationHost {
     let launch: Launch;
     let appendFile: string;
     try {
-      if (runtime.retired || this.#draining) throw refusalError(this.#draining ? REFUSALS.restarting : REFUSALS.archiving);
+      if (runtime.retired || this.#draining) throw this.#draining ? restartingError() : refusalError(REFUSALS.archiving, "conflict");
       runtime.process = "starting";
       runtime.stale = false;
       if (!runState.resumingRunOf(runtime.runs)) runState.takeActiveRunForExit(runtime.runs);
@@ -1092,7 +1093,7 @@ export class ConversationHost {
       }
       sessionDir = conversationSessionDir(this.#home, id);
       launch = await conversationLaunch(this.#home, row, this.#hooks.launch);
-      if (runtime.retired || this.#draining) throw refusalError(this.#draining ? REFUSALS.restarting : REFUSALS.archiving);
+      if (runtime.retired || this.#draining) throw this.#draining ? restartingError() : refusalError(REFUSALS.archiving, "conflict");
       appendFile = join(sessionDir, "append-system-prompt.md");
       writeFileSync(appendFile, launch.appendSystemPrompt);
     } catch (error) {

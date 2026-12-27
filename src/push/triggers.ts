@@ -1,4 +1,5 @@
 // Post-projection push notification trigger helpers called from Gooko.#settled, Gooko.#stored and routine failure hooks.
+import { invalidParams } from "../client-errors.ts";
 import type { ConversationHost } from "../conversations.ts";
 import { lastAssistantFromEntries } from "../gooko/helpers.ts";
 import type { GookoHome } from "../home.ts";
@@ -36,7 +37,7 @@ export function applyClientStateParams(
 ): { readonly stateChanged: boolean; readonly state: ClientPresenceState } {
   const prevState = target.state;
   const nextState = parsePresenceState(params.state);
-  if (!nextState) throw new Error("state must be focused, present, or away");
+  if (!nextState) throw invalidParams("state must be focused, present, or away");
   const conversationId = typeof params.conversationId === "string" && params.conversationId.length <= 200 ? params.conversationId.trim() : "";
   target.state = nextState;
   target.activeConversationId = nextState === "focused" && conversationId ? conversationId : null;

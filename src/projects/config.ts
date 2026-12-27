@@ -284,10 +284,10 @@ export function getProjectDetail(
   id: string,
   preloaded?: { readonly projects?: readonly Project[]; readonly settings?: ReturnType<typeof loadSettings> },
 ): ProjectDetail {
-  if (!VALID_PROJECT_ID.test(id)) throw clientError(`Project not found: ${id}`, `找不到这个项目：${id}`);
+  if (!VALID_PROJECT_ID.test(id)) throw clientError(`Project not found: ${id}`, `找不到这个项目：${id}`, "not_found");
   const projects = preloaded?.projects ?? loadProjects(home);
   const project = projects.find((p) => p.id === id);
-  if (!project) throw clientError(`Project not found: ${id}`, `找不到这个项目：${id}`);
+  if (!project) throw clientError(`Project not found: ${id}`, `找不到这个项目：${id}`, "not_found");
   const settings = preloaded?.settings ?? loadSettings(home);
   const folders: ProjectFolderDetail[] = project.folders.map((folder) => ({
     ...folder,
@@ -383,7 +383,7 @@ async function normalizeProjectFolders(
     const expanded = rawPath ? expandPath(rawPath) : "";
     if (!expanded || !isAbsolute(expanded) || !isDir(expanded)) {
       throw rawPath
-        ? clientError(`Folder does not exist: ${rawPath}`, `文件夹不存在：${rawPath}`)
+        ? clientError(`Folder does not exist: ${rawPath}`, `文件夹不存在：${rawPath}`, "not_found")
         : clientError("Choose an existing folder on the computer running Gooko", "请选择运行 Gooko 的电脑上已有的文件夹");
     }
     const real = realpathSync(expanded);
@@ -413,6 +413,7 @@ async function normalizeProjectFolders(
       throw clientError(
         "Git isn’t installed on the computer running Gooko, so a Git folder can’t be added yet. Install Apple’s command line tools there (xcode-select --install), then try again.",
         "运行 Gooko 的电脑还没装 Git，暂时不能添加 Git 文件夹。先在那里安装 Apple 命令行工具（xcode-select --install）再试。",
+        "not_configured",
       );
     let base = git ? item.base : undefined;
     if (git && base === undefined && !existingByReal.has(item.path)) {
@@ -437,7 +438,8 @@ export async function saveProject(home: GookoHome, input: ProjectInput, env?: No
   if (input.env !== undefined && Object.keys(input.env).length > 0) {
     const names = Object.keys(input.env);
     const invalid = names.filter((name) => !VALID_ENV_NAME.test(name));
-    if (invalid.length) throw clientError(`Invalid environment variable names: ${invalid.join(", ")}`, `环境变量名不合法：${invalid.join("、")}`);
+    if (invalid.length)
+      throw clientError(`Invalid environment variable names: ${invalid.join(", ")}`, `环境变量名不合法：${invalid.join("、")}`, "invalid_params");
     const reserved = names.filter((name) => RESERVED_ENV.test(name));
     if (reserved.length)
       throw clientError(
@@ -459,7 +461,8 @@ export async function saveProject(home: GookoHome, input: ProjectInput, env?: No
   let folders: StoredFolderEntry[];
 
   if (id) {
-    if (!VALID_PROJECT_ID.test(id) || !existsSync(join(root, id, "project.json"))) throw clientError(`Project not found: ${id}`, `找不到这个项目：${id}`);
+    if (!VALID_PROJECT_ID.test(id) || !existsSync(join(root, id, "project.json")))
+      throw clientError(`Project not found: ${id}`, `找不到这个项目：${id}`, "not_found");
     raw = JSON.parse(readFileSync(join(root, id, "project.json"), "utf8")) as Record<string, unknown>;
     const existingFolders = parseStoredFolders(raw);
     const existingByReal = new Map(existingFolders.map((f) => [canonicalPath(f.path), f]));
@@ -474,10 +477,10 @@ export async function saveProject(home: GookoHome, input: ProjectInput, env?: No
     folders[0] = isGit(rest.path) && input.base.trim() ? { ...rest, base: validateGitRef(input.base, "base") } : rest;
   }
   const targetIndex = input.folder ? folders.findIndex((f) => canonicalPath(f.path) === canonicalPath(expandPath(input.folder!))) : 0;
-  if (targetIndex < 0) throw clientError(`The project has no source folder ${input.folder}`, `项目里没有这个源文件夹：${input.folder}`);
+  if (targetIndex < 0) throw clientError(`The project has no source folder ${input.folder}`, `项目里没有这个源文件夹：${input.folder}`, "not_found");
   const sourceFolder = (path: string) => {
     const found = folders.find((f) => canonicalPath(f.path) === canonicalPath(expandPath(path)));
-    if (!found) throw clientError(`The project has no source folder ${path}`, `项目里没有这个源文件夹：${path}`);
+    if (!found) throw clientError(`The project has no source folder ${path}`, `项目里没有这个源文件夹：${path}`, "not_found");
     return found;
   };
 
@@ -581,7 +584,7 @@ export async function saveProject(home: GookoHome, input: ProjectInput, env?: No
 /** Removes a project's config (its folder and worktrees stay). */
 export function removeProjectConfig(home: GookoHome, id: string): void {
   const file = join(projectsRoot(home), id, "project.json");
-  if (!VALID_PROJECT_ID.test(id) || !existsSync(file)) throw clientError(`Project not found: ${id}`, `找不到这个项目：${id}`);
+  if (!VALID_PROJECT_ID.test(id) || !existsSync(file)) throw clientError(`Project not found: ${id}`, `找不到这个项目：${id}`, "not_found");
   renameSync(file, `${file}.removed`);
 }
 

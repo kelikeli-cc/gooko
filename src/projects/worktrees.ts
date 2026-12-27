@@ -310,7 +310,7 @@ export async function allocateSessionWorktrees(opts: {
     dir = opts.reuseDir;
     branch = opts.reuseBranch ?? requested ?? validateGitRef(prefix + basename(dir), "branch");
   } else {
-    if (requested && (await takenInAny(requested))) throw clientError(`Branch already exists: ${requested}`, `分支已存在：${requested}`);
+    if (requested && (await takenInAny(requested))) throw clientError(`Branch already exists: ${requested}`, `分支已存在：${requested}`, "conflict");
     const stem = requested ? slugify(requested.replace(/\//g, "-")) : opts.slug;
     for (let n = 1; !dir; n += 1) {
       const name = n === 1 ? stem : `${stem}-${n}`;
@@ -382,8 +382,8 @@ export async function createRepoWorktree(opts: CreateRepoWorktreeOptions, env: N
     const base = validateGitRef(opts.base || "HEAD", "base");
     const branch = validateGitRef(opts.branch, "branch");
     // Checked under the repository's lock: a failed attempt below may then delete the branch, which it made itself.
-    if (await branchExists(opts.repo, branch)) throw clientError(`Branch already exists: ${branch}`, `分支已存在：${branch}`);
-    if (existsSync(opts.path)) throw clientError(`Folder already exists: ${opts.path}`, `目录已存在：${opts.path}`);
+    if (await branchExists(opts.repo, branch)) throw clientError(`Branch already exists: ${branch}`, `分支已存在：${branch}`, "conflict");
+    if (existsSync(opts.path)) throw clientError(`Folder already exists: ${opts.path}`, `目录已存在：${opts.path}`, "conflict");
     opts.onStage?.("fetch", base);
     await fetchBase(opts.repo, base, env, opts.signal);
     if (opts.signal?.aborted) throw clientError("Setup cancelled", "已取消初始化");
@@ -409,7 +409,7 @@ export async function checkoutRepoWorktree(opts: Omit<CreateRepoWorktreeOptions,
   return serializeRepoWorktree(opts.repo, async () => {
     if (opts.signal?.aborted) throw clientError("Setup cancelled", "已取消初始化");
     const branch = validateGitRef(opts.branch, "branch");
-    if (existsSync(opts.path)) throw clientError(`Folder already exists: ${opts.path}`, `目录已存在：${opts.path}`);
+    if (existsSync(opts.path)) throw clientError(`Folder already exists: ${opts.path}`, `目录已存在：${opts.path}`, "conflict");
     mkdirSync(dirname(opts.path), { recursive: true });
     opts.onStage?.("worktree", branch);
     // A worktree of it whose folder is gone would still count as having it checked out.
@@ -445,8 +445,8 @@ async function addWorktree(
   const { path } = target;
   const branch = validateGitRef(target.branch, "branch");
   // Checked under the repository's lock: a failed attempt below may then delete the branch, which it made itself.
-  if (await branchExists(project.repo, branch)) throw clientError(`Branch already exists: ${branch}`, `分支已存在：${branch}`);
-  if (existsSync(path)) throw clientError(`Folder already exists: ${path}`, `目录已存在：${path}`);
+  if (await branchExists(project.repo, branch)) throw clientError(`Branch already exists: ${branch}`, `分支已存在：${branch}`, "conflict");
+  if (existsSync(path)) throw clientError(`Folder already exists: ${path}`, `目录已存在：${path}`, "conflict");
   opts.onStage?.("fetch", base);
   await fetchBase(project.repo, base, env, opts.signal);
   if (opts.signal?.aborted) throw clientError("Setup cancelled", "已取消初始化");

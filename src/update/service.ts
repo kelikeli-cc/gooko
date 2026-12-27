@@ -196,7 +196,7 @@ export function createUpdateService(options: UpdateServiceOptions): UpdateServic
     if (!updateRunning(paths)) return;
     const active = activeRun(paths);
     if (!active || !BEFORE_HOLD.has(active.step ?? "preflight")) {
-      throw clientError("An update is restarting Gooko right now. Try again in a few minutes.", "Gooko 正在更新并重启，请过几分钟再试");
+      throw clientError("An update is restarting Gooko right now. Try again in a few minutes.", "Gooko 正在更新并重启，请过几分钟再试", "restarting");
     }
   };
 
@@ -276,10 +276,10 @@ export function createUpdateService(options: UpdateServiceOptions): UpdateServic
         const row = attention.findOpenUpdate(input.request);
         if (!row) {
           attention.expireDue();
-          throw clientError("This update request has expired. Ask again to start a new one.", "这次更新请求已过期，请重新发起");
+          throw clientError("This update request has expired. Ask again to start a new one.", "这次更新请求已过期，请重新发起", "conflict");
         }
         if (attention.claimedBy(input.request)) {
-          throw clientError("Another device is already submitting a response to this card.", "另一台设备正在提交这张卡片的回复");
+          throw clientError("Another device is already submitting a response to this card.", "另一台设备正在提交这张卡片的回复", "conflict");
         }
         const card = row.payload as PendingUpdateCard;
         resolvedRequestId = row.id;

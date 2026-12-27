@@ -27,7 +27,7 @@ const FILE_LOCK: LockKind = {
   wait: 15_000,
   retry: 20,
   // Not Pi's error for the refresh lock: a sign-in takes that one as "skip the refresh, open the browser".
-  busy: () => clientError("Another program is using the saved sign-ins. Try again in a moment.", "其他程序正在使用已保存的登录信息，请稍后再试"),
+  busy: () => clientError("Another program is using the saved sign-ins. Try again in a moment.", "其他程序正在使用已保存的登录信息，请稍后再试", "unavailable"),
 };
 const REFRESH_LOCK: LockKind = { stale: 20_000, wait: 25_000, retry: 100, busy: () => new McpRefreshLockBusyError() };
 

@@ -3,25 +3,13 @@
 
 import { readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { clientError } from "./client-errors.ts";
+import { clientError, invalidParams } from "./client-errors.ts";
 import { normalizeHostPath } from "./files/target.ts";
 import { loadProjects, type Project } from "./projects.ts";
 import type { RequestMethod, UserRole } from "./protocol.ts";
 import { PERSONAL_MODEL_KEYS } from "./settings.ts";
-import { METHOD_ACCESS } from "./shared/methods.ts";
+import { type IdKind, methodSpec } from "./shared/methods.ts";
 import type { Store } from "./store.ts";
-
-/**
- * Whatever the access, every conversation (`conversation`, `conversationId`), project (`project`), routine (`routine`),
- * run (`run`) and extra folder (`extraDirs`) the params name must be the caller's (see `authorize`). On top of that:
- * - `conversation`: a method on one conversation, named by `conversation`.
- * - `schedule`: the routine named by `id` is the caller's.
- * - `device`: the device named by `id` is the caller's.
- * - `project`: the project named by `id` is the caller's; without one, a new project of theirs.
- * - `self`: only the caller's own things; the handler reads and writes per person.
- * - `owner`: instance-wide settings, setup, updates and members, the owner's alone.
- */
-export { METHOD_ACCESS };
 
 export interface Principal {
   readonly userId: string;
@@ -143,76 +131,104 @@ export function mayReadPath(store: Store, homeRoot: string, userId: string, path
  */
 export function assertOwnExtraDirs(store: Store, homeRoot: string, userId: string, dirs: unknown): void {
   for (const dir of Array.isArray(dirs) ? dirs : []) {
-    if (typeof dir !== "string") continue;
+    if (typeof dir !== "string") throw invalidParams("Each extra folder must be a path or a project id");
     const project = projectOwner(homeRoot, dir);
     const owners = project !== undefined ? new Set([project]) : pathOwners(store, homeRoot, dir);
-    if (owners && !owners.has(userId)) throw clientError(`Extra folder does not exist: ${dir}`, `附加目录不存在：${dir}`);
+    if (owners && !owners.has(userId)) throw clientError(`Extra folder does not exist: ${dir}`, `附加目录不存在：${dir}`, "not_found");
   }
 }
 
+const onlyAdmin = () => clientError("Only the admin can change this setting", "只有管理员可以修改这项设置", "forbidden");
+
+/** What anyone may change with `save_settings`: their profile and their own model defaults. The rest is the admin's. */
+const PERSONAL_SETTINGS: ReadonlySet<string> = new Set([
+  "userContext",
+  "replyLanguage",
+  "routinesPaused",
+  "quietHours",
+  "aiTimeSensitive",
+  "autoFollowPrs",
+  "push",
+  ...PERSONAL_MODEL_KEYS,
+]);
+
 /**
- * Throws unless `who` may call `method` with `params`. Every id the params name is checked, whatever the method, so a
- * request cannot pair an id of the caller's with someone else's.
+ * Throws unless `who` may call `method` with `params`. The table (src/shared/methods.ts) says who may call it and what
+ * each id names; an id that is missing, has the wrong form or is someone else's stops here.
  */
 export function authorize(store: Store, homeRoot: string, who: Principal, method: RequestMethod, params: Readonly<Record<string, unknown>>): void {
-  const access = METHOD_ACCESS[method];
-  const text = (key: string) => (typeof params[key] === "string" ? (params[key] as string) : undefined);
-  const mineProject = (id: string) => projectOwner(homeRoot, id) === who.userId;
-  const mineRoutine = (id: string) => store.scheduleOwner(id) === who.userId;
-  if (access === "owner" && who.role !== "owner") throw clientError("Only the admin can change this setting", "只有管理员可以修改这项设置");
-  for (const key of ["conversation", "conversationId"]) {
-    const id = text(key);
-    if (id && !ownsConversation(store, who, id)) throw clientError("Conversation not found", "找不到这个对话");
+  const { access, ids = {} } = methodSpec(method);
+  if (access === "owner" && who.role !== "owner") throw onlyAdmin();
+  for (const [key, kind] of Object.entries(ids)) {
+    const optional = key.endsWith("?");
+    const name = optional ? key.slice(0, -1) : key;
+    const value = params[name];
+    if (value !== undefined && value !== null && value !== "") assertOwn(store, homeRoot, who, kind, name, value);
+    else if (!optional) throw invalidParams(`${name} is required`);
   }
-  // A project of someone else is not there; searching by a removed one (its archived sessions) still works.
-  const project = text("project");
-  if (project && !mineProject(project) && (method !== "search" || projectOwner(homeRoot, project) !== undefined))
-    throw clientError("Project not found", "找不到这个项目");
-  const routine = text("routine");
-  if (routine && !mineRoutine(routine)) throw clientError("Scheduled task not found", "找不到这个定时任务");
-  if (typeof params.run === "number") {
-    const run = store.getScheduleRun(params.run);
-    if (!run || !mineRoutine(run.scheduleId)) throw clientError("Run record not found", "找不到这条运行记录");
-  }
-  assertOwnExtraDirs(store, homeRoot, who.userId, params.extraDirs);
-  const id = text("id");
-  switch (access) {
-    case "schedule":
-      if (id && !mineRoutine(id)) throw clientError("Scheduled task not found", "找不到这个定时任务");
-      return;
-    case "project":
-      if (id && !mineProject(id)) throw clientError("Project not found", "找不到这个项目");
-      return;
-    case "device":
-      if (id && store.listDevices(who.userId).every((d) => d.id !== id))
-        throw clientError("Device not found, or it has already been removed", "找不到这台设备，或设备已被移除");
-      return;
-    case "self": {
-      // Saving a routine by id: a new one, or one of the caller's.
-      if (method === "save_schedule" && id && store.scheduleOwner(id) !== undefined && !mineRoutine(id))
-        throw clientError("Scheduled task not found", "找不到这个定时任务");
+  // What hangs on more than an id.
+  if (who.role === "owner") return;
+  switch (method) {
+    case "save_mcp":
+    case "delete_mcp":
+    case "import_mcp": {
       // Shared MCP servers are the owner's to add, change and remove (anyone turns one off for themselves).
       // Only a save can be scopes-only (which conversations of theirs use a shared server); a delete or import never is.
       const ownScopes = method === "save_mcp" && params.scopesOnly === true;
       const toShared = params.layer === "shared" || params.previousLayer === "shared"; // moved out of the shared ones: a change to them too
-      if (["save_mcp", "delete_mcp", "import_mcp"].includes(method) && toShared && !ownScopes && who.role !== "owner") {
-        throw clientError("Only the admin can change shared integrations", "只有管理员可以修改共享集成");
-      }
-      // A member changes their profile and their own model defaults; the rest of the settings is the owner's.
-      if (
-        method === "save_settings" &&
-        who.role !== "owner" &&
-        Object.keys(params).some(
-          (k) =>
-            !["userContext", "replyLanguage", "routinesPaused", "quietHours", "aiTimeSensitive", "autoFollowPrs", "push"].includes(k) &&
-            !(PERSONAL_MODEL_KEYS as readonly string[]).includes(k),
-        )
-      ) {
-        throw clientError("Only the admin can change this setting", "只有管理员可以修改这项设置");
-      }
+      if (toShared && !ownScopes) throw clientError("Only the admin can change shared integrations", "只有管理员可以修改共享集成", "forbidden");
       return;
     }
+    case "save_settings":
+      if (Object.keys(params).some((key) => !PERSONAL_SETTINGS.has(key))) throw onlyAdmin();
+      return;
     default:
+      return;
+  }
+}
+
+/** Throws unless `value` has the form of an id of this kind and names something of `who`'s. */
+function assertOwn(store: Store, homeRoot: string, who: Principal, kind: IdKind, name: string, value: unknown): void {
+  if (kind === "handler") return;
+  if (kind === "folders" || kind === "files") {
+    if (!Array.isArray(value)) throw invalidParams(`${name} must be a list`);
+    if (kind === "folders") {
+      assertOwnExtraDirs(store, homeRoot, who.userId, value);
+      return;
+    }
+    for (const file of value as readonly ({ readonly id?: unknown } | null)[]) {
+      if (typeof file?.id !== "string") throw invalidParams(`${name} must be a list of { id }`);
+      if (!store.files.owners(file.id).includes(who.userId)) throw clientError("File not found", "找不到这个文件", "not_found");
+    }
+    return;
+  }
+  if (kind === "run") {
+    if (typeof value !== "number") throw invalidParams(`${name} must be a number`);
+    const run = store.getScheduleRun(value);
+    if (!run || store.scheduleOwner(run.scheduleId) !== who.userId) throw clientError("Run record not found", "找不到这条运行记录", "not_found");
+    return;
+  }
+  if (typeof value !== "string") throw invalidParams(`${name} must be a string`);
+  switch (kind) {
+    case "conversation":
+      if (!ownsConversation(store, who, value)) throw clientError("Conversation not found", "找不到这个对话", "not_found");
+      return;
+    case "project":
+    case "projectOrRemoved": {
+      const owner = projectOwner(homeRoot, value);
+      if (owner !== who.userId && !(kind === "projectOrRemoved" && owner === undefined)) throw clientError("Project not found", "找不到这个项目", "not_found");
+      return;
+    }
+    case "schedule":
+    case "scheduleOrNew": {
+      const owner = store.scheduleOwner(value);
+      if (owner !== who.userId && !(kind === "scheduleOrNew" && owner === undefined))
+        throw clientError("Scheduled task not found", "找不到这个定时任务", "not_found");
+      return;
+    }
+    case "device":
+      if (store.listDevices(who.userId).every((d) => d.id !== value))
+        throw clientError("Device not found, or it has already been removed", "找不到这台设备，或设备已被移除", "not_found");
       return;
   }
 }

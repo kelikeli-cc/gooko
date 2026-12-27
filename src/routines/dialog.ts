@@ -64,7 +64,7 @@ export async function handleRoutineDialog(
   input: Record<string, unknown>,
   /** The list of an assistant named by its id or name, for a suggestion that is another's work. */
   listOf: (assistant: string) => string = (assistant) => {
-    throw clientError(`No such assistant: ${assistant}`, `没有这个助手：${assistant}`);
+    throw clientError(`No such assistant: ${assistant}`, `没有这个助手：${assistant}`, "not_found");
   },
 ): Promise<unknown> {
   const text = (key: string, required = true) => {
@@ -76,7 +76,7 @@ export async function handleRoutineDialog(
   /** A routine this conversation may manage: main any, a specialist only its own. */
   const owned = (id: string): ScheduleInfo => {
     const existing = ctx.store.getSchedule(id);
-    if (!existing || existing.userId !== row.userId) throw clientError(`No such scheduled task: ${id}`, `没有这个定时任务：${id}`);
+    if (!existing || existing.userId !== row.userId) throw clientError(`No such scheduled task: ${id}`, `没有这个定时任务：${id}`, "not_found");
     if (selfSlug && existing.assistant !== selfSlug)
       throw clientError(`This scheduled task does not belong to this assistant: ${id}`, `这个定时任务不属于当前助手：${id}`);
     return existing;
@@ -172,7 +172,7 @@ export async function handleRoutineDialog(
     }
     case "list_schedules": {
       if (row.kind === "run" && !ctx.activeRuns.has(row.id)) {
-        throw clientError("This routine run has already ended", "这次定时任务运行已经结束");
+        throw clientError("This routine run has already ended", "这次定时任务运行已经结束", "conflict");
       }
       const all = ctx.store.listSchedules().filter((s) => s.userId === row.userId);
       const visible = selfSlug ? all.filter((s) => s.assistant === selfSlug) : all;
@@ -183,7 +183,7 @@ export async function handleRoutineDialog(
       const id = text("id", false);
       if (id) {
         const schedule = visible.find((s) => s.id === id);
-        if (!schedule) throw clientError(`No such scheduled task: ${id}`, `没有这个定时任务：${id}`);
+        if (!schedule) throw clientError(`No such scheduled task: ${id}`, `没有这个定时任务：${id}`, "not_found");
         const task = ctx.store.scheduleTask(schedule.id);
         return { schedule, ...(task ? { task } : {}), ...paused };
       }
@@ -192,7 +192,7 @@ export async function handleRoutineDialog(
     case "save_schedule": {
       const id = text("id", false);
       const found = id ? ctx.store.getSchedule(id) : undefined;
-      if (found && found.userId !== row.userId) throw clientError(`No such scheduled task: ${id}`, `没有这个定时任务：${id}`);
+      if (found && found.userId !== row.userId) throw clientError(`No such scheduled task: ${id}`, `没有这个定时任务：${id}`, "not_found");
       const existing = found;
       if (selfSlug && existing && existing.assistant !== selfSlug) {
         throw clientError(`This scheduled task does not belong to this assistant: ${id}`, `这个定时任务不属于当前助手：${id}`);
@@ -229,7 +229,7 @@ export async function handleRoutineDialog(
       if (taskArg === "" || taskArg === "none") taskId = null;
       else if (taskArg !== undefined) {
         const task = ctx.tasks.get(taskArg);
-        if (!task || task.userId !== row.userId) throw clientError(`No such task: ${taskArg}`, `没有这个任务：${taskArg}`);
+        if (!task || task.userId !== row.userId) throw clientError(`No such task: ${taskArg}`, `没有这个任务：${taskArg}`, "not_found");
         if (task.doneAt) throw new Error(`task ${taskArg} is finished: a follow-up about it has nothing to bring back`);
         if (kind !== "watch") throw new Error("task goes with kind 'watch': a follow-up brings what it finds back to that task");
         taskId = task.id;
@@ -308,7 +308,7 @@ export async function handleRoutineDialog(
     }
     case "routine_runs": {
       if (row.kind === "run" && !ctx.activeRuns.has(row.id)) {
-        throw clientError("This routine run has already ended", "这次定时任务运行已经结束");
+        throw clientError("This routine run has already ended", "这次定时任务运行已经结束", "conflict");
       }
       const schedule = owned(text("id")!);
       const limit = typeof input.limit === "number" ? Math.max(1, Math.min(30, Math.floor(input.limit))) : 10;
@@ -316,10 +316,10 @@ export async function handleRoutineDialog(
     }
     case "routine_run": {
       if (row.kind === "run" && !ctx.activeRuns.has(row.id)) {
-        throw clientError("This routine run has already ended", "这次定时任务运行已经结束");
+        throw clientError("This routine run has already ended", "这次定时任务运行已经结束", "conflict");
       }
       const run = typeof input.run === "number" ? ctx.store.getScheduleRun(input.run) : undefined;
-      if (!run) throw clientError(`No such run: ${String(input.run)}`, `没有这次运行：${String(input.run)}`);
+      if (!run) throw clientError(`No such run: ${String(input.run)}`, `没有这次运行：${String(input.run)}`, "not_found");
       const schedule = owned(run.scheduleId);
       const steps = run.conversationId ? describeSteps(ctx.store.entries(run.conversationId, 120)) : [];
       return { routine: schedule.name, run, steps };

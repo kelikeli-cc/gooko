@@ -110,10 +110,10 @@ export function saveRoutineSchedule(ctx: Pick<RoutineContext, "home" | "store" |
   const assistant = input.assistant?.trim() || undefined;
   // A routine of someone else is not there for this person.
   const owner = input.id?.trim() ? ctx.store.scheduleOwner(input.id.trim()) : undefined;
-  if (owner !== undefined && owner !== input.userId) throw clientError(`Scheduled task not found: ${input.id}`, `找不到这个定时任务：${input.id}`);
+  if (owner !== undefined && owner !== input.userId) throw clientError(`Scheduled task not found: ${input.id}`, `找不到这个定时任务：${input.id}`, "not_found");
   const userId = input.userId;
   if (assistant && !readAssistant(ctx.home, userId, assistant)) {
-    throw clientError(`Assistant not found: ${assistant}`, `找不到这个助手：${assistant}`);
+    throw clientError(`Assistant not found: ${assistant}`, `找不到这个助手：${assistant}`, "not_found");
   }
   const model = input.model?.trim() || undefined;
   if (model && !/^[^/\s]+\/\S+$/.test(model)) throw clientError(`Use the format provider/model: ${model}`, `模型格式应为 provider/model：${model}`);

@@ -261,7 +261,7 @@ export function buildConversationInfo(
 export function resolveQueueMutationFiles(store: Store, conversationId: string, mutation: QueueMutation): QueueMutation {
   if (mutation.action !== "edit" || mutation.fileIds === undefined) return mutation;
   const conv = store.conversation(conversationId);
-  if (!conv) throw refusalError(REFUSALS.noConversation(conversationId));
+  if (!conv) throw refusalError(REFUSALS.noConversation(conversationId), "not_found");
   return { action: "edit", itemId: mutation.itemId, text: mutation.text, files: store.files.resolveOwned(conv.userId, mutation.fileIds) };
 }
 

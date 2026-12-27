@@ -67,9 +67,9 @@ export function refreshRoutineSecretNotices(ctx: Pick<RoutineSecretsContext, "st
 /** The owner allows a routine to use saved secrets: the routine's own save, with only its secrets added to. */
 export function allowRoutineSecrets(ctx: RoutineSecretsContext, id: string, names: readonly string[]): ScheduleInfo {
   const existing = ctx.store.getSchedule(id);
-  if (!existing) throw clientError(`Scheduled task not found: ${id}`, `找不到这个定时任务：${id}`);
+  if (!existing) throw clientError(`Scheduled task not found: ${id}`, `找不到这个定时任务：${id}`, "not_found");
   for (const name of names) {
-    if (!ctx.secrets.hasPermanent(name)) throw clientError(`No saved secret ${name}`, `没有已保存的密钥 ${name}`);
+    if (!ctx.secrets.hasPermanent(name)) throw clientError(`No saved secret ${name}`, `没有已保存的密钥 ${name}`, "not_found");
   }
   const schedule = ctx.saveSchedule({ ...existing, secrets: [...new Set([...(existing.secrets ?? []), ...names])] });
   refreshRoutineSecretNotices(ctx, existing.userId);

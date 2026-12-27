@@ -9,7 +9,7 @@ export function pushAnswers(ctx: GookoRequestContext, { client }: RequestCall): 
   return {
     register_push: ({ str, need, params }) => {
       const mode = str("mode");
-      if (mode !== "direct" && mode !== "relay") throw clientError("Invalid push mode", "无效的推送模式");
+      if (mode !== "direct" && mode !== "relay") throw clientError("Invalid push mode", "无效的推送模式", "invalid_params");
       const environment = str("environment");
       const keyVersion = typeof params.keyVersion === "number" ? params.keyVersion : 1;
       const status = ctx.push.register(client.deviceId, client.userId, {

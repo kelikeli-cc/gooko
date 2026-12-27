@@ -1,7 +1,9 @@
 // `model_auth`: the owner's model sign-ins (src/model-auth). Actions: `list` (providers, the Pi link, a login in
 // progress, sign-ins that stopped working), `start` / `status` / `answer` / `cancel` one login, `logout`, and
 // `link_pi` / `unlink_pi`; `test` sends a model (Gooko's main one unless named) one small request.
+
 import { clientError } from "../client-errors.ts";
+import { restartingError } from "../command-refusals.ts";
 import type { RawParams } from "../gooko/answers.ts";
 import { makeParamHelpers } from "../gooko/helpers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
@@ -21,7 +23,7 @@ export async function handleModelAuthRequest(
   const auth = ctx.modelAuth;
   const action = need("action");
   const changes = action === "start" || action === "logout" || action === "link_pi" || action === "unlink_pi";
-  if (changes && ctx.isDraining()) throw clientError("Gooko is restarting; try again in a moment", "Gooko 正在重启，请稍后再试");
+  if (changes && ctx.isDraining()) throw restartingError();
   const listed = async () => ({ providers: await auth.providers(), piLink: piLinkState(ctx.home), failing: failingSignIns(ctx.home) });
   switch (action) {
     case "list": {

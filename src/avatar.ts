@@ -102,17 +102,17 @@ const PATH = /^[MCLZ0-9 .-]+$/;
 export function parseAvatarArt(raw: unknown): AvatarArt {
   const value = raw as Partial<AvatarArt> | undefined;
   if (value?.v !== 1 || typeof value.bg !== "string" || !COLOR.test(value.bg) || !Array.isArray(value.shapes) || value.shapes.length > 24) {
-    throw clientError("Invalid avatar format", "头像格式不对");
+    throw clientError("Invalid avatar format", "头像格式不对", "invalid_params");
   }
   const num = (n: unknown) => typeof n === "number" && Number.isFinite(n) && Math.abs(n) <= 640;
   const shapes = value.shapes.map((s: AvatarShape) => {
-    if (!s || typeof s.fill !== "string" || !COLOR.test(s.fill)) throw clientError("Invalid avatar format", "头像格式不对");
+    if (!s || typeof s.fill !== "string" || !COLOR.test(s.fill)) throw clientError("Invalid avatar format", "头像格式不对", "invalid_params");
     if (s.kind === "path" && typeof s.d === "string" && s.d.length <= 2000 && PATH.test(s.d)) return { kind: "path", d: s.d, fill: s.fill } as const;
     if (s.kind === "circle" && num(s.cx) && num(s.cy) && num(s.r)) return { kind: "circle", cx: s.cx, cy: s.cy, r: s.r, fill: s.fill } as const;
     if (s.kind === "ellipse" && num(s.cx) && num(s.cy) && num(s.rx) && num(s.ry) && (s.rotate === undefined || num(s.rotate))) {
       return { kind: "ellipse", cx: s.cx, cy: s.cy, rx: s.rx, ry: s.ry, ...(s.rotate ? { rotate: s.rotate } : {}), fill: s.fill } as const;
     }
-    throw clientError("Invalid avatar format", "头像格式不对");
+    throw clientError("Invalid avatar format", "头像格式不对", "invalid_params");
   });
   return { v: 1, bg: value.bg, mirror: value.mirror === true, shapes };
 }

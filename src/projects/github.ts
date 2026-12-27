@@ -331,17 +331,18 @@ export async function mergeSessionPr(
   const safeBranch = validateGitRef(branch, "branch");
   const ctx = await resolveGitHubContext(cwd, base);
   const pr = await fetchPrInfo(cwd, safeBranch, base, env, ctx);
-  if (!pr) throw clientError("No pull request for the current branch", "没有找到当前分支对应的 PR");
+  if (!pr) throw clientError("No pull request for the current branch", "没有找到当前分支对应的 PR", "conflict");
   if (pr.state === "MERGED") return { merged: true, pr };
   if (pr.state !== "OPEN") {
     const stateEn = pr.state === "CLOSED" ? "closed" : pr.state.toLowerCase();
     const stateZh = pr.state === "CLOSED" ? "已关闭" : `当前状态为 ${pr.state}`;
-    throw clientError(`PR #${pr.number} is ${stateEn} and can’t be merged`, `PR #${pr.number} ${stateZh}，无法合并`);
+    throw clientError(`PR #${pr.number} is ${stateEn} and can’t be merged`, `PR #${pr.number} ${stateZh}，无法合并`, "conflict");
   }
   if (pr.draft)
     throw clientError(
       `PR #${pr.number} is still a draft. Mark it ready for review before merging.`,
       `PR #${pr.number} 仍是草稿，请先标记为「Ready for review」再合并`,
+      "conflict",
     );
 
   const args = ["pr", "merge", String(pr.number), `--${method}`];

@@ -55,7 +55,7 @@ export class ProjectGrants {
   /** For a change: never written over grants that could not be read, which would drop every other project's. */
   #forChange(): Grants {
     const grants = this.#current();
-    if (!grants) throw clientError("Saved secrets cannot be read right now; try again", "暂时读不到已保存的密钥，请稍后再试");
+    if (!grants) throw clientError("Saved secrets cannot be read right now; try again", "暂时读不到已保存的密钥，请稍后再试", "unavailable");
     return grants;
   }
 

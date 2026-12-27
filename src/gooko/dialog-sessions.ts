@@ -92,7 +92,7 @@ export async function handleSessionDialog(
     const id = text(key)!;
     const found = ctx.store.conversation(id);
     if (found?.kind !== "session" || (found.status === "archived" && !archived) || found.userId !== row.userId)
-      throw clientError(`No such task: ${id}`, `没有这个任务：${id}`);
+      throw clientError(`No such task: ${id}`, `没有这个任务：${id}`, "not_found");
     return found;
   };
 
@@ -117,7 +117,7 @@ export async function handleSessionDialog(
       const suggestion = suggestionId ? ctx.store.suggestions.get(suggestionId) : undefined;
       const reaches = suggestion?.userId === row.userId && (suggestion.list === row.id || row.id === ownMain);
       if (suggestionId && (!suggestion || !reaches || suggestion.state !== "waiting"))
-        throw clientError(`No such waiting suggestion: ${suggestionId}`, `没有这条待开始的建议：${suggestionId}`);
+        throw clientError(`No such waiting suggestion: ${suggestionId}`, `没有这条待开始的建议：${suggestionId}`, "not_found");
       if (project && input.separate !== true) {
         // The fallback for a call that did not look first (list_tasks with the project): the open ones, to choose from.
         const open = ctx.tasks.list(row.userId, { list: row.id }).filter((task) => !task.doneAt && task.projectId === project);

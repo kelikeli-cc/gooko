@@ -34,7 +34,7 @@ export class SecretVaults {
   for(userId: string): SecretVault {
     let vault = this.#vaults.get(userId);
     if (!vault) {
-      if (!this.#store.accounts.user(userId)) throw clientError(`Member not found: ${userId}`, `找不到这个成员：${userId}`);
+      if (!this.#store.accounts.user(userId)) throw clientError(`Member not found: ${userId}`, `找不到这个成员：${userId}`, "not_found");
       const backend = new EnvelopeVault({ root: this.#home.root, userId, key: this.#key });
       const grantsKey = `conversation-grants:${userId}`;
       const projectGrantsKey = `project-grants:${userId}`;
@@ -93,7 +93,7 @@ export class SecretVaults {
   /** The vault of the person a conversation belongs to. */
   ofConversation(id: string): SecretVault {
     const row = this.#store.conversation(id);
-    if (!row) throw clientError(`Conversation not found: ${id}`, `找不到这个对话：${id}`);
+    if (!row) throw clientError(`Conversation not found: ${id}`, `找不到这个对话：${id}`, "not_found");
     return this.for(row.userId);
   }
 

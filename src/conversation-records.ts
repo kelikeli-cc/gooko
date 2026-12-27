@@ -51,7 +51,7 @@ const FIRST: Place = { seq: Number.MAX_SAFE_INTEGER, id: 0 };
 function placeOf(cursor: string | undefined): Place {
   if (cursor === undefined) return FIRST;
   const [, seq, id] = /^(\d{1,15}):(\d{1,15})$/.exec(cursor) ?? [];
-  if (!seq || !id) throw clientError("Invalid pagination cursor", "无效的分页游标");
+  if (!seq || !id) throw clientError("Invalid pagination cursor", "无效的分页游标", "invalid_params");
   return { seq: Number(seq), id: Number(id) };
 }
 

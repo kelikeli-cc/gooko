@@ -8,7 +8,8 @@ import type { SaveAssistantInput } from "../assistant.ts";
 import { withTint } from "../avatar-hue.ts";
 import { resolveAvatarInput } from "../avatar-store.ts";
 import type { BrowserController } from "../browser-control.ts";
-import { clientError, type LocalText } from "../client-errors.ts";
+import { clientError, invalidParams, type LocalText } from "../client-errors.ts";
+import { restartingError } from "../command-refusals.ts";
 import type { ComputerController } from "../computer-control.ts";
 import { parseQueueMutation } from "../conversation-queue.ts";
 import { conversationRecords, RECORD_KINDS } from "../conversation-records.ts";
@@ -47,7 +48,7 @@ import type { PrFollower } from "../sessions/pr-follow.ts";
 import { sessionAnswers } from "../sessions/requests.ts";
 import type { SessionRunner } from "../sessions/runner.ts";
 import { assistantUses, settingsFor, supportedThinkingLevels } from "../settings.ts";
-import { METHODS, type MethodArea, type MethodsIn, MUTATING_METHODS } from "../shared/methods.ts";
+import { type MethodArea, type MethodsIn, methodSpec } from "../shared/methods.ts";
 import type { AddedSessionWorktree, DeviceInfo } from "../shared/rpc-results.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { taskAnswers } from "../tasks/requests.ts";
@@ -137,12 +138,10 @@ export async function handleGookoRequest(
   key: string,
   client: ClientContext,
 ): Promise<unknown> {
-  if (ctx.isDraining() && (MUTATING_METHODS.has(method) || (method === "session_run_script" && params.action === "start"))) {
-    throw clientError("Gooko is restarting; try again in a moment", "Gooko 正在重启，请稍后再试");
-  }
-  const area = METHODS[method].area;
+  const { area, whileRestarting } = methodSpec(method);
+  if (ctx.isDraining() && (whileRestarting === "refuse" || (method === "session_run_script" && params.action === "start"))) throw restartingError();
   // What needs the connection itself (pairing, drafts, presence) is answered in src/server.ts before it gets here.
-  if (area === "connection") throw new Error(`unknown request ${method}`);
+  if (area === "connection") throw invalidParams(`unknown request ${method}`);
   // `method` is one of its area's by the table, which the compiler cannot follow from one variable to the other.
   return await answer(AREAS[area] as AreaAnswers<MethodArea>, ctx, method as MethodsIn<MethodArea>, { params, key, client });
 }
@@ -226,7 +225,7 @@ function coreAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers
       const id = need("id");
       const name = need("name");
       const updated = ctx.store.renameDevice(id, name);
-      if (!updated) throw clientError("Device not found, or it has already been removed", "找不到这台设备，或设备已被移除");
+      if (!updated) throw clientError("Device not found, or it has already been removed", "找不到这台设备，或设备已被移除", "not_found");
       ctx.renameDevice(id, updated.name);
       ctx.machines.renamed(updated);
       return { device: updated, devices: ctx.devicesSnapshot() };
@@ -234,7 +233,8 @@ function coreAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers
     revoke_device: ({ need }) => {
       const id = need("id");
       const device = ctx.store.listDevices().find((one) => one.id === id);
-      if (!device || !ctx.store.revokeDevice(id)) throw clientError("Device not found, or it has already been removed", "找不到这台设备，或设备已被移除");
+      if (!device || !ctx.store.revokeDevice(id))
+        throw clientError("Device not found, or it has already been removed", "找不到这台设备，或设备已被移除", "not_found");
       ctx.push.unregister(id);
       ctx.machines.revoked(device);
       ctx.disconnectDevice(id);
@@ -245,7 +245,7 @@ function coreAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers
       const rawScope = str("scope");
       const conversationId = str("conversationId")?.slice(0, 200);
       if (rawScope === "conversation" && !conversationId) {
-        throw new Error("conversation scope requires conversationId");
+        throw invalidParams("conversation scope requires conversationId");
       }
       const scope = rawScope === "conversation" ? "conversation" : "all";
       const rawKinds = Array.isArray(params.kinds) ? params.kinds : undefined;
@@ -278,7 +278,7 @@ function coreAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers
     conversation_records: ({ str, need, params }) => {
       const conversation = need("conversation");
       const kind = RECORD_KINDS.find((k) => k === params.kind);
-      if (!kind) throw new Error("conversation_records requires kind");
+      if (!kind) throw invalidParams("conversation_records requires kind");
       const num = (key: "sinceMs" | "untilMs" | "limit") => (typeof params[key] === "number" && Number.isFinite(params[key]) ? params[key] : undefined);
       return conversationRecords(ctx.store.searchIndex, {
         conversationId: conversation,
@@ -294,7 +294,7 @@ function coreAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers
       const conversation = need("conversation");
       const rawSeq = params.seq ?? 0;
       if (typeof rawSeq !== "number" || !Number.isSafeInteger(rawSeq) || rawSeq < 0) {
-        throw clientError("Invalid message position", "无效的消息位置");
+        throw clientError("Invalid message position", "无效的消息位置", "invalid_params");
       }
       const before = typeof params.before === "number" && Number.isFinite(params.before) ? params.before : 25;
       const after = typeof params.after === "number" && Number.isFinite(params.after) ? params.after : 25;
@@ -307,14 +307,14 @@ function coreAnswers(ctx: GookoRequestContext, { client }: RequestCall): Answers
     list_jobs: ({ need }) => {
       const conversation = need("conversation");
       const row = ctx.store.conversation(conversation);
-      if (!row) throw clientError(`Conversation not found: ${conversation}`, `找不到这个对话：${conversation}`);
+      if (!row) throw clientError(`Conversation not found: ${conversation}`, `找不到这个对话：${conversation}`, "not_found");
       return { jobs: ctx.background.listForClient(row) };
     },
     stop_job: ({ need }) => {
       const conversation = need("conversation");
       const jobId = need("jobId");
       const row = ctx.store.conversation(conversation);
-      if (!row) throw clientError(`Conversation not found: ${conversation}`, `找不到这个对话：${conversation}`);
+      if (!row) throw clientError(`Conversation not found: ${conversation}`, `找不到这个对话：${conversation}`, "not_found");
       ctx.stopJob(row, jobId);
       return { ok: true, jobs: ctx.background.listForClient(row) };
     },

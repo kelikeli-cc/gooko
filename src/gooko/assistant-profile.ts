@@ -7,7 +7,7 @@ import { basename, join, relative, sep } from "node:path";
 import { assistantSlugFromId, memoryFiles, readAssistant, type SaveAssistantInput, saveAssistant } from "../assistant.ts";
 import { withTint } from "../avatar-hue.ts";
 import { resolveAvatarInput } from "../avatar-store.ts";
-import { clientError } from "../client-errors.ts";
+import { clientError, invalidParams } from "../client-errors.ts";
 import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { chunkMarkdown } from "../memory/search-index.ts";
@@ -38,7 +38,7 @@ function longTermRow(store: Store, id: string): ConversationRow {
 
 function specialistOf(home: GookoHome, row: ConversationRow): AssistantInfo {
   const found = readAssistant(home, row.userId, assistantSlugFromId(row.id) ?? "");
-  if (!found) throw clientError("This assistant was deleted", "这个助手已被删除");
+  if (!found) throw clientError("This assistant was deleted", "这个助手已被删除", "not_found");
   return found;
 }
 
@@ -64,7 +64,7 @@ export async function saveAssistantProfile(ctx: ProfileContext, conversation: st
   const row = longTermRow(store, conversation);
   const text = (key: "name" | "description" | "soul" | "soulBefore" | "color") => {
     const value = params[key];
-    if (value !== undefined && typeof value !== "string") throw new Error(`${key} must be a string`);
+    if (value !== undefined && typeof value !== "string") throw invalidParams(`${key} must be a string`);
     return value;
   };
   const [name, soul, soulBefore] = [text("name"), text("soul"), text("soulBefore")];
@@ -73,6 +73,7 @@ export async function saveAssistantProfile(ctx: ProfileContext, conversation: st
     throw clientError(
       "The personality changed while you were editing. Copy your text, cancel, and edit it again.",
       "编辑期间性格有了新的改动。先复制你写的内容，取消后再重新编辑。",
+      "conflict",
     );
   }
   if (row.kind === "main") {
@@ -175,7 +176,7 @@ export function assistantMemoryFile({ store }: Pick<ProfileContext, "store">, co
   // Only a file that is listed: the path comes from an app.
   const file = memoryFiles(dir).find((known) => relative(join(dir, "memory"), known).split(sep).join("/") === path);
   const text = file && read(file);
-  if (!file || text === undefined) throw clientError("This memory was moved or merged. Refresh to see it.", "这条记忆已移动或合并，刷新后查看");
+  if (!file || text === undefined) throw clientError("This memory was moved or merged. Refresh to see it.", "这条记忆已移动或合并，刷新后查看", "not_found");
   const { title } = chunkMarkdown(text);
   return { path, title: title || basename(file, ".md"), text: withoutSourceMarks(title ? text.replace(/^#\s+.*\n?/m, "") : text).trim() };
 }

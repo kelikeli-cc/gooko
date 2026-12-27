@@ -90,10 +90,10 @@ export class SessionRunner {
 
   start(home: GookoHome, conversationId: string, project: Project, cwd: string, env: NodeJS.ProcessEnv): SessionRunnerState {
     if (this.#closed) {
-      throw clientError("Gooko is restarting. Start the script again in a moment.", "Gooko 正在重启，请稍后再启动脚本");
+      throw clientError("Gooko is restarting. Start the script again in a moment.", "Gooko 正在重启，请稍后再启动脚本", "restarting");
     }
     if (!project.start || !existsSync(project.start)) {
-      throw clientError("This project doesn’t have a start script (start.sh) yet", "该项目尚未配置启动脚本（start.sh）");
+      throw clientError("This project doesn’t have a start script (start.sh) yet", "该项目尚未配置启动脚本（start.sh）", "not_configured");
     }
     const existing = this.#runs.get(conversationId);
     if (existing?.status === "running") {

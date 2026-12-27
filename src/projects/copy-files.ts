@@ -50,7 +50,7 @@ export function normalizeCopyFiles(patterns: readonly string[]): string[] {
       throw clientError(`File copy rules must use relative paths: ${pattern}`, `文件复制规则只能使用相对路径：${pattern}`);
     }
     if (/(^|\/)\.\.(\/|$)/.test(pattern) || pattern.includes("\\") || pattern.includes("\0") || pattern.startsWith(":")) {
-      throw clientError(`Invalid file copy rule: ${pattern}`, `文件复制规则无效：${pattern}`);
+      throw clientError(`Invalid file copy rule: ${pattern}`, `文件复制规则无效：${pattern}`, "invalid_params");
     }
     if (!seen.has(pattern)) {
       seen.add(pattern);

@@ -3,7 +3,7 @@
 
 import { join } from "node:path";
 import { saveUserContext } from "../assistant.ts";
-import { type ClientLanguage, clientError } from "../client-errors.ts";
+import { type ClientLanguage, clientError, invalidParams } from "../client-errors.ts";
 import { proxyFor, withoutPassword } from "../home.ts";
 import { handleModelAuthRequest } from "../model-auth/requests.ts";
 import { mainOf } from "../people.ts";
@@ -111,7 +111,8 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: RawP
   for (const key of ["thinkingLevel", "mainThinkingLevel", "assistantThinkingLevel"] as const) {
     const thinking = str(key);
     if (thinking === undefined || thinking === "" || (key === "assistantThinkingLevel" && thinking === "default")) continue;
-    if (!(THINKING_LEVELS as readonly string[]).includes(thinking)) throw clientError(`Invalid thinking level: ${thinking}`, `无效的思考深度：${thinking}`);
+    if (!(THINKING_LEVELS as readonly string[]).includes(thinking))
+      throw clientError(`Invalid thinking level: ${thinking}`, `无效的思考深度：${thinking}`, "invalid_params");
   }
   // The two defaults are independent: changing the sessions' one first pins the assistants' to what they used.
   const current = settingsFor(ctx.home, client.userId);
@@ -152,7 +153,7 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: RawP
   // the address.
   const scope = str("httpProxyScope");
   if (scope !== undefined) {
-    if (scope !== "all" && scope !== "conversations") throw new Error("httpProxyScope must be all or conversations");
+    if (scope !== "all" && scope !== "conversations") throw invalidParams("httpProxyScope must be all or conversations");
     patch.httpProxyScope = scope;
   }
   // The network or this machine alone (the server applies it before it answers). Not while GOOKO_BIND decides it, and
@@ -174,7 +175,7 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: RawP
   for (const key of HOST_SWITCHES) {
     const raw = typed(key, "object") as Record<string, unknown> | undefined;
     if (raw === undefined) continue;
-    if (!owner) throw clientError("Only the admin can change this setting", "只有管理员可以修改这项设置");
+    if (!owner) throw clientError("Only the admin can change this setting", "只有管理员可以修改这项设置", "forbidden");
     if (typeof raw.enabled !== "boolean" || Object.keys(raw).some((k) => k !== "enabled")) {
       throw clientError(`${key} takes only { enabled: true or false }`, `${key} 只能设置 { enabled: true 或 false }`);
     }
@@ -193,7 +194,7 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: RawP
   const quietRaw = typed("quietHours", "object") as { enabled?: unknown; start?: unknown; end?: unknown } | undefined;
   if (quietRaw !== undefined) {
     const curQuiet = loadPersonSettings(ctx.home, client.userId).quietHours;
-    if (quietRaw.enabled !== undefined && typeof quietRaw.enabled !== "boolean") throw new Error("quietHours.enabled must be a boolean");
+    if (quietRaw.enabled !== undefined && typeof quietRaw.enabled !== "boolean") throw invalidParams("quietHours.enabled must be a boolean");
     const start = quietRaw.start === undefined ? curQuiet.start : normalizeClockHHMM(quietRaw.start);
     const end = quietRaw.end === undefined ? curQuiet.end : normalizeClockHHMM(quietRaw.end);
     if (!start || !end) throw clientError("Quiet hours must be HH:MM (24-hour)", "免打扰时间需为 HH:MM（24 小时制）");
@@ -208,12 +209,12 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: RawP
   const pushRaw = typed("push", "object") as { enabled?: unknown; alwaysPushToPhone?: unknown; sessionAskUser?: unknown } | undefined;
   if (pushRaw !== undefined) {
     const curPush = loadPersonSettings(ctx.home, client.userId).push;
-    if (pushRaw.enabled !== undefined && typeof pushRaw.enabled !== "boolean") throw new Error("push.enabled must be a boolean");
+    if (pushRaw.enabled !== undefined && typeof pushRaw.enabled !== "boolean") throw invalidParams("push.enabled must be a boolean");
     if (pushRaw.alwaysPushToPhone !== undefined && typeof pushRaw.alwaysPushToPhone !== "boolean") {
-      throw new Error("push.alwaysPushToPhone must be a boolean");
+      throw invalidParams("push.alwaysPushToPhone must be a boolean");
     }
     if (pushRaw.sessionAskUser !== undefined && typeof pushRaw.sessionAskUser !== "boolean") {
-      throw new Error("push.sessionAskUser must be a boolean");
+      throw invalidParams("push.sessionAskUser must be a boolean");
     }
     savePersonSettings(ctx.home, client.userId, {
       push: {
@@ -282,7 +283,8 @@ const setupState = (ctx: GookoRequestContext, language?: ClientLanguage) =>
 
 async function knownModels(ctx: Pick<GookoRequestContext, "host">, models: readonly string[]): Promise<void> {
   const known = await ctx.host.availableModels();
-  for (const m of models) if (!known.some((k) => `${k.provider}/${k.id}` === m)) throw clientError(`Model not found: ${m}`, `找不到这个模型：${m}`);
+  for (const m of models)
+    if (!known.some((k) => `${k.provider}/${k.id}` === m)) throw clientError(`Model not found: ${m}`, `找不到这个模型：${m}`, "not_found");
 }
 
 const onboardingDeps = (ctx: GookoRequestContext) => ({ home: ctx.home, store: ctx.store, taskCount: (userId: string) => ctx.tasks.list(userId).length });
@@ -338,7 +340,7 @@ export function settingsAnswers(ctx: GookoRequestContext, { params, client }: Re
       if (params.computerControl !== undefined) patch.computerControl = parseAutomationControl(params.computerControl, current.computerControl);
       if (params.keepAwake !== undefined) {
         if (params.keepAwake !== "off" && params.keepAwake !== "running" && params.keepAwake !== "always") {
-          throw new Error("keepAwake must be off, running, or always");
+          throw invalidParams("keepAwake must be off, running, or always");
         }
         patch.keepAwake = params.keepAwake;
         ctx.keepAwake.setMode(params.keepAwake);

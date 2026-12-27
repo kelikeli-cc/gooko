@@ -66,7 +66,7 @@ function localizeModelTestError(message: string): string {
 /** Sends `model` (provider/id) one small request and keeps the result. */
 export async function testModel(home: GookoHome, model: string, run = runWorker): Promise<ModelTest> {
   const ref = MODEL_REF.exec(model);
-  if (!ref) throw clientError(`Invalid model format (use provider/model): ${model}`, `模型格式无效（应为 provider/model）：${model}`);
+  if (!ref) throw clientError(`Invalid model format (use provider/model): ${model}`, `模型格式无效（应为 provider/model）：${model}`, "invalid_params");
   let result: ModelTest;
   try {
     const output = await run(home, ["test", ref[1]!, ref[2]!], 90_000);

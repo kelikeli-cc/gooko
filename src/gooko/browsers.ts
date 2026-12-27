@@ -55,7 +55,7 @@ export class Browsers {
   for(userId: string): BrowserController {
     let browser = this.#browsers.get(userId);
     if (!browser) {
-      if (!this.#store.accounts.user(userId)) throw clientError(`Member not found: ${userId}`, `找不到这个成员：${userId}`);
+      if (!this.#store.accounts.user(userId)) throw clientError(`Member not found: ${userId}`, `找不到这个成员：${userId}`, "not_found");
       browser = new Browser(userId, this.#driver, this.#leases, { onSystemDialog: (conversationId) => this.#systemDialog(userId, conversationId) });
       this.#browsers.set(userId, browser);
     }

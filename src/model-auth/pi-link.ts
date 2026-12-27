@@ -80,7 +80,7 @@ async function underLocks<T>(files: () => readonly string[], change: () => T, wa
       }
     }
     release();
-    if (Date.now() > deadline) throw clientError("Sign-ins are being updated. Try again in a moment.", "登录信息正在更新，请稍后再试");
+    if (Date.now() > deadline) throw clientError("Sign-ins are being updated. Try again in a moment.", "登录信息正在更新，请稍后再试", "unavailable");
     await sleep(100);
   }
 }
@@ -122,13 +122,15 @@ export async function linkPiAuth(home: GookoHome, userHome = homedir()): Promise
     () => [source, target],
     () => {
       if (linkTarget(target) === source) return;
-      if (!existsSync(source)) throw clientError("The computer running Gooko has no Pi sign-ins to use", "运行 Gooko 的电脑上没有可用的 Pi 登录");
+      if (!existsSync(source))
+        throw clientError("The computer running Gooko has no Pi sign-ins to use", "运行 Gooko 的电脑上没有可用的 Pi 登录", "not_configured");
       if (sameFile(target, kept)) rmSync(kept);
       const own = present(target);
       if (own && present(kept))
         throw clientError(
           `A backup of Gooko’s earlier sign-ins already exists at ${kept}. Move or remove that file first.`,
           `${kept} 中仍保留着 Gooko 之前的登录备份文件，请先移走或删除该文件`,
+          "conflict",
         );
       rmSync(next, { force: true });
       symlinkSync(source, next);

@@ -704,6 +704,7 @@ export async function syncSessionBase(
         throw clientError(
           `Syncing with ${safeBase} hit conflicts and was cancelled. Ask the assistant in chat to resolve them: ${msg.slice(0, 240)}`,
           `同步 ${safeBase} 时发生冲突，已自动取消并恢复原状，可在对话中让助手协助解决：${msg.slice(0, 240)}`,
+          "conflict",
         );
       }
       throw clientError(

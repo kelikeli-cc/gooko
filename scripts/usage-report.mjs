@@ -12,11 +12,12 @@
 //   node scripts/usage-report.mjs --home ~/.gooko --user <userId> --days 14
 //   node scripts/usage-report.mjs --home ~/.gooko --json
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
+import { METHODS } from "../src/shared/methods.ts";
 
 /** A request that wrote at least this many tokens to the cache started cold: the whole context, not a turn's worth. */
 const COLD_WRITE = 100_000;
@@ -383,12 +384,8 @@ if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'met
      WHERE kind = ? AND day >= ? AND (? IS NULL OR user_id = ?) GROUP BY name ORDER BY count DESC, name`,
   );
   for (const kind of ["rpc", "tool"]) methodUse[kind] = totals.all(kind, sinceDay, user, user).map((row) => ({ ...row, count: Number(row.count) }));
-  const methodsSource = readFileSync(new URL("../src/shared/methods.ts", import.meta.url), "utf8");
-  const declared = [...(methodsSource.match(/export const METHODS = \{([\s\S]*?)\n\} as const/)?.[1] ?? "").matchAll(/^\s+([a-z0-9_]+): \{/gm)].map(
-    (m) => m[1],
-  );
   const used = new Set(methodUse.rpc.map((row) => row.name));
-  methodUse.rpcNeverUsed = declared.filter((name) => !used.has(name));
+  methodUse.rpcNeverUsed = Object.keys(METHODS).filter((name) => !used.has(name));
 }
 const suggestions = suggestionsReport();
 db.close();

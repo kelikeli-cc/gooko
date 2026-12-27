@@ -1,6 +1,6 @@
 // What the apps ask about routines: listing, saving, running and switching them, their runs, and what they may use.
 
-import { clientError } from "../client-errors.ts";
+import { clientError, invalidParams } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
 import {} from "../gooko/helpers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
@@ -54,21 +54,21 @@ export function routineAnswers(ctx: GookoRequestContext, { client }: RequestCall
     },
     allow_schedule_secrets: ({ strings, need }) => {
       const names = strings("names");
-      if (!names?.length) throw new Error("names is required");
+      if (!names?.length) throw invalidParams("names is required");
       const updated = allowRoutineSecrets(ctx, need("id"), names);
       return { schedule: listed(updated) };
     },
     set_schedule_enabled: ({ bool, need }) => {
       // Only the switch: a stale copy of the rest (secrets, prompt) in another window cannot ride along.
       const existing = ctx.store.getSchedule(need("id"));
-      if (!existing) throw clientError("Scheduled task not found", "找不到这个定时任务");
+      if (!existing) throw clientError("Scheduled task not found", "找不到这个定时任务", "not_found");
       const saved = ctx.saveSchedule({ ...existing, enabled: bool("enabled") === true });
       return { schedule: listed(saved) };
     },
     delete_schedule: ({ need }) => {
       const id = need("id");
       const gone = ctx.store.getSchedule(id)?.editedIn;
-      if (!ctx.store.deleteSchedule(id)) throw clientError(`Scheduled task not found: ${id}`, `找不到这个定时任务：${id}`);
+      if (!ctx.store.deleteSchedule(id)) throw clientError(`Scheduled task not found: ${id}`, `找不到这个定时任务：${id}`, "not_found");
       clearRoutineFailureStreak(ctx.store, id);
       refreshRoutineSecretNotices(ctx, client.userId, gone);
       return { deleted: id };
@@ -89,7 +89,7 @@ export function routineAnswers(ctx: GookoRequestContext, { client }: RequestCall
     schedule_history: ({ typed }) => ({ runs: ctx.store.scheduleHistory(client.userId, typed("since", "number") ?? 0) }),
     schedule_run: ({ typed }) => {
       const run = ctx.store.getScheduleRun(typed("run", "number") as number);
-      if (!run) throw clientError("Run record not found", "找不到这条运行记录");
+      if (!run) throw clientError("Run record not found", "找不到这条运行记录", "not_found");
       return { run };
     },
   };

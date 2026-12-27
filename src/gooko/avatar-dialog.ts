@@ -64,6 +64,6 @@ function whose(ctx: GookoDialogContext, row: ConversationRow, target: string | u
   // "main" or "gooko" is the person's Gooko unless an assistant has that name.
   const found = own.find((a) => a.id === wanted || a.name.toLowerCase() === wanted);
   if (!found && (wanted === "main" || wanted === "gooko")) return undefined;
-  if (!found) throw clientError(`No such assistant: ${target}`, `没有这个助手：${target}`);
+  if (!found) throw clientError(`No such assistant: ${target}`, `没有这个助手：${target}`, "not_found");
   return found;
 }

@@ -114,10 +114,14 @@ export function validateLoopbackRedirect(pastedUrl: string, authUrl?: string): {
   }
   const port = parsed.port ? Number(parsed.port) : 80;
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw clientError("Invalid port in the callback URL", "回调 URL 端口号无效");
+    throw clientError("Invalid port in the callback URL", "回调 URL 端口号无效", "invalid_params");
   }
   if (!authUrl) {
-    throw clientError("The sign-in link isn’t ready yet. Try again in a moment or start sign-in again.", "登录链接尚未就绪，请稍后再试或重新发起登录");
+    throw clientError(
+      "The sign-in link isn’t ready yet. Try again in a moment or start sign-in again.",
+      "登录链接尚未就绪，请稍后再试或重新发起登录",
+      "conflict",
+    );
   }
   let expected: URL;
   try {
@@ -165,13 +169,13 @@ function forwardLoopbackCallback(port: number, path: string): Promise<void> {
       res.on("error", (err) => fail(err));
     });
     req.on("timeout", () => {
-      req.destroy(clientError("The local callback did not answer in time", "本机回调服务响应超时"));
+      req.destroy(clientError("The local callback did not answer in time", "本机回调服务响应超时", "timeout"));
     });
     // Nothing listens there any more: the sign-in ended (finished, timed out or cancelled).
     req.on("error", (err) =>
       fail(
         (err as { code?: string }).code === "ECONNREFUSED"
-          ? clientError("This sign-in is no longer waiting. Start sign-in again.", "本次登录已不在等待，请重新发起登录")
+          ? clientError("This sign-in is no longer waiting. Start sign-in again.", "本次登录已不在等待，请重新发起登录", "conflict")
           : err,
       ),
     );
@@ -282,8 +286,8 @@ export class McpLoginManager {
     env: NodeJS.ProcessEnv,
     initiator?: { readonly deviceId?: string; readonly isLocal?: boolean; readonly language?: ClientLanguage },
   ): Promise<McpLoginView & { readonly loginId: string }> {
-    if (this.#stopped) throw clientError("Gooko is stopping, so sign-in isn’t available right now", "Gooko 正在停止，暂时无法登录");
-    if (!VALID_SERVER_NAME.test(server)) throw clientError(`Invalid integration name: ${server}`, `无效的集成名称：${server}`);
+    if (this.#stopped) throw clientError("Gooko is stopping, so sign-in isn’t available right now", "Gooko 正在停止，暂时无法登录", "restarting");
+    if (!VALID_SERVER_NAME.test(server)) throw clientError(`Invalid integration name: ${server}`, `无效的集成名称：${server}`, "invalid_params");
     // One at a time for a server in a Pi directory: the newest.
     for (const existing of this.#sessions.values()) {
       if (existing.server === server && existing.piDir === home.piDir) this.cancel(home.piDir, existing.id);
@@ -345,7 +349,8 @@ export class McpLoginManager {
     language?: ClientLanguage,
   ): Promise<{ readonly state: ActiveLogin["state"]; readonly message: string }> {
     const session = this.#sessions.get(loginId);
-    if (!session || session.piDir !== piDir) throw clientError("This sign-in expired. Click “Sign in” to try again.", "本次登录已过期，请重新点击「登录」");
+    if (!session || session.piDir !== piDir)
+      throw clientError("This sign-in expired. Click “Sign in” to try again.", "本次登录已过期，请重新点击「登录」", "conflict");
     const lang = language ?? session.language;
     if (!terminal(session)) {
       const target = validateLoopbackRedirect(redirectUrl, session.authUrl);
@@ -391,7 +396,7 @@ export class McpLoginManager {
   /** Forgets the person's sign-in to a server of theirs, while it is still in the file Pi reads. */
   async logout(home: GookoHome, server: string): Promise<void> {
     const url = readRawMcpFile(home).mcpServers?.[server]?.url;
-    if (!url || !URL.canParse(url)) throw clientError(`Integration not found: ${server}`, `找不到这个应用集成：${server}`);
+    if (!url || !URL.canParse(url)) throw clientError(`Integration not found: ${server}`, `找不到这个应用集成：${server}`, "not_found");
     await signInStore(home, server, url).remove();
   }
 

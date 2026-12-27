@@ -181,9 +181,10 @@ export class Jobs implements BackgroundSource {
       throw clientError(
         `${MAX_RUNNING_PER_CONVERSATION} background commands already run here: wait for one or stop one first`,
         `这里已有 ${MAX_RUNNING_PER_CONVERSATION} 个后台命令在运行，请等一个结束或先停掉一个`,
+        "conflict",
       );
     const env = this.#deps.host.launchEnv(row.id);
-    if (!env) throw clientError("This conversation is not running", "这个对话没有在运行");
+    if (!env) throw clientError("This conversation is not running", "这个对话没有在运行", "conflict");
     const base = row.cwd ?? env.HOME ?? "/";
     const cwd = input.cwd?.trim() ? (isAbsolute(input.cwd.trim()) ? input.cwd.trim() : resolve(base, input.cwd.trim())) : base;
     if (!isDirectory(cwd)) throw clientError(`Not a folder: ${cwd}`, `不是文件夹：${cwd}`);
@@ -335,7 +336,8 @@ export class Jobs implements BackgroundSource {
   /** One of this conversation's jobs: another's is not there for it. */
   find(row: ConversationRow, id: string): JobRecord {
     const job = this.#jobs.get(id);
-    if (!job || job.conversationId !== row.id || job.userId !== row.userId) throw clientError(`No such background command: ${id}`, `没有这个后台命令：${id}`);
+    if (!job || job.conversationId !== row.id || job.userId !== row.userId)
+      throw clientError(`No such background command: ${id}`, `没有这个后台命令：${id}`, "not_found");
     return job;
   }
 
@@ -760,7 +762,7 @@ function worthTelling(job: JobRecord): boolean {
 
 /** Where a conversation's commands leave their logs, exit codes and records. */
 export const jobsDir = (home: GookoHome, userId: string, conversationId: string) => {
-  if (!isConversationId(conversationId)) throw clientError("Invalid conversation folder", "无效的对话目录");
+  if (!isConversationId(conversationId)) throw clientError("Invalid conversation folder", "无效的对话目录", "invalid_params");
   return join(personDir(home, userId), "jobs", conversationId);
 };
 function exitMtimeMs(logPath: string): number | undefined {

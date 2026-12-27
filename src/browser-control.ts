@@ -140,10 +140,10 @@ interface ListedWindow {
 
 /** A driver refusal while binding, with its code. */
 class BindError extends ClientError {
-  readonly code: string | undefined;
+  readonly driverCode: string | undefined;
   constructor(code: string | undefined, text: string) {
     super(`Couldn’t connect to the browser: ${text.slice(0, 300)}`, `无法连接到浏览器：${text.slice(0, 300)}`);
-    this.code = code ?? (/no CDP target correlates/.test(text) ? "browser_wrong_target_refused" : undefined);
+    this.driverCode = code ?? (/no CDP target correlates/.test(text) ? "browser_wrong_target_refused" : undefined);
   }
 }
 
@@ -485,7 +485,7 @@ export class BrowserController {
         } catch (error) {
           const failure: DriverResult = {
             ok: false,
-            code: (error instanceof BindError && error.code) || "browser_binding_stale",
+            code: (error instanceof BindError && error.driverCode) || "browser_binding_stale",
             refused: true,
             text: error instanceof Error ? error.message : String(error),
           };
@@ -606,7 +606,7 @@ export class BrowserController {
     try {
       return await this.#refreshWindow(pid, evidenceDir);
     } catch (error) {
-      if (!(error instanceof BindError) || error.code !== "browser_requires_setup") throw error;
+      if (!(error instanceof BindError) || error.driverCode !== "browser_requires_setup") throw error;
     }
     const prepared = await this.#call("browser_prepare", { pid }, evidenceDir);
     return prepared.ok ? await this.#refreshWindow(pid, evidenceDir) : undefined;
@@ -653,7 +653,7 @@ export class BrowserController {
         if (running) throw new WindowlessError();
         last = "no window yet";
       } catch (error) {
-        if (!(error instanceof BindError) || !NOT_READY_CODES.has(error.code ?? "")) throw error;
+        if (!(error instanceof BindError) || !NOT_READY_CODES.has(error.driverCode ?? "")) throw error;
         last = error.message;
       }
       if (Date.now() - started + delay > limit) break;
@@ -677,7 +677,7 @@ export class BrowserController {
       fresh = await this.#waitForWindow(bound.pid, evidenceDir, true);
     } catch (error) {
       // Gone, not this session's, or without a window: started again (a browser left on the profile is closed first).
-      const restart = !alive(bound.pid) || error instanceof WindowlessError || (error instanceof BindError && NOT_OURS_CODES.has(error.code ?? ""));
+      const restart = !alive(bound.pid) || error instanceof WindowlessError || (error instanceof BindError && NOT_OURS_CODES.has(error.driverCode ?? ""));
       if (!restart) throw error;
       return await this.#ensure(evidenceDir, call, true);
     }
@@ -700,7 +700,7 @@ export class BrowserController {
         return await this.#bind(pid, windowId, evidenceDir);
       } catch (error) {
         // A window that is not a tab window (a "Restore pages?" bubble): the driver refuses it, try the next one.
-        if (!(error instanceof BindError) || !NOT_READY_CODES.has(error.code ?? "")) throw error;
+        if (!(error instanceof BindError) || !NOT_READY_CODES.has(error.driverCode ?? "")) throw error;
         refused = error;
       }
     }

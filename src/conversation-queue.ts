@@ -1,8 +1,10 @@
 // The messages that wait for a running turn. The agent keeps what it sends the model (src/agent/message-queue.ts); what the
 // apps show of each (clean text, files, sender) is kept here under the same id, and beside it in the agent's store, so
 // that both are there after a crash.
+
 import type { QueuedId } from "./agent/channel.ts";
 import type { AgentProcess } from "./agent/process.ts";
+import { invalidParams } from "./client-errors.ts";
 import { cleanPendingNoteText } from "./entry-projection.ts";
 import { loadPiImagesForFiles } from "./files/ingest.ts";
 import { formatFilesForPiPrompt } from "./files/user-entry.ts";
@@ -190,21 +192,21 @@ export function parseQueueMutation(params: Readonly<Record<string, unknown>>): Q
   if (action === "reorder") {
     const ids = params.itemIds;
     if (!Array.isArray(ids) || ids.length > 200 || !ids.every((id): id is string => typeof id === "string" && Boolean(id))) {
-      throw new Error("itemIds must be an array of ids");
+      throw invalidParams("itemIds must be an array of ids");
     }
     return { action: "reorder", itemIds: ids };
   }
   const itemId = typeof params.itemId === "string" && params.itemId.trim() ? params.itemId.trim() : "";
-  if (!itemId) throw new Error("itemId is required");
+  if (!itemId) throw invalidParams("itemId is required");
   if (action === "delete") return { action: "delete", itemId };
   if (action === "steer_now") return { action: "steer_now", itemId };
   if (action === "edit") {
-    if (typeof params.text !== "string" || params.text.length > 200_000) throw new Error("text must be a string (<= 200 KB)");
+    if (typeof params.text !== "string" || params.text.length > 200_000) throw invalidParams("text must be a string (<= 200 KB)");
     const fileIds = parseFileInputs(params.fileIds);
-    if (params.fileIds !== undefined && !fileIds) throw new Error("fileIds is invalid");
+    if (params.fileIds !== undefined && !fileIds) throw invalidParams("fileIds is invalid");
     return { action: "edit", itemId, text: params.text, ...(fileIds !== undefined ? { fileIds } : {}) };
   }
-  throw new Error(`unknown queue action ${String(action)}`);
+  throw invalidParams(`unknown queue action ${String(action)}`);
 }
 
 /** The agent's name for how a message waits. */

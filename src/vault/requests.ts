@@ -1,6 +1,6 @@
 // Client secret-management request handlers (`list_secrets`, `submit_secret`, `set_project_secrets`,
 // `cancel_secret_request`, `delete_secret`, `revoke_conversation_secrets`). Plaintext values never enter chat history or logs.
-import { clientError, errorText, localizer, pick } from "../client-errors.ts";
+import { clientError, errorText, invalidParams, localizer, pick } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
 import type { ClientContext, QueuedSender, SecretOutcomeDetail } from "../protocol.ts";
@@ -32,7 +32,7 @@ export function secretAnswers(ctx: GookoRequestContext, { key, client }: Request
       // The owner ticked "also allow routine …" on the card: only for a saved (permanent) secret.
       const routineId = str("routine")?.trim() || undefined;
       const routine = routineId ? ctx.store.getSchedule(routineId) : undefined;
-      if (routineId && !routine) throw clientError(`Scheduled task not found: ${routineId}`, `找不到这个定时任务：${routineId}`);
+      if (routineId && !routine) throw clientError(`Scheduled task not found: ${routineId}`, `找不到这个定时任务：${routineId}`, "not_found");
       if (routine && !useExisting && scope !== "permanent") throw clientError("Scheduled tasks can only use saved secrets", "定时任务只能用长期保存的密钥");
       // The tick belongs to the card still on screen and covers the routine as that card showed it: an expired or
       // replaced card, or a routine edited since, is allowed in Settings instead.
@@ -43,18 +43,20 @@ export function secretAnswers(ctx: GookoRequestContext, { key, client }: Request
           throw clientError(
             `This card has expired. Allow “${routine.name}” in Settings → Schedules.`,
             `这张卡片已失效，请前往「设置 → 定时任务」允许「${routine.name}」使用`,
+            "conflict",
           );
         if (card.routine?.rev !== routineRev(routine)) {
           throw clientError(
             `Scheduled task “${routine.name}” changed after this card appeared. Check it in Settings → Schedules before allowing it.`,
             `定时任务「${routine.name}」在卡片出现后已修改，请前往「设置 → 定时任务」确认后再允许`,
+            "conflict",
           );
         }
       }
 
       const conv = conversation ? ctx.store.conversation(conversation) : undefined;
       if (conversation && (!conv || conv.status === "archived")) {
-        throw clientError(`Conversation not found: ${conversation}`, `找不到这个对话：${conversation}`);
+        throw clientError(`Conversation not found: ${conversation}`, `找不到这个对话：${conversation}`, "not_found");
       }
       // The owner ticked "all sessions of this project" on the card: a saved secret, from the card still on screen (the
       // server put the project there: a session's own, or one of the person's an assistant asked for); a stale card is
@@ -68,7 +70,7 @@ export function secretAnswers(ctx: GookoRequestContext, { key, client }: Request
           (!requestId || projectCard.id === requestId) &&
           projectCard.project?.id === projectId &&
           (conv?.kind !== "session" || conv.project === projectId);
-        if (!same) throw clientError("This card has expired. Allow the secret in the project’s settings.", "这张卡片已失效，请前往项目设置授权");
+        if (!same) throw clientError("This card has expired. Allow the secret in the project’s settings.", "这张卡片已失效，请前往项目设置授权", "conflict");
       }
 
       const say = localizer(client.language);
@@ -157,7 +159,7 @@ export function secretAnswers(ctx: GookoRequestContext, { key, client }: Request
       // The person's own choice in the project's settings; no agent tool reaches this (project.json is theirs to edit).
       const id = need("id");
       ctx.project(id);
-      if (!Array.isArray(params.names) || params.names.some((n) => typeof n !== "string")) throw new Error("names must be an array of strings");
+      if (!Array.isArray(params.names) || params.names.some((n) => typeof n !== "string")) throw invalidParams("names must be an array of strings");
       const secrets = ctx.secrets.setProjectGrants(id, params.names as string[]);
       return { id, secrets, snapshot: snapshot() };
     },
@@ -194,7 +196,7 @@ export function secretAnswers(ctx: GookoRequestContext, { key, client }: Request
       } else if (rawScope === "temporary") {
         ctx.secrets.deleteTemporary(name, conversation);
       } else {
-        throw clientError(`Invalid secret scope: ${rawScope}`, `无效的密钥范围：${rawScope}`);
+        throw clientError(`Invalid secret scope: ${rawScope}`, `无效的密钥范围：${rawScope}`, "invalid_params");
       }
       return { ok: true, snapshot: snapshot(conversation) };
     },
@@ -203,7 +205,7 @@ export function secretAnswers(ctx: GookoRequestContext, { key, client }: Request
       const name = str("name")?.trim() || undefined;
       const scope = str("scope")?.trim() || undefined;
       if (scope !== undefined && scope !== "temporary" && scope !== "all") {
-        throw clientError(`Invalid clear scope: ${scope}`, `无效的清除范围：${scope}`);
+        throw clientError(`Invalid clear scope: ${scope}`, `无效的清除范围：${scope}`, "invalid_params");
       }
       const temporaryOnly = scope === "temporary";
       const revoked = ctx.secrets.revokeConversation(conversation, name, { temporaryOnly });

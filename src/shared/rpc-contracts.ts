@@ -493,11 +493,8 @@ export interface RpcContracts {
   update_proxy: { params: None; result: { readonly proxy: string | null } };
 }
 
-/** The methods with a contract. It compiles only while each is in the table, and its uses while each in the table is here. */
-type ContractMethod<M extends RequestMethod = keyof RpcContracts> = M;
-
-export type RpcParams<M extends ContractMethod> = RpcContracts[M]["params"];
-export type RpcResult<M extends ContractMethod> = RpcContracts[M]["result"];
+export type RpcParams<M extends RequestMethod> = RpcContracts[M]["params"];
+export type RpcResult<M extends RequestMethod> = RpcContracts[M]["result"];
 
 /** The methods that answer one thing or another by their params. They go when each becomes a method of its own. */
 export type VariedMethod = "assistant_memory" | "model_auth" | "server_update";
@@ -507,6 +504,24 @@ export type VariedResult<M extends VariedMethod, P> = ResultFor<RpcContracts[M],
 type KeysOfEach<T> = T extends unknown ? keyof T & string : never;
 /** The names a request's params may have. */
 export type ParamName<M extends RequestMethod> = KeysOfEach<RpcParams<M>>;
+
+/** The names that say a param is an id. A new one that is none of these reads as something else: call it `…Id`. */
+type IdName = "id" | "ids" | "conversation" | "project" | "routine" | "run" | "assistant" | "list" | "extraDirs" | `${string}Id` | `${string}Ids`;
+type IdNames<P> = Extract<KeysOfEach<P>, IdName>;
+type MayBeLeftOut<P, K extends string> = P extends unknown
+  ? K extends keyof P
+    ? null extends P[K]
+      ? true
+      : undefined extends P[K]
+        ? true
+        : false
+    : true
+  : never;
+
+/** What a row of the table has to say about the ids in params `P`; without any, it says nothing. */
+export type IdParams<P, Kind> = [IdNames<P>] extends [never]
+  ? { readonly ids?: never }
+  : { readonly ids: { readonly [K in IdNames<P> as true extends MayBeLeftOut<P, K> ? `${K}?` : K]: Kind } };
 
 /** What follows the method in a request: its params (left out when it needs none), its key and how long to wait. */
 export type RequestArgs<M extends RequestMethod> =

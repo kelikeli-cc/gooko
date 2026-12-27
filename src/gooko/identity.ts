@@ -65,7 +65,7 @@ export function saveIdentity(
   const name = input.name === undefined ? current.name : input.name.trim().replace(/\s+/g, " ").slice(0, 24);
   if (!name) throw clientError("The name cannot be empty", "名字不能为空");
   if (name.toLowerCase() !== current.name.toLowerCase() && assistantNames(home, userId).includes(name.toLowerCase())) {
-    throw clientError(`An assistant is already called ${name}`, `已经有一位助手叫 ${name}`);
+    throw clientError(`An assistant is already called ${name}`, `已经有一位助手叫 ${name}`, "conflict");
   }
   if (input.soul !== undefined && input.soul.length > MAX_SOUL_CHARS) {
     throw clientError(`The personality description can be at most ${MAX_SOUL_CHARS} characters`, `性格说明最多 ${MAX_SOUL_CHARS} 字`);

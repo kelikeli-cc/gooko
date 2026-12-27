@@ -1,6 +1,6 @@
 # One API for the apps: names, types and errors (protocol 20)
 
-> No issue · Status: in progress (P1 done)
+> No issue · Status: in progress (P1 and P2 done)
 
 ## Background
 
@@ -104,18 +104,18 @@ makes them true (P3). Before that they would describe an API that is not there.
 "schedules.runs.get": {
   area: "routines",
   access: "self",                 // or "owner"
-  ids: { runId: "run" },          // conversation, project, schedule, run, device, file, folder, or "handler"
+  ids: { runId: "run" },          // conversation, project, schedule, run, device, files, folders, or "handler"
   whileRestarting: "allow",
 },
 ```
 
-- A kind says the form too: `run` is a number, `file` and `folder` are lists, the rest is text. An optional ID is written
+- A kind says the form too: `run` is a number, `files` and `folders` are lists, the rest is text. An optional ID is written
   `"projectId?"`, and `null` counts as absent (both apps send `conversationId: null` when no chat is in view).
 - `"handler"` means the handler checks it (`tasks.complete`): written down, so a test can go through them.
 - `ids` is typed by the contract: a param called `id`, `ids`, `…Id`, `…Ids` or `extraDirs` that
   the table leaves out does not compile.
-- Two that differ are kinds of their own: `schedules.save` takes the ID of a new schedule, `conversations.search` the
-  one of a project that was removed.
+- Two that differ are kinds of their own: `schedules.save` takes the ID of a new schedule (`scheduleOrNew`),
+  `conversations.search` the one of a project that was removed (`projectOrRemoved`).
 - Rules that hang on more than an ID stay in `src/access.ts` by method name: shared integrations, and which settings a
   member may change. Those names are typed `RequestMethod`, so the rename cannot miss one.
 
@@ -162,10 +162,11 @@ No lint rule against `throw new Error` in handlers: such an error arrives as `fa
       desktop app's own copies gone. Request frames are built in one place (`src/shared/request-frame.ts`), which a
       Biome rule holds. `VariedMethod` in the contract is only for the three methods whose answer depends on their
       params: it goes with them in P3.
-- [ ] **P2 Safety.** `ids` and `whileRestarting` in the table for today's names, with today's behaviour; `authorize`
-      fails closed; error codes inside the server (`src/client-errors.ts`), not sent yet. The six methods that carry a
-      second one keep their own checks until P3 splits them. `toggle_skill` takes any ID today, another person's
-      project skill too (it only writes to the caller's own list): it answers `not_found`.
+- [x] **P2 Safety.** `ids` and `whileRestarting` in the table for today's names, with today's behaviour; `authorize`
+      fails closed; error codes inside the server (`src/shared/error-codes.ts`, `errorCode` in
+      `src/client-errors.ts`), not sent yet. `session_run_script` and `model_auth` keep their own restart check until P3
+      splits them. `toggle_skill` took any ID, another person's project skill too: it answers `not_found`. The whole
+      table is gone through in `test/access-table.test.ts`.
 - [ ] **P3 Protocol 20.** One pull request, one commit for each step:
       1. **Names and params** on the server and in the desktop app, with the split methods. The compiler does not see:
          `apps/desktop/electron/outgoing.ts` (watches `save_draft` for the main process's drafts),

@@ -24,7 +24,7 @@ function stripBulletAndDate(line: string): string {
 }
 
 export function projectNotesMeta(home: Pick<GookoHome, "root">, projectId: string): ProjectNotesInfo {
-  if (!VALID_PROJECT_ID.test(projectId)) throw clientError(`Project not found: ${projectId}`, `找不到这个项目：${projectId}`);
+  if (!VALID_PROJECT_ID.test(projectId)) throw clientError(`Project not found: ${projectId}`, `找不到这个项目：${projectId}`, "not_found");
   const path = projectNotesPath(home, projectId);
   if (!existsSync(path)) return { path, count: 0 };
   try {
@@ -52,7 +52,7 @@ export function appendProjectNote(
   options?: { readonly today?: string },
 ): AppendProjectNoteResult {
   if (!VALID_PROJECT_ID.test(projectId)) {
-    throw clientError(`Project not found: ${projectId}`, `找不到这个项目：${projectId}`);
+    throw clientError(`Project not found: ${projectId}`, `找不到这个项目：${projectId}`, "not_found");
   }
   if (typeof rawNote !== "string") {
     throw clientError("Project note must be a string", "项目笔记必须是文本");

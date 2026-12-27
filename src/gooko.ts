@@ -32,7 +32,7 @@ import { syncAvatarRef } from "./avatar-store.ts";
 import { NotesBackgroundSource } from "./background/notes-source.ts";
 import { type BackgroundPump, createHostBackgroundPump } from "./background/pump.ts";
 import { clientError, pick } from "./client-errors.ts";
-import { REFUSALS } from "./command-refusals.ts";
+import { REFUSALS, restartingError } from "./command-refusals.ts";
 import { ComputerController, type DriverSetup } from "./computer-control.ts";
 import type { ConversationHost, Launch, SettledRun } from "./conversations.ts";
 import { cleanFilesTmpDir } from "./files/blobs.ts";
@@ -690,13 +690,13 @@ export class Gooko {
   #project(id: string): Project {
     const project = loadProjects(this.#home).find((p) => p.id === id);
     // Without listing the others: they may be someone else's (a conversation's prompt lists its person's own).
-    if (!project) throw clientError(`Project not found: ${id}`, `找不到这个项目：${id}`);
+    if (!project) throw clientError(`Project not found: ${id}`, `找不到这个项目：${id}`, "not_found");
     return project;
   }
 
   /** Records the session and returns its id at once; worktree, prepare and the first message follow in the background. */
   createSession(request: CreateSession): string {
-    if (this.#draining) throw clientError("Gooko is restarting; try again in a moment", "Gooko 正在重启，请稍后再试");
+    if (this.#draining) throw restartingError();
     // The same key returns the session made the first time (also after a restart).
     const previous = request.key ? this.#store.conversationByCreateKey(request.key, request.userId)?.id : undefined;
     if (previous) return previous;
@@ -928,7 +928,7 @@ export class Gooko {
 
   async #saveAssistant(input: SaveAssistantInput): Promise<AssistantInfo> {
     if (input.thinking && !(THINKING_LEVELS as readonly string[]).includes(input.thinking)) {
-      throw clientError(`Invalid thinking level: ${input.thinking}`, `无效的思考深度：${input.thinking}`);
+      throw clientError(`Invalid thinking level: ${input.thinking}`, `无效的思考深度：${input.thinking}`, "invalid_params");
     }
     const { assistant, created, dir } = saveAssistant(this.#home, input);
     const convId = assistant.conversationId;
@@ -964,12 +964,12 @@ export class Gooko {
 
   async #deleteAssistant(userId: string, rawId: string): Promise<void> {
     const id = rawId.trim().toLowerCase();
-    if (!VALID_ASSISTANT_ID.test(id)) throw clientError(`Assistant not found: ${rawId}`, `找不到这个助手：${rawId}`);
+    if (!VALID_ASSISTANT_ID.test(id)) throw clientError(`Assistant not found: ${rawId}`, `找不到这个助手：${rawId}`, "not_found");
     const existing = readAssistant(this.#home, userId, id);
-    if (!existing) throw clientError(`Assistant not found: ${rawId}`, `找不到这个助手：${rawId}`);
+    if (!existing) throw clientError(`Assistant not found: ${rawId}`, `找不到这个助手：${rawId}`, "not_found");
     const convId = assistantConversationId(userId, id);
     if (!(await this.#host.retire(convId))) {
-      throw clientError("This assistant is currently running. Stop it before deleting.", "助手正在运行中，请先停止后再删除");
+      throw clientError("This assistant is currently running. Stop it before deleting.", "助手正在运行中，请先停止后再删除", "conflict");
     }
     const deletingRow = this.#store.conversation(convId);
     this.#store.setStatus(convId, "archived");

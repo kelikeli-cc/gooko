@@ -453,6 +453,7 @@ export const onlyOnItsMachine = () =>
   clientError(
     `The server listens on its own computer only, and has no mesh VPN address (such as Tailscale’s) to open. Choose an address there with ${cliCommand()} listen.`,
     `服务端目前仅在本机监听，也没有可开放的组网地址（如 Tailscale）。请在那台电脑上运行 ${cliCommand()} listen 指定监听地址。`,
+    "not_configured",
   );
 
 export interface NetworkOpening {
@@ -510,6 +511,7 @@ export function saveSettings(home: GookoHome, patch: Partial<Record<keyof Settin
         throw clientError(
           `Invalid remote address (wss://host:port, without a path or credentials): ${trimmed}`,
           `无效的远程地址（需为 wss://地址:端口 且不含路径或凭据）：${trimmed}`,
+          "invalid_params",
         );
       if (!cleaned.includes(normalized)) cleaned.push(normalized);
     }

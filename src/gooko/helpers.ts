@@ -1,7 +1,7 @@
 // Pure helpers, constants, and shared types for Gooko's assistant and session orchestration.
 import { closeSync, existsSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
-import { clientError } from "../client-errors.ts";
+import { clientError, invalidParams } from "../client-errors.ts";
 import type { CommandActor } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { loadProjects } from "../projects.ts";
@@ -439,7 +439,7 @@ export function resolveExtraDirs(home: GookoHome, dirs: readonly string[] | unde
     const candidates = matched ? matched.folders.map((f) => f.path) : [dir];
     for (const path of candidates) {
       if (!isAbsolute(path) || !existsSync(path) || !statSync(path).isDirectory())
-        throw clientError(`Extra folder does not exist: ${dir}`, `附加目录不存在：${dir}`);
+        throw clientError(`Extra folder does not exist: ${dir}`, `附加目录不存在：${dir}`, "not_found");
       const key = safeReal(path);
       if (!seen.has(key)) {
         seen.add(key);
@@ -656,7 +656,7 @@ export function makeParamHelpers<N extends string = string>(params: { readonly [
   const typed = <T extends keyof FieldTypes>(name: N, type: T): FieldTypes[T] | undefined => {
     const value: unknown = params[name];
     if (value === undefined || value === null) return undefined;
-    if (typeof value !== type || (type === "object" && Array.isArray(value))) throw new Error(`${name} must be a ${type}`);
+    if (typeof value !== type || (type === "object" && Array.isArray(value))) throw invalidParams(`${name} must be a ${type}`);
     return value as FieldTypes[T];
   };
   const str = (name: N) => typed(name, "string");
@@ -664,17 +664,17 @@ export function makeParamHelpers<N extends string = string>(params: { readonly [
   const strings = (name: N) => {
     const value: unknown = params[name];
     if (value === undefined || value === null) return undefined;
-    if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) throw new Error(`${name} must be a list of strings`);
+    if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) throw invalidParams(`${name} must be a list of strings`);
     return value as string[];
   };
   const record = (name: N) => {
     const value = typed(name, "object");
-    if (value && Object.values(value).some((v) => typeof v !== "string")) throw new Error(`${name} values must be strings`);
+    if (value && Object.values(value).some((v) => typeof v !== "string")) throw invalidParams(`${name} values must be strings`);
     return value as Record<string, string> | undefined;
   };
   const need = (name: N) => {
     const value = str(name)?.trim();
-    if (!value) throw new Error(`${name} is required`);
+    if (!value) throw invalidParams(`${name} is required`);
     return value;
   };
   return { typed, str, bool, strings, record, need };

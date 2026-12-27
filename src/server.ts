@@ -7,7 +7,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { type RawData, type WebSocket, WebSocketServer } from "ws";
 import { authorize, ownsConversation, scopeResult } from "./access.ts";
 import { readUserContext } from "./assistant.ts";
-import { type ClientLanguage, clientError, clientLanguage, errorText, pick } from "./client-errors.ts";
+import { type ClientLanguage, clientError, clientLanguage, errorText, invalidParams, pick } from "./client-errors.ts";
 import { REFUSALS } from "./command-refusals.ts";
 import type { ConversationHost } from "./conversations.ts";
 import { handleFilesHttpRequest } from "./files/http.ts";
@@ -355,11 +355,13 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       throw clientError(
         `The server only listens on its own computer: GOOKO_BIND=${listeningAddress()} is set in its environment (usually ~/.gooko/server/gooko.env), so no other device can reach it. Remove GOOKO_BIND and restart the server, or add a remote access URL that reaches it.`,
         `服务端只在运行 Gooko 的电脑上监听：它的环境变量里设置了 GOOKO_BIND=${listeningAddress()}（通常在 ~/.gooko/server/gooko.env），其他设备连不上。删掉 GOOKO_BIND 后重启服务端，或添加一个能连到它的远程访问地址。`,
+        "not_configured",
       );
     if (role === "owner") throw onlyOnItsMachine();
     throw clientError(
       "Only the computer running Gooko can connect right now. Ask the admin to let other devices connect (Settings → Computer & devices).",
       "现在只有运行 Gooko 的电脑能连接。请让管理员允许其他设备连接（「设置 → 电脑与设备」）。",
+      "not_configured",
     );
   };
   /** Drops every live socket of a person who was just disabled. */
@@ -587,7 +589,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
               },
               server_update: async () => {
                 const updates = options.updates;
-                if (!updates) throw clientError("This server can’t update itself", "当前服务不支持自动更新");
+                if (!updates) throw clientError("This server can’t update itself", "当前服务不支持自动更新", "not_configured");
                 const { op, request, to, force, by } = params;
                 if (op === "start") {
                   const text = (value: unknown, max: number) => (isString(value, max) ? value : undefined);
@@ -607,10 +609,10 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
               },
               save_draft: () => {
                 const { conversation: conv, text, updatedAt: rawTs } = params;
-                if (!isString(conv, 200) || !conv.trim()) throw new Error("conversation is required");
-                if (!isString(text, 64 * 1024)) throw new Error("text must be a string (<= 64 KB)");
+                if (!isString(conv, 200) || !conv.trim()) throw invalidParams("conversation is required");
+                if (!isString(text, 64 * 1024)) throw invalidParams("text must be a string (<= 64 KB)");
                 const fileIds = parseFileInputs(params.fileIds);
-                if (params.fileIds !== undefined && !fileIds) throw new Error("fileIds are invalid");
+                if (params.fileIds !== undefined && !fileIds) throw invalidParams("fileIds are invalid");
                 const quote = parseQuote(params.quote);
                 const convId = conv.trim();
                 const nowTs = Date.now();

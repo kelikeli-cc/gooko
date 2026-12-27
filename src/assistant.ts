@@ -79,7 +79,7 @@ function assertNameFree(home: Pick<GookoHome, "root">, userId: string, name: str
   const wanted = name.toLowerCase();
   const taken =
     readIdentity(home, userId).name.toLowerCase() === wanted || assistantsOf(home, userId).some((a) => a.id !== exceptId && a.name.toLowerCase() === wanted);
-  if (taken) throw clientError(`Another assistant is already called ${name}`, `已经有一位助手叫 ${name}`);
+  if (taken) throw clientError(`Another assistant is already called ${name}`, `已经有一位助手叫 ${name}`, "conflict");
 }
 
 function defaultSpecialistSoul(name: string, description: string): string {
@@ -167,7 +167,7 @@ export function saveAssistant(
   const given = input.id?.trim().toLowerCase();
   const existing = given ? readAssistant(home, input.userId, given) : undefined;
   // An id is never chosen by whoever asks: one that names no assistant is a mistake, not a new assistant.
-  if (given && !existing) throw clientError(`Assistant not found: ${given}`, `找不到这个助手：${given}`);
+  if (given && !existing) throw clientError(`Assistant not found: ${given}`, `找不到这个助手：${given}`, "not_found");
   const id = existing?.id ?? newAssistantId(home, input.userId);
   const created = !existing;
   if (name.toLowerCase() !== existing?.name.toLowerCase()) assertNameFree(home, input.userId, name, existing?.id);
@@ -175,7 +175,7 @@ export function saveAssistant(
   const effectiveModel = input.model !== undefined ? rawModel : existing?.model;
   const effectiveThinking = input.thinking !== undefined ? rawThinking : existing?.thinking;
   const effectiveAvatar = input.avatar === undefined ? existing?.avatar : parseAvatarSpec(input.avatar, "assistant");
-  if (input.color && !isAssistantColor(input.color)) throw clientError(`No such color: ${input.color}`, `没有这个颜色：${input.color}`);
+  if (input.color && !isAssistantColor(input.color)) throw clientError(`No such color: ${input.color}`, `没有这个颜色：${input.color}`, "invalid_params");
   const effectiveColor = input.color === undefined ? existing?.color : input.color;
   const renamed = existing && existing.name !== name ? { from: existing.name, to: name } : undefined;
   const soulText = input.soul !== undefined ? input.soul.replace(/\r\n/g, "\n") : (existing?.soul ?? defaultSpecialistSoul(name, description));

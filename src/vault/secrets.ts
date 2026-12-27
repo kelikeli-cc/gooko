@@ -281,7 +281,7 @@ export class SecretVault {
   authorizePermanentForConversation(conversationId: string, rawName: string, label?: string, options?: { readonly persist?: boolean }): PermanentSecretInfo {
     const name = validateSecretName(rawName);
     if (!this.#backend.has(name)) {
-      throw clientError(`No saved secret ${name}`, `没有已保存的密钥 ${name}`);
+      throw clientError(`No saved secret ${name}`, `没有已保存的密钥 ${name}`, "not_found");
     }
     let set = this.#authorizedPermanent.get(conversationId);
     if (!set) {
@@ -330,10 +330,10 @@ export class SecretVault {
 
   /** Sets which saved secrets a project's sessions may use (the person's choice in the app); returns them. */
   setProjectGrants(projectId: string, rawNames: readonly string[]): string[] {
-    if (!VALID_PROJECT_ID.test(projectId)) throw clientError(`Project not found: ${projectId}`, `找不到这个项目：${projectId}`);
+    if (!VALID_PROJECT_ID.test(projectId)) throw clientError(`Project not found: ${projectId}`, `找不到这个项目：${projectId}`, "not_found");
     const names = new Set(rawNames.map(validateSecretName));
     for (const name of names) {
-      if (!this.#backend.has(name)) throw clientError(`No saved secret ${name}`, `没有已保存的密钥 ${name}`);
+      if (!this.#backend.has(name)) throw clientError(`No saved secret ${name}`, `没有已保存的密钥 ${name}`, "not_found");
       this.#indexed(name);
     }
     this.#projectGrants.set(projectId, names);
@@ -628,7 +628,7 @@ export class SecretVault {
     return rawNames.map((raw) => {
       const name = validateSecretName(raw);
       const value = this.#backend.get(name);
-      if (value === undefined) throw clientError(`No saved secret ${name}`, `没有已保存的密钥 ${name}`);
+      if (value === undefined) throw clientError(`No saved secret ${name}`, `没有已保存的密钥 ${name}`, "not_found");
       return { name, value };
     });
   }

@@ -1,6 +1,6 @@
 // The owner's `members` request: the people on this server, inviting one with a pairing link of their own, renaming,
 // disabling and enabling (docs/multi-user.md §4.1). Only the owner may call it; nobody can read a member's content here.
-import { clientError } from "./client-errors.ts";
+import { clientError, invalidParams } from "./client-errors.ts";
 import type { RawParams } from "./gooko/answers.ts";
 import { buildPairingLink } from "./pairing.ts";
 import type { OnlineDeviceInfo, UserRole } from "./protocol.ts";
@@ -44,13 +44,13 @@ export function handleMembers(
   invite: (userId: string) => PairingInvite,
   disconnect: (userId: string) => void,
 ): RpcResult<"members"> {
-  if (role !== "owner") throw clientError("Only the admin can manage members", "只有管理员可以管理成员");
+  if (role !== "owner") throw clientError("Only the admin can manage members", "只有管理员可以管理成员", "forbidden");
   const op = typeof params.op === "string" ? params.op : "list";
   const id = typeof params.id === "string" ? params.id : "";
   const name = typeof params.name === "string" ? params.name : "";
   const known = () => {
     const user = store.accounts.user(id);
-    if (!user) throw clientError("Member not found", "找不到这个成员");
+    if (!user) throw clientError("Member not found", "找不到这个成员", "not_found");
     return user;
   };
   switch (op) {
@@ -74,7 +74,7 @@ export function handleMembers(
       return { members: listMembers(store) };
     }
     default:
-      throw new Error(`unknown members op: ${op}`);
+      throw invalidParams(`unknown members op: ${op}`);
   }
 }
 

@@ -33,7 +33,7 @@ export function parseAvatarSpec(raw: unknown, owner: AvatarOwner): AvatarSpec | 
       if (owner === "assistant") return undefined;
       break;
   }
-  throw clientError("Invalid avatar", "头像设置无效");
+  throw clientError("Invalid avatar", "头像设置无效", "invalid_params");
 }
 
 /**

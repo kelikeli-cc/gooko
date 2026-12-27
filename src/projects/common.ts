@@ -160,7 +160,7 @@ export function validateGitRef(raw: string, kind: keyof typeof REF_LABELS = "bra
     ref.includes(".lock/") ||
     ref.split("/").some((seg) => !seg || seg.startsWith("-") || seg.startsWith("."))
   ) {
-    throw clientError(`Invalid ${label.en}: ${raw}`, `${label.zh}不合法：${raw}`);
+    throw clientError(`Invalid ${label.en}: ${raw}`, `${label.zh}不合法：${raw}`, "invalid_params");
   }
   return ref;
 }
@@ -185,7 +185,7 @@ export function validateBranchPrefix(raw: string): string {
     prefix.includes(".lock/") ||
     segments.some((seg) => !seg || seg.startsWith("-") || seg.startsWith("."))
   ) {
-    throw clientError(`Invalid branch prefix: ${raw}`, `分支前缀不合法：${raw}`);
+    throw clientError(`Invalid branch prefix: ${raw}`, `分支前缀不合法：${raw}`, "invalid_params");
   }
   return prefix;
 }

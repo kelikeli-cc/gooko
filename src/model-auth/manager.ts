@@ -48,7 +48,7 @@ export function runWorker(home: GookoHome, args: readonly string[], timeoutMs = 
       try {
         if (last) return resolve(JSON.parse(last) as WorkerOutput);
       } catch {}
-      reject(error ?? clientError("The sign-in service didn’t respond", "登录服务没有响应"));
+      reject(error ?? clientError("The sign-in service didn’t respond", "登录服务没有响应", "unavailable"));
     });
   });
 }
@@ -198,7 +198,7 @@ export class ModelAuthManager {
   async answer(loginId: string, promptId: number, value: string, language?: ClientLanguage): Promise<ModelLoginView> {
     const login = this.#find(loginId);
     if (terminal(login.state)) return this.#view(login, language);
-    if (login.prompt?.id !== promptId) throw clientError("This question has already been answered", "这个问题已经回答过了");
+    if (login.prompt?.id !== promptId) throw clientError("This question has already been answered", "这个问题已经回答过了", "conflict");
     // A plain question may be left blank ("blank for github.com"); a key, a code or a choice may not.
     if ((!value.trim() && login.prompt.type !== "text") || value.length > MAX_ANSWER) throw clientError("Enter an answer", "请输入内容");
     login.prompt = undefined;
@@ -286,7 +286,7 @@ export class ModelAuthManager {
 
   #find(loginId: string): Login {
     const login = this.#login;
-    if (!login || login.id !== loginId) throw clientError("This sign-in has ended; start again", "这次登录已结束，请重新开始");
+    if (!login || login.id !== loginId) throw clientError("This sign-in has ended; start again", "这次登录已结束，请重新开始", "conflict");
     return login;
   }
 

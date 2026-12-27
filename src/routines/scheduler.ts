@@ -78,7 +78,7 @@ export function validateScheduleInput(input: ScheduleInput, now = Date.now()): S
   if (!DELIVERIES.includes(delivery)) throw clientError(`Unsupported delivery option: ${String(delivery)}`, `不支持的结果发送方式：${String(delivery)}`);
   const thinking = input.thinking?.trim() || undefined;
   if (thinking && !(THINKING_LEVELS as readonly string[]).includes(thinking))
-    throw clientError(`Invalid thinking level: ${thinking}`, `无效的思考深度：${thinking}`);
+    throw clientError(`Invalid thinking level: ${thinking}`, `无效的思考深度：${thinking}`, "invalid_params");
   const timeoutMinutes = input.timeoutMinutes ?? DEFAULT_ROUTINE_TIMEOUT_MINUTES;
   if (!Number.isInteger(timeoutMinutes) || timeoutMinutes < 1 || timeoutMinutes > MAX_TIMEOUT_MINUTES)
     throw clientError(`The timeout must be a whole number of minutes from 1 to ${MAX_TIMEOUT_MINUTES}`, `超时需为 1 到 ${MAX_TIMEOUT_MINUTES} 之间的整数分钟`);
@@ -117,7 +117,7 @@ export function validateScheduleInput(input: ScheduleInput, now = Date.now()): S
 
   let id = input.id?.trim();
   if (id) {
-    if (!VALID_SCHEDULE_ID.test(id)) throw clientError(`Invalid scheduled task ID: ${id}`, `任务 ID 不合法：${id}`);
+    if (!VALID_SCHEDULE_ID.test(id)) throw clientError(`Invalid scheduled task ID: ${id}`, `任务 ID 不合法：${id}`, "invalid_params");
   } else {
     const slug = slugify(name);
     id = `${slug === "session" ? "routine" : slug.slice(0, 32)}-${randomBytes(3).toString("hex")}`;
@@ -439,10 +439,10 @@ export class RoutineScheduler {
 
   /** Manually runs a schedule right now (even if disabled). */
   runNow(id: string): Promise<{ runId: number; status: ScheduleRunStatus; summary?: string }> {
-    if (this.#stopped || this.paused) throw clientError("Gooko is stopping", "Gooko 正在停止");
+    if (this.#stopped || this.paused) throw clientError("Gooko is stopping", "Gooko 正在停止", "restarting");
     const schedule = this.#store.getSchedule(id);
-    if (!schedule) throw clientError(`Scheduled task not found: ${id}`, `找不到这个定时任务：${id}`);
-    if (this.#activeIds.has(id)) throw clientError("This scheduled task is already running", "这个定时任务正在运行");
+    if (!schedule) throw clientError(`Scheduled task not found: ${id}`, `找不到这个定时任务：${id}`, "not_found");
+    if (this.#activeIds.has(id)) throw clientError("This scheduled task is already running", "这个定时任务正在运行", "conflict");
     return this.#enqueue(schedule, true);
   }
 
@@ -451,11 +451,11 @@ export class RoutineScheduler {
     id: string,
     languageOverride?: ClientLanguage,
   ): Promise<{ readonly status: "proceed" | "skip" | "error"; readonly exitCode: number | null; readonly output: string }> {
-    if (this.#stopped || this.paused) throw clientError("Gooko is stopping", "Gooko 正在停止");
+    if (this.#stopped || this.paused) throw clientError("Gooko is stopping", "Gooko 正在停止", "restarting");
     const schedule = this.#store.getSchedule(id);
-    if (!schedule) throw clientError(`Scheduled task not found: ${id}`, `找不到这个定时任务：${id}`);
+    if (!schedule) throw clientError(`Scheduled task not found: ${id}`, `找不到这个定时任务：${id}`, "not_found");
     if (!schedule.precheckScript) throw clientError("This scheduled task has no pre-check script", "这个定时任务尚未配置前置检查脚本");
-    if (this.#activeIds.has(id)) throw clientError("This scheduled task is already running", "这个定时任务正在运行");
+    if (this.#activeIds.has(id)) throw clientError("This scheduled task is already running", "这个定时任务正在运行", "conflict");
     this.#activeIds.add(id);
     let dryRoutineDir: string | undefined;
     try {

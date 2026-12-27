@@ -1,6 +1,7 @@
 // The owner's switches for the Mac's Reminders, Calendar and Shortcuts (Settings), macOS's question that goes with them,
 // and the shortcuts that run without asking.
 
+import { invalidParams } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
 import { isAutomationAllowed } from "../gooko/helpers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
@@ -28,7 +29,7 @@ export function macAppsAnswers(ctx: GookoRequestContext, { client }: RequestCall
     },
     grant_mac_app: ({ need }) => {
       const app = MAC_APPS.find((id) => id === need("app"));
-      if (!app) throw new Error(`app must be one of ${MAC_APPS.join(", ")}`);
+      if (!app) throw invalidParams(`app must be one of ${MAC_APPS.join(", ")}`);
       ctx.macApps.ask(app);
       return ctx.macApps.status();
     },

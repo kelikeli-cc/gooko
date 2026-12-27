@@ -152,7 +152,7 @@ export function parseMcpImport(rawText: string): SaveMcpInput[] {
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw clientError("Invalid JSON; check the brackets and commas", "JSON 格式无效，请检查括号与逗号");
+    throw clientError("Invalid JSON; check the brackets and commas", "JSON 格式无效，请检查括号与逗号", "invalid_params");
   }
   const object = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
   const isBag = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);

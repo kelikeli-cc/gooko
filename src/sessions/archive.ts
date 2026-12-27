@@ -1,8 +1,10 @@
 // Archiving a session: what stays, what goes to the trash, and the preview the apps show before it.
+
 import { execFile } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
+import { restartingError } from "../command-refusals.ts";
 import { conversationSessionDir, type GookoHome, serverEnv } from "../home.ts";
 import { git } from "../projects/common.ts";
 import {
@@ -50,7 +52,7 @@ export function findDirUser(home: GookoHome, store: Store, dir: string, except: 
 }
 
 function assertCanArchive(ctx: SessionLifecycleContext, id: string): ConversationRow {
-  if (ctx.isDraining()) throw new Error("Gooko is restarting. Try again in a moment.");
+  if (ctx.isDraining()) throw restartingError();
   const row = ctx.store.conversation(id);
   if (row?.kind !== "session" || row.status === "archived") throw new Error(`Task not found: ${id}`);
   if (row.status === "preparing") throw new Error("This task is still setting up, so its folder can’t be put away yet");

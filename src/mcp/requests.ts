@@ -1,7 +1,7 @@
 // The app's MCP requests (list, save, delete, toggle, probe, discover, import, sign in and out, a sign-in card closed)
 // on the caller's own Pi directory: every person manages their own servers and logins (docs/multi-user.md §4.5). No
 // answer holds a credential, and what the form saves is sealed as an import is (src/mcp/credentials.ts).
-import { clientError } from "../client-errors.ts";
+import { clientError, invalidParams } from "../client-errors.ts";
 import type { Answers, RequestCall } from "../gooko/answers.ts";
 import { makeParamHelpers } from "../gooko/helpers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
@@ -79,15 +79,16 @@ export function mcpAnswers(ctx: GookoRequestContext, { params, client }: Request
       }
       // Which conversations may use a server: the person's own choice, whichever layer it is in.
       if (bool("scopesOnly")) {
-        if (!scopes) throw new Error("scopes is required");
-        if (!listed().some((s) => s.name === name)) throw clientError(`Integration not found: ${name}`, `找不到这个应用集成：${name}`);
+        if (!scopes) throw invalidParams("scopes is required");
+        if (!listed().some((s) => s.name === name)) throw clientError(`Integration not found: ${name}`, `找不到这个应用集成：${name}`, "not_found");
         savePersonSettings(ctx.home, client.userId, { mcpScopes: { ...scopesNow(), [name]: scopes } });
         // Which roles see a server is a launch argument (`--exclude-tools`).
         ctx.mcp.renew([client.userId]);
         return { server: listed().find((s) => s.name === name) };
       }
       const transport = need("transport") as McpTransport;
-      if (transport !== "http" && transport !== "stdio") throw clientError(`Invalid transport: ${String(transport)}`, `无效的传输类型：${String(transport)}`);
+      if (transport !== "http" && transport !== "stdio")
+        throw clientError(`Invalid transport: ${String(transport)}`, `无效的传输类型：${String(transport)}`, "invalid_params");
       const rawToolExp = typed("toolExposure", "object") as Record<string, unknown> | undefined;
       const toolExposure = rawToolExp
         ? (Object.fromEntries(Object.entries(rawToolExp).filter(([, v]) => typeof v === "string")) as Record<string, McpExposure>)
@@ -97,7 +98,7 @@ export function mcpAnswers(ctx: GookoRequestContext, { params, client }: Request
       const from: McpLayer = previousName && str("previousLayer") ? (str("previousLayer") === "shared" ? "shared" : "personal") : layer;
       const stored = readRawMcpFile(placeOf(from)).mcpServers?.[previousName ?? name];
       const moved = from !== layer ? stored : undefined;
-      if (from !== layer && !moved) throw clientError(`Integration not found: ${previousName}`, `找不到这个应用集成：${previousName}`);
+      if (from !== layer && !moved) throw clientError(`Integration not found: ${previousName}`, `找不到这个应用集成：${previousName}`, "not_found");
       const given: SaveMcpInput = {
         name,
         previousName: moved ? undefined : previousName,
@@ -139,7 +140,7 @@ export function mcpAnswers(ctx: GookoRequestContext, { params, client }: Request
     delete_mcp: async ({ need }) => {
       const name = need("name");
       const stored = readRawMcpFile(source).mcpServers?.[name];
-      if (!stored) throw clientError(`Integration not found: ${name}`, `找不到这个应用集成：${name}`);
+      if (!stored) throw clientError(`Integration not found: ${name}`, `找不到这个应用集成：${name}`, "not_found");
       // The shared server an own one stood in for takes over, with the same sign-in when it is at the same URL.
       const shared = layer === "personal" ? Object.entries(readRawMcpFile(placeOf("shared")).mcpServers ?? {}) : [];
       if (!shared.some(([other, entry]) => normalizeNameKey(other) === normalizeNameKey(name) && entry.url === stored.url))
@@ -154,9 +155,9 @@ export function mcpAnswers(ctx: GookoRequestContext, { params, client }: Request
     toggle_mcp: ({ bool, need }) => {
       const name = need("name");
       const enabled = bool("enabled");
-      if (enabled === undefined) throw new Error("enabled is required");
+      if (enabled === undefined) throw invalidParams("enabled is required");
       const found = layer === "shared" ? Boolean(readRawMcpFile(source).mcpServers?.[name]) : toggleMcpServer(source, name, enabled);
-      if (!found) throw clientError(`Integration not found: ${name}`, `找不到这个应用集成：${name}`);
+      if (!found) throw clientError(`Integration not found: ${name}`, `找不到这个应用集成：${name}`, "not_found");
       // A shared server is turned on or off for the caller alone.
       if (layer === "shared") turnSharedOn(name, enabled);
       rewrite([client.userId]);

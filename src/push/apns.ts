@@ -59,7 +59,7 @@ export function parseApnsPrivateKey(pem: string): KeyObject {
   try {
     key = createPrivateKey(trimmed);
   } catch {
-    throw clientError("Invalid APNs .p8 private key PEM", "APNs .p8 私钥格式无效");
+    throw clientError("Invalid APNs .p8 private key PEM", "APNs .p8 私钥格式无效", "invalid_params");
   }
   const details = key.asymmetricKeyDetails;
   if (key.type !== "private" || key.asymmetricKeyType !== "ec" || details?.namedCurve !== "prime256v1") {

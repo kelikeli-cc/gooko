@@ -199,7 +199,7 @@ export function readHistory(
 ) {
   const id = typeof input.conversation === "string" && input.conversation.trim() ? input.conversation.trim() : row.id;
   // Someone else's conversation is not there for this one.
-  if (store.conversation(id)?.userId !== row.userId) throw clientError(`No such conversation: ${id}`, `没有这个对话：${id}`);
+  if (store.conversation(id)?.userId !== row.userId) throw clientError(`No such conversation: ${id}`, `没有这个对话：${id}`, "not_found");
   const seq = Number(input.seq);
   if (!Number.isFinite(seq)) throw new Error("seq is required");
   const span = (raw: unknown) => Math.max(0, Math.min(30, Number.isFinite(Number(raw)) ? Number(raw) : 6));

@@ -59,7 +59,7 @@ function readHeadSync(filePath: string, maxBytes = 65_536): Buffer | undefined {
 export class FileTooLargeError extends ClientError {
   constructor(limit: number) {
     const mb = Math.round(limit / (1024 * 1024));
-    super(`Files cannot be larger than ${mb} MB`, `文件不能超过 ${mb} MB`);
+    super(`Files cannot be larger than ${mb} MB`, `文件不能超过 ${mb} MB`, "too_large");
   }
 }
 
@@ -84,14 +84,14 @@ export async function ingestUploadedTempFile(home: Pick<GookoHome, "root">, db: 
 
   try {
     const st = statSync(workingPath);
-    if (!st.isFile() || st.size === 0) throw clientError("File is empty", "文件内容为空");
+    if (!st.isFile() || st.size === 0) throw clientError("File is empty", "文件内容为空", "invalid_params");
     const head = await readHeadFromPathAsync(workingPath, 65_536);
 
     if (purpose === "avatar") {
       if (st.size > MAX_AVATAR_SOURCE_BYTES) throw new FileTooLargeError(MAX_AVATAR_SOURCE_BYTES);
       // Strictly require magic-byte proof of raster image or HEIC (never trust filename extension alone).
       if (!sniffRasterImageMime(head) && !isHeicBytes(head)) {
-        throw clientError("Choose a PNG, JPEG, HEIC or WebP picture", "请选 PNG、JPEG、HEIC 或 WebP 图片");
+        throw clientError("Choose a PNG, JPEG, HEIC or WebP picture", "请选 PNG、JPEG、HEIC 或 WebP 图片", "invalid_params");
       }
       const fitsPng = (buf: Buffer) => {
         const dims = imageSize(buf);
@@ -100,7 +100,7 @@ export async function ingestUploadedTempFile(home: Pick<GookoHome, "root">, db: 
       const raw = await readFile(workingPath);
       const png = fitsPng(raw) ? raw : await (options.cropAvatar ?? squareAvatarPng)(workingPath);
       const dims = fitsPng(png);
-      if (!dims) throw clientError("This image can’t be used as an avatar", "这张图片无法用作头像");
+      if (!dims) throw clientError("This image can’t be used as an avatar", "这张图片无法用作头像", "invalid_params");
       const blob = writeBlobBufferSync(home, png);
       upsertFile(db, {
         id: blob.id,

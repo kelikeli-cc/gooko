@@ -36,7 +36,7 @@ export async function handleProjectDialog(
     case "note_project": {
       const projectId = text("project")!;
       const found = loadProjects(ctx.home).find((p) => p.id === projectId && p.userId === row.userId);
-      if (!found) throw clientError(`No such project: ${projectId}`, `没有这个项目：${projectId}`);
+      if (!found) throw clientError(`No such project: ${projectId}`, `没有这个项目：${projectId}`, "not_found");
       if (typeof input.note !== "string") throw clientError("Project note must be a string", "项目笔记必须是文本");
       const result = appendProjectNote(ctx.home, projectId, input.note);
       if (result.added) {

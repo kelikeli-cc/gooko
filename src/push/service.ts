@@ -274,12 +274,13 @@ export class PushService {
       throw clientError(
         "Push relay mode is not enabled on this server yet; configure direct APNs or wait for relay support",
         "当前服务端尚未启用中转推送模式，请配置直连 APNs",
+        "not_configured",
       );
     }
     const env: ApnsEnvironment = params.environment === "sandbox" ? "sandbox" : "production";
     const rawToken = typeof params.token === "string" ? params.token.trim().replace(/\s+/g, "") : "";
     if (!APNS_HEX_TOKEN_RE.test(rawToken)) {
-      throw clientError("Invalid APNs device token", "无效的 APNs 设备令牌");
+      throw clientError("Invalid APNs device token", "无效的 APNs 设备令牌", "invalid_params");
     }
     const pushKey = decodePushKey(params.pushKeyBase64);
     if (!Number.isInteger(params.keyVersion) || params.keyVersion < 1) {
@@ -292,7 +293,7 @@ export class PushService {
     const requestedTopic = typeof params.topic === "string" ? params.topic.trim() : "";
     if (requestedTopic && !BUNDLE_ID_RE.test(requestedTopic)) {
       pushKey.fill(0);
-      throw clientError("Invalid APNs topic", "无效的 APNs topic");
+      throw clientError("Invalid APNs topic", "无效的 APNs topic", "invalid_params");
     }
     if (defaultTopic && requestedTopic && requestedTopic !== defaultTopic) {
       pushKey.fill(0);
@@ -304,7 +305,7 @@ export class PushService {
     const topic = defaultTopic || requestedTopic;
     if (!topic) {
       pushKey.fill(0);
-      throw clientError("APNs topic is not configured on this server", "服务端尚未配置 APNs topic");
+      throw clientError("APNs topic is not configured on this server", "服务端尚未配置 APNs topic", "not_configured");
     }
 
     try {
@@ -619,17 +620,17 @@ export class PushService {
   /** Sends a test encrypted notification to one device (or all active devices of the user). */
   async sendTest(userId: string, deviceId?: string): Promise<{ readonly sent: number; readonly errors: readonly string[] }> {
     if (!this.hasDirectApns()) {
-      throw clientError("Direct APNs is not configured on this server", "服务端尚未配置直连 APNs");
+      throw clientError("Direct APNs is not configured on this server", "服务端尚未配置直连 APNs", "not_configured");
     }
     const all = this.#store.push.activeForUser(userId);
     const targets = deviceId ? all.filter((r) => r.deviceId === deviceId) : all;
     if (targets.length === 0) {
-      throw clientError("No active iOS push registration found for this account", "当前账号没有已注册的 iOS 推送设备");
+      throw clientError("No active iOS push registration found for this account", "当前账号没有已注册的 iOS 推送设备", "not_configured");
     }
     const now = this.#now();
     const allowed = targets.filter((row) => this.#limits.allowBurst(row.deviceId, now));
     if (allowed.length === 0) {
-      throw clientError("Too many test notifications sent recently; try again in a minute", "测试通知发送过于频繁，请稍后再试");
+      throw clientError("Too many test notifications sent recently; try again in a minute", "测试通知发送过于频繁，请稍后再试", "rate_limited");
     }
     const mainConv = this.#store.listActiveConversations().find((c) => c.userId === userId && c.kind === "main");
     const badge = this.badgeOf(userId);

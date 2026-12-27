@@ -308,7 +308,7 @@ export function resolveOwnedFiles(db: DatabaseSync, userId: string, items: reado
   );
   for (const item of items) {
     if (!FILE_ID_RE.test(item.id)) {
-      throw clientError("Invalid file ID", "无效的文件 ID");
+      throw clientError("Invalid file ID", "无效的文件 ID", "invalid_params");
     }
     if (seen.has(item.id)) continue;
     seen.add(item.id);
@@ -327,7 +327,7 @@ export function resolveOwnedFiles(db: DatabaseSync, userId: string, items: reado
         }
       | undefined;
     if (!row) {
-      throw clientError("File not found", "找不到这个文件");
+      throw clientError("File not found", "找不到这个文件", "not_found");
     }
     const file = mapStoredFileRow(row);
     const displayName = item.name?.trim() ? safeFileName(item.name) : safeFileName(row.name);
@@ -470,11 +470,11 @@ export function queryConversationFiles(
   let cursorId: number | undefined;
   if (options?.cursor !== undefined) {
     const match = CURSOR_RE.exec(options.cursor);
-    if (!match) throw clientError("Invalid pagination cursor", "无效的分页游标");
+    if (!match) throw clientError("Invalid pagination cursor", "无效的分页游标", "invalid_params");
     const parsedAt = Number(match[1]);
     const parsedId = Number(match[2]);
     if (!Number.isSafeInteger(parsedAt) || !Number.isSafeInteger(parsedId)) {
-      throw clientError("Invalid pagination cursor", "无效的分页游标");
+      throw clientError("Invalid pagination cursor", "无效的分页游标", "invalid_params");
     }
     cursorAt = parsedAt;
     cursorId = parsedId;

@@ -86,7 +86,7 @@ function scopeRootDir(home: GookoHome, assistantDir: string, scope: Exclude<Skil
   if (scope === "assistant") return join(assistantDir, "skills");
   if (scope === "shared") return join(home.root, "shared", "skills");
   if (!project || !VALID_PROJECT_ID.test(project) || !existsSync(join(home.root, "projects", project, "project.json"))) {
-    throw clientError(`Project not found: ${project ?? ""}`, `找不到这个项目：${project ?? ""}`);
+    throw clientError(`Project not found: ${project ?? ""}`, `找不到这个项目：${project ?? ""}`, "not_found");
   }
   return join(home.root, "projects", project, "skills");
 }
@@ -202,7 +202,7 @@ export function getSkill(
   sharedEditable = true,
 ): SkillDetail {
   const found = listSkills(home, assistantDir, projects, disabledSkills, sharedEditable).find((s) => s.id === id);
-  if (!found) throw clientError(`Skill not found: ${id}`, `找不到这个技能：${id}`);
+  if (!found) throw clientError(`Skill not found: ${id}`, `找不到这个技能：${id}`, "not_found");
   const raw = readFileSync(found.filePath, "utf8");
   const parsed = parseSkillMarkdown(raw);
   return { ...found, body: parsed.body };
@@ -244,12 +244,13 @@ export function saveSkill(
   let prev: { scope: Exclude<SkillScope, "builtin">; project?: string; name: string; root: string; file: string } | undefined;
   if (previousId) {
     const parsedPrev = parseSkillId(previousId);
-    if (!parsedPrev) throw clientError(`Skill not found: ${previousId}`, `找不到这个技能：${previousId}`);
+    if (!parsedPrev) throw clientError(`Skill not found: ${previousId}`, `找不到这个技能：${previousId}`, "not_found");
     if (parsedPrev.scope === "builtin") throw clientError("Built-in skills can’t be renamed or moved", "内置技能无法重命名或移动");
     const prevRoot = scopeRootDir(home, assistantDir, parsedPrev.scope, parsedPrev.project);
     const prevFile = skillFile(prevRoot, parsedPrev.name);
-    if (!prevFile && !EXISTING_SKILL_NAME.test(parsedPrev.name)) throw clientError(`Skill not found: ${previousId}`, `找不到这个技能：${previousId}`);
-    if (existed && previousId !== nextId) throw clientError(`A skill named “${name}” already exists here`, `这里已有名为「${name}」的技能`);
+    if (!prevFile && !EXISTING_SKILL_NAME.test(parsedPrev.name))
+      throw clientError(`Skill not found: ${previousId}`, `找不到这个技能：${previousId}`, "not_found");
+    if (existed && previousId !== nextId) throw clientError(`A skill named “${name}” already exists here`, `这里已有名为「${name}」的技能`, "conflict");
     if (prevFile) prev = { scope: parsedPrev.scope, project: parsedPrev.project, name: parsedPrev.name, root: prevRoot, file: prevFile };
   }
 
@@ -287,11 +288,11 @@ export function saveSkill(
 
 export function deleteSkill(home: GookoHome, assistantDir: string, id: string): void {
   const parsed = parseSkillId(id);
-  if (!parsed) throw clientError(`Skill not found: ${id}`, `找不到这个技能：${id}`);
+  if (!parsed) throw clientError(`Skill not found: ${id}`, `找不到这个技能：${id}`, "not_found");
   if (parsed.scope === "builtin") throw clientError("Built-in skills can’t be deleted. Turn them off instead.", "内置技能无法删除，改为关闭即可");
   const root = scopeRootDir(home, assistantDir, parsed.scope, parsed.project);
   const file = skillFile(root, parsed.name);
-  if (!file) throw clientError(`Skill not found: ${id}`, `找不到这个技能：${id}`);
+  if (!file) throw clientError(`Skill not found: ${id}`, `找不到这个技能：${id}`, "not_found");
   rmSync(skillPath(root, file), { recursive: true, force: true });
   commitScope(home, assistantDir, parsed.scope, `delete skill ${parsed.name}`, parsed.project);
 }

@@ -69,8 +69,8 @@ function toCronError(expr: string, error: unknown): Error {
   const message = error instanceof Error ? error.message : String(error);
   const trimmed = expr.trim();
   return /invalid value|out of range/i.test(message)
-    ? clientError(`Cron value out of range: ${trimmed}`, `Cron 数值超出范围：${trimmed}`)
-    : clientError(`Invalid cron expression: ${trimmed}`, `无效的 Cron 表达式：${trimmed}`);
+    ? clientError(`Cron value out of range: ${trimmed}`, `Cron 数值超出范围：${trimmed}`, "invalid_params")
+    : clientError(`Invalid cron expression: ${trimmed}`, `无效的 Cron 表达式：${trimmed}`, "invalid_params");
 }
 
 export function parseCron(expr: string): ParsedCron {
@@ -97,7 +97,7 @@ export function validateTimezone(tz: string): string {
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: trimmed });
   } catch {
-    throw clientError(`Invalid time zone: ${trimmed}`, `无效的时区：${trimmed}`);
+    throw clientError(`Invalid time zone: ${trimmed}`, `无效的时区：${trimmed}`, "invalid_params");
   }
   return trimmed;
 }

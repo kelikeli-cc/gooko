@@ -180,13 +180,13 @@ export function mcpFileWith(home: McpPlace, input: SaveMcpInput, before?: RawMcp
     );
   }
   const exposure = input.exposure ?? "codemode";
-  if (!VALID_EXPOSURES.has(exposure)) throw clientError(`Invalid loading mode: ${String(exposure)}`, `无效的加载方式：${String(exposure)}`);
+  if (!VALID_EXPOSURES.has(exposure)) throw clientError(`Invalid loading mode: ${String(exposure)}`, `无效的加载方式：${String(exposure)}`, "invalid_params");
 
   const raw = readRawMcpFile(home);
   const servers = raw.mcpServers ?? {};
   const previous = input.previousName?.trim();
   if (((previous && previous !== name) || input.create || before) && Object.hasOwn(servers, name)) {
-    throw clientError(`Integration “${name}” already exists`, `集成「${name}」已存在`);
+    throw clientError(`Integration “${name}” already exists`, `集成「${name}」已存在`, "conflict");
   }
   for (const existingName of Object.keys(servers)) {
     if (existingName === name || (previous && existingName === previous)) continue;
@@ -215,7 +215,7 @@ export function mcpFileWith(home: McpPlace, input: SaveMcpInput, before?: RawMcp
     try {
       parsed = new URL(url);
     } catch {
-      throw clientError(`Invalid URL: ${url}`, `无效的 URL：${url}`);
+      throw clientError(`Invalid URL: ${url}`, `无效的 URL：${url}`, "invalid_params");
     }
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
       throw clientError("A remote MCP address must start with https:// or http://", "远程 MCP 地址必须以 https:// 或 http:// 开头");

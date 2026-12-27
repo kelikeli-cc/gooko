@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import WebSocket from "ws";
-import { authorize, METHOD_ACCESS, mayReadPath, type Principal, pathOwner, scopeResult } from "../src/access.ts";
+import { authorize, mayReadPath, type Principal, pathOwner, scopeResult } from "../src/access.ts";
 import { ConversationHost } from "../src/conversations.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { mainOf } from "../src/people.ts";
-import type { RequestMethod, ServerMessage } from "../src/protocol.ts";
+import type { ServerMessage } from "../src/protocol.ts";
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
 import { startServer } from "../src/server.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
@@ -26,12 +26,6 @@ function setup() {
   store.upsertConversation({ id: "s-bob", kind: "session", cwd: dir, title: "hers", userId: member.id, ownerConversation: mainOf(member.id) });
   return { dir, store, bob };
 }
-
-test("every request method says who may call it", () => {
-  const methods = Object.keys(METHOD_ACCESS) as RequestMethod[];
-  assert.ok(methods.length > 70);
-  for (const method of methods) assert.ok(["conversation", "schedule", "device", "project", "self", "owner"].includes(METHOD_ACCESS[method]), method);
-});
 
 test("someone else's conversation answers as if it did not exist; owner-only methods refuse members", () => {
   const { dir, store, bob } = setup();
@@ -292,4 +286,44 @@ test("worktrees (a project's, a session's own) are their people's; repos and the
   );
   assert.equal(canRead(owner, join(repo, "README.md")), true);
   authorize(store, dir, bob, "create_pairing", {});
+});
+
+test("a draft's files: one's own, unless a newer draft is there and it is not kept anyway", async (t) => {
+  const { dir, store, bob } = setup();
+  const home = gookoHome({ GOOKO_HOME: dir });
+  prepareHome(home);
+  const host = new ConversationHost(home, store, { model: "anthropic/claude-sonnet-4-6" });
+  const port = 18000 + Math.floor(Math.random() * 20000);
+  const server = await startServer({ host, store, tls: ensureTlsIdentity(join(dir, "tls")), port, bind: "127.0.0.1", homeRoot: dir });
+  t.after(() => server.close());
+  const paired = store.redeemPairingCode(store.createPairingCode(bob.userId, 60_000), "iPhone");
+  assert.ok(paired.ok);
+  const ws = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false });
+  t.after(() => ws.close());
+  const next = (type: string) =>
+    new Promise<ServerMessage>((resolve) => {
+      const on = (raw: unknown) => {
+        const message = JSON.parse(String(raw)) as ServerMessage;
+        if (message.t !== type) return;
+        ws.off("message", on);
+        resolve(message);
+      };
+      ws.on("message", on);
+    });
+  const welcome = next("welcome");
+  ws.on("open", () => ws.send(JSON.stringify({ t: "hello", token: paired.token, platform: "ios" })));
+  await welcome;
+  const save = async (params: Record<string, unknown>) => {
+    const answer = next("response");
+    ws.send(JSON.stringify({ t: "request", key: "d", method: "save_draft", params: { conversation: "s-bob", text: "hi", ...params } }));
+    return (await answer) as { result?: { applied: boolean }; error?: string };
+  };
+  const theirs = "b".repeat(64);
+  store.files.upsertFile({ id: theirs, sniffedType: "image/png", size: 12 });
+  store.files.insertRef({ fileId: theirs, conversationId: "s-owner", entryId: "e1", role: "markdown_media", name: "a.png", mediaType: "image/png" });
+  const now = Date.now();
+  assert.equal((await save({ updatedAt: now })).result?.applied, true);
+  // A device that was away sends what it wrote before; the file it had attached was cleaned up since.
+  assert.equal((await save({ updatedAt: now - 60_000, fileIds: [{ id: "c".repeat(64) }] })).result?.applied, false);
+  assert.match((await save({ updatedAt: now + 1, fileIds: [{ id: theirs }] })).error ?? "", /File not found/);
 });

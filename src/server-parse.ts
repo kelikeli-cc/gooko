@@ -1,13 +1,13 @@
 // Wire-message parsing and validation for incoming WebSocket client frames (`src/server.ts`).
 
-import { METHOD_ACCESS } from "./access.ts";
 import { FILE_ID_RE, MAX_MESSAGE_FILES } from "./files/types.ts";
 import type { AnswerItem, ClientMessage, Command, DevicePlatform, FileInputSpec, RequestMethod, SubscribeSpec } from "./protocol.ts";
 import { parsePresenceState } from "./push/triggers.ts";
 import { parseQuote } from "./shared/message-quote.ts";
+import { METHODS } from "./shared/methods.ts";
 
-/** Every request the app may make (METHOD_ACCESS lists each one with who may call it). */
-const REQUEST_METHODS: ReadonlySet<string> = new Set(Object.keys(METHOD_ACCESS));
+/** Every request the app may make. */
+const REQUEST_METHODS: ReadonlySet<string> = new Set(Object.keys(METHODS));
 
 export const isString = (value: unknown, max = 100_000): value is string => typeof value === "string" && value.length <= max;
 const isClientKey = (value: unknown): value is string => typeof value === "string" && value.length >= 1 && value.length <= 100 && !/[\s<>]/.test(value);

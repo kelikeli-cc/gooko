@@ -44,7 +44,7 @@ export async function handleAssistantDialog(
       return { id: MAIN, conversationId: ownMain, name: mainName, description: "Oversees everything: personal projects and personal matters" };
     }
     const cfg = ownAssistant(target) ?? ownAssistants().find((a) => a.name.toLowerCase() === target);
-    if (!cfg) throw clientError(`No such assistant: ${raw}`, `没有这个助手：${raw}`);
+    if (!cfg) throw clientError(`No such assistant: ${raw}`, `没有这个助手：${raw}`, "not_found");
     if (cfg.conversationId === row.id) throw clientError("You cannot message or look up yourself", "不能给自己发消息或查询自己");
     return cfg;
   };
@@ -80,7 +80,8 @@ export async function handleAssistantDialog(
     case "save_assistant": {
       const rawId = text("id", false)?.toLowerCase();
       const existing = rawId ? ownAssistant(rawId) : undefined;
-      if (rawId && !existing) throw clientError(`No such assistant: ${rawId} (leave id out to create one)`, `没有这个助手：${rawId}（新建时不用传 id）`);
+      if (rawId && !existing)
+        throw clientError(`No such assistant: ${rawId} (leave id out to create one)`, `没有这个助手：${rawId}（新建时不用传 id）`, "not_found");
       const name = text("name", !existing) ?? existing!.name;
       const assistant = await ctx.saveAssistant({
         id: rawId,
