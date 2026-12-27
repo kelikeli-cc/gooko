@@ -1,6 +1,6 @@
 # One API for the apps: names, types and errors (protocol 20)
 
-> No issue · Status: in progress (P1 to P3 done)
+> No issue · Status: done (0.8.0). What holds now is in `docs/api.md`
 
 ## Background
 
@@ -183,7 +183,7 @@ No lint rule against `throw new Error` in handlers: such an error arrives as `fa
          the test of the window they were for. Tests that say `hello` without a protocol say it.
       5. **The rules**: the spec, the guard and Biome rules, `docs/architecture.md`, `docs/multi-user.md`,
          `docs/update.md`, the guardrail page.
-- [ ] **P4 Release.** A server that follows `main` can take P3 as soon as it is merged, so the release is made at once
+- [x] **P4 Release.** A server that follows `main` can take P3 as soon as it is merged, so the release is made at once
       and nobody updates before it is out:
       1. publish the desktop and server release and upload to TestFlight;
       2. back up, then update the server, while the apps still speak protocol 19: from the app, or with
