@@ -142,7 +142,7 @@ struct HostFileActions {
     }
 
     // Not on the main actor: Photos runs the change on a queue of its own.
-    private nonisolated static func addToPhotos(_ url: URL, as type: PHAssetResourceType) async throws {
+    nonisolated static func addToPhotos(_ url: URL, as type: PHAssetResourceType) async throws {
         guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else {
             throw TransportError.requestFailed(L10n.t("media.photosDenied"))
         }

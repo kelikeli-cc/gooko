@@ -15,6 +15,7 @@ protocol ChatRowHost: AnyObject {
 final class ChatRowCell: UICollectionViewCell {
     static let reuseId = "ChatRowCell"
     let rowView = ChatRowView()
+    let shareMark = ChatShareMark()
     private let highlightOverlay: UIView = {
         let view = UIView()
         view.isUserInteractionEnabled = false
@@ -29,6 +30,7 @@ final class ChatRowCell: UICollectionViewCell {
     override init(frame: CGRect) {
         super.init(frame: frame)
         contentView.addSubview(rowView)
+        contentView.addSubview(shareMark)
         contentView.addSubview(highlightOverlay)
     }
 
@@ -46,12 +48,19 @@ final class ChatRowCell: UICollectionViewCell {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        rowView.frame = contentView.bounds
+        layoutRow()
         highlightOverlay.frame = contentView.bounds.insetBy(dx: 8, dy: 0)
     }
 
     func apply(_ layout: ChatRowLayout, rowId: String, host: ChatRowHost) {
         rowView.apply(layout, rowId: rowId, host: host)
+    }
+
+    /// The message gives way to its mark while messages are chosen.
+    func layoutRow() {
+        let room = shareMark.state == nil ? 0 : ChatShareMark.room
+        rowView.frame = contentView.bounds.divided(atDistance: room, from: .minXEdge).remainder
+        shareMark.frame = contentView.bounds
     }
 
     /// Pulses a subtle highlight overlay on top of the row (visible on both user bubbles and assistant prose) and clears cleanly on reuse.
@@ -1008,7 +1017,8 @@ final class ChatImageNodeView: UIView, ChatReleasable {
         }
     }
 
-    private static func fetch(_ node: ChatImageNode, appState: AppState) async -> DecodedImage? {
+    /// `topOnly` false: a tall picture whole, not the top of it that the chat shows.
+    static func fetch(_ node: ChatImageNode, appState: AppState, topOnly: Bool = true) async -> DecodedImage? {
         do {
             switch node.source {
             case .pending:
@@ -1017,7 +1027,7 @@ final class ChatImageNodeView: UIView, ChatReleasable {
                 let fileId = file.id
                 let cacheKey = "file:\(fileId)#thumb"
                 return try await appState.fileCache.decoded(
-                    for: cacheKey, maxPixelSize: node.maxPixelSize, topOnly: true
+                    for: cacheKey, maxPixelSize: node.maxPixelSize, topOnly: topOnly
                 ) { _ in
                     // Memory/disk cache hits return above; on cache miss while offline, fail fast and let observeConnection retry.
                     guard await MainActor.run(body: { appState.connectionStatus == .connected }) else {
@@ -1028,7 +1038,7 @@ final class ChatImageNodeView: UIView, ChatReleasable {
             case .fs(let path):
                 let cacheKey = "fs:\(path)"
                 return try await appState.fileCache.decoded(
-                    for: cacheKey, maxPixelSize: node.maxPixelSize, topOnly: true, persistOnDisk: false
+                    for: cacheKey, maxPixelSize: node.maxPixelSize, topOnly: topOnly, persistOnDisk: false
                 ) { _ in
                     guard await MainActor.run(body: { appState.connectionStatus == .connected }) else {
                         throw TransportError.disconnected

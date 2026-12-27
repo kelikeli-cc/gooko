@@ -41,6 +41,8 @@ public struct ChatView: View {
     @State private var safeFrame: CGRect = .zero
     @State private var listFrame: CGRect = .zero
     @State private var selectionText: ChatPresentedText?
+    /// Messages are being chosen for an image: the bars are its own, and the composer waits.
+    @State private var sharing: ChatShareSession?
     @State private var isSendingContinue = false
     @State private var showSessionDetail = false
     @State private var showDecisionSheet = false
@@ -204,10 +206,9 @@ public struct ChatView: View {
                     onSelectText: { selectionText = $0 },
                     onQuote: replyToQuote,
                     onOpenQuote: { seq in Task { await jumpToSeq(seq) } },
-                    onDone: { message in
-                        doneToastNonce += 1
-                        withAnimation(.snappy(duration: 0.2)) { doneToast = message }
-                    },
+                    sharing: sharing,
+                    onShare: beginSharing,
+                    onDone: showDone,
                     onShown: { isShown = true }
                 )
                 .onGeometryChange(for: CGRect.self) {
@@ -592,12 +593,18 @@ public struct ChatView: View {
                 }
                 .padding(.top, 10)
                 .animation(.snappy(duration: 0.22), value: barsOverComposer)
+                .modifier(ChatShareBarInPlace(session: sharing))
             }
+            .modifier(ChatShareProblems(session: sharing))
             .modifier(ChatSwitchFade(from: switchedFrom, isReady: isShown))
             .navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden(otherUnreadCount > 0)
+            .navigationBarBackButtonHidden(otherUnreadCount > 0 || sharing != nil)
             .toolbar {
-                if otherUnreadCount > 0 {
+                if sharing != nil {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(L10n.t("common.cancel")) { endSharing(nil) }
+                    }
+                } else if otherUnreadCount > 0 {
                     ToolbarItem(placement: .topBarLeading) {
                         ChatBackButton(unread: otherUnreadCount) { dismiss() }
                     }
@@ -615,16 +622,17 @@ public struct ChatView: View {
                         onLeave: { isInputFocused = false },
                         onOpenDetail: { showSessionDetail = true }
                     )
+                    .modifier(ChatShareTitleInPlace(isSharing: sharing != nil))
                 }
                 .sharedBackgroundVisibility(.hidden)
-                if let otherAssistant {
+                if sharing == nil, let otherAssistant {
                     ToolbarItem(placement: .topBarTrailing) {
                         ChatSwitchButton(
                             other: otherAssistant,
                             spec: appState.assistants.first { $0.conversationId == otherAssistant.id }?.avatar)
                     }
                     .sharedBackgroundVisibility(.hidden)
-                } else {
+                } else if sharing == nil {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(action: openHistory) { Image(systemName: "magnifyingglass") }
                             .accessibilityLabel(L10n.t("chat.history.title"))
@@ -663,6 +671,8 @@ public struct ChatView: View {
                     return
                 }
                 let newCallId = batch.callId
+                // Nor while messages are chosen for an image.
+                if sharing != nil { return }
                 // Nothing waits on it: it does not cover what is being written. Its bar above the composer opens it.
                 if batch.keepsWorking && isInputFocused { return }
                 if !viewModel.anchorHasNewer && autoPresentedDecisionCallId != newCallId {
@@ -736,6 +746,24 @@ public struct ChatView: View {
             .sensoryFeedback(.error, trigger: errorHapticTick)
             .sensoryFeedback(.success, trigger: turnCompleteHapticTick)
             .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: attentionHapticTick)
+    }
+
+    private func showDone(_ message: String) {
+        doneToastNonce += 1
+        withAnimation(.snappy(duration: 0.2)) { doneToast = message }
+    }
+
+    private func beginSharing(_ session: ChatShareSession) {
+        isInputFocused = false
+        session.onFinished = endSharing
+        withAnimation(.snappy(duration: 0.22)) { sharing = session }
+    }
+
+    /// Back to the conversation, the composer as it was. `message`: what was done.
+    private func endSharing(_ message: String?) {
+        sharing?.cancel()
+        withAnimation(.snappy(duration: 0.22)) { sharing = nil }
+        if let message { showDone(message) }
     }
 
     private func openHistory() {

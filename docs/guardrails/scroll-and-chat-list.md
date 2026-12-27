@@ -75,6 +75,11 @@ Read this before changing how a conversation scrolls or lays out its rows:
   A cell shown again starts its code blocks and tables at x = 0 without a scroll event: `cellShown` and `place` read
   where they are. Going to the bottom ends the selection, or the reply coming in would not be followed.
 
+- **I13 iOS choosing messages for an image.** While `sharing` is set, rows are laid out `ChatShareMark.room` narrower
+  (`rowWidth`) and stand that far in, and the list is held (`ChatReader.holding`) until it ends: `holdStill(false)` does
+  nothing meanwhile, also when the menu it began in closes. The image has a layout of its own (`ChatShareLayout`) and is
+  drawn past `ChatTextRenderer`, whose cache is for what is on screen.
+
 ## Before you change it
 
 - [ ] Changed how the desktop conversation scrolls or renders rows? Run `pnpm test:scroll`.
@@ -109,7 +114,7 @@ Read this before changing how a conversation scrolls or lays out its rows:
   `test/turnMemo.test.ts`.
 - `pnpm verify:ios`: `apps/ios/GookoTests/ChatScrollLabTests.swift`, `apps/ios/GookoTests/ChatReaderTests.swift`,
   `apps/ios/GookoTests/ChatListTests.swift`, `apps/ios/GookoTests/ChatRowChangeTests.swift`,
-  `apps/ios/GookoTests/ChatTextSelectionTests.swift`.
+  `apps/ios/GookoTests/ChatTextSelectionTests.swift`, `apps/ios/GookoTests/ChatShareTests.swift`.
 
   The iOS scroll lab steps its own frames (`LabClock`). Its `settle()` waits for every bitmap asked for so far
   (`ChatTextRenderer.isRendering`), and its frames wait for none: a "never blank" check then says whether a text was

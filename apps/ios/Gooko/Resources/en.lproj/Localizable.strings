@@ -421,6 +421,27 @@
 "media.shareVideoA11y" = "Share or save video";
 "media.playVideoA11y" = "Play video %@";
 
+/* Sharing messages as an image */
+"chat.share.title" = "Select messages";
+"chat.share.count.one" = "%lld selected";
+"chat.share.count.other" = "%lld selected";
+"chat.share.save" = "Save image";
+"chat.share.share" = "Share image";
+"chat.share.tooLong" = "Too long for one image";
+"chat.share.tooLong.one" = "This message doesn’t fit in one image, copy its text instead";
+"chat.share.tooLong.other" = "Select fewer messages and try again";
+"chat.share.photosOff" = "Gooko can’t add to Photos";
+"chat.share.photosOff.hint" = "Allow it in system settings, then save the image again";
+"chat.share.missing.one" = "%lld picture didn’t load";
+"chat.share.missing.other" = "%lld pictures didn’t load";
+"chat.share.missing.hint" = "Check the connection and retry, or continue without them";
+"chat.share.withoutPictures" = "Continue without";
+"chat.share.missingPicture" = "Picture not loaded";
+"chat.share.failed" = "Couldn’t make the image, try again";
+/* Placeholders until the final words and link are in (ChatShareFooter.swift). */
+"chat.share.tagline" = "Tagline (placeholder)";
+"chat.share.qrPlaceholder" = "QR code\nhere";
+
 /* Chat List Rows, Menus & Process */
 "chat.a11y.toggleProcess" = "Toggle thinking and tools";
 "chat.a11y.toggleTool" = "Toggle tool output";

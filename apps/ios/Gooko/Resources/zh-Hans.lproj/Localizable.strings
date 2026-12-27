@@ -421,6 +421,27 @@
 "media.shareVideoA11y" = "分享或存储视频";
 "media.playVideoA11y" = "播放视频 %@";
 
+/* Sharing messages as an image */
+"chat.share.title" = "选择对话";
+"chat.share.count.one" = "已选 %lld 条";
+"chat.share.count.other" = "已选 %lld 条";
+"chat.share.save" = "保存图片";
+"chat.share.share" = "分享图片";
+"chat.share.tooLong" = "内容太长，一张图放不下";
+"chat.share.tooLong.one" = "这条消息放不进一张图，可以改为复制文字";
+"chat.share.tooLong.other" = "少选几条后再试";
+"chat.share.photosOff" = "Gooko 还不能存储到照片";
+"chat.share.photosOff.hint" = "在系统设置里允许添加照片，再保存一次";
+"chat.share.missing.one" = "有 %lld 张图片没加载出来";
+"chat.share.missing.other" = "有 %lld 张图片没加载出来";
+"chat.share.missing.hint" = "检查网络后重试，或不带这些图片继续";
+"chat.share.withoutPictures" = "不带图片继续";
+"chat.share.missingPicture" = "图片未加载";
+"chat.share.failed" = "图片没能生成，请重试";
+/* Placeholders until the final words and link are in (ChatShareFooter.swift). */
+"chat.share.tagline" = "宣传文案（占位）";
+"chat.share.qrPlaceholder" = "二维码\n占位";
+
 /* Chat List Rows, Menus & Process */
 "chat.a11y.toggleProcess" = "思考与工具，展开或收起";
 "chat.a11y.toggleTool" = "工具输出，展开或收起";

@@ -37,6 +37,9 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     /// Nil while there is nothing to reply with (a read-only conversation, a queued message being edited).
     var onQuote: ((MessageQuote) -> Void)?
     var onOpenQuote: (Int) -> Void = { _ in }
+    /// Starts choosing messages for an image; `sharing` while that goes on (`ChatHistoryController+Share`).
+    var onShare: ((ChatShareSession) -> Void)?
+    var sharing: ChatShareSession? { didSet { if sharing !== oldValue { sharingChanged() } } }
     /// Says in a word that something was done (copied, saved).
     var onDone: (String) -> Void = { _ in }
     var onShown: (() -> Void)?
@@ -237,7 +240,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         if gestureRecognizer === navigationController?.interactivePopGestureRecognizer
             || gestureRecognizer === navigationController?.interactiveContentPopGestureRecognizer
         {
-            return (navigationController?.viewControllers.count ?? 0) > 1
+            return sharing == nil && (navigationController?.viewControllers.count ?? 0) > 1
         }
         return true
     }
@@ -475,7 +478,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         }
         let signpost = Self.signposter.beginInterval("prepare")
         defer { Self.signposter.endInterval("prepare", signpost) }
-        let width = collectionView.bounds.width
+        let width = rowWidth
         let allRows = buildRows()
         stepNames = StepNames(
             conversations: appState.conversations, assistants: appState.assistants, projects: appState.projects)
@@ -590,7 +593,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     /// it continues) are the exception to "same content": an older snapshot of them may show (so the answer keeps moving
     /// when layout is slower than the tokens), as long as everything else about it still matches.
     private func isCurrent(_ snapshot: [ChatRow]) -> (commit: Bool, exact: Bool) {
-        let width = collectionView.bounds.width
+        let width = rowWidth
         let latest = Dictionary(buildRows().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let liveStartedAt = viewModel.liveTurnStartedAt
         var exact = true
@@ -724,6 +727,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         prepared = prepared.filter { keep.contains($0.key) }
         reportEdges()
         renderAhead(force: oldIds != newIds)
+        if !partial { sharing?.keep(Set(rows.filter(\.isShareable).map(\.id))) }
         // Still near the oldest message once a page is on screen: ask for the next one.
         if nearTop, !partial { onNeedOlder() }
         onCommit?()
@@ -954,6 +958,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         }
         cell.apply(layout, rowId: rows[index].id, host: self)
         cell.rowView.alpha = rows[index].pendingNote == nil ? 1 : 0.6
+        mark(cell, at: index)
     }
 
     // MARK: Scrolling
@@ -979,10 +984,13 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         reportEdges()
         renderAhead()
         updateStrips()
+        placeMarks()
     }
 
-    func collectionView(_: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt _: IndexPath) {
+    func collectionView(_: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
         guard let cell = cell as? ChatRowCell else { return }
+        // Made ready before choosing for an image began or ended.
+        if (cell.shareMark.state == nil) != (sharing == nil) { configure(cell, at: indexPath.item) }
         cell.rowView.updateVisibleRect(cell.rowView.convert(collectionView.bounds, from: collectionView))
         textSelection.cellShown(cell.rowView)
     }
@@ -1128,7 +1136,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     func collectionView(
         _ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint
     ) -> UIContextMenuConfiguration? {
-        guard let indexPath = indexPaths.first, rows.indices.contains(indexPath.item),
+        guard sharing == nil, let indexPath = indexPaths.first, rows.indices.contains(indexPath.item),
             !textSelection.takes(point)
         else { return nil }
         let row = rows[indexPath.item]
@@ -1200,6 +1208,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         menuOpen = false
         setInsets(top: insets.top, bottom: insets.bottom)
         if textSelection.isActive { return textSelection.menuEnded() }
+        if sharing != nil { return showPressed() }
         holdStill(false, resume: resume && !textSelection.isOpening)
     }
 
@@ -1209,7 +1218,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             stopGlide()
             return reader.holdBegan()
         }
-        guard reader.holding else { return }
+        guard reader.holding, sharing == nil else { return }
         if reader.holdEnded(nearBottom: isNearBottomNow(), resume: resume) { scrollToBottom() }
         if !committing { reportEdges() }
     }

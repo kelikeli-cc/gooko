@@ -48,6 +48,10 @@ extension ChatHistoryController {
                 text, copying: { row.readableText ?? text }, quoting: row.quotableText ?? text, of: row, press?.target)
             children.append(UIMenu(options: .displayInline, preferredElementSize: .medium, children: actions))
         }
+        // The message itself was pressed, not its thinking or a tool's output.
+        if press?.region == nil, let share = shareAction(for: row) {
+            children.append(UIMenu(options: .displayInline, children: [share]))
+        }
         return UIMenu(children: children)
     }
 

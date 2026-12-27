@@ -24,6 +24,9 @@ struct ChatHistoryList: UIViewControllerRepresentable {
     var onSelectText: (ChatPresentedText) -> Void
     var onQuote: ((MessageQuote) -> Void)?
     var onOpenQuote: (Int) -> Void
+    /// Messages being chosen for an image, once "Share" in a menu (`onShare`) began it.
+    var sharing: ChatShareSession?
+    var onShare: (ChatShareSession) -> Void = { _ in }
     var onDone: (String) -> Void = { _ in }
     /// Once: the first messages are on screen, or it has loaded and has none to show.
     var onShown: () -> Void = {}
@@ -72,6 +75,7 @@ struct ChatHistoryList: UIViewControllerRepresentable {
         controller.mentionTargets = mentions
         controller.isGenerating = isGenerating
         controller.setInsets(top: insets.top, bottom: insets.bottom)
+        controller.sharing = sharing
         let currentLang = AppLanguage.shared.resolved
         if context.coordinator.language != currentLang {
             context.coordinator.language = currentLang
@@ -122,6 +126,7 @@ struct ChatHistoryList: UIViewControllerRepresentable {
         controller.onSelectText = onSelectText
         controller.onQuote = onQuote
         controller.onOpenQuote = onOpenQuote
+        controller.onShare = onShare
         controller.onDone = onDone
     }
 
