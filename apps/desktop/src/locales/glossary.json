@@ -4,6 +4,7 @@
   "rules": {
     "placeholders": "Preserve every {placeholder} verbatim without translating or renaming it. Keep singular *One keys paired with their base key.",
     "punctuation": "No trailing period (. or 。) on titles, labels, buttons, tooltips, empty states, toasts, error lines, or single-sentence subtitles/hints. Use periods on every sentence only inside multi-sentence body paragraphs (2+ sentences).",
+    "ellipsis": "Use single Unicode … (never ... or ……) symmetrically across English and Chinese. Keep … on in-progress labels (at the end), open-ended chat/writing prompts, macOS menu bar items, and contrast menu pickers; omit it on page/card buttons, navigation links, and search/form placeholders.",
     "emDash": "Do not overuse em-dashes (—) in English as a default cause–action joiner. Prefer two crisp sentences, a comma, or a tightened single sentence.",
     "tone": "Calm, clear, human, and beginner-friendly. Never blame or apologize in errors; state what happened and the next step. Address the user as 'you' / '你' (never '您' or '用户').",
     "layout": "Never reference screen positions (e.g. 'top right', 'below', 'above', '右上角', '右侧', '下方', '上方'); name the control instead. Keep button, pill, and tab labels very short.",
@@ -14,6 +15,7 @@
         "leverage",
         "robust",
         "comprehensive",
+        "unlock",
         "supercharge",
         "streamline",
         "empower",

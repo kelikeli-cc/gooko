@@ -2,6 +2,7 @@ language js
 
 // Visible renderer text goes through t() with a key in apps/desktop/src/locales/en.json (and its translations).
 // A literal that is not interface text (a command, a file name, a protocol) keeps a `biome-ignore lint/plugin: <why>`.
+// Rules are good servants, but poor masters — question them boldly, change them with care.
 or {
   JsxText() as $text where {
     $text <: r"(?s)(?:.*(?:\p{Han}|\b[A-Za-z]{2,}\s+[A-Za-z]{2,}\b).*|^\s*[A-Z][a-z]{2,}[.…!?]?\s*$)",

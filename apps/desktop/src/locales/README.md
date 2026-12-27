@@ -16,8 +16,8 @@ Add or change the English in `en.json`, the Chinese in `zh-CN.json` (it is kept 
 
 ```bash
 pnpm i18n gen            # regenerates params.d.ts for compile-time {placeholder} safety in useT()
-pnpm i18n check          # Desktop locales, params.d.ts, Electron main-text, Server src/, and iOS strings + Swift call sites
 pnpm i18n sort           # puts every locale in en.json's key order
+pnpm i18n check          # Desktop locales, params.d.ts, Electron main-text, Server src/, and iOS strings + Swift call sites
 ```
 
 ## Adding a language

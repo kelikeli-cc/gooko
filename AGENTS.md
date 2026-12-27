@@ -5,6 +5,8 @@ If `AGENTS.local.md` exists next to this file, read it too: it holds the maintai
 and is not in git. Reviewing a change: `REVIEW.md`. Working without a Mac, as in a cloud container:
 `.agents/skills/gooko-cloud/SKILL.md`, first.
 
+> *Rules are good servants, but poor masters — question them boldly, change them with care.*
+
 ## Done means
 
 - `pnpm verify:changed` passes. It runs `pnpm verify` and what the changed paths call for: the real-Pi E2E tests and

@@ -7,6 +7,8 @@ yet: bring a screen in line when you work on it, and don't copy what doesn't.
 All tokens and shared controls on one page, in light and in dark: `pnpm desktop:dev`, then
 <http://localhost:5199/design-system.html> (`apps/desktop/src/designSystem/`). A new token or shared control goes there too.
 
+> *Rules are good servants, but poor masters — question them boldly, change them with care.*
+
 ## 1. Tone and layout
 
 Black and white, quiet by default: information first, color only when something needs the person. Light and dark are

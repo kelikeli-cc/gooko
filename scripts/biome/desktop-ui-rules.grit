@@ -1,6 +1,7 @@
 language js
 
 // Renderer rules that StyleX and the dialog stack need (.agents/skills/gooko-ui/SKILL.md).
+// Rules are good servants, but poor masters — question them boldly, change them with care.
 or {
   // A native <dialog> opens in the browser's top layer and covers StyleX portals.
   or {

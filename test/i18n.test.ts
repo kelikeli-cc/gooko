@@ -27,10 +27,19 @@ test("pnpm i18n check holds the iOS copy rules the iOS tests hold (no middle dot
       cpSync(join(repo, path), join(dir, path), { recursive: true });
     }
     const strings = (lang: string) => join(dir, `apps/ios/Gooko/Resources/${lang}.lproj/Localizable.strings`);
-    const original = { en: readFileSync(strings("en"), "utf8"), zh: readFileSync(strings("zh-Hans"), "utf8") };
-    const check = (edit: { en?: [string, string]; zh?: [string, string] }) => {
+    const desktopZhPath = join(dir, "apps/desktop/src/locales/zh-CN.json");
+    const mainTextPath = join(dir, "apps/desktop/electron/main-text.ts");
+    const original = {
+      en: readFileSync(strings("en"), "utf8"),
+      zh: readFileSync(strings("zh-Hans"), "utf8"),
+      desktopZh: readFileSync(desktopZhPath, "utf8"),
+      mainText: readFileSync(mainTextPath, "utf8"),
+    };
+    const check = (edit: { en?: [string, string]; zh?: [string, string]; desktopZh?: [string, string]; mainText?: [string, string] }) => {
       writeFileSync(strings("en"), edit.en ? original.en.replace(...edit.en) : original.en);
       writeFileSync(strings("zh-Hans"), edit.zh ? original.zh.replace(...edit.zh) : original.zh);
+      writeFileSync(desktopZhPath, edit.desktopZh ? original.desktopZh.replace(...edit.desktopZh) : original.desktopZh);
+      writeFileSync(mainTextPath, edit.mainText ? original.mainText.replace(...edit.mainText) : original.mainText);
       try {
         execFileSync(process.execPath, [join(dir, "scripts/i18n.mjs"), "check"], { stdio: "pipe" });
         return "";
@@ -55,6 +64,49 @@ test("pnpm i18n check holds the iOS copy rules the iOS tests hold (no middle dot
       }),
       /devices\.onlineCount\.one has other format specifiers than devices\.onlineCount\.other/,
     );
+    // Ellipsis hygiene: single Unicode … only (no six-dot ……) and EN/ZH symmetry across Desktop, iOS, and Electron.
+    assert.match(
+      check({ zh: ['"tasks.park" = "稍后";', '"tasks.park" = "稍后……";'] }),
+      /zh-Hans\.lproj\/Localizable\.strings: tasks\.park has six-dot ellipsis/,
+    );
+    assert.match(check({ zh: ['"tasks.park" = "稍后";', '"tasks.park" = "稍后…";'] }), /iOS Localizable\.strings: tasks\.park has mismatched ellipsis/);
+    assert.match(
+      check({ desktopZh: ['"tasks.park.action": "稍后"', '"tasks.park.action": "稍后……"'] }),
+      /zh-CN\.json: tasks\.park\.action has six-dot ellipsis/,
+    );
+    assert.match(
+      check({ desktopZh: ['"tasks.park.action": "稍后"', '"tasks.park.action": "稍后…"'] }),
+      /zh-CN\.json: tasks\.park\.action has mismatched ellipsis/,
+    );
+    assert.match(
+      check({ mainText: ['menuSettings: { en: "Settings…", "zh-CN": "设置…" }', 'menuSettings: { en: "Settings…", "zh-CN": "设置" }'] }),
+      /apps\/desktop\/electron\/main-text\.ts:\d+: mismatched ellipsis/,
+    );
+    // Banned-word and semicolon rules apply across Desktop and iOS locales too, not only server/main-process copy.
+    assert.match(
+      check({ desktopZh: ['"tasks.park.action": "稍后"', '"tasks.park.action": "主机"'] }),
+      /zh-CN\.json: tasks\.park\.action uses banned Chinese term/,
+    );
+    assert.match(
+      check({ zh: ['"tasks.park" = "稍后";', '"tasks.park" = "主机";'] }),
+      /zh-Hans\.lproj\/Localizable\.strings: tasks\.park uses banned Chinese term/,
+    );
+    assert.match(
+      check({ en: ['"tasks.park" = "Later";', '"tasks.park" = "Later; soon";'] }),
+      /en\.lproj\/Localizable\.strings: tasks\.park joins two sentences with a semicolon/,
+    );
+    assert.match(
+      check({ en: ['"tasks.park" = "Later";', '"tasks.park" = "Seamlessly later";'] }),
+      /en\.lproj\/Localizable\.strings: tasks\.park uses banned English wording/,
+    );
+    // `missing --json` forwards every string rule from glossary.json so batch translations get the full spec.
+    const batch = JSON.parse(
+      execFileSync(process.execPath, [join(dir, "scripts/i18n.mjs"), "missing", "ja", "--json"], { encoding: "utf8", maxBuffer: 16 << 20 }),
+    ) as { rules?: Record<string, unknown> };
+    assert.equal(typeof batch.rules?.placeholders, "string");
+    assert.equal(typeof batch.rules?.punctuation, "string");
+    assert.equal(typeof batch.rules?.ellipsis, "string");
+    assert.equal(typeof batch.rules?.tone, "string");
     // Two entries for one term: JSON.parse would drop the first without a word.
     const glossary = join(dir, "apps/desktop/src/locales/glossary.json");
     writeFileSync(glossary, readFileSync(glossary, "utf8").replace('"terms": {', '"terms": { "task": {},'));

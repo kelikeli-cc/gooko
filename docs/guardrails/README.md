@@ -4,6 +4,8 @@ One page of invariants per module: the rules that span files, that no compiler o
 outage or a silent drift when broken. A page is not a tour of the code. It names what must stay true, what to check
 before a change, and the tests that fail when it does not. Each page is at most 180 lines (`scripts/guard.mjs`).
 
+> *Rules are good servants, but poor masters — question them boldly, change them with care.*
+
 Which files call for which page is the table in `AGENTS.md`; the Scope of each page has the full list.
 
 - [Protocol and projection](./protocol-and-projection.md)

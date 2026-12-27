@@ -39,11 +39,15 @@ The full specification is in `docs/i18n.md` and the canonical machine-readable g
    error lines, or single-sentence subtitles/hints. Use periods on every sentence only inside multi-sentence body
    paragraphs (2+ full sentences), or Apple OS permission prompts (`InfoPlist.strings`).
 3. **Punctuation & typography:**
-   - **English:** US English, sentence case everywhere (including iOS), curly `’` and `“ ”`, single `…`. Do not overuse
-     em-dashes (`—`) as a default cause–action joiner — prefer two short sentences or a comma.
+   - **English:** US English, sentence case everywhere (including iOS), curly `’` and `“ ”`, single `…` (never `...`).
+     Do not overuse em-dashes (`—`) as a default cause–action joiner — prefer two short sentences or a comma.
    - **Simplified Chinese:** Full-width punctuation, `「」` for UI labels/menu paths/names (`「设置 → 电脑与设备」`),
-     single `…`, half-width space between Chinese and Latin letters/digits (no space before `%` or next to full-width
-     punctuation). Address the person as `你` (never `您` or `用户`).
+     single `…` (never `……` or `...`), half-width space between Chinese and Latin letters/digits (no space before `%` or
+     next to full-width punctuation). Address the person as `你` (never `您` or `用户`).
+   - **Ellipsis (`…`) restraint:** Keep `…` on in-progress labels (at the end), open-ended chat/writing prompts, macOS
+     menu bar commands, and contrast menu items that launch a system picker or secondary input; omit it on page/card
+     buttons (`Export` / `导出`, `Pair again` / `重新配对`), navigation items (`Project settings` / `项目设置`), and
+     search/form placeholders (`Search` / `搜索`). Keep EN and ZH symmetric (`pnpm i18n check` enforces it).
 4. **No positional language:** Never write `above`, `below`, `on the right`, `under`, `上方`, `下方`, `右上角`, `右侧` —
    name the control or screen instead.
 5. **Beginner-friendly, zero AI-slop, unified glossary:**

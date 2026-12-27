@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Audits Gooko's assistant-facing prompts across the repository and (optionally) one person's live GOOKO_HOME.
 // Read-only: never modifies files, never reads other users' directories, never prints secrets.
+// Rules are good servants, but poor masters — question them boldly, change them with care.
 //
 // Usage:
 //   node scripts/prompt-audit.mjs

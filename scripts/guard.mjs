@@ -1,4 +1,5 @@
 // Repository rules that a tool can check (part of `pnpm check`). Each failure says what to do instead.
+// Rules are good servants, but poor masters — question them boldly, change them with care.
 //   node scripts/guard.mjs              # full repository
 //   node scripts/guard.mjs --staged     # only staged files (fast pre-commit hook)
 //   node scripts/guard.mjs --scope ios  # only apps/ios + cross-boundary iOS contracts

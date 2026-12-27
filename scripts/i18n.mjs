@@ -1,5 +1,6 @@
 // Interface text tools. English (apps/desktop/src/locales/en.json) is the source; every other <lang>.json there is a
 // translation of it, and glossary.json carries the product context, terms and per-key notes (locales/README.md).
+// Rules are good servants, but poor masters — question them boldly, change them with care.
 //   pnpm i18n check                     Desktop locales, params.d.ts, Electron main-text, Server src/, and iOS strings
 //   pnpm i18n missing [lang] [--from <lang>] [--json]
 //                                       keys <lang> (zh-CN by default) lacks; --json: a batch to translate
@@ -24,6 +25,7 @@ const PLURAL_PARAMS = new Set(["count", "hours", "minutes", "total"]);
 const paramsDtsPath = join(localesDir, "params.d.ts");
 
 const STRAIGHT_APOSTROPHE = /[A-Za-z]'[A-Za-z]|s'(?:\s|$|[.,!?;:])/;
+// Zero-false-positive lint subset of the forbidden terms in docs/i18n.md and glossary.json.
 const BANNED_ZH = /(主机|巡检|结案|待跟进线索|基线分支|证书指纹|吊销|回收站|人设|首屏|登录态|准备脚本)/;
 const THIS_COMPUTER = /\bthis (?:computer|mac)\b|这台电脑|这台 Mac|本机/i;
 /** Two sentences glued together. */
@@ -482,21 +484,26 @@ const stripCodeSpans = (text) => text.replace(/`[^`]*`/g, "");
 
 /** Checks zero-false-positive copy hygiene rules on an `(en, zh)` pair. */
 function checkPairHygiene(label, enExpr, zhExpr, errors) {
+  const enProse = enExpr ? stripCodeSpans(enExpr.text) : "";
+  const zhProse = zhExpr ? stripCodeSpans(zhExpr.text) : "";
   if (enExpr) {
     if (!enExpr.hasInterp && !enExpr.text.trim()) errors.push(`${label}: empty English text`);
-    const prose = stripCodeSpans(enExpr.text);
-    if (STRAIGHT_APOSTROPHE.test(prose)) errors.push(`${label}: straight apostrophe in English; use ’`);
-    if (BANNED_EN.test(prose)) errors.push(`${label}: banned English wording (${prose.match(BANNED_EN)?.[0]})`);
+    if (STRAIGHT_APOSTROPHE.test(enProse)) errors.push(`${label}: straight apostrophe in English; use ’`);
+    if (BANNED_EN.test(enProse)) errors.push(`${label}: banned English wording (${enProse.match(BANNED_EN)?.[0]})`);
+    if (enProse.includes("……")) errors.push(`${label}: six-dot ellipsis (……) in English; use single …`);
   }
   if (zhExpr) {
     if (!zhExpr.hasInterp && !zhExpr.text.trim()) errors.push(`${label}: empty Chinese text`);
-    const prose = stripCodeSpans(zhExpr.text);
-    if (BANNED_ZH.test(prose)) errors.push(`${label}: banned Chinese term (${prose.match(BANNED_ZH)?.[0]})`);
+    if (BANNED_ZH.test(zhProse)) errors.push(`${label}: banned Chinese term (${zhProse.match(BANNED_ZH)?.[0]})`);
+    if (zhProse.includes("……")) errors.push(`${label}: six-dot ellipsis (……) in Chinese; use single …`);
     // Single-sentence Chinese copy omits a trailing period (docs/i18n.md §3).
-    const trimmed = prose.trim();
+    const trimmed = zhProse.trim();
     if (trimmed.endsWith("。") && !trimmed.slice(0, -1).includes("。") && !trimmed.includes("\n")) {
       errors.push(`${label}: single-sentence Chinese text should not end with "。"`);
     }
+  }
+  if (enExpr && zhExpr && enProse.includes("…") !== zhProse.includes("…")) {
+    errors.push(`${label}: mismatched ellipsis (…) between English and Chinese`);
   }
 }
 
@@ -595,12 +602,15 @@ function checkIos(errors) {
       const lacking = [...a.keys()].filter((key) => !b.has(key));
       if (lacking.length) errors.push(`iOS ${name}.lproj/${filename} lacks: ${lacking.join(", ")}`);
     }
-    // No middle dot to string words together, in either language.
+    // No middle dot to string words together, and no six-dot Chinese ellipsis, in either language.
     for (const [table, name] of [
       [iosEn, "en"],
       [iosZh, "zh-Hans"],
     ]) {
-      for (const [key, text] of table) if (text.includes("·")) errors.push(`iOS ${name}.lproj/${filename}: ${key} has a middle dot (·)`);
+      for (const [key, text] of table) {
+        if (text.includes("·")) errors.push(`iOS ${name}.lproj/${filename}: ${key} has a middle dot (·)`);
+        if (text.includes("……")) errors.push(`iOS ${name}.lproj/${filename}: ${key} has six-dot ellipsis (……); use single …`);
+      }
     }
     for (const [key, text] of iosEn) {
       if (!text.trim()) errors.push(`iOS en.lproj/${filename}: ${key} is empty`);
@@ -609,10 +619,14 @@ function checkIos(errors) {
         errors.push(`iOS en.lproj/${filename}: ${key} has other format specifiers than ${key.slice(0, -4)}.other`);
       }
       if (STRAIGHT_APOSTROPHE.test(text)) errors.push(`iOS en.lproj/${filename}: ${key} has a straight apostrophe; use ’`);
+      if (SEMICOLON.test(text)) errors.push(`iOS en.lproj/${filename}: ${key} joins two sentences with a semicolon; use a comma or two sentences`);
+      if (BANNED_EN.test(text)) errors.push(`iOS en.lproj/${filename}: ${key} uses banned English wording (${text.match(BANNED_EN)?.[0]})`);
       if (iosZh.has(key)) {
         const zh = iosZh.get(key);
         if (!zh.trim()) errors.push(`iOS zh-Hans.lproj/${filename}: ${key} is empty`);
+        if (BANNED_ZH.test(zh)) errors.push(`iOS zh-Hans.lproj/${filename}: ${key} uses banned Chinese term (${zh.match(BANNED_ZH)?.[0]})`);
         if (formats(text) !== formats(zh)) errors.push(`iOS ${filename}: ${key} has other format specifiers in en and zh-Hans`);
+        if (text.includes("…") !== zh.includes("…")) errors.push(`iOS ${filename}: ${key} has mismatched ellipsis (…) between en and zh-Hans`);
       }
     }
     return { iosEn, iosZh };
@@ -692,6 +706,8 @@ function check() {
     // Interface English uses the typographic apostrophe (docs/design-system.md, "Styles and components").
     if (typeof text === "string" && STRAIGHT_APOSTROPHE.test(text)) errors.push(`en.json: ${key} has a straight apostrophe; use ’`);
     if (typeof text === "string" && SEMICOLON.test(text)) errors.push(`en.json: ${key} joins two sentences with a semicolon; use a comma or two sentences`);
+    if (typeof text === "string" && BANNED_EN.test(text)) errors.push(`en.json: ${key} uses banned English wording (${text.match(BANNED_EN)?.[0]})`);
+    if (typeof text === "string" && text.includes("……")) errors.push(`en.json: ${key} has six-dot ellipsis (……); use single …`);
   }
   const expectedParams = renderParamsDts(en);
   if (!existsSync(paramsDtsPath) || readFileSync(paramsDtsPath, "utf8") !== expectedParams) {
@@ -737,7 +753,14 @@ function check() {
     }
     for (const [key, text] of Object.entries(table)) {
       if (typeof text !== "string" || !text.trim()) errors.push(`${name}: ${key} is empty or not a string`);
-      else if (key in en && placeholders(text) !== placeholders(en[key])) errors.push(`${name}: ${key} has other {placeholders} than English`);
+      else {
+        if (text.includes("……")) errors.push(`${name}: ${key} has six-dot ellipsis (……); use single …`);
+        if (lang === "zh-CN" && BANNED_ZH.test(text)) errors.push(`${name}: ${key} uses banned Chinese term (${text.match(BANNED_ZH)?.[0]})`);
+        if (key in en) {
+          if (placeholders(text) !== placeholders(en[key])) errors.push(`${name}: ${key} has other {placeholders} than English`);
+          if (text.includes("…") !== en[key].includes("…")) errors.push(`${name}: ${key} has mismatched ellipsis (…) with English`);
+        }
+      }
     }
     if (JSON.stringify(Object.keys(table)) !== JSON.stringify(Object.keys(ordered(en, table))))
       errors.push(`${name}: keys out of en.json's order (pnpm i18n sort)`);
@@ -793,8 +816,7 @@ function missing(lang, from, json) {
   }));
   const rules = glossary.rules
     ? {
-        universal: glossary.rules.universal,
-        ...(glossary.rules[lang] ? { [lang]: glossary.rules[lang] } : {}),
+        ...Object.fromEntries(Object.entries(glossary.rules).filter(([, value]) => typeof value === "string")),
         ...(glossary.rules.antiSlop?.[lang] ? { antiSlop: glossary.rules.antiSlop[lang] } : {}),
       }
     : undefined;

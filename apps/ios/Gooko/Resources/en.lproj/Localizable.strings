@@ -96,12 +96,12 @@
 "settings.renameDevice.placeholder" = "Device name";
 "export.title" = "Export data";
 "export.withFiles" = "Include pictures and files";
-"export.action" = "Export…";
+"export.action" = "Export";
 "export.hint" = "Exports your chats, tasks, assistant memory, and project notes as a ZIP. Saved secrets and sign-ins aren’t included.";
 "export.keepOpen" = "Keep Gooko open until it’s done";
 "export.unsupported" = "Update the server to export your data";
 "export.failedHttp" = "Couldn’t export (HTTP %lld)";
-"settings.repair.button" = "Pair again…";
+"settings.repair.button" = "Pair again";
 "settings.repair.footer" = "Clears this device’s pairing, and you’ll need to pair again";
 "settings.repair.confirmTitle" = "Pair this device again?";
 "settings.repair.confirmAction" = "Pair again";
@@ -579,7 +579,7 @@
 "secrets.card.allowRoutine" = "Also allow scheduled task “%@”";
 "secrets.card.enterNew" = "Enter new value";
 "secrets.card.authorize" = "Authorize";
-"secrets.card.valuePlaceholder" = "Paste or enter secret…";
+"secrets.card.valuePlaceholder" = "Paste or enter secret";
 "secrets.card.hideA11y" = "Hide secret";
 "secrets.card.showA11y" = "Show secret";
 "secrets.card.scope" = "Save for";

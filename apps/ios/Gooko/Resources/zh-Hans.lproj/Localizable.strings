@@ -96,12 +96,12 @@
 "settings.renameDevice.placeholder" = "设备名称";
 "export.title" = "导出数据";
 "export.withFiles" = "包含图片和文件";
-"export.action" = "导出…";
+"export.action" = "导出";
 "export.hint" = "将你的对话、任务、助手记忆和项目笔记导出为 ZIP，不包含已保存的密钥和登录信息";
 "export.keepOpen" = "完成前请保持 Gooko 打开";
 "export.unsupported" = "更新服务端后才能导出数据";
 "export.failedHttp" = "导出失败（HTTP %lld）";
-"settings.repair.button" = "重新配对…";
+"settings.repair.button" = "重新配对";
 "settings.repair.footer" = "清除当前设备的配对信息，之后需要重新配对";
 "settings.repair.confirmTitle" = "重新配对？";
 "settings.repair.confirmAction" = "重新配对";
@@ -579,7 +579,7 @@
 "secrets.card.allowRoutine" = "同时允许定时任务「%@」使用";
 "secrets.card.enterNew" = "输入新值";
 "secrets.card.authorize" = "授权使用";
-"secrets.card.valuePlaceholder" = "粘贴或输入密钥…";
+"secrets.card.valuePlaceholder" = "粘贴或输入密钥";
 "secrets.card.hideA11y" = "隐藏密钥";
 "secrets.card.showA11y" = "显示密钥";
 "secrets.card.scope" = "保存方式";
@@ -879,7 +879,7 @@
 "tasks.parkedEmpty" = "没有稍后再看的任务";
 "tasks.runningEmpty" = "没有进行中的任务";
 "tasks.parkedUntil" = "%@ 提醒";
-"tasks.park" = "稍后…";
+"tasks.park" = "稍后";
 "tasks.unpark" = "现在看";
 "tasks.parkTitle" = "什么时候再看";
 "tasks.parkNote" = "备注（可选）";
