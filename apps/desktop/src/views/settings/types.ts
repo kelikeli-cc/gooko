@@ -26,10 +26,14 @@ export interface Settings {
   settleCheck: { enabled: boolean };
 }
 
-export interface UsageDay {
-  day: string;
+export interface UsageAmount {
   tokens: number;
+  /** In dollars, estimated from the tokens. */
   cost: number;
+}
+
+export interface UsageDay extends UsageAmount {
+  day: string;
 }
 
 export interface DeviceInfo {
@@ -44,7 +48,8 @@ export interface DeviceInfo {
 
 export interface SettingsSnapshot {
   settings: Settings;
-  usage: { tokens: number; cost: number };
+  /** Today's. */
+  usage: UsageAmount;
   usageHistory: UsageDay[];
   userContext?: string;
   quietHours: QuietHoursSettings;
@@ -67,16 +72,16 @@ export interface SettingsSnapshot {
   listenOnNetworkSource: "env" | "settings";
   /** A member's own model defaults (the rest follows the owner's). */
   ownDefaults: Record<string, string>;
-  /** The owner's view: everyone's usage today. */
+  /** The owner's view: each person's usage. */
   people?: PersonUsage[];
 }
 
-export interface PersonUsage {
+/** Today's, and over the days of `usageHistory`. */
+export interface PersonUsage extends UsageAmount {
   id: string;
   name: string;
   role: "owner" | "member";
-  tokens: number;
-  cost: number;
+  recent?: UsageAmount;
 }
 
 export interface RawPiModel {

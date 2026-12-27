@@ -918,12 +918,10 @@
   "settings.browseRootsEmpty": "No search folders",
   "settings.projectListSection": "Added projects",
   "settings.projectListEmpty": "No projects yet",
-  "settings.todaySection": "Today",
   "settings.usageRecent": "Last 7 days",
   "settings.usageRecentEmpty": "No usage in the last 7 days",
   "settings.usageTodayTag": "Today",
   "settings.peopleUsage": "Per person",
-  "settings.personToday": "{tokens} today",
   "settings.serverAddress": "Server address",
   "settings.httpProxy": "HTTP proxy",
   "settings.httpProxyHint": "Only needed when models can’t be reached directly. Commands in conversations use it too, from the next turn.",
@@ -2057,5 +2055,10 @@
   "skills.view": "View",
   "mcp.servicesSection": "External services (MCP)",
   "picker.providerContext": "{provider} ({size} context)",
-  "project.primaryNamed": "{name} (primary)"
+  "project.primaryNamed": "{name} (primary)",
+  "settings.usageMetric": "Show usage in",
+  "settings.usageMetricTokens": "Tokens",
+  "settings.usageMetricCost": "Cost",
+  "settings.usageDailyAvg": "Daily average",
+  "settings.usageEstimateHint": "Costs are estimated from tokens, and your model providers’ bills are what counts"
 }

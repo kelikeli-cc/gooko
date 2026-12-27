@@ -247,7 +247,6 @@ export interface MessageParams {
   "modelAuth.turnedOn": { readonly count: number };
   "settings.modelsNoMatch": { readonly query: string | number };
   "settings.removeRoot": { readonly path: string | number };
-  "settings.personToday": { readonly tokens: string | number };
   "settings.httpProxyReachable": { readonly ms: string | number; readonly name: string | number };
   "settings.httpProxyUnreachable": { readonly name: string | number };
   "settings.httpProxyReachableDirect": { readonly ms: string | number; readonly name: string | number };

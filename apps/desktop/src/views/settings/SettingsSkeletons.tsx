@@ -3,6 +3,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { settingsStyles } from "./settings.styles.ts";
+import { usageStyles } from "./usage.styles.ts";
 
 export type CardSkeletonVariant = "input" | "toggle" | "list";
 
@@ -111,9 +112,9 @@ const shapeStyles = stylex.create({
   bars: {
     display: "flex",
     alignItems: "flex-end",
-    justifyContent: "space-between",
-    gap: 12,
-    height: 149,
+    gap: 8,
+    boxSizing: "border-box",
+    height: 144,
     // The dates under the bars.
     paddingBottom: 24,
   },
@@ -125,12 +126,9 @@ const shapeStyles = stylex.create({
   flush: {
     marginTop: 0,
   },
-  below: {
-    marginTop: 12,
-  },
 });
 
-/** A multi-line text field (minRows 5) with its hint line under it. */
+/** A multi-line text field (minRows 3) with its hint line under it. */
 export function TextAreaSkeleton({ label }: { readonly label: string }) {
   return (
     <Loading label={label} xstyle={[settingsStyles.standaloneField, shapeStyles.textField]}>
@@ -147,23 +145,23 @@ export function TextAreaSkeleton({ label }: { readonly label: string }) {
 
 const BAR_HEIGHTS = [38, 64, 22, 88, 52, 104, 70] as const;
 
-/** Today's number, then the last seven days as columns. */
+/** Three figures, then the last seven days as columns. */
 export function UsageSkeleton({ label }: { readonly label: string }) {
   return (
-    <Loading label={label}>
-      <section {...stylex.props(settingsStyles.card)}>
-        <div {...stylex.props(settingsStyles.usageHero)}>
-          <Skeleton width={120} height={22} radius={6} line={28} />
-        </div>
-        <div {...stylex.props(settingsStyles.usageDays, settingsStyles.rowDivider)}>
-          <Skeleton width={84} height={10} line={16} />
-          <div {...stylex.props(shapeStyles.bars, shapeStyles.below)}>
-            {BAR_HEIGHTS.map((h, i) => (
-              <Skeleton key={i} height={h} radius={4} xstyle={shapeStyles.bar} />
-            ))}
-          </div>
-        </div>
-      </section>
+    <Loading label={label} xstyle={[settingsStyles.card, settingsStyles.headFirst, usageStyles.card]}>
+      <div {...stylex.props(usageStyles.figures)}>
+        {[72, 88, 72].map((width, i) => (
+          <span key={i} {...stylex.props(usageStyles.figure)}>
+            <Skeleton width={48} height={10} line={16} />
+            <Skeleton width={width} height={20} radius={6} line={28} />
+          </span>
+        ))}
+      </div>
+      <div {...stylex.props(shapeStyles.bars)}>
+        {BAR_HEIGHTS.map((h, i) => (
+          <Skeleton key={i} height={h} radius={4} xstyle={shapeStyles.bar} />
+        ))}
+      </div>
     </Loading>
   );
 }

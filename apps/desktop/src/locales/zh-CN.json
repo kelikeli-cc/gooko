@@ -918,12 +918,10 @@
   "settings.browseRootsEmpty": "还没有搜索目录",
   "settings.projectListSection": "已添加的项目",
   "settings.projectListEmpty": "还没有项目",
-  "settings.todaySection": "今天",
   "settings.usageRecent": "最近 7 天",
   "settings.usageRecentEmpty": "最近 7 天没有用量",
   "settings.usageTodayTag": "今天",
   "settings.peopleUsage": "每个人",
-  "settings.personToday": "今天 {tokens}",
   "settings.serverAddress": "服务端地址",
   "settings.httpProxy": "HTTP 代理",
   "settings.httpProxyHint": "直接连不上模型时才需要填写，对话中执行的命令也会使用，下一轮生效",
@@ -2057,5 +2055,10 @@
   "skills.view": "查看",
   "mcp.servicesSection": "外部服务（MCP）",
   "picker.providerContext": "{provider}（{size} 上下文）",
-  "project.primaryNamed": "{name}（主目录）"
+  "project.primaryNamed": "{name}（主目录）",
+  "settings.usageMetric": "用量单位",
+  "settings.usageMetricTokens": "Token",
+  "settings.usageMetricCost": "费用",
+  "settings.usageDailyAvg": "日均",
+  "settings.usageEstimateHint": "费用按 Token 用量估算，实际以各模型服务商的账单为准"
 }

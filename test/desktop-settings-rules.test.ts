@@ -11,6 +11,7 @@ import { MAX_NOTIFY_LIMIT, notifyLimitParam } from "../apps/desktop/src/views/ro
 import { modelsOn, providerOpen, shownModels, switchedModels, toggledProvider } from "../apps/desktop/src/views/settings/modelGroups.ts";
 import {
   checkTone,
+  dailyAverage,
   hasOtherPeople,
   listenOnNetworkRow,
   macAppsAskAgainMs,
@@ -312,4 +313,11 @@ test("the form opened to replace a key keeps the saved one until a new one is ty
   assert.equal(key?.key, "Authorization");
   assert.equal(key?.replacing, true);
   assert.deepEqual(kvRecordOf(rows), stored);
+});
+
+test("the daily average of the usage page counts from the first day with any use", () => {
+  assert.equal(dailyAverage([0, 0, 0, 0, 0, 30, 10]), 20);
+  assert.equal(dailyAverage([7, 0, 0, 0, 0, 0, 7]), 2);
+  assert.equal(dailyAverage([0, 0, 0]), 0);
+  assert.equal(dailyAverage([]), 0);
 });

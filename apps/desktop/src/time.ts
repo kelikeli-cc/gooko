@@ -105,9 +105,16 @@ export function formatMessageTimeFull(at: number, locale = regionLocale(), hourC
   }).format(at);
 }
 
-/** Token counts for people: 812, 24k, 3.1M, 52M. */
+/** Token counts for people: 812, 24k, 3.1M, 52M, 2.1B. */
 export function tokenAmount(tokens: number): string {
   if (tokens < 1000) return String(Math.round(tokens));
   if (tokens < 999_500) return `${Math.round(tokens / 1000)}k`;
-  return `${(tokens / 1e6).toFixed(tokens < 1e7 ? 1 : 0)}M`;
+  if (tokens < 999.5e6) return `${(tokens / 1e6).toFixed(tokens < 1e7 ? 1 : 0)}M`;
+  return `${(tokens / 1e9).toFixed(1)}B`;
+}
+
+/** Dollars: $0.42, $270.50, $1,234. */
+export function costAmount(dollars: number): string {
+  const digits = dollars < 999.5 ? 2 : 0;
+  return `$${dollars.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }

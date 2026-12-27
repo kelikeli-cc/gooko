@@ -79,7 +79,13 @@ export function settingsSnapshot(home: GookoRequestContext["home"], store: Store
           people: store.accounts
             .listUsers()
             .filter((u) => u.status !== "disabled")
-            .map((u) => ({ id: u.id, name: u.name, role: u.role, ...store.usageToday(u.id) })),
+            .map((u) => ({
+              id: u.id,
+              name: u.name,
+              role: u.role,
+              ...store.usageToday(u.id),
+              recent: store.usageRecent(7, u.id).reduce((sum, d) => ({ tokens: sum.tokens + d.tokens, cost: sum.cost + d.cost }), { tokens: 0, cost: 0 }),
+            })),
         }
       : {}),
     devices: extra.devices,

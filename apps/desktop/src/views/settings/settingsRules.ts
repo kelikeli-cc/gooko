@@ -194,3 +194,9 @@ export function macAppsAskAgainMs({ unavailable, apps }: Pick<MacAppsStatus, "un
   const soonest = Math.min(...Object.values(apps).map(macAppAskAgainMs));
   return Number.isFinite(soonest) && soonest;
 }
+
+/** Per day since the first one with any use: days from before a person started do not pull it down. */
+export function dailyAverage(days: readonly number[]): number {
+  const used = days.slice(days.findIndex((n) => n > 0));
+  return days.some((n) => n > 0) ? used.reduce((sum, n) => sum + n, 0) / used.length : 0;
+}
